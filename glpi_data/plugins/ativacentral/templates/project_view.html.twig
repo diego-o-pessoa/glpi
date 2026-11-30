@@ -152,8 +152,9 @@
                         <form method="post" action="{{ team_action }}" class="ac-pteam-add">
                             <input type="hidden" name="_glpi_csrf_token" value="{{ team_csrf }}">
                             <input type="hidden" name="team_action" value="add">
-                            <label class="ac-pnew-field"><span class="ac-pnew-label">Pessoa</span><div class="ac-pnew-glpi">{{ team_user_html|raw }}</div></label>
-                            <label class="ac-pnew-field"><span class="ac-pnew-label">ou grupo</span><div class="ac-pnew-glpi">{{ team_group_html|raw }}</div></label>
+                            {# div, nao label: o label repassa o clique e atrapalha a lista do select2 #}
+                            <div class="ac-pnew-field"><span class="ac-pnew-label">Pessoa</span><div class="ac-pnew-glpi">{{ team_user_html|raw }}</div></div>
+                            <div class="ac-pnew-field"><span class="ac-pnew-label">ou grupo</span><div class="ac-pnew-glpi">{{ team_group_html|raw }}</div></div>
                             <button class="ac-btn is-primary"><i class="ti ti-user-plus"></i> Adicionar</button>
                         </form>
                     {% endif %}

@@ -3802,3 +3802,6 @@ a.ac-mt-row:hover { background: rgba(var(--ac-blue-rgb), 0.04); color: var(--ac-
 .ac-ptask-state.kind-approval { background: rgba(139, 92, 246, 0.14); color: #6d28d9; }
 .ac-mt-icon.kind-approval { color: #8b5cf6; }
 .kind-approval .ac-ptask-icon { color: #8b5cf6; }
+/* Aba Equipe: a lista de selecao nao pode ser cortada pelo painel */
+.ac-ptasks.ac-pteam { overflow: visible; }
+.ac-pteam-add .ac-pnew-glpi .select2-container { width: 100% !important; }
