@@ -184,7 +184,11 @@ $client_payload = painel_project_client_payload($project);
 
         .summary-left h1 { font-size: 26px; font-weight: 800; color: #1a2340; letter-spacing: -0.02em; }
         .summary-desc { margin-top: 10px; color: #52607e; font-size: 14px; line-height: 1.6; white-space: pre-line; }
-        .ac-modal-text.is-rich { white-space: normal; }
+        .ac-modal-text.is-rich, .drawer-box-text.is-rich { white-space: normal; }
+        .drawer-box-text.is-rich p { margin: 0 0 8px; }
+        .drawer-box-text.is-rich ul, .drawer-box-text.is-rich ol { margin: 0 0 8px; padding-left: 22px; }
+        .drawer-box-text.is-rich img { max-width: 100%; height: auto; border-radius: 8px; }
+        .ac-modal-text.is-rich a, .drawer-box-text.is-rich a { color: #4a6cf7; text-decoration: underline; word-break: break-all; }
         .ac-modal-text.is-rich p { margin: 0 0 8px; }
         .ac-modal-text.is-rich ul, .ac-modal-text.is-rich ol { margin: 0 0 8px; padding-left: 22px; }
         .ac-modal-text.is-rich img { max-width: 100%; height: auto; border-radius: 8px; }
@@ -632,7 +636,7 @@ $client_payload = painel_project_client_payload($project);
         </div>
     </div>
 
-    <script type="application/json" id="project-payload"><?= json_encode($client_payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?></script>
+    <script type="application/json" id="project-payload"><?= json_encode($client_payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?></script>
     <?php endif; ?>
 
     <script>
@@ -980,7 +984,9 @@ $client_payload = painel_project_client_payload($project);
                 });
             }
 
-            descEl.textContent = task.full_desc || '';
+            // HTML ja limpo no servidor (RichText do GLPI): mantem links e formatacao.
+            if (task.full_html) { descEl.innerHTML = task.full_html; descEl.classList.add('is-rich'); }
+            else { descEl.textContent = task.full_desc || ''; descEl.classList.remove('is-rich'); }
             descEl.style.display = task.full_desc ? '' : 'none';
             commentEl.style.display = task.comment ? '' : 'none';
             commentEl.textContent = task.comment ? 'Observações: ' + task.comment : '';
