@@ -7,6 +7,7 @@ namespace GlpiPlugin\Ativawallpaper\Controller;
 use Glpi\Controller\AbstractController;
 use GlpiPlugin\Ativawallpaper\ApiConfigBuilder;
 use GlpiPlugin\Ativawallpaper\ApiException;
+use GlpiPlugin\Ativawallpaper\ClientIp;
 use GlpiPlugin\Ativawallpaper\ClientRepository;
 use GlpiPlugin\Ativawallpaper\ConfigService;
 use GlpiPlugin\Ativawallpaper\RateLimiter;
@@ -42,7 +43,7 @@ final class ApiController extends AbstractController
     {
         return $this->guard(function () use ($request): Response {
             $this->requireHttps($request);
-            (new RateLimiter())->consume('register:' . ($request->getClientIp() ?? 'unknown'), 120, 300);
+            (new RateLimiter())->consume('register:' . (ClientIp::of($request) ?? 'unknown'), 120, 300);
             $payload = $this->jsonBody($request);
             $secret = is_string($payload['registration_secret'] ?? null)
                 ? $payload['registration_secret']
@@ -52,7 +53,7 @@ final class ApiController extends AbstractController
             }
             unset($payload['registration_secret']);
 
-            $registered = (new ClientRepository())->register($payload, $request->getClientIp());
+            $registered = (new ClientRepository())->register($payload, ClientIp::of($request));
             return $this->json([
                 'client_id'    => (int) $registered['client']['id'],
                 'client_token' => $registered['token'],
@@ -71,7 +72,7 @@ final class ApiController extends AbstractController
             (new RateLimiter())->consume('client:' . $client['id'], 180, 300);
 
             $repository = new ClientRepository();
-            $repository->touchCheck((int) $client['id'], $request->getClientIp());
+            $repository->touchCheck((int) $client['id'], ClientIp::of($request));
             $config = ApiConfigBuilder::build((new WallpaperManager())->current(), $client);
             $etag = ApiConfigBuilder::etag($config);
 
@@ -141,7 +142,7 @@ final class ApiController extends AbstractController
             $updated = (new ClientRepository())->reportStatus(
                 $client,
                 $this->jsonBody($request),
-                $request->getClientIp()
+                ClientIp::of($request)
             );
             return $this->json([
                 'status'          => 'accepted',
@@ -161,7 +162,7 @@ final class ApiController extends AbstractController
             (new ClientRepository())->heartbeat(
                 $client,
                 $this->jsonBody($request),
-                $request->getClientIp()
+                ClientIp::of($request)
             );
             return $this->json([
                 'status'          => 'accepted',

@@ -35,8 +35,15 @@ else:  # pragma: no cover - imported only to make unit tests platform-neutral
     winreg = None  # type: ignore[assignment]
 
 
-CLIENT_VERSION = "1.7.0"
+CLIENT_VERSION = "1.8.0"
 SERVER_HOSTNAME = "chamados.ativalocacao.com.br"
+# Endereco de reserva publicado pelo Cloudflare Tunnel: usado so quando o
+# principal (rede interna/VPN) nao responde. As atualizacoes (/updates) nao
+# passam por ele e continuam so pela VPN.
+FALLBACK_SERVER_HOSTNAME = "api.ativalocacao.com.br"
+PRIMARY_TIMEOUT_SECONDS = 12      # sem VPN o IP interno nao responde: nao espera 30 s
+FALLBACK_RECHECK_SECONDS = 600    # usando a reserva, tenta o principal de novo a cada 10 min
+_FALLBACK_STATE = {"until": 0.0}  # ate quando (monotonic) a reserva e a primeira opcao
 PRODUCT_DIR = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData")) / "AtivaLocacao" / "Wallpaper"
 EXECUTABLE_NAME = "AtivaWallpaperClient.exe"
 UPDATER_EXECUTABLE_NAME = "AtivaWallpaperUpdater.exe"
@@ -290,16 +297,46 @@ class SameOriginRedirectHandler(request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def fallback_server_url(server: str) -> str:
+    """Mesmo caminho da API no endereco de reserva (api.ativalocacao.com.br)."""
+    parsed = parse.urlparse(server)
+    return parsed._replace(netloc=FALLBACK_SERVER_HOSTNAME).geturl()
+
+
 class ApiClient:
     def __init__(self, server: str, token: str | None = None, timeout: int = 30) -> None:
         self.server = normalize_server_url(server)
+        self.fallback_server = fallback_server_url(self.server)
         self.token = token
         self.timeout = timeout
-        parsed = parse.urlparse(self.server)
-        origin = (parsed.scheme.lower(), (parsed.hostname or "").lower(), parsed.port)
         context = ssl.create_default_context()
-        https_handler = request.HTTPSHandler(context=context)
-        self.opener = request.build_opener(SameOriginRedirectHandler(origin), https_handler)
+        self.opener = self._build_opener(self.server, context)
+        self.fallback_opener = self._build_opener(self.fallback_server, context)
+
+    @staticmethod
+    def _build_opener(base: str, context: ssl.SSLContext) -> Any:
+        parsed = parse.urlparse(base)
+        origin = (parsed.scheme.lower(), (parsed.hostname or "").lower(), parsed.port)
+        return request.build_opener(SameOriginRedirectHandler(origin), request.HTTPSHandler(context=context))
+
+    def _routes(self, suffix: str) -> list[tuple[str, Any, int]]:
+        """Bases a tentar, em ordem: (base, opener, timeout)."""
+        if suffix.startswith("/updates"):
+            return [(self.server, self.opener, self.timeout)]
+        primary = (self.server, self.opener, min(self.timeout, PRIMARY_TIMEOUT_SECONDS))
+        fallback = (self.fallback_server, self.fallback_opener, self.timeout)
+        if time.monotonic() < _FALLBACK_STATE["until"]:
+            return [fallback, primary]
+        return [primary, fallback]
+
+    def _remember(self, base: str) -> None:
+        _FALLBACK_STATE["until"] = time.monotonic() + FALLBACK_RECHECK_SECONDS if base == self.fallback_server else 0.0
+
+    def _suffix(self, url: str) -> str | None:
+        for base in (self.server, self.fallback_server):
+            if url == base or url.startswith(base + "/"):
+                return url[len(base):]
+        return None
 
     def _headers(self) -> dict[str, str]:
         headers = {"Accept": "application/json", "User-Agent": f"AtivaWallpaperClient/{CLIENT_VERSION}"}
@@ -313,6 +350,25 @@ class ApiClient:
         return headers
 
     def _json_request(self, method: str, url: str, payload: dict[str, Any] | None = None, etag: str | None = None) -> tuple[int, dict[str, Any] | None, str | None]:
+        suffix = self._suffix(url)
+        if suffix is None:
+            return self._json_request_once(method, url, self.opener, self.timeout, payload, etag)
+        last: ClientError | None = None
+        for base, opener, timeout in self._routes(suffix):
+            try:
+                result = self._json_request_once(method, base + suffix, opener, timeout, payload, etag)
+            except ClientError as exc:
+                # So falha de conexao troca de endereco; erro HTTP e resposta do servidor.
+                if exc.code != "SERVER_UNAVAILABLE":
+                    raise
+                last = exc
+                continue
+            self._remember(base)
+            return result
+        assert last is not None
+        raise last
+
+    def _json_request_once(self, method: str, url: str, opener: Any, timeout: int, payload: dict[str, Any] | None = None, etag: str | None = None) -> tuple[int, dict[str, Any] | None, str | None]:
         headers = self._headers()
         body = None
         if payload is not None:
@@ -322,7 +378,7 @@ class ApiClient:
             headers["If-None-Match"] = f'"{etag}"'
         req = request.Request(url, data=body, headers=headers, method=method)
         try:
-            with self.opener.open(req, timeout=self.timeout) as response:
+            with opener.open(req, timeout=timeout) as response:
                 raw = response.read(MAX_JSON_BYTES + 1)
                 if len(raw) > MAX_JSON_BYTES:
                     raise ClientError("RESPONSE_TOO_LARGE", "JSON response exceeds 1 MiB")
@@ -395,8 +451,36 @@ class ApiClient:
         maximum_bytes: int = MAX_WALLPAPER_BYTES,
         allowed_content_types: tuple[str, ...] = ("image/jpeg", "image/png"),
     ) -> None:
-        if SameOriginRedirectHandler._origin(url) != SameOriginRedirectHandler._origin(self.server):
+        suffix = self._suffix(url)
+        if suffix is None:
             raise ClientError("UNSAFE_DOWNLOAD_URL", "Wallpaper download URL has a different origin", retriable=False)
+        last: ClientError | None = None
+        for base, opener, timeout in self._routes(suffix):
+            try:
+                self._download_once(base + suffix, opener, timeout, destination, expected_sha256, expected_size,
+                                    maximum_bytes=maximum_bytes, allowed_content_types=allowed_content_types)
+            except ClientError as exc:
+                if exc.code != "SERVER_UNAVAILABLE":
+                    raise
+                last = exc
+                continue
+            self._remember(base)
+            return
+        assert last is not None
+        raise last
+
+    def _download_once(
+        self,
+        url: str,
+        opener: Any,
+        timeout: int,
+        destination: Path,
+        expected_sha256: str,
+        expected_size: int | None,
+        *,
+        maximum_bytes: int,
+        allowed_content_types: tuple[str, ...],
+    ) -> None:
         if not expected_sha256 or len(expected_sha256) != 64:
             raise ClientError("INVALID_SHA256", "Server supplied an invalid SHA-256", retriable=False)
         maximum = max(1, int(maximum_bytes))
@@ -409,7 +493,7 @@ class ApiClient:
         digest = hashlib.sha256()
         total = 0
         try:
-            with self.opener.open(req, timeout=max(self.timeout, 60)) as response, temporary.open("wb") as handle:
+            with opener.open(req, timeout=max(timeout, 60) if timeout >= self.timeout else timeout) as response, temporary.open("wb") as handle:
                 content_type = str(response.headers.get("Content-Type", "")).split(";", 1)[0].lower()
                 if content_type not in allowed_content_types:
                     raise ClientError("INVALID_CONTENT_TYPE", "Server returned an unexpected file type")
@@ -435,7 +519,14 @@ class ApiClient:
         except ClientError:
             _safe_unlink(temporary)
             raise
-        except (error.HTTPError, error.URLError, TimeoutError, OSError, ValueError) as exc:
+        except error.HTTPError as exc:
+            _safe_unlink(temporary)
+            raise ClientError("DOWNLOAD_FAILED", f"File download failed: {exc}") from exc
+        except (error.URLError, ConnectionError, socket.timeout) as exc:
+            # Sem conexao com este endereco: o chamador tenta o de reserva.
+            _safe_unlink(temporary)
+            raise ClientError("SERVER_UNAVAILABLE", f"Servidor inacessivel: {exc}") from exc
+        except (TimeoutError, OSError, ValueError) as exc:
             _safe_unlink(temporary)
             raise ClientError("DOWNLOAD_FAILED", f"File download failed: {exc}") from exc
 

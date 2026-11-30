@@ -82,13 +82,78 @@ class FakeOpener:
         return self.response
 
 
-def api_with_opener(opener: FakeOpener, token: str | None = "t" * 43):
+def api_with_opener(opener: FakeOpener, token: str | None = "t" * 43, fallback_opener: FakeOpener | None = None):
     api = wc.ApiClient.__new__(wc.ApiClient)
     api.server = "https://chamados.ativalocacao.com.br:8443/plugins/ativawallpaper/api/v1"
     api.token = token
     api.timeout = 30
     api.opener = opener
+    # Reserva com o mesmo opener: sem rede de verdade nos testes.
+    api.fallback_server = wc.fallback_server_url(api.server)
+    api.fallback_opener = fallback_opener if fallback_opener is not None else opener
+    wc._FALLBACK_STATE["until"] = 0.0
     return api
+
+
+class FallbackTests(unittest.TestCase):
+    """Sem VPN o endereco interno nao responde: usa api.ativalocacao.com.br."""
+
+    def tearDown(self):
+        wc._FALLBACK_STATE["until"] = 0.0
+
+    def test_fallback_url_keeps_path_and_drops_port(self):
+        self.assertEqual(
+            wc.fallback_server_url("https://chamados.ativalocacao.com.br:8443/plugins/ativawallpaper/api/v1"),
+            "https://api.ativalocacao.com.br/plugins/ativawallpaper/api/v1",
+        )
+
+    def test_uses_fallback_when_primary_is_unreachable_and_remembers_it(self):
+        primary = FakeOpener(exception=error.URLError("no route"))
+        fallback = FakeOpener(FakeResponse(b'{"ok":true}'))
+        api = api_with_opener(primary, fallback_opener=fallback)
+        data, _ = api.get_config(None)
+        self.assertEqual(data, {"ok": True})
+        self.assertTrue(fallback.requests[0].full_url.startswith("https://api.ativalocacao.com.br/plugins/ativawallpaper/api/v1/config"))
+        self.assertEqual(fallback.requests[0].get_header("User-agent").split("/")[0], "AtivaWallpaperClient")
+        # Proxima chamada vai direto para a reserva (sem esperar o principal de novo).
+        fallback.response = FakeResponse(b"{}", status=202)
+        api.heartbeat({})
+        self.assertEqual(len(primary.requests), 1)
+        self.assertEqual(len(fallback.requests), 2)
+
+    def test_http_error_does_not_switch_address(self):
+        body = b'{"error":{"message":"token invalido"}}'
+        failure = error.HTTPError("x", 401, "Unauthorized", {"Content-Type": "application/json"}, io.BytesIO(body))
+        fallback = FakeOpener(FakeResponse(b"{}"))
+        api = api_with_opener(FakeOpener(exception=failure), fallback_opener=fallback)
+        with self.assertRaises(wc.ClientError) as caught:
+            api.get_config(None)
+        self.assertEqual(caught.exception.code, "HTTP_401")
+        self.assertEqual(fallback.requests, [])
+
+    def test_updates_never_use_fallback(self):
+        fallback = FakeOpener(FakeResponse(b'{"updates":[]}'))
+        api = api_with_opener(FakeOpener(exception=error.URLError("no route")), fallback_opener=fallback)
+        with self.assertRaises(wc.ClientError) as caught:
+            api.check_updates({})
+        self.assertEqual(caught.exception.code, "SERVER_UNAVAILABLE")
+        self.assertEqual(fallback.requests, [])
+
+    def test_wallpaper_download_link_is_rewritten_to_fallback(self):
+        content = b"\xff\xd8\xff" + b"x" * 100
+        fallback = FakeOpener(FakeResponse(content, content_type="image/jpeg"))
+        api = api_with_opener(FakeOpener(exception=error.URLError("no route")), fallback_opener=fallback)
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "w.jpg"
+            api.download(api.server + "/wallpaper/3/download", target, hashlib.sha256(content).hexdigest(), len(content))
+            self.assertEqual(target.read_bytes(), content)
+        self.assertEqual(fallback.requests[0].full_url, "https://api.ativalocacao.com.br/plugins/ativawallpaper/api/v1/wallpaper/3/download")
+
+    def test_download_from_other_origin_is_refused(self):
+        api = api_with_opener(FakeOpener(FakeResponse(b"x", content_type="image/jpeg")))
+        with self.assertRaises(wc.ClientError) as caught:
+            api.download("https://evil.example.com/plugins/ativawallpaper/api/v1/wallpaper/1/download", Path("x"), "a" * 64, 1)
+        self.assertEqual(caught.exception.code, "UNSAFE_DOWNLOAD_URL")
 
 
 class ClientTests(unittest.TestCase):
