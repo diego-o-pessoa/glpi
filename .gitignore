@@ -42,3 +42,7 @@ glpi_data/plugins/meshcentral
 
 # Ativa Remote: chaves do servidor RustDesk proprio (a privada nunca vai pro Git).
 /rustdesk_data/
+
+# Configuracao do GLPI com segredos (senha do banco, chave de criptografia,
+# chaves OAuth): existe so no servidor, nunca no Git.
+/glpi_data/config/*
