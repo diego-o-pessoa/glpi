@@ -20,6 +20,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     // Quem salvou volta a ver o que escolheu para todos.
     unset($_SESSION[Shell::SESSION_CLASSIC]);
     Session::addMessageAfterRedirect('Opções do Ativa Central salvas.', false, INFO);
+    if (!empty($_POST['test_alert'])) {
+        $sent = GlpiPlugin\Ativacentral\ServerHealth::sendTest();
+        Session::addMessageAfterRedirect(
+            $sent > 0 ? 'E-mail de teste do alerta do servidor enviado para ' . $sent . ' destinatário(s).' : 'Informe pelo menos um e-mail válido em "Enviar para".',
+            false,
+            $sent > 0 ? INFO : WARNING
+        );
+    }
     Html::redirect($selfUrl);
 }
 
@@ -33,5 +41,6 @@ TemplateRenderer::getInstance()->display('@ativacentral/config.html.twig', [
     'classic_url' => Shell::url('/front/toggle.php?mode=classic'),
     'new_url'     => Shell::url('/front/toggle.php?mode=new'),
     'home_url'    => Shell::url('/front/home.php'),
+    'health'      => GlpiPlugin\Ativacentral\ServerHealth::status(),
 ]);
 Html::footer();

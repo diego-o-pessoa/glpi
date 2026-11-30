@@ -39,6 +39,42 @@ final class Mail
             . '</div></div>';
     }
 
+    /** Para outros avisos do plugin (ex.: alerta do servidor). */
+    public static function layoutPublic(string $title, string $subtitle, string $content, string $button, string $url, string $footer): string
+    {
+        return self::layout($title, $subtitle, $content, $button, $url, $footer);
+    }
+
+    public static function tablePublic(array $rows): string
+    {
+        return self::table($rows);
+    }
+
+    /** E-mail do sistema (sem chamado/projeto): remetente padrao do GLPI. */
+    public static function queueSystemMail(string $email, string $subject, string $html, string $text, string $event): void
+    {
+        $sender = \Config::getEmailSender();
+        $reply = \Config::getReplyToEmailSender();
+        (new QueuedNotification())->add([
+            'itemtype'                 => 'Config',
+            'items_id'                 => 0,
+            'notificationtemplates_id' => 0,
+            'entities_id'              => 0,
+            'sender'                   => $sender['email'] ?? '',
+            'sendername'               => $sender['name'] ?? '',
+            'recipient'                => $email,
+            'recipientname'            => $email,
+            'replyto'                  => $reply['email'] ?? '',
+            'replytoname'              => $reply['name'] ?? '',
+            'name'                     => $subject,
+            'body_html'                => $html,
+            'body_text'                => $text,
+            'mode'                     => 'mailing',
+            'event'                    => $event,
+            'headers'                  => [],
+        ]);
+    }
+
     private static function box(string $text): string
     {
         return '<div style="background:#f3f4f6;border-left:3px solid #0b5cad;padding:10px 12px;margin:12px 0;border-radius:4px">' . $text . '</div>';

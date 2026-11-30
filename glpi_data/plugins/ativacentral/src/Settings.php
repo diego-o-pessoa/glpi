@@ -25,6 +25,11 @@ final class Settings
             'period_days'          => '7',
             // Computador com inventario mais antigo que isto conta como desatualizado.
             'inventory_fresh_days' => '30',
+            // Alerta do servidor por e-mail (ServerHealth): destinatarios e limites em %.
+            'alert_emails'         => '',
+            'alert_cpu'            => '90',
+            'alert_mem'            => '90',
+            'alert_disk'           => '90',
         ];
     }
 
@@ -82,6 +87,10 @@ final class Settings
             'enabled'              => !empty($input['enabled']) ? '1' : '0',
             'period_days'          => (string) (in_array($period, self::PERIODS, true) ? $period : self::PERIODS[0]),
             'inventory_fresh_days' => (string) max(1, min(365, $fresh)),
+            'alert_emails'         => implode(', ', ServerHealth::emails((string) ($input['alert_emails'] ?? ''))),
+            'alert_cpu'            => (string) max(50, min(100, (int) ($input['alert_cpu'] ?? 90))),
+            'alert_mem'            => (string) max(50, min(100, (int) ($input['alert_mem'] ?? 90))),
+            'alert_disk'           => (string) max(50, min(100, (int) ($input['alert_disk'] ?? 90))),
         ]);
     }
 }

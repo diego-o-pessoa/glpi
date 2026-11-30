@@ -409,6 +409,15 @@ final class NotificationsMenu
             }
         }
 
+        // Servidor do GLPI acima do limite (alerta por e-mail ativo), para quem configura.
+        if (Session::haveRight('config', UPDATE)) {
+            $health = ServerHealth::status();
+            foreach ($health['alerting'] as $key) {
+                $count++;
+                $items[] = self::item('srv:' . $key . ':' . date('Y-m-d'), 'Servidor do GLPI', ServerHealth::LABELS[$key] . ' em ' . ($health['now'][$key] ?? '?') . '% (limite ' . $health['limits'][$key] . '%)', Shell::url('/front/config.php'));
+            }
+        }
+
         if ($count === 0 && $items === []) {
             return null;
         }

@@ -33,9 +33,40 @@
                     <div class="form-text">Computador com inventário mais antigo que isto conta como desatualizado.</div>
                 </div>
             </div>
+
+            <hr class="my-4">
+            <h4 class="mb-1"><i class="ti ti-server-bolt me-1"></i>Alerta do servidor por e-mail</h4>
+            <div class="text-muted mb-3">
+                A cada 10 minutos o GLPI confere o servidor e avisa por e-mail quando passar do limite (lembrete a cada 6 h enquanto continuar, e aviso quando normalizar).
+                Agora: CPU <b class="{{ health.now.cpu is not null and health.now.cpu >= health.limits.cpu ? 'text-danger' : '' }}">{{ health.now.cpu ?? '—' }}%</b>
+                · Memória <b class="{{ health.now.mem is not null and health.now.mem >= health.limits.mem ? 'text-danger' : '' }}">{{ health.now.mem ?? '—' }}%</b>
+                · Disco <b class="{{ health.now.disk is not null and health.now.disk >= health.limits.disk ? 'text-danger' : '' }}">{{ health.now.disk ?? '—' }}%</b>
+                {% if health.now.disk_free is not null %}({{ health.now.disk_free }} GB livres){% endif %}
+            </div>
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label" for="ac-alert-emails">Enviar para</label>
+                    <input class="form-control" id="ac-alert-emails" type="text" name="alert_emails" value="{{ s.alert_emails }}" placeholder="ti@ativalocacao.com.br, outro@ativalocacao.com.br">
+                    <div class="form-text">Um ou mais e-mails, separados por vírgula. Vazio = sem alerta.</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="ac-alert-cpu">CPU acima de (%)</label>
+                    <input class="form-control" id="ac-alert-cpu" type="number" min="50" max="100" name="alert_cpu" value="{{ s.alert_cpu }}">
+                    <div class="form-text">Média dos últimos 5 min; precisa ficar alta em 2 conferências seguidas.</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="ac-alert-mem">Memória acima de (%)</label>
+                    <input class="form-control" id="ac-alert-mem" type="number" min="50" max="100" name="alert_mem" value="{{ s.alert_mem }}">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="ac-alert-disk">Disco acima de (%)</label>
+                    <input class="form-control" id="ac-alert-disk" type="number" min="50" max="100" name="alert_disk" value="{{ s.alert_disk }}">
+                </div>
+            </div>
         </div>
         <div class="card-footer d-flex gap-2">
             <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy me-1"></i>Salvar</button>
+            <button type="submit" class="btn btn-outline-secondary" name="test_alert" value="1"><i class="ti ti-mail-forward me-1"></i>Salvar e enviar e-mail de teste</button>
             {% if s.enabled == '1' %}
                 <a class="btn btn-outline-secondary" href="{{ home_url }}"><i class="ti ti-layout-dashboard me-1"></i>Abrir a Visão geral</a>
             {% endif %}

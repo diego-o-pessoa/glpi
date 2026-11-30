@@ -49,6 +49,8 @@ function plugin_init_ativacentral(): void
         try {
             Mail::ensureTemplates();
             Statuses::ensure();
+            // Alerta do servidor por e-mail (acao automatica, registrada 1x).
+            \GlpiPlugin\Ativacentral\ServerHealth::ensureCron();
         } catch (Throwable $exception) {
             Toolbox::logInFile('ativacentral', 'Falha nos modelos de e-mail: ' . $exception->getMessage() . "\n");
         }
