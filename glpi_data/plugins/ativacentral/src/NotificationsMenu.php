@@ -29,8 +29,15 @@ final class NotificationsMenu
         return Shell::url('/front/notifications.php');
     }
 
-    /** @return array{total: int, groups: list<array<string, mixed>>} */
-    public static function data(): array
+    public const STATE_TABLE = 'glpi_plugin_ativacentral_notifstate';
+
+    /**
+     * $mode: '' so le; 'seen' marca tudo o que aparece como visto (some o
+     * numero do sino); 'clear' limpa (somem da lista ate algo mudar).
+     *
+     * @return array{total: int, pending: int, groups: list<array<string, mixed>>}
+     */
+    public static function data(string $mode = ''): array
     {
         $me = (int) Session::getLoginUserID();
         $groups = [];
@@ -49,19 +56,104 @@ final class NotificationsMenu
             } catch (\Throwable $e) {
                 $group = null; // um grupo com problema nao derruba o menu
             }
-            if ($group !== null && ($group['count'] > 0 || $group['items'] !== [])) {
+            if ($group !== null && $group['items'] !== []) {
                 $groups[] = $group;
             }
         }
-        return ['total' => array_sum(array_column($groups, 'count')), 'groups' => $groups];
+        return self::applyState($me, $groups, $mode);
     }
 
-    /** Avisos guardados (adicionado a projeto/tarefa) ja vistos: abriu o sino. */
-    public static function markSeen(): void
+    /** Tira o que foi limpo, conta o que nao foi visto e grava a acao do usuario. */
+    private static function applyState(int $me, array $groups, string $mode): array
     {
         global $DB;
-        if (self::ensureFeed()) {
-            $DB->update(self::FEED_TABLE, ['seen_at' => date('Y-m-d H:i:s')], ['users_id' => (int) Session::getLoginUserID(), 'seen_at' => null]);
+        $state = [];
+        $hasState = self::ensureState();
+        $keys = [];
+        foreach ($groups as $g) {
+            foreach ($g['items'] as $it) {
+                $keys[] = $it['key'];
+            }
+        }
+        if ($hasState && $keys !== []) {
+            foreach ($DB->request(['FROM' => self::STATE_TABLE, 'WHERE' => ['users_id' => $me, 'item_key' => array_values(array_unique($keys))]]) as $r) {
+                $state[(string) $r['item_key']] = $r;
+            }
+        }
+        $out = [];
+        $unseenTotal = 0;
+        $pendingTotal = 0;
+        $visible = [];
+        foreach ($groups as $g) {
+            $items = [];
+            $unseen = 0;
+            foreach ($g['items'] as $it) {
+                $row = $state[$it['key']] ?? null;
+                if ($row !== null && (int) $row['dismissed'] === 1) {
+                    continue;
+                }
+                $it['unseen'] = $row === null || (int) $row['seen'] === 0;
+                $unseen += $it['unseen'] ? 1 : 0;
+                $items[] = $it;
+                $visible[] = $it['key'];
+            }
+            if ($items === []) {
+                continue;
+            }
+            $g['count'] = count($items);
+            $g['unseen'] = $unseen;
+            $g['items'] = array_slice($items, 0, self::LIMIT);
+            $out[] = $g;
+            $unseenTotal += $unseen;
+            $pendingTotal += count($items);
+        }
+
+        if ($hasState && $mode !== '' && $visible !== []) {
+            $now = date('Y-m-d H:i:s');
+            foreach (array_unique($visible) as $key) {
+                if ($mode === 'seen' && isset($state[$key]) && (int) $state[$key]['seen'] === 1) {
+                    continue; // ja estava visto
+                }
+                $values = $mode === 'clear' ? ['seen' => 1, 'dismissed' => 1, 'date_mod' => $now] : ['seen' => 1, 'date_mod' => $now];
+                $DB->updateOrInsert(self::STATE_TABLE, $values, ['users_id' => $me, 'item_key' => $key]);
+            }
+            if ($mode === 'clear') {
+                $out = [];
+                $pendingTotal = 0;
+            }
+            $unseenTotal = 0;
+            // Limpeza: marcas antigas nao servem mais.
+            if (random_int(1, 50) === 1) {
+                $DB->delete(self::STATE_TABLE, ['date_mod' => ['<', date('Y-m-d H:i:s', strtotime('-60 days'))]]);
+            }
+        }
+        return ['total' => $unseenTotal, 'pending' => $pendingTotal, 'groups' => $out];
+    }
+
+    private static function ensureState(): bool
+    {
+        global $DB;
+        static $ok = null;
+        if ($ok !== null) {
+            return $ok;
+        }
+        try {
+            if (!$DB->tableExists(self::STATE_TABLE)) {
+                $DB->doQuery("CREATE TABLE IF NOT EXISTS `" . self::STATE_TABLE . "` (
+                    `id` int unsigned NOT NULL AUTO_INCREMENT,
+                    `users_id` int unsigned NOT NULL,
+                    `item_key` varchar(190) NOT NULL,
+                    `seen` tinyint NOT NULL DEFAULT 0,
+                    `dismissed` tinyint NOT NULL DEFAULT 0,
+                    `date_mod` timestamp NULL DEFAULT NULL,
+                    PRIMARY KEY (`id`),
+                    UNIQUE KEY `user_item` (`users_id`, `item_key`),
+                    KEY `date_mod` (`date_mod`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+            }
+            return $ok = true;
+        } catch (\Throwable $e) {
+            return $ok = false;
         }
     }
 
@@ -171,19 +263,17 @@ final class NotificationsMenu
             return null;
         }
         $items = [];
-        $unseen = 0;
         foreach ($DB->request([
             'FROM'  => self::FEED_TABLE,
             'WHERE' => ['users_id' => $me, 'date' => ['>=', date('Y-m-d H:i:s', strtotime('-7 days'))]],
             'ORDER' => 'id DESC',
             'LIMIT' => 20,
         ]) as $r) {
-            $unseen += $r['seen_at'] === null ? 1 : 0;
-            if (count($items) < self::LIMIT) {
-                $items[] = self::item((string) $r['title'], trim($r['sub'] . ' · ' . self::ago((string) $r['date']), ' ·'), (string) $r['url']) + ['unseen' => $r['seen_at'] === null];
+            {
+                $items[] = self::item('feed:' . $r['id'], (string) $r['title'], trim($r['sub'] . ' · ' . self::ago((string) $r['date']), ' ·'), (string) $r['url']);
             }
         }
-        return ['key' => 'feed', 'title' => 'Você foi adicionado', 'icon' => 'ti-user-plus', 'tone' => 'green', 'count' => $unseen, 'items' => $items, 'more' => ''];
+        return ['key' => 'feed', 'title' => 'Você foi adicionado', 'icon' => 'ti-user-plus', 'tone' => 'green', 'count' => count($items), 'items' => $items, 'more' => ''];
     }
 
     /** Chamados meus atrasados (passou do prazo) ou parados ha 3 dias ou mais. */
@@ -207,12 +297,9 @@ final class NotificationsMenu
             'ORDER'      => 't.date_mod ASC',
         ]) as $r) {
             $count++;
-            if (count($items) >= self::LIMIT) {
-                continue;
-            }
             $late = !empty($r['time_to_resolve']) && $r['time_to_resolve'] < $now;
             $sub = $late ? 'Prazo venceu em ' . date('d/m H:i', strtotime((string) $r['time_to_resolve'])) : 'Sem movimento ' . self::ago((string) $r['date_mod']);
-            $items[] = self::item('#' . $r['id'] . ' ' . $r['name'], $sub, TicketView::url((int) $r['id']));
+            $items[] = self::item('late:' . $r['id'] . ':' . date('Y-m-d'), '#' . $r['id'] . ' ' . $r['name'], $sub, TicketView::url((int) $r['id']));
         }
         return ['key' => 'late', 'title' => 'Seus chamados atrasados ou parados', 'icon' => 'ti-alarm', 'tone' => 'red', 'count' => $count, 'items' => $items, 'more' => TicketsList::url()];
     }
@@ -251,8 +338,8 @@ final class NotificationsMenu
                     continue;
                 }
                 $count++;
-                if (count($items) < self::LIMIT) {
-                    $items[] = self::item((string) $r['name'], 'Reprovada por ' . TaskApproval::userName((int) $r['decided_by']) . ': ' . mb_substr((string) $r['comment'], 0, 80), TaskForm::editUrl((int) $r['id']));
+                {
+                    $items[] = self::item('rej:' . $r['id'] . ':' . $r['decided_at'], (string) $r['name'], 'Reprovada por ' . TaskApproval::userName((int) $r['decided_by']) . ': ' . mb_substr((string) $r['comment'], 0, 80), TaskForm::editUrl((int) $r['id']));
                 }
             }
         }
@@ -273,10 +360,10 @@ final class NotificationsMenu
                 continue;
             }
             $count++;
-            if (count($items) < self::LIMIT) {
+            {
                 $end = substr((string) $r['plan_end_date'], 0, 10);
                 $sub = $end < $today ? 'Atrasada desde ' . date('d/m', strtotime($end)) : ($end === $today ? 'Vence hoje' : 'Vence em ' . date('d/m', strtotime($end)));
-                $items[] = self::item((string) $r['name'], $sub, TaskForm::editUrl((int) $r['id']));
+                $items[] = self::item('due:' . $r['id'] . ':' . date('Y-m-d'), (string) $r['name'], $sub, TaskForm::editUrl((int) $r['id']));
             }
         }
         return ['key' => 'tasks_due', 'title' => 'Suas tarefas para resolver', 'icon' => 'ti-calendar-due', 'tone' => 'orange', 'count' => $count, 'items' => $items, 'more' => MyTasks::url()];
@@ -299,8 +386,8 @@ final class NotificationsMenu
                     continue; // offline e normal (maquina desligada)
                 }
                 $count++;
-                if (count($items) < self::LIMIT) {
-                    $items[] = self::item((string) $m['hostname'], 'Guardian: ' . $labels[$status], $root . '/plugins/ativaguardian/front/dashboard.php');
+                {
+                    $items[] = self::item('mg:' . $m['hostname'] . ':' . $status . ':' . date('Y-m-d'), (string) $m['hostname'], 'Guardian: ' . $labels[$status], $root . '/plugins/ativaguardian/front/dashboard.php');
                 }
             }
         }
@@ -315,8 +402,8 @@ final class NotificationsMenu
                 'ORDER'  => 'last_check DESC',
             ]) as $r) {
                 $count++;
-                if (count($items) < self::LIMIT) {
-                    $items[] = self::item((string) $r['hostname'], $r['status'] === 'install_failed' ? 'Updater: instalação falhou' : 'Updater: erro na atualização', $root . '/plugins/ativaupdater/front/dashboard.php');
+                {
+                    $items[] = self::item('mu:' . $r['hostname'] . ':' . $r['status'] . ':' . substr((string) $r['last_check'], 0, 10), (string) $r['hostname'], $r['status'] === 'install_failed' ? 'Updater: instalação falhou' : 'Updater: erro na atualização', $root . '/plugins/ativaupdater/front/dashboard.php');
                 }
             }
         }
@@ -337,8 +424,8 @@ final class NotificationsMenu
         $where = ['t.status' => Ticket::INCOMING, 't.is_deleted' => 0] + getEntitiesRestrictCriteria('t', '', '', true);
         $count = (int) ($DB->request(['COUNT' => 'c', 'FROM' => 'glpi_tickets AS t', 'WHERE' => $where])->current()['c'] ?? 0);
         $items = [];
-        foreach ($DB->request(['SELECT' => ['t.id', 't.name', 't.date'], 'FROM' => 'glpi_tickets AS t', 'WHERE' => $where, 'ORDER' => 't.date DESC', 'LIMIT' => self::LIMIT]) as $r) {
-            $items[] = self::item('#' . $r['id'] . ' ' . $r['name'], 'Aberto ' . self::ago((string) $r['date']), TicketView::url((int) $r['id']));
+        foreach ($DB->request(['SELECT' => ['t.id', 't.name', 't.date'], 'FROM' => 'glpi_tickets AS t', 'WHERE' => $where, 'ORDER' => 't.date DESC', 'LIMIT' => 200]) as $r) {
+            $items[] = self::item('new:' . $r['id'], '#' . $r['id'] . ' ' . $r['name'], 'Aberto ' . self::ago((string) $r['date']), TicketView::url((int) $r['id']));
         }
         return ['key' => 'new', 'title' => 'Chamados novos sem atendente', 'icon' => 'ti-inbox', 'tone' => 'blue', 'count' => $count, 'items' => $items, 'more' => TicketsList::url()];
     }
@@ -371,9 +458,9 @@ final class NotificationsMenu
             if ((int) $r['users_id'] === $me) {
                 continue;
             }
-            $items[] = self::item('#' . $id . ' ' . $r['name'], TaskApproval::userName((int) $r['users_id']) . ' respondeu ' . self::ago((string) $r['date']), TicketView::url($id));
+            $items[] = self::item('r:' . $id . ':' . $r['date'], '#' . $id . ' ' . $r['name'], TaskApproval::userName((int) $r['users_id']) . ' respondeu ' . self::ago((string) $r['date']), TicketView::url($id));
         }
-        return ['key' => 'replies', 'title' => 'Respostas novas nos seus chamados', 'icon' => 'ti-message-dots', 'tone' => 'violet', 'count' => count($items), 'items' => array_slice($items, 0, self::LIMIT), 'more' => ''];
+        return ['key' => 'replies', 'title' => 'Respostas novas nos seus chamados', 'icon' => 'ti-message-dots', 'tone' => 'violet', 'count' => count($items), 'items' => $items, 'more' => ''];
     }
 
     /** Aprovacoes de chamado pedidas para mim. */
@@ -387,15 +474,15 @@ final class NotificationsMenu
         $items = [];
         $count = 0;
         foreach ($DB->request([
-            'SELECT'     => ['t.id', 't.name', 'v.submission_date', 'v.users_id'],
+            'SELECT'     => ['t.id', 't.name', 'v.id AS vid', 'v.submission_date', 'v.users_id'],
             'FROM'       => 'glpi_ticketvalidations AS v',
             'INNER JOIN' => ['glpi_tickets AS t' => ['ON' => ['v' => 'tickets_id', 't' => 'id']]],
             'WHERE'      => $where + ['t.is_deleted' => 0],
             'ORDER'      => 'v.submission_date DESC',
         ]) as $r) {
             $count++;
-            if (count($items) < self::LIMIT) {
-                $items[] = self::item('#' . $r['id'] . ' ' . $r['name'], 'Pedida por ' . TaskApproval::userName((int) $r['users_id']) . ' ' . self::ago((string) $r['submission_date']), TicketView::url((int) $r['id']));
+            {
+                $items[] = self::item('tv:' . $r['vid'], '#' . $r['id'] . ' ' . $r['name'], 'Pedida por ' . TaskApproval::userName((int) $r['users_id']) . ' ' . self::ago((string) $r['submission_date']), TicketView::url((int) $r['id']));
             }
         }
         return ['key' => 'ticket_approvals', 'title' => 'Chamados aguardando sua aprovação', 'icon' => 'ti-thumb-up', 'tone' => 'orange', 'count' => $count, 'items' => $items, 'more' => ''];
@@ -416,7 +503,7 @@ final class NotificationsMenu
         $items = [];
         $count = 0;
         foreach ($DB->request([
-            'SELECT'     => ['t.id', 't.name', 'p.name AS project', 'a.requested_by', 'a.requested_at'],
+            'SELECT'     => ['t.id', 't.name', 'p.name AS project', 'a.id AS aid', 'a.requested_by', 'a.requested_at'],
             'FROM'       => TaskApproval::TABLE . ' AS a',
             'INNER JOIN' => [
                 'glpi_projecttasks AS t' => ['ON' => ['a' => 'projecttasks_id', 't' => 'id']],
@@ -426,16 +513,16 @@ final class NotificationsMenu
             'ORDER'      => 'a.requested_at DESC',
         ]) as $r) {
             $count++;
-            if (count($items) < self::LIMIT) {
-                $items[] = self::item((string) $r['name'], $r['project'] . ' · encerrada por ' . TaskApproval::userName((int) $r['requested_by']) . ' ' . self::ago((string) $r['requested_at']), TaskForm::editUrl((int) $r['id']));
+            {
+                $items[] = self::item('ta:' . $r['aid'], (string) $r['name'], $r['project'] . ' · encerrada por ' . TaskApproval::userName((int) $r['requested_by']) . ' ' . self::ago((string) $r['requested_at']), TaskForm::editUrl((int) $r['id']));
             }
         }
         return ['key' => 'task_approvals', 'title' => 'Tarefas aguardando sua aprovação', 'icon' => 'ti-hourglass', 'tone' => 'purple', 'count' => $count, 'items' => $items, 'more' => MyTasks::url()];
     }
 
-    private static function item(string $title, string $sub, string $url): array
+    private static function item(string $key, string $title, string $sub, string $url): array
     {
-        return ['title' => $title, 'sub' => $sub, 'url' => $url];
+        return ['key' => mb_substr($key, 0, 190), 'title' => $title, 'sub' => $sub, 'url' => $url];
     }
 
     private static function ago(string $date): string

@@ -10,9 +10,6 @@ include '../../../inc/includes.php';
 Session::checkCentralAccess();
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
-$data = NotificationsMenu::data();
-// Abriu o sino: os avisos "voce foi adicionado" deixam de contar na bolinha.
-if (isset($_GET['seen'])) {
-    NotificationsMenu::markSeen();
-}
-echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+// seen=1: abriu o sino (some o numero); clear=1: botao Limpar.
+$mode = isset($_GET['clear']) ? 'clear' : (isset($_GET['seen']) ? 'seen' : '');
+echo json_encode(NotificationsMenu::data($mode), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

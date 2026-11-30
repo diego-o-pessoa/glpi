@@ -652,7 +652,22 @@
             panel.innerHTML = '';
             var head = el('div', 'ac-notif-head');
             head.appendChild(el('b', '', 'Notificações'));
-            head.appendChild(el('span', '', payload.total > 0 ? payload.total + ' pendente' + (payload.total === 1 ? '' : 's') : 'Tudo em dia'));
+            var pending = Number(payload.pending) || 0;
+            head.appendChild(el('span', 'ac-notif-sum', pending > 0 ? pending + ' pendente' + (pending === 1 ? '' : 's') : 'Tudo em dia'));
+            if (pending > 0) {
+                // Limpar: tira da lista o que esta aqui (volta se algo mudar).
+                var clear = el('button', 'ac-notif-clear');
+                clear.type = 'button';
+                clear.title = 'Limpar notificações';
+                clear.appendChild(icon('ti-checks'));
+                clear.appendChild(document.createTextNode(' Limpar'));
+                clear.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    clear.disabled = true;
+                    load('clear');
+                });
+                head.appendChild(clear);
+            }
             panel.appendChild(head);
             if (!payload.groups || !payload.groups.length) {
                 var empty = el('div', 'ac-notif-empty');
@@ -684,19 +699,22 @@
             });
         }
 
-        function load(seen) {
-            loaded = fetch(url + (seen ? '?seen=1' : ''), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+        // mode: '' (so le), 'seen' (abriu o sino) ou 'clear' (botao Limpar).
+        function load(mode) {
+            loaded = fetch(url + (mode ? '?' + mode + '=1' : ''), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
                 .then(function (r) { return r.ok ? r.json() : { total: 0, groups: [] }; })
                 .catch(function () { return { total: 0, groups: [] }; })
                 .then(function (payload) {
-                    if (seen) {
-                        // Os avisos abertos agora ja foram vistos: saem da contagem.
-                        (payload.groups || []).forEach(function (g) { if (g.key === 'feed') { payload.total -= g.count; } });
+                    // Numero no sino = o que ainda nao foi visto (some ao abrir).
+                    var total = Number(payload.total) || 0;
+                    var badge = bell.querySelector('.ac-count');
+                    if (total > 0) {
+                        if (!badge) { badge = el('span', 'ac-count'); bell.appendChild(badge); }
+                        badge.textContent = total > 99 ? '99+' : String(total);
+                    } else if (badge) {
+                        badge.remove();
                     }
-                    var dot = bell.querySelector('.ac-dot');
-                    if (payload.total > 0 && !dot) { bell.appendChild(el('span', 'ac-dot')); }
-                    if (payload.total === 0 && dot) { dot.remove(); }
-                    bell.title = payload.total > 0 ? payload.total + ' notificaç' + (payload.total === 1 ? 'ão' : 'ões') : 'Notificações';
+                    bell.title = total > 0 ? total + ' notificaç' + (total === 1 ? 'ão nova' : 'ões novas') : 'Notificações';
                     render(payload);
                     return payload;
                 });
@@ -710,7 +728,7 @@
             bell.setAttribute('aria-expanded', open ? 'true' : 'false');
             if (open) {
                 if (!loaded) { panel.appendChild(el('div', 'ac-notif-empty', 'Carregando…')); }
-                load(true); // sempre atualiza ao abrir (e marca os avisos como vistos)
+                load('seen'); // sempre atualiza ao abrir e marca como visto
             }
         });
         document.addEventListener('click', function (e) {
