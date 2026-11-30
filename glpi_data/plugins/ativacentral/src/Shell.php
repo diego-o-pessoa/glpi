@@ -211,6 +211,7 @@ final class Shell
             'section'   => Nav::SECTION_ICON,
             'badges'    => ['helpdesk' => $new],
             'newUrl'    => self::glpiUrl(Hubs::ticketSearchUrl(['status' => \Ticket::INCOMING])),
+            'notifUrl'  => NotificationsMenu::url(),
         ];
     }
 

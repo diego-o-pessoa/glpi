@@ -314,19 +314,8 @@
                 actions.appendChild(help);
             }
 
-            if (data.newUrl) {
-                var total = data.badges ? Number(data.badges.helpdesk) || 0 : 0;
-                var bell = el('a', 'ac-top-btn');
-                bell.href = data.newUrl;
-                bell.title = total > 0
-                    ? total + (total === 1 ? ' chamado novo aguardando atendimento' : ' chamados novos aguardando atendimento')
-                    : 'Nenhum chamado novo aguardando atendimento';
-                bell.setAttribute('aria-label', bell.title);
-                bell.appendChild(icon('ti-bell'));
-                if (total > 0) {
-                    bell.appendChild(el('span', 'ac-dot'));
-                }
-                actions.appendChild(bell);
+            if (data.notifUrl) {
+                actions.appendChild(notificationsBell(data.notifUrl));
             }
 
             var holder = userMenu.closest('.btn-group');
@@ -641,6 +630,96 @@
             }
         }
         cell.setAttribute('data-ac-branch', '1');
+    }
+
+    // Sino: mini menu com o que pede atencao (chamados novos, respostas,
+    // aprovacoes). Os dados vem de front/notifications.php.
+    function notificationsBell(url) {
+        var wrap = el('div', 'ac-notif');
+        var bell = el('button', 'ac-top-btn');
+        bell.type = 'button';
+        bell.title = 'Notificações';
+        bell.setAttribute('aria-label', 'Notificações');
+        bell.setAttribute('aria-expanded', 'false');
+        bell.appendChild(icon('ti-bell'));
+        var panel = el('div', 'ac-notif-panel');
+        panel.hidden = true;
+        wrap.appendChild(bell);
+        wrap.appendChild(panel);
+        var loaded = null;
+
+        function render(payload) {
+            panel.innerHTML = '';
+            var head = el('div', 'ac-notif-head');
+            head.appendChild(el('b', '', 'Notificações'));
+            head.appendChild(el('span', '', payload.total > 0 ? payload.total + ' pendente' + (payload.total === 1 ? '' : 's') : 'Tudo em dia'));
+            panel.appendChild(head);
+            if (!payload.groups || !payload.groups.length) {
+                var empty = el('div', 'ac-notif-empty');
+                empty.appendChild(icon('ti-circle-check'));
+                empty.appendChild(el('span', '', 'Nada pedindo sua atenção agora.'));
+                panel.appendChild(empty);
+                return;
+            }
+            payload.groups.forEach(function (g) {
+                var sec = el('div', 'ac-notif-group');
+                var title = el('div', 'ac-notif-title is-' + g.tone);
+                title.appendChild(icon(g.icon));
+                title.appendChild(el('span', '', g.title));
+                title.appendChild(el('em', '', String(g.count)));
+                sec.appendChild(title);
+                (g.items || []).forEach(function (it) {
+                    var a = el('a', 'ac-notif-item');
+                    a.href = it.url;
+                    a.appendChild(el('b', '', it.title));
+                    if (it.sub) { a.appendChild(el('small', '', it.sub)); }
+                    sec.appendChild(a);
+                });
+                if (g.more && g.count > (g.items || []).length) {
+                    var more = el('a', 'ac-notif-more', 'Ver todos');
+                    more.href = g.more;
+                    sec.appendChild(more);
+                }
+                panel.appendChild(sec);
+            });
+        }
+
+        function load() {
+            loaded = fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+                .then(function (r) { return r.ok ? r.json() : { total: 0, groups: [] }; })
+                .catch(function () { return { total: 0, groups: [] }; })
+                .then(function (payload) {
+                    var dot = bell.querySelector('.ac-dot');
+                    if (payload.total > 0 && !dot) { bell.appendChild(el('span', 'ac-dot')); }
+                    if (payload.total === 0 && dot) { dot.remove(); }
+                    bell.title = payload.total > 0 ? payload.total + ' notificaç' + (payload.total === 1 ? 'ão' : 'ões') : 'Notificações';
+                    render(payload);
+                    return payload;
+                });
+            return loaded;
+        }
+
+        bell.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var open = panel.hidden;
+            panel.hidden = !open;
+            bell.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (open) {
+                if (!loaded) { panel.appendChild(el('div', 'ac-notif-empty', 'Carregando…')); }
+                load(); // sempre atualiza ao abrir
+            }
+        });
+        document.addEventListener('click', function (e) {
+            if (!panel.hidden && !wrap.contains(e.target)) {
+                panel.hidden = true;
+                bell.setAttribute('aria-expanded', 'false');
+            }
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') { panel.hidden = true; }
+        });
+        load(); // bolinha vermelha ao abrir a pagina
+        return wrap;
     }
 
     function rowTicketId(row) {
