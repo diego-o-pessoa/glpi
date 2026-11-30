@@ -1,6 +1,6 @@
 {# Tela simplificada "Novo projeto" do Ativa Central. #}
 <link rel="stylesheet" type="text/css" href="{{ css_url }}">
-<div class="ac-app ac-pnew">
+<div class="ac-app ac-pnew is-compact">
     <div class="ac-head">
         <div>
             <div class="ac-eyebrow">Ativa Central · Projetos</div>
@@ -8,7 +8,9 @@
             <div class="ac-subtitle">Preencha o básico e escolha se o projeto já começa com as fases e tarefas do modelo.</div>
         </div>
         <div class="ac-actions">
-            <a class="ac-btn" href="{{ back }}"><i class="ti ti-arrow-left"></i> Voltar</a>
+            {# Botoes no topo: a tela cabe sem rolar ate o fim para criar. #}
+            <a class="ac-btn" href="{{ back }}"><i class="ti ti-arrow-left"></i> Cancelar</a>
+            <button type="submit" form="ac-pnew-form" class="ac-btn is-primary"><i class="ti ti-check"></i> Criar projeto</button>
         </div>
     </div>
 
@@ -16,7 +18,7 @@
         <div class="ac-pnew-error"><i class="ti ti-alert-circle"></i> {{ error }}</div>
     {% endif %}
 
-    <form method="post" action="{{ action }}" class="ac-tform-form" autocomplete="off">
+    <form method="post" action="{{ action }}" class="ac-tform-form" autocomplete="off" id="ac-pnew-form">
         <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
         {# Modelo do projeto: 3 opcoes; "Escolher fases" abre as fases com animacao. #}
         <section class="ac-panel ac-pnew-card">
@@ -119,6 +121,8 @@
                 <input type="text" name="name" value="{{ name }}" class="ac-pnew-input" required maxlength="255" placeholder="Ex.: Implantação do GLPI" autofocus>
             </label>
 
+            {# Prioridade e Tipo lado a lado (tela compacta). #}
+            <div class="ac-pnew-row2">
             <div class="ac-pnew-field">
                 <span class="ac-pnew-label">Prioridade</span>
                 <div class="ac-pnew-prio">
@@ -134,6 +138,7 @@
             <div class="ac-pnew-field">
                 <span class="ac-pnew-label">Tipo</span>
                 <div class="ac-pnew-glpi">{{ type_html|raw }}</div>
+            </div>
             </div>
 
             <div class="ac-pnew-field">
@@ -177,10 +182,7 @@
                 <div class="ac-pnew-hint">Opcional. Quem estiver na equipe vê o projeto no portal.</div>
             </section>
 
-            <div class="ac-pnew-submit">
-                <a class="ac-btn" href="{{ back }}">Cancelar</a>
-                <button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> Criar projeto</button>
-            </div>
+
         </div>
         </div>
     </form>

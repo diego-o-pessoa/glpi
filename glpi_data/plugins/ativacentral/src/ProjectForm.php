@@ -110,7 +110,7 @@ final class ProjectForm
                 'value'           => (string) ($old['content'] ?? ''),
                 'enable_richtext' => true,
                 'enable_images'   => false,
-                'rows'            => 8,
+                'rows'            => 4,
                 'display'         => false,
             ]),
         ];
