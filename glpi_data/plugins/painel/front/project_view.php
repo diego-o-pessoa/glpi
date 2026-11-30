@@ -237,7 +237,7 @@ $client_payload = painel_project_client_payload($project);
         .tree-text { min-width: 0; }
         .tree-name { font-size: 14px; font-weight: 600; color: #1a2340; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
         .tree-type { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #eef1f8; color: #64708f; }
-        .tree-mine { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(139, 108, 246, 0.14); color: #7c3aed; }
+        .tree-mine { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(37, 99, 235, 0.1); color: #1d4ed8; }
         .tree-notes-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(74, 108, 247, 0.1); color: #3c5ce8; }
         .tree-notes-pill.is-empty { display: none; }
 
@@ -969,16 +969,12 @@ $client_payload = painel_project_client_payload($project);
             st.className = 'tree-state kind-' + (phase ? (task.done ? 'done' : 'todo') : task.kind);
             st.textContent = phase ? (task.done ? 'Principal concluída' : 'Principal · ' + task.percent + '%') : task.kind_label;
             badgesEl.appendChild(st);
-            if (task.type) {
-                const tp = document.createElement('span');
-                tp.className = 'tree-type';
-                tp.textContent = task.type;
-                badgesEl.appendChild(tp);
-            }
+            // Tipo (Tarefa, Reuniao...) vai para a linha de baixo, com o prazo.
             if (canEdit && !phase) {
                 const mn = document.createElement('span');
                 mn.className = 'tree-mine';
-                mn.textContent = 'Minha tarefa';
+                mn.innerHTML = '<i class="fa-solid fa-user-check"></i>';
+                mn.appendChild(document.createTextNode(' Minha tarefa'));
                 badgesEl.appendChild(mn);
             }
 
@@ -991,6 +987,7 @@ $client_payload = painel_project_client_payload($project);
             if (task.due_tone === 'late') dChip.style.color = '#dc2626';
             metaEl.appendChild(dChip);
             metaEl.appendChild(chip('fa-regular fa-user', (task.assignees && task.assignees.length) ? task.assignees.join(', ') : 'Sem responsável'));
+            if (task.type) metaEl.appendChild(chip('fa-solid fa-tag', task.type));
 
             // Status: so tarefas (fase e calculada) e so as do proprio usuario.
             const approver = !!projectData.can_approve && task.kind === 'approval';
