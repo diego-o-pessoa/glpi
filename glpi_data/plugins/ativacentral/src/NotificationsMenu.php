@@ -46,6 +46,7 @@ final class NotificationsMenu
             static fn () => self::ticketApprovals($me),
             static fn () => self::lateTickets($me),
             static fn () => self::myTasksDue($me),
+            static fn () => self::approvedTasks($me),
             static fn () => self::newReplies($me),
             static fn () => self::feed($me),
             static fn () => self::machineAlerts(),
@@ -368,6 +369,32 @@ final class NotificationsMenu
             }
         }
         return ['key' => 'tasks_due', 'title' => 'Suas tarefas para resolver', 'icon' => 'ti-calendar-due', 'tone' => 'orange', 'count' => $count, 'items' => $items, 'more' => MyTasks::url()];
+    }
+
+    /** Minhas tarefas aprovadas pelo gerente nos ultimos 7 dias. */
+    private static function approvedTasks(int $me): ?array
+    {
+        global $DB;
+        if (!$DB->tableExists(TaskApproval::TABLE)) {
+            return null;
+        }
+        $items = [];
+        foreach ($DB->request([
+            'SELECT'     => ['a.id AS aid', 't.id', 't.name', 'p.name AS project', 'a.decided_by', 'a.decided_at'],
+            'FROM'       => TaskApproval::TABLE . ' AS a',
+            'INNER JOIN' => [
+                'glpi_projecttasks AS t' => ['ON' => ['a' => 'projecttasks_id', 't' => 'id']],
+                'glpi_projects AS p'     => ['ON' => ['t' => 'projects_id', 'p' => 'id']],
+            ],
+            'WHERE'      => [
+                'a.status' => 'approved', 'a.requested_by' => $me, 'NOT' => ['a.decided_by' => $me],
+                'a.decided_at' => ['>=', date('Y-m-d H:i:s', strtotime('-7 days'))], 't.is_deleted' => 0,
+            ],
+            'ORDER'      => 'a.decided_at DESC',
+        ]) as $r) {
+            $items[] = self::item('apr:' . $r['aid'], (string) $r['name'], $r['project'] . ' · aprovada por ' . TaskApproval::userName((int) $r['decided_by']) . ' ' . self::ago((string) $r['decided_at']), TaskForm::editUrl((int) $r['id']));
+        }
+        return ['key' => 'approved', 'title' => 'Suas tarefas aprovadas', 'icon' => 'ti-circle-check', 'tone' => 'green', 'count' => count($items), 'items' => $items, 'more' => MyTasks::url()];
     }
 
     /** Alertas das maquinas (so para quem ve os paineis do Guardian/Updater). */

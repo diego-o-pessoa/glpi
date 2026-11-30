@@ -305,54 +305,21 @@ final class Projects
      */
     private static function myTasksStats(array $states): array
     {
-        global $DB;
-
         if (!ProjectTask::canView()) {
             return ['value' => 0, 'total' => 0, 'progress' => 0];
         }
-
-        $me = (int) Session::getLoginUserID();
-        $myGroups = array_values(array_filter(array_map('intval', (array) ($_SESSION['glpigroups'] ?? []))));
-        $teamMatch = [['itemtype' => 'User', 'items_id' => $me]];
-        if ($myGroups !== []) {
-            $teamMatch[] = ['itemtype' => 'Group', 'items_id' => $myGroups];
-        }
-
-        $where = [
-            'glpi_projecttasks.is_deleted'  => 0,
-            'glpi_projecttasks.is_template' => 0,
-            // So tarefas em que a pessoa esta na equipe (quem criou nao conta).
-            'OR' => [
-                [
-                    'glpi_projecttasks.id' => new QuerySubQuery([
-                        'SELECT' => 'projecttasks_id',
-                        'FROM'   => 'glpi_projecttaskteams',
-                        'WHERE'  => ['OR' => $teamMatch],
-                    ]),
-                ],
-            ],
-        ];
-        $entities = getEntitiesRestrictCriteria('glpi_projecttasks', '', '', true);
-        if ($entities !== []) {
-            $where = [$where, $entities];
-        }
-
+        // Mesma conta da tela Minhas tarefas: so tarefas comuns (sem as
+        // principais), em que a pessoa esta na equipe. Pendente = nao
+        // concluida e nao aguardando aprovacao do gerente.
         $total = 0;
         $open = 0;
-        $iterator = $DB->request([
-            'SELECT' => ['percent_done', 'projectstates_id'],
-            'FROM'   => 'glpi_projecttasks',
-            'WHERE'  => $where,
-        ]);
-        foreach ($iterator as $row) {
-            $total++;
-            $sid = (int) $row['projectstates_id'];
-            $finished = !empty($states[$sid]['is_finished']) || (int) $row['percent_done'] >= 100;
-            if (!$finished) {
-                $open++;
+        foreach (MyTasks::data()['tasks'] as $task) {
+            if (empty($task['mine']) || $task['kind'] === 'cancelled') {
+                continue;
             }
+            $total++;
+            $open += ($task['kind'] === 'todo' || $task['kind'] === 'running') ? 1 : 0;
         }
-
         return [
             'value'    => $open,
             'total'    => $total,
