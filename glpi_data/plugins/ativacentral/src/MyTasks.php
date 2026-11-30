@@ -48,12 +48,15 @@ final class MyTasks
             $mineIds[(int) $r['projecttasks_id']] = true;
         }
 
+        // Minha tarefa = estou na equipe dela (eu ou um grupo meu). Quem so criou
+        // a tarefa (o gestor, ao montar o projeto) nao a recebe como dele.
+        // Projetos em que sou o responsavel entram na visao "Sou responsavel".
         $where = [
             't.is_deleted'  => 0,
             't.is_template' => 0,
             'p.is_deleted'  => 0,
             'OR'            => array_filter([
-                ['t.users_id' => $me],
+                ['p.users_id' => $me],
                 $mineIds !== [] ? ['t.id' => array_keys($mineIds)] : null,
             ]),
         ];
@@ -65,7 +68,7 @@ final class MyTasks
         $rows = iterator_to_array($DB->request([
             'SELECT'     => [
                 't.id', 't.name', 't.projects_id', 't.projectstates_id', 't.percent_done',
-                't.plan_start_date', 't.plan_end_date', 't.real_end_date', 'p.name AS project',
+                't.plan_start_date', 't.plan_end_date', 't.real_end_date', 'p.name AS project', 'p.users_id AS manager',
             ],
             'FROM'       => 'glpi_projecttasks AS t',
             'INNER JOIN' => ['glpi_projects AS p' => ['ON' => ['t' => 'projects_id', 'p' => 'id']]],
@@ -85,10 +88,23 @@ final class MyTasks
             }
         }
 
+        // Quem esta em cada tarefa (para a visao do gestor).
+        $people = [];
+        if ($rows !== []) {
+            foreach ($DB->request(['SELECT' => ['projecttasks_id', 'itemtype', 'items_id'], 'FROM' => 'glpi_projecttaskteams', 'WHERE' => ['projecttasks_id' => array_column($rows, 'id')]]) as $m) {
+                $name = $m['itemtype'] === 'User' ? TaskApproval::userName((int) $m['items_id'])
+                    : ($m['itemtype'] === 'Group' ? (string) \Group::getFriendlyNameById((int) $m['items_id']) : '');
+                if ($name !== '') {
+                    $people[(int) $m['projecttasks_id']][] = $name;
+                }
+            }
+        }
+
         $today = date('Y-m-d');
         $soon = date('Y-m-d', strtotime('+3 days'));
         $tasks = [];
         $counts = ['open' => 0, 'late' => 0, 'done' => 0, 'all' => 0];
+        $managedCount = 0;
         foreach ($rows as $row) {
             $id = (int) $row['id'];
             if (isset($parents[$id])) {
@@ -102,11 +118,19 @@ final class MyTasks
             if ($open && $end !== '') {
                 $due = $end < $today ? 'late' : ($end <= $soon ? 'soon' : '');
             }
-            $counts['all']++;
-            $counts['open'] += $open ? 1 : 0;
-            $counts['late'] += $due === 'late' ? 1 : 0;
-            $counts['done'] += $kind === 'done' ? 1 : 0;
+            $mine = isset($mineIds[$id]);
+            $managed = (int) $row['manager'] === $me;
+            $managedCount += $managed ? 1 : 0;
+            if ($mine) {
+                $counts['all']++;
+                $counts['open'] += $open ? 1 : 0;
+                $counts['late'] += $due === 'late' ? 1 : 0;
+                $counts['done'] += $kind === 'done' ? 1 : 0;
+            }
             $tasks[] = [
+                'mine'        => $mine,
+                'managed'     => $managed,
+                'people'      => implode(', ', array_unique($people[$id] ?? [])),
                 'id'          => $id,
                 'name'        => (string) ($row['name'] ?: 'Tarefa #' . $id),
                 'project'     => (string) ($row['project'] ?: 'Projeto #' . $row['projects_id']),
@@ -135,6 +159,7 @@ final class MyTasks
             'back'    => Shell::url('/front/projects.php'),
             'tasks'   => $tasks,
             'counts'  => $counts,
+            'managed_count' => $managedCount,
         ];
     }
 

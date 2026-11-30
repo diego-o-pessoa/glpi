@@ -14,6 +14,13 @@
 
     <div class="ac-panel ac-sup-list">
         <div class="ac-sup-toolbar ac-mt-toolbar">
+            {% if managed_count > 0 %}
+                {# Visao: minhas tarefas (estou na equipe) ou dos projetos que sou responsavel. #}
+                <div class="ac-mt-scope">
+                    <button type="button" data-scope="mine" class="is-active"><i class="ti ti-user-check"></i> Minhas tarefas</button>
+                    <button type="button" data-scope="managed"><i class="ti ti-user-star"></i> Sou responsável <em>{{ managed_count }}</em></button>
+                </div>
+            {% endif %}
             <div class="ac-mt-filters">
                 <button type="button" data-filter="open" class="is-active">Abertas <em>{{ counts.open }}</em></button>
                 <button type="button" data-filter="late" class="{{ counts.late ? 'is-late' : '' }}">Atrasadas <em>{{ counts.late }}</em></button>
@@ -33,12 +40,13 @@
                 <div class="ac-mt-row ac-mt-head"><span>Tarefa</span><span>Status</span><span>Andamento</span><span>Prazo</span><span></span></div>
                 {% for t in tasks %}
                     <a class="ac-mt-row" href="{{ t.url }}" data-open="{{ t.open ? 1 : 0 }}" data-kind="{{ t.kind }}" data-due="{{ t.due }}"
-                       data-search="{{ (t.name ~ ' ' ~ t.project)|lower }}">
+                       data-mine="{{ t.mine ? 1 : 0 }}" data-managed="{{ t.managed ? 1 : 0 }}"
+                       data-search="{{ (t.name ~ ' ' ~ t.project ~ ' ' ~ t.people)|lower }}">
                         <div class="ac-mt-main">
                             <i class="ti {{ {'done': 'ti-circle-check-filled', 'running': 'ti-circle-half-2', 'approval': 'ti-hourglass', 'cancelled': 'ti-circle-x'}[t.kind] ?? 'ti-circle' }} ac-mt-icon kind-{{ t.kind }}"></i>
                             <div>
                                 <b>{{ t.name }}</b>
-                                <small><i class="ti ti-briefcase"></i> {{ t.project }}</small>
+                                <small><i class="ti ti-briefcase"></i> {{ t.project }}<span class="ac-mt-people" title="Quem está na tarefa"> · <i class="ti ti-users"></i> {{ t.people ?: 'Ninguém na tarefa' }}</span></small>
                             </div>
                         </div>
                         <div><span class="ac-ptask-state kind-{{ t.kind }}">{{ t.state }}</span></div>
@@ -67,26 +75,45 @@
         var rows = Array.prototype.slice.call(document.querySelectorAll('.ac-mt-list a.ac-mt-row'));
         var search = document.getElementById('ac-mt-search');
         var none = document.getElementById('ac-mt-none');
+        var list = document.querySelector('.ac-mt-list');
         var filter = 'open';
-        function match(r) {
-            if (filter === 'open') { return r.getAttribute('data-open') === '1'; }
-            if (filter === 'late') { return r.getAttribute('data-due') === 'late'; }
-            if (filter === 'done') { return r.getAttribute('data-kind') === 'done'; }
+        var scope = 'mine';
+        function inScope(r) { return r.getAttribute(scope === 'mine' ? 'data-mine' : 'data-managed') === '1'; }
+        function match(r, f) {
+            if (f === 'open') { return r.getAttribute('data-open') === '1'; }
+            if (f === 'late') { return r.getAttribute('data-due') === 'late'; }
+            if (f === 'done') { return r.getAttribute('data-kind') === 'done'; }
             return true;
         }
         function apply() {
             var q = (search && search.value || '').trim().toLowerCase();
             var shown = 0;
             rows.forEach(function (r) {
-                var ok = match(r) && (!q || r.getAttribute('data-search').indexOf(q) !== -1);
+                var ok = inScope(r) && match(r, filter) && (!q || r.getAttribute('data-search').indexOf(q) !== -1);
                 r.hidden = !ok;
                 shown += ok ? 1 : 0;
             });
-            if (none) { none.hidden = shown > 0; }
-            document.querySelectorAll('.ac-mt-filters button').forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-filter') === filter); });
+            // Contagem de cada filtro dentro da visao escolhida.
+            document.querySelectorAll('.ac-mt-filters button').forEach(function (b) {
+                var f = b.getAttribute('data-filter');
+                var n = rows.filter(function (r) { return inScope(r) && match(r, f); }).length;
+                b.querySelector('em').textContent = n;
+                b.classList.toggle('is-active', f === filter);
+                if (f === 'late') { b.classList.toggle('is-late', n > 0); }
+            });
+            document.querySelectorAll('.ac-mt-scope button').forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-scope') === scope); });
+            if (list) { list.classList.toggle('is-managed', scope === 'managed'); }
+            if (none) {
+                none.hidden = shown > 0;
+                none.querySelector('b').textContent = scope === 'mine' && !rows.some(inScope) ? 'Nenhuma tarefa sua' : 'Nada encontrado';
+                none.querySelector('span').textContent = scope === 'mine' && !rows.some(inScope) ? 'Quando o gestor colocar você numa tarefa, ela aparece aqui.' : 'Tente outro filtro ou termo.';
+            }
         }
         document.querySelectorAll('.ac-mt-filters button').forEach(function (b) {
             b.addEventListener('click', function () { filter = b.getAttribute('data-filter'); apply(); });
+        });
+        document.querySelectorAll('.ac-mt-scope button').forEach(function (b) {
+            b.addEventListener('click', function () { scope = b.getAttribute('data-scope'); filter = 'open'; apply(); });
         });
         if (search) { search.addEventListener('input', apply); }
         apply();

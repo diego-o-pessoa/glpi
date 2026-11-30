@@ -321,8 +321,8 @@ final class Projects
         $where = [
             'glpi_projecttasks.is_deleted'  => 0,
             'glpi_projecttasks.is_template' => 0,
+            // So tarefas em que a pessoa esta na equipe (quem criou nao conta).
             'OR' => [
-                ['glpi_projecttasks.users_id' => $me],
                 [
                     'glpi_projecttasks.id' => new QuerySubQuery([
                         'SELECT' => 'projecttasks_id',

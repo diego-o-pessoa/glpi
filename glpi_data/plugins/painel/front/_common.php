@@ -939,7 +939,9 @@ if (!function_exists('painel_project_detail')) {
             }
 
             $assignees = [];
-            $isMine = ((int) $t['users_id'] === $uid);
+            // Minha = estou na equipe da tarefa (abaixo); quem so criou a tarefa
+            // (o gestor, ao montar o projeto) nao a recebe como dele.
+            $isMine = false;
             // Pessoas = so a equipe marcada na tarefa (o responsavel nao entra), como no Super-Admin.
             foreach ($taskTeams[$tid] ?? [] as $m) {
                 if ($m['type'] === 'User') {

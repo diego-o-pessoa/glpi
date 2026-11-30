@@ -348,7 +348,8 @@ final class NotificationsMenu
             'is_deleted' => 0, 'is_template' => 0,
             'plan_end_date' => ['<', date('Y-m-d', strtotime('+3 days')) . ' 00:00:00'],
             'NOT' => ['plan_end_date' => null],
-            'OR' => array_filter([['users_id' => $me], $ids !== [] ? ['id' => array_keys($ids)] : null]),
+            // So tarefas em que a pessoa esta na equipe (quem criou nao conta).
+            'id' => $ids !== [] ? array_keys($ids) : [0],
         ];
         $parents = [];
         foreach ($DB->request(['SELECT' => 'projecttasks_id', 'DISTINCT' => true, 'FROM' => 'glpi_projecttasks', 'WHERE' => ['is_deleted' => 0, 'projecttasks_id' => ['>', 0]]]) as $r) {
