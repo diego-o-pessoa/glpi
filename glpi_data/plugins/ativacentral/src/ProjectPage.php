@@ -95,7 +95,11 @@ final class ProjectPage
         }
 
         if ($tab === 'tasks') {
-            return $data + ProjectTasksView::data($project);
+            return $data + ProjectTasksView::data($project) + [
+                'blueprint_phases' => ProjectBlueprint::phases($project),
+                'blueprint_action' => self::url($id, 'tasks'),
+                'blueprint_csrf'   => Session::getNewCSRFToken(),
+            ];
         }
         if ($tab === 'team') {
             return $data + ProjectTeamView::data($project);

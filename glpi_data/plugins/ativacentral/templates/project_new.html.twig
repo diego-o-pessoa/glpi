@@ -85,6 +85,35 @@
                 <div class="ac-pnew-hint">Opcional. Quem estiver na equipe vê o projeto no portal.</div>
             </section>
 
+            <section class="ac-panel ac-pnew-card">
+                <h2 class="ac-pnew-title"><i class="ti ti-template"></i> Modelo do projeto</h2>
+                <div class="ac-bp-opts">
+                    <label class="ac-bp-opt"><input type="radio" name="blueprint" value="full" {{ blueprint == 'full' ? 'checked' : '' }}><span><b>Projeto padrão</b><small>Todas as fases e tarefas já preenchidas</small></span></label>
+                    <label class="ac-bp-opt"><input type="radio" name="blueprint" value="custom" {{ blueprint == 'custom' ? 'checked' : '' }}><span><b>Escolher fases</b><small>Só as fases que você marcar</small></span></label>
+                    <label class="ac-bp-opt"><input type="radio" name="blueprint" value="none" {{ blueprint == 'none' ? 'checked' : '' }}><span><b>Em branco</b><small>Sem tarefas; você cria depois</small></span></label>
+                </div>
+                <div class="ac-bp-phases" id="ac-bp-phases">
+                    {% for ph in blueprint_phases %}
+                        <label class="ac-bp-phase">
+                            <input type="checkbox" name="blueprint_phases[]" value="{{ ph.key }}" {{ blueprint != 'custom' or ph.key in blueprint_selected ? 'checked' : '' }}>
+                            <span><b><i class="ti ti-star"></i> {{ ph.name }}</b><small>{{ ph.tasks|join(' · ') }}</small></span>
+                        </label>
+                    {% endfor %}
+                </div>
+            </section>
+            <script>
+                (function () {
+                    var box = document.getElementById('ac-bp-phases');
+                    function sync() {
+                        var mode = (document.querySelector('input[name="blueprint"]:checked') || {}).value;
+                        box.hidden = mode === 'none';
+                        box.querySelectorAll('input').forEach(function (c) { c.disabled = mode !== 'custom'; if (mode === 'full') { c.checked = true; } });
+                    }
+                    document.querySelectorAll('input[name="blueprint"]').forEach(function (r) { r.addEventListener('change', sync); });
+                    sync();
+                })();
+            </script>
+
             <div class="ac-pnew-submit">
                 <a class="ac-btn" href="{{ back }}">Cancelar</a>
                 <button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> Criar projeto</button>

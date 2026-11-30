@@ -40,6 +40,20 @@ if (!isset(ProjectPage::TABS[$tab])) {
 $message = '';
 $error = '';
 $old = [];
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['blueprint_add'])) {
+    // Aba Tarefas: trazer fases (com as tarefas) do modelo padrao.
+    if (!ProjectTask::canCreate() || !$project->can($id, UPDATE)) {
+        throw new AccessDeniedHttpException();
+    }
+    $keys = GlpiPlugin\Ativacentral\ProjectBlueprint::keysFrom(['blueprint' => 'custom'] + $_POST);
+    $created = $keys !== [] ? GlpiPlugin\Ativacentral\ProjectBlueprint::apply($project, $keys) : 0;
+    Session::addMessageAfterRedirect(
+        $created > 0 ? ($created === 1 ? 'Fase adicionada com as tarefas do modelo.' : $created . ' fases adicionadas com as tarefas do modelo.') : 'Nenhuma fase adicionada (escolha uma fase que o projeto ainda não tenha).',
+        false,
+        $created > 0 ? INFO : WARNING
+    );
+    Html::redirect(ProjectPage::url($id, 'tasks'));
+}
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['team_action'])) {
     // Aba Equipe: adicionar/remover membros.
     try {

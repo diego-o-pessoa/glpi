@@ -71,6 +71,9 @@ final class ProjectForm
 
         return [
             'error'      => $error,
+            'blueprint'  => (string) ($old['blueprint'] ?? 'full'),
+            'blueprint_selected' => array_map('strval', (array) ($old['blueprint_phases'] ?? [])),
+            'blueprint_phases'   => ProjectBlueprint::phases(),
             'action'     => Shell::url('/front/project.new.php'),
             'back'       => Shell::url('/front/projects.php'),
             'csrf'       => Session::getNewCSRFToken(),
@@ -172,6 +175,13 @@ final class ProjectForm
                     $steps[] = sprintf('equipe %s#%d %.1fs', $itemtype, $itemId, microtime(true) - $started);
                 }
             }
+        }
+        // Modelo padrao: fases e tarefas ja preenchidas (completo ou so as escolhidas).
+        $phases = ProjectBlueprint::keysFrom($input);
+        if ($phases !== [] && $project->getFromDB((int) $id)) {
+            $started = microtime(true);
+            ProjectBlueprint::apply($project, $phases);
+            $steps[] = sprintf('modelo %.1fs', microtime(true) - $started);
         }
         $total = microtime(true) - $clock;
         if ($total >= 2.0) {

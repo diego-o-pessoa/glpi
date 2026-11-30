@@ -3805,3 +3805,19 @@ a.ac-mt-row:hover { background: rgba(var(--ac-blue-rgb), 0.04); color: var(--ac-
 /* Aba Equipe: a lista de selecao nao pode ser cortada pelo painel */
 .ac-ptasks.ac-pteam { overflow: visible; }
 .ac-pteam-add .ac-pnew-glpi .select2-container { width: 100% !important; }
+
+/* Modelo de projeto padrao */
+.ac-bp-opts { display: flex; flex-direction: column; gap: 6px; }
+.ac-bp-opt, .ac-bp-phase { display: flex; align-items: flex-start; gap: 10px; padding: 9px 11px; border: 1px solid var(--ac-line); border-radius: 10px; cursor: pointer; }
+.ac-bp-opt:has(input:checked) { border-color: var(--ac-blue); background: rgba(var(--ac-blue-rgb), 0.06); }
+.ac-bp-opt input, .ac-bp-phase input { margin-top: 3px; }
+.ac-bp-opt b, .ac-bp-phase b { display: block; font-size: 13.5px; color: var(--ac-ink); }
+.ac-bp-opt small, .ac-bp-phase small { display: block; font-size: 12px; color: var(--ac-muted); line-height: 1.4; }
+.ac-bp-phases { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.ac-bp-phases[hidden] { display: none; }
+.ac-bp-phase:has(input:disabled) { opacity: .85; cursor: default; }
+.ac-bp-phase b i { color: var(--ac-blue); }
+.ac-bp-add { padding: 12px 18px; border-bottom: 1px solid var(--ac-line); background: rgba(var(--ac-blue-rgb), 0.03); }
+.ac-bp-add[hidden] { display: none; }
+.ac-bp-add form { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.ac-bp-add .ac-bp-phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin: 0; }

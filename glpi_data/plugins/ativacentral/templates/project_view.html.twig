@@ -103,10 +103,36 @@
                                 <button type="button" class="ac-btn is-small" id="ac-ptask-collapse"><i class="ti ti-fold"></i> Recolher</button>
                             {% endif %}
                             {% if add_task_url %}
+                                <button type="button" class="ac-btn" id="ac-bp-open"><i class="ti ti-template"></i> Adicionar do modelo</button>
                                 <a href="{{ add_task_url }}" class="ac-btn is-primary"><i class="ti ti-plus"></i> Adicionar tarefa</a>
                             {% endif %}
                         </div>
                     </div>
+                    {% if add_task_url %}
+                        <div class="ac-bp-add" id="ac-bp-add" hidden>
+                            <form method="post" action="{{ blueprint_action }}">
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ blueprint_csrf }}">
+                                <input type="hidden" name="blueprint_add" value="1">
+                                <div class="ac-pnew-hint">Escolha as fases do projeto padrão. Cada fase vem com as tarefas dela, tipo e descrição já preenchidos.</div>
+                                <div class="ac-bp-phases">
+                                    {% for ph in blueprint_phases %}
+                                        <label class="ac-bp-phase">
+                                            <input type="checkbox" name="blueprint_phases[]" value="{{ ph.key }}" {{ ph.exists ? 'disabled' : 'checked' }}>
+                                            <span><b><i class="ti ti-star"></i> {{ ph.name }}{% if ph.exists %} <em class="ac-pnew-hint">(já existe)</em>{% endif %}</b><small>{{ ph.tasks|join(' · ') }}</small></span>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                                <div><button class="ac-btn is-primary"><i class="ti ti-plus"></i> Adicionar fases escolhidas</button></div>
+                            </form>
+                        </div>
+                        <script>
+                            (function () {
+                                var btn = document.getElementById('ac-bp-open');
+                                var box = document.getElementById('ac-bp-add');
+                                if (btn && box) { btn.addEventListener('click', function () { box.hidden = !box.hidden; }); }
+                            })();
+                        </script>
+                    {% endif %}
                     {% if tasks is empty %}
                         <div class="ac-ptasks-empty">
                             <i class="ti ti-list-details"></i>
