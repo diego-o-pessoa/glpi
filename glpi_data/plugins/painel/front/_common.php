@@ -1078,9 +1078,15 @@ if (!function_exists('painel_project_detail')) {
         unset($root);
 
         // Resumo do usuario: tarefas pendentes dele (sem fases e canceladas) e proximo prazo.
+        $myAwaiting = 0;
         foreach ($nodes as $node) {
-            // Encerrada e aguardando o gestor: ja nao e pendencia de quem fez.
-            if (!$node['mine'] || !empty($node['children']) || $node['done'] || $node['kind'] === 'cancelled' || $node['kind'] === 'approval') {
+            // Encerrada e aguardando o gestor: nao e pendencia de quem fez, mas
+            // tambem ainda nao esta concluida (conta a parte no aviso).
+            if ($node['mine'] && empty($node['children']) && $node['kind'] === 'approval') {
+                $myAwaiting++;
+                continue;
+            }
+            if (!$node['mine'] || !empty($node['children']) || $node['done'] || $node['kind'] === 'cancelled') {
                 continue;
             }
             $myPending++;
@@ -1089,6 +1095,7 @@ if (!function_exists('painel_project_detail')) {
             }
         }
         $project['my_pending'] = $myPending;
+        $project['my_awaiting'] = $myAwaiting;
         $project['my_next_due'] = $myNextDue !== '' ? painel_format_date($myNextDue) : '';
         $project['my_next_due_late'] = $myNextDue !== '' && $myNextDue < $today;
 

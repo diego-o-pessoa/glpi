@@ -20,6 +20,7 @@ function painel_task_icon(array $node): array
     return match ($node['kind'] ?? 'todo') {
         'done'      => ['is-done', 'fa-circle-check'],
         'running'   => ['is-running', 'fa-circle-half-stroke'],
+        'approval'  => ['is-approval', 'fa-hourglass-half'],
         'cancelled' => ['is-cancelled', 'fa-circle-xmark'],
         default     => ['', 'fa-circle'],
     };
@@ -330,6 +331,8 @@ $client_payload = painel_project_client_payload($project);
         /* Lista de tarefas: status, avatares e prazos */
         .tree-row.is-mine { box-shadow: inset 3px 0 0 #8b6cf6; }
         .tree-icon.is-running { color: #f59f32; }
+        .tree-icon.is-approval { color: #8b5cf6; }
+        .my-banner.is-approval { background: rgba(139, 92, 246, 0.1); color: #6d28d9; }
         .tree-icon.is-cancelled { color: #c4cbd8; }
         .is-struck { text-decoration: line-through; color: #9aa6bf; }
         .tree-state { min-width: 112px; text-align: center; border-left: 0 !important; }
@@ -466,6 +469,8 @@ $client_payload = painel_project_client_payload($project);
                                     · <?= $project['my_next_due_late'] ? 'uma está atrasada desde' : 'a próxima vence em' ?> <?= htmlspecialchars($project['my_next_due']) ?><?php endif; ?>
                             </span>
                         </div>
+                    <?php elseif (($project['my_awaiting'] ?? 0) > 0): ?>
+                        <div class="my-banner is-approval" id="my-banner"><i class="fa-solid fa-hourglass-half"></i> Você entregou suas tarefas: <?= (int) $project['my_awaiting'] === 1 ? '1 aguardando' : (int) $project['my_awaiting'] . ' aguardando' ?> aprovação do gerente do projeto.</div>
                     <?php elseif ($has_mine): ?>
                         <div class="my-banner is-clear" id="my-banner"><i class="fa-solid fa-circle-check"></i> Você concluiu todas as suas tarefas neste projeto.</div>
                     <?php endif; ?>
@@ -774,6 +779,7 @@ $client_payload = painel_project_client_payload($project);
         const ICONS = {
             todo: ['', 'fa-circle'],
             running: ['is-running', 'fa-circle-half-stroke'],
+            approval: ['is-approval', 'fa-hourglass-half'],
             done: ['is-done', 'fa-circle-check'],
             cancelled: ['is-cancelled', 'fa-circle-xmark']
         };
@@ -895,8 +901,11 @@ $client_payload = painel_project_client_payload($project);
 
             const banner = $('my-banner');
             if (banner) {
-                banner.className = 'my-banner' + (fresh.my_pending === 0 ? ' is-clear' : (fresh.my_next_due_late ? ' is-late' : ''));
-                if (fresh.my_pending === 0) {
+                const awaiting = fresh.my_awaiting || 0;
+                banner.className = 'my-banner' + (fresh.my_pending === 0 ? (awaiting > 0 ? ' is-approval' : ' is-clear') : (fresh.my_next_due_late ? ' is-late' : ''));
+                if (fresh.my_pending === 0 && awaiting > 0) {
+                    banner.textContent = 'Você entregou suas tarefas: ' + (awaiting === 1 ? '1 aguardando' : awaiting + ' aguardando') + ' aprovação do gerente do projeto.';
+                } else if (fresh.my_pending === 0) {
                     banner.textContent = 'Você concluiu todas as suas tarefas neste projeto.';
                 } else {
                     let txt = 'Você tem ' + fresh.my_pending + (fresh.my_pending === 1 ? ' tarefa pendente' : ' tarefas pendentes') + ' neste projeto';
