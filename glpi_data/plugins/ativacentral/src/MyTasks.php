@@ -17,6 +17,7 @@ final class MyTasks
         'todo'      => 'Não iniciada',
         'running'   => 'Em andamento',
         'done'      => 'Concluída',
+        'approval'  => 'Aguardando aprovação',
         'cancelled' => 'Cancelada',
     ];
 
@@ -95,7 +96,7 @@ final class MyTasks
             }
             $state = $states[(int) $row['projectstates_id']] ?? null;
             $kind = self::kind($state, (int) $row['percent_done']);
-            $open = $kind === 'todo' || $kind === 'running';
+            $open = $kind === 'todo' || $kind === 'running' || $kind === 'approval';
             $end = substr((string) ($row['plan_end_date'] ?? ''), 0, 10);
             $due = '';
             if ($open && $end !== '') {
@@ -148,6 +149,9 @@ final class MyTasks
         }
         if ($state['finished'] || $percent >= 100) {
             return 'done';
+        }
+        if (str_contains($name, 'aprova')) {
+            return 'approval';
         }
         return preg_match('/execu|andamento|progress|fazendo/u', $name) === 1 ? 'running' : 'todo';
     }

@@ -26,6 +26,9 @@ final class TaskForm
         'done'    => ['Concluída', 'ti-circle-check'],
     ];
 
+    /** Aviso do ultimo save (ex.: "enviada para aprovacao"). */
+    public static string $notice = '';
+
     public static function newUrl(int $projectId): string
     {
         return Shell::url('/front/task.form.php?projects_id=' . $projectId);
@@ -73,6 +76,9 @@ final class TaskForm
             'start'        => (string) $value('plan_start_date', self::dateOnly((string) ($f['plan_start_date'] ?? ''))),
             'end'          => (string) $value('plan_end_date', self::dateOnly((string) ($f['plan_end_date'] ?? ''))),
             'status'       => (string) $value('status', $task !== null ? self::statusOf($task) : 'todo'),
+            'approval'     => $task !== null ? TaskApproval::info($task) : ['pending' => false],
+            'can_approve'  => $task !== null && TaskApproval::canApprove($project, (int) Session::getLoginUserID()),
+            'approvers'    => implode(', ', array_filter(array_map([TaskApproval::class, 'userName'], TaskApproval::approvers($project)))),
             'statuses'     => self::STATUSES,
             'team'         => array_values($team),
             'template_id'  => (int) $value('projecttasktemplates_id', $f['projecttasktemplates_id'] ?? 0),
@@ -131,10 +137,18 @@ final class TaskForm
         // Aviso nativo "usuario ocupado" e confuso: troca pelo nosso no fim.
         $warningsBefore = count($_SESSION['MESSAGE_AFTER_REDIRECT'][WARNING] ?? []);
 
-        $status = $task === null ? 'todo' : (string) ($input['status'] ?? self::statusOf($task));
+        $current = $task === null ? 'todo' : self::statusOf($task);
+        $status = $task === null ? 'todo' : (string) ($input['status'] ?? $current);
         if (!isset(self::STATUSES[$status])) {
-            $status = 'todo';
+            $status = $current === 'approval' ? 'approval' : 'todo';
         }
+        // Ja aguardando aprovacao e marcada de novo como concluida: nada muda.
+        if ($current === 'approval' && $status === 'done') {
+            $status = 'approval';
+        }
+        // Encerrar tarefa comum passa pela aprovacao do gestor (TaskApproval).
+        $needsApproval = $task !== null && $status === 'done' && $current !== 'done' && !self::hasChildren((int) $task->getID());
+        self::$notice = '';
 
         $fields = [
             'name'                    => $name,
@@ -152,8 +166,12 @@ final class TaskForm
             'is_milestone'            => 0,
         ];
         $stateId = self::stateFor($status);
-        if ($task === null || $status !== self::statusOf($task)) {
+        if (!$needsApproval && $status !== 'approval' && ($task === null || $status !== $current)) {
             $fields['projectstates_id'] = $stateId;
+            // Saiu da aprovacao sem ser concluida: a data de fim volta a ficar vazia.
+            if ($current === 'approval') {
+                $fields['real_end_date'] = 'NULL';
+            }
             // So tarefas sem subtarefas: a fase e calculada pelas tarefas dela.
             if ($task === null || !self::hasChildren((int) $task->getID())) {
                 $fields['percent_done'] = $status === 'done' ? 100 : 0;
@@ -189,6 +207,11 @@ final class TaskForm
 
         self::saveTeam($id, $input);
         self::replaceBusyWarnings($id, $warningsBefore);
+        if ($needsApproval) {
+            $task->getFromDB($id);
+            $done = TaskApproval::finish($task, $project, (int) Session::getLoginUserID());
+            self::$notice = $done ? 'Tarefa concluída.' : 'Tarefa encerrada e enviada para aprovação do gestor. Ela fica "Aguardando aprovação" até ele aprovar.';
+        }
         return $id;
     }
 
@@ -444,6 +467,9 @@ final class TaskForm
         $state = (int) $task->fields['projectstates_id'];
         if ($state <= 0) {
             return 'todo';
+        }
+        if (TaskApproval::isPending($task)) {
+            return 'approval';
         }
         $row = $DB->request(['SELECT' => ['name', 'is_finished'], 'FROM' => 'glpi_projectstates', 'WHERE' => ['id' => $state]])->current();
         $name = mb_strtolower((string) ($row['name'] ?? ''));

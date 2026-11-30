@@ -317,6 +317,64 @@ final class Mail
         );
         $text = "Olá, $name.\n\nVocê foi adicionado à equipe do projeto \"{$project->fields['name']}\"" . ($manager !== '' ? " por $manager" : '') . ".\n\nAbrir: $url";
 
+        self::queueProjectMail($project, $email, $name, 'Você foi adicionado ao projeto ' . $project->fields['name'], $html, $text, 'ativa_team_add');
+    }
+
+    /**
+     * Aprovacao de tarefa: 'request' (para o gestor), 'approved' e 'rejected'
+     * (para quem encerrou a tarefa).
+     */
+    public static function taskNotice(Project $project, \ProjectTask $task, int $userId, string $kind, string $actor, string $reason = ''): void
+    {
+        global $CFG_GLPI;
+        try {
+            if (empty($CFG_GLPI['use_notifications']) || empty($CFG_GLPI['notifications_mailing'])) {
+                return;
+            }
+            $email = UserEmail::getDefaultForUser($userId);
+            $user = new User();
+            if ($email === '' || !$user->getFromDB($userId) || empty($user->fields['is_active'])) {
+                return;
+            }
+            $e = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+            $name = TaskApproval::userName($userId) ?: $user->getFriendlyName();
+            $taskName = (string) $task->fields['name'];
+            $projectName = (string) $project->fields['name'];
+            $url = $CFG_GLPI['url_base'] . '/index.php?redirect=' . rawurlencode('Project_' . $project->getID());
+            $rows = ['Projeto' => $e($projectName), 'Tarefa' => $e($taskName)];
+            switch ($kind) {
+                case 'request':
+                    $subject = 'Aprovação pendente: ' . $taskName;
+                    $title = 'Tarefa aguardando sua aprovação';
+                    $intro = '<b>' . $e($actor) . '</b> encerrou uma tarefa do projeto e ela precisa da sua aprovação para ficar concluída.';
+                    $text = "Olá, $name.\n\n$actor encerrou a tarefa \"$taskName\" do projeto \"$projectName\". Ela fica aguardando a sua aprovação.\n\nAbrir: $url";
+                    $rows['Encerrada por'] = $e($actor);
+                    $button = 'Aprovar ou reprovar';
+                    break;
+                case 'approved':
+                    $subject = 'Tarefa aprovada: ' . $taskName;
+                    $title = 'Sua tarefa foi aprovada';
+                    $intro = '<b>' . $e($actor) . '</b> aprovou a tarefa. Ela está concluída.';
+                    $text = "Olá, $name.\n\n$actor aprovou a tarefa \"$taskName\" do projeto \"$projectName\".\n\nAbrir: $url";
+                    $button = 'Abrir projeto';
+                    break;
+                default:
+                    $subject = 'Tarefa reprovada: ' . $taskName;
+                    $title = 'Sua tarefa foi reprovada';
+                    $intro = '<b>' . $e($actor) . '</b> reprovou a tarefa. Ela voltou para "Em andamento".';
+                    $rows['Motivo'] = $e($reason);
+                    $text = "Olá, $name.\n\n$actor reprovou a tarefa \"$taskName\" do projeto \"$projectName\".\nMotivo: $reason\n\nAbrir: $url";
+                    $button = 'Abrir projeto';
+            }
+            $html = self::layout($title, $e($taskName), '<p>Olá, ' . $e($name) . '.</p><p>' . $intro . '</p>' . self::table($rows), $button, $e($url), 'Equipe de T.I. — Ativa Locação.');
+            self::queueProjectMail($project, $email, $name, $subject, $html, $text, 'ativa_task_' . $kind);
+        } catch (\Throwable $ex) {
+            Toolbox::logInFile('ativacentral', 'Falha no e-mail de aprovacao de tarefa: ' . $ex->getMessage() . "\n");
+        }
+    }
+
+    private static function queueProjectMail(Project $project, string $email, string $name, string $subject, string $html, string $text, string $event): void
+    {
         $target = new NotificationTargetProject((int) $project->fields['entities_id'], 'update', $project);
         $sender = $target->getSender();
         $reply = $target->getReplyTo();
@@ -332,11 +390,11 @@ final class Mail
             'recipientname'            => $name,
             'replyto'                  => $reply['email'] ?? '',
             'replytoname'              => $reply['name'] ?? '',
-            'name'                     => 'Você foi adicionado ao projeto ' . $project->fields['name'],
+            'name'                     => $subject,
             'body_html'                => $html,
             'body_text'                => $text,
             'mode'                     => 'mailing',
-            'event'                    => 'ativa_team_add',
+            'event'                    => $event,
             'headers'                  => [],
         ]);
     }

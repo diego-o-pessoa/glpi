@@ -19,6 +19,7 @@ final class ProjectTasksView
         'todo'      => 'Não iniciada',
         'running'   => 'Em andamento',
         'done'      => 'Concluída',
+        'approval'  => 'Aguardando aprovação',
         'cancelled' => 'Cancelada',
     ];
 
@@ -171,6 +172,9 @@ final class ProjectTasksView
         }
         if ($state['finished']) {
             return 'done';
+        }
+        if (str_contains($name, 'aprova')) {
+            return 'approval';
         }
         return preg_match('/execu|andamento|progress|fazendo/u', $name) === 1 ? 'running' : 'todo';
     }

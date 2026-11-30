@@ -901,8 +901,18 @@ if (!function_exists('painel_project_detail')) {
             'todo'      => 'Não iniciada',
             'running'   => 'Em andamento',
             'done'      => 'Concluída',
+            'approval'  => 'Aguardando aprovação',
             'cancelled' => 'Cancelada',
         ];
+        // Aprovacao das tarefas encerradas (Ativa Central): quem e o gestor.
+        $approval = class_exists(\GlpiPlugin\Ativacentral\TaskApproval::class);
+        $project['can_approve'] = false;
+        if ($approval) {
+            $projObj = new Project();
+            if ($projObj->getFromDB($projectId)) {
+                $project['can_approve'] = \GlpiPlugin\Ativacentral\TaskApproval::canApprove($projObj, (int) Session::getLoginUserID());
+            }
+        }
         $today = date('Y-m-d');
         $soon = date('Y-m-d', strtotime('+2 days'));
         $myPending = 0;
@@ -1003,6 +1013,8 @@ if (!function_exists('painel_project_detail')) {
                 'mine'         => $isMine,
                 'notes'        => $notes,
                 'notes_count'  => count($notes),
+                'approval_by'  => '',
+                'approval_at'  => '',
                 'children'     => [],
             ];
         }
@@ -1065,7 +1077,8 @@ if (!function_exists('painel_project_detail')) {
 
         // Resumo do usuario: tarefas pendentes dele (sem fases e canceladas) e proximo prazo.
         foreach ($nodes as $node) {
-            if (!$node['mine'] || !empty($node['children']) || $node['done'] || $node['kind'] === 'cancelled') {
+            // Encerrada e aguardando o gestor: ja nao e pendencia de quem fez.
+            if (!$node['mine'] || !empty($node['children']) || $node['done'] || $node['kind'] === 'cancelled' || $node['kind'] === 'approval') {
                 continue;
             }
             $myPending++;
@@ -1085,6 +1098,21 @@ if (!function_exists('painel_project_detail')) {
                 'color'       => $st['color'],
                 'is_finished' => $st['is_finished'],
             ];
+        }
+
+        // Quem encerrou e quando (tarefas aguardando aprovacao).
+        if ($approval) {
+            foreach ($nodes as $tid => &$pendingNode) {
+                if ($pendingNode['kind'] !== 'approval') {
+                    continue;
+                }
+                $row = \GlpiPlugin\Ativacentral\TaskApproval::pending((int) $tid);
+                if ($row) {
+                    $pendingNode['approval_by'] = \GlpiPlugin\Ativacentral\TaskApproval::userName((int) $row['requested_by']);
+                    $pendingNode['approval_at'] = $row['requested_at'] ? date('d/m/Y', strtotime((string) $row['requested_at'])) . ' às ' . date('H:i', strtotime((string) $row['requested_at'])) : '';
+                }
+            }
+            unset($pendingNode);
         }
 
         $project['states'] = $stateOptions;

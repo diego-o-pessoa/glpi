@@ -35,8 +35,10 @@ if ($detail === null || !isset($detail['tasks_map'][$taskId])) {
 }
 
 // Cada um so altera as tarefas em que e responsavel ou esta na equipe
-// (usuario ou grupo); as dos outros ficam so para leitura.
-if (empty($detail['tasks_map'][$taskId]['mine'])) {
+// (usuario ou grupo); as dos outros ficam so para leitura. Aprovar/reprovar
+// e do gestor do projeto (conferido abaixo).
+$isApprovalAction = in_array($action, ['approve', 'reject'], true);
+if (!$isApprovalAction && empty($detail['tasks_map'][$taskId]['mine'])) {
     $respond(['ok' => false, 'message' => 'Você só pode atualizar as tarefas atribuídas a você.', 'csrf' => Session::getNewCSRFToken()], 403);
     return;
 }
@@ -53,6 +55,35 @@ if (
 }
 
 try {
+    if ($isApprovalAction) {
+        $project = new Project();
+        if (!class_exists(\GlpiPlugin\Ativacentral\TaskApproval::class) || !$project->getFromDB($projectId)) {
+            $respond(['ok' => false, 'message' => 'Aprovação indisponível.', 'csrf' => Session::getNewCSRFToken()], 400);
+            return;
+        }
+        try {
+            if ($action === 'approve') {
+                \GlpiPlugin\Ativacentral\TaskApproval::approve($task, $project, $uid);
+            } else {
+                \GlpiPlugin\Ativacentral\TaskApproval::reject($task, $project, $uid, (string) ($_POST['reason'] ?? ''));
+            }
+        } catch (InvalidArgumentException $e) {
+            $respond(['ok' => false, 'message' => $e->getMessage(), 'csrf' => Session::getNewCSRFToken()], 400);
+            return;
+        }
+        painel_project_recalc($projectId);
+        $fresh = painel_project_detail($projectId, $uid, $myGroups);
+        $payload = painel_project_client_payload($fresh);
+        $respond([
+            'ok'      => true,
+            'message' => $action === 'approve' ? 'Tarefa aprovada e concluída.' : 'Tarefa reprovada: voltou para "Em andamento".',
+            'project' => $payload,
+            'task'    => $payload['tasks'][(string) $taskId] ?? null,
+            'csrf'    => Session::getNewCSRFToken(),
+        ]);
+        return;
+    }
+
     if ($action === 'set_status') {
         // O usuario so escolhe o status; o percentual e automatico
         // (concluida = 100%, senao 0%; fases e projeto pela media).
@@ -63,6 +94,27 @@ try {
         $status = (string) ($_POST['status'] ?? '');
         if (!in_array($status, ['todo', 'running', 'done'], true)) {
             $respond(['ok' => false, 'message' => 'Status inválido.', 'csrf' => Session::getNewCSRFToken()], 400);
+            return;
+        }
+        // Encerrar: vai para a aprovacao do gestor (ou conclui, se quem encerra e o gestor).
+        $project = new Project();
+        if ($status === 'done' && class_exists(\GlpiPlugin\Ativacentral\TaskApproval::class) && $project->getFromDB($projectId)) {
+            if (\GlpiPlugin\Ativacentral\TaskApproval::isPending($task)) {
+                $respond(['ok' => false, 'message' => 'Esta tarefa já está aguardando a aprovação do gestor.', 'csrf' => Session::getNewCSRFToken()], 400);
+                return;
+            }
+            $finished = \GlpiPlugin\Ativacentral\TaskApproval::finish($task, $project, $uid);
+            painel_project_recalc($projectId);
+            $fresh = painel_project_detail($projectId, $uid, $myGroups);
+            $payload = painel_project_client_payload($fresh);
+            $respond([
+                'ok'       => true,
+                'message'  => $finished ? 'Tarefa concluída!' : 'Tarefa encerrada! Ela fica aguardando a aprovação do gestor.',
+                'approval' => !$finished,
+                'project'  => $payload,
+                'task'     => $payload['tasks'][(string) $taskId] ?? null,
+                'csrf'     => Session::getNewCSRFToken(),
+            ]);
             return;
         }
         $stateId = painel_state_for_kind($status);
@@ -83,6 +135,11 @@ try {
         }
         if ($status === 'done') {
             $fields['real_end_date'] = $now;
+        }
+        // Saiu de "Aguardando aprovacao" sem concluir: data de fim volta a ficar vazia.
+        if ($status !== 'done' && class_exists(\GlpiPlugin\Ativacentral\TaskApproval::class)
+            && \GlpiPlugin\Ativacentral\TaskApproval::isPending($task)) {
+            $fields['real_end_date'] = 'NULL';
         }
         $ok = $task->update($fields);
         if (!$ok) {

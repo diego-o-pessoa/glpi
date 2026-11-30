@@ -23,7 +23,7 @@ final class ProjectPage
     public const TABS = [
         'main'      => ['Projeto', 'ti-clipboard-text', null],
         'tasks'     => ['Tarefas do projeto', 'ti-list-check', null],
-        'team'      => ['Equipe', 'ti-users', 'ProjectTeam$1'],
+        'team'      => ['Equipe', 'ti-users', null],
         'kanban'    => ['Kanban', 'ti-layout-kanban', 'Project$3'],
         'children'  => ['Subprojetos', 'ti-sitemap', 'Project$1'],
         'documents' => ['Documentos', 'ti-files', 'Document_Item$1'],
@@ -96,6 +96,9 @@ final class ProjectPage
 
         if ($tab === 'tasks') {
             return $data + ProjectTasksView::data($project);
+        }
+        if ($tab === 'team') {
+            return $data + ProjectTeamView::data($project);
         }
 
         $value = static fn (string $key, mixed $default) => $old[$key] ?? $default;

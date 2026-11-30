@@ -334,6 +334,16 @@ $client_payload = painel_project_client_payload($project);
         .tree-state.kind-todo { background: #eef1f8; color: #64708f; }
         .tree-state.kind-running { background: rgba(245, 159, 50, 0.16); color: #a15c07; }
         .tree-state.kind-done { background: rgba(47, 182, 124, 0.14); color: #167a4d; }
+        .tree-state.kind-approval { background: rgba(139, 92, 246, 0.14); color: #6d28d9; }
+        .step-box.is-approval { border-color: rgba(139, 92, 246, 0.4); background: #f7f3ff; }
+        .approval-box { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+        .approval-box[hidden], .approval-reject[hidden] { display: none; }
+        .approval-actions { display: flex; gap: 8px; }
+        .approval-actions button, .approval-reject button { flex: 1; height: 42px; border-radius: 12px; font-size: 14px; font-weight: 800; cursor: pointer; border: 1px solid #e5ebf9; background: #fff; color: #1a2340; }
+        .approval-actions .is-approve { border: 0; color: #fff; background: linear-gradient(95deg, #22a06b, #2fb67c); }
+        .approval-reject { display: flex; flex-direction: column; gap: 8px; }
+        .approval-reject textarea { border: 1px solid #e5ebf9; border-radius: 10px; padding: 10px; font: inherit; font-size: 13.5px; min-height: 70px; }
+        .approval-reject button { color: #b91c1c; border-color: #fca5a5; }
         .tree-state.kind-cancelled { background: #f4f5f8; color: #9aa6bf; }
         .tree-phase-prog { display: flex; align-items: center; gap: 10px; width: 260px; }
         .tree-phase-text { font-size: 12.5px; font-weight: 700; color: #475569; white-space: nowrap; min-width: 112px; }
@@ -599,6 +609,16 @@ $client_payload = painel_project_client_payload($project);
                         <div class="step-info" id="drawer-step-info"></div>
                         <button type="button" class="step-btn" id="drawer-step-btn"></button>
                     </div>
+                    <div class="approval-box" id="drawer-approval" hidden>
+                        <div class="approval-actions">
+                            <button type="button" class="is-approve" id="drawer-approve"><i class="fa-solid fa-check"></i> Aprovar</button>
+                            <button type="button" id="drawer-reject-open"><i class="fa-solid fa-xmark"></i> Reprovar</button>
+                        </div>
+                        <div class="approval-reject" id="drawer-reject" hidden>
+                            <textarea id="drawer-reject-reason" placeholder="O que precisa ser ajustado? (quem fez a tarefa recebe por e-mail)"></textarea>
+                            <button type="button" id="drawer-reject-go"><i class="fa-solid fa-xmark"></i> Confirmar reprovação</button>
+                        </div>
+                    </div>
                     <div class="drawer-feedback" id="status-feedback" style="margin-top: 8px;"></div>
                 </div>
 
@@ -798,9 +818,15 @@ $client_payload = painel_project_client_payload($project);
         const stepBox = $('drawer-step-box');
         const stepInfo = $('drawer-step-info');
         const stepBtn = $('drawer-step-btn');
+        const approvalBox = $('drawer-approval');
+        const rejectBox = $('drawer-reject');
+        const rejectOpen = $('drawer-reject-open');
         function setStatusUI(kind, task) {
             task = task || (projectData.tasks || {})[String(currentTaskId)] || {};
-            stepBox.className = 'step-box' + (kind === 'running' ? ' is-running' : (kind === 'done' ? ' is-done' : ''));
+            stepBox.className = 'step-box' + (kind === 'running' ? ' is-running' : (kind === 'done' ? ' is-done' : (kind === 'approval' ? ' is-approval' : '')));
+            approvalBox.hidden = !(kind === 'approval' && projectData.can_approve);
+            rejectBox.hidden = true;
+            rejectOpen.hidden = false;
             stepInfo.innerHTML = '';
             const line = (icon, strong, text) => {
                 const el = document.createElement('div');
@@ -809,7 +835,12 @@ $client_payload = painel_project_client_payload($project);
                 if (text) el.appendChild(document.createTextNode(' ' + text));
                 stepInfo.appendChild(el);
             };
-            if (kind === 'done') {
+            if (kind === 'approval') {
+                line('fa-solid fa-hourglass-half', 'Aguardando aprovação do gestor', '');
+                if (task.approval_by || task.approval_at) line('fa-regular fa-flag', '', 'Encerrada' + (task.approval_by ? ' por ' + task.approval_by : '') + (task.approval_at ? ' em ' + task.approval_at : ''));
+                if (!projectData.can_approve) line('fa-regular fa-envelope', '', 'O gestor foi avisado por e-mail. Se ele reprovar, a tarefa volta para Em andamento.');
+                stepBtn.hidden = true;
+            } else if (kind === 'done') {
                 line('fa-solid fa-circle-check', 'Tarefa concluída', '');
                 if (task.real_start_dt) line('fa-regular fa-clock', '', 'Iniciada em ' + task.real_start_dt);
                 if (task.real_end_dt) line('fa-regular fa-flag', '', 'Finalizada em ' + task.real_end_dt);
@@ -931,8 +962,9 @@ $client_payload = painel_project_client_payload($project);
             metaEl.appendChild(chip('fa-regular fa-user', (task.assignees && task.assignees.length) ? task.assignees.join(', ') : 'Sem responsável'));
 
             // Status: so tarefas (fase e calculada) e so as do proprio usuario.
-            statusWrap.style.display = (!phase && canEdit && task.kind !== 'cancelled') ? '' : 'none';
-            readonlyHint.style.display = (!phase && !canEdit) ? '' : 'none';
+            const approver = !!projectData.can_approve && task.kind === 'approval';
+            statusWrap.style.display = (!phase && (canEdit || approver) && task.kind !== 'cancelled') ? '' : 'none';
+            readonlyHint.style.display = (!phase && !canEdit && !approver) ? '' : 'none';
             if (task.kind === 'cancelled' && !phase) {
                 readonlyHint.style.display = '';
                 readonlyHint.textContent = 'Esta tarefa foi cancelada pelo dono do projeto e não conta no andamento.';
@@ -1047,7 +1079,7 @@ $client_payload = painel_project_client_payload($project);
             const task = (projectData.tasks || {})[String(currentTaskId)];
             const status = stepBtn.getAttribute('data-status');
             if (!task || !status) return;
-            if (status === 'done' && !confirm('Finalizar esta tarefa? Ela será marcada como concluída agora.')) return;
+            if (status === 'done' && !confirm(projectData.can_approve ? 'Finalizar esta tarefa? Ela será marcada como concluída agora.' : 'Finalizar esta tarefa? Ela vai para a aprovação do gestor do projeto e fica concluída quando ele aprovar.')) return;
             stepBtn.disabled = true;
             statusFeedback.className = 'drawer-feedback';
             statusFeedback.textContent = 'Salvando...';
@@ -1067,7 +1099,7 @@ $client_payload = painel_project_client_payload($project);
                     badge.textContent = fresh.kind_label;
                 }
                 statusFeedback.className = 'drawer-feedback is-ok';
-                statusFeedback.textContent = status === 'done' ? 'Tarefa finalizada!' : 'Tarefa iniciada!';
+                statusFeedback.textContent = status === 'done' ? (res.message || 'Tarefa finalizada!') : 'Tarefa iniciada!';
                 if (status === 'done') {
                     // Sugere (sem obrigar) contar o que foi entregue.
                     noteInput.setAttribute('placeholder', 'O que foi entregue? (opcional) Conte em poucas palavras para o dono do projeto.');
@@ -1080,6 +1112,42 @@ $client_payload = painel_project_client_payload($project);
             } finally {
                 stepBtn.disabled = false;
             }
+        });
+
+        // Gestor: aprovar ou reprovar a tarefa encerrada.
+        async function decide(action, reason) {
+            statusFeedback.className = 'drawer-feedback';
+            statusFeedback.textContent = 'Salvando...';
+            try {
+                const res = await postAction({ action: action, project_id: projectData.id, task_id: currentTaskId, reason: reason || '' });
+                if (!res || !res.ok) {
+                    statusFeedback.className = 'drawer-feedback is-err';
+                    statusFeedback.textContent = (res && res.message) || 'Não foi possível salvar.';
+                    return;
+                }
+                updateDomFromProject(res.project);
+                const fresh = res.task || {};
+                setStatusUI(fresh.kind, fresh);
+                const badge = badgesEl.querySelector('.tree-state');
+                if (badge && fresh.kind) {
+                    badge.className = 'tree-state kind-' + fresh.kind;
+                    badge.textContent = fresh.kind_label;
+                }
+                statusFeedback.className = 'drawer-feedback is-ok';
+                statusFeedback.textContent = res.message;
+            } catch (err) {
+                statusFeedback.className = 'drawer-feedback is-err';
+                statusFeedback.textContent = 'Erro de comunicação ao salvar.';
+            }
+        }
+        $('drawer-approve').addEventListener('click', () => {
+            if (confirm('Aprovar esta tarefa? Ela fica concluída.')) decide('approve');
+        });
+        rejectOpen.addEventListener('click', () => { rejectBox.hidden = false; rejectOpen.hidden = true; $('drawer-reject-reason').focus(); });
+        $('drawer-reject-go').addEventListener('click', () => {
+            const reason = $('drawer-reject-reason').value.trim();
+            if (reason.length < 3) { alert('Diga o motivo da reprovação.'); return; }
+            decide('reject', reason).then(() => { $('drawer-reject-reason').value = ''; });
         });
 
         noteForm.addEventListener('submit', async (e) => {

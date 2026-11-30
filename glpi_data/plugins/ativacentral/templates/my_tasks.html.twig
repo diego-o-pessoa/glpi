@@ -35,7 +35,7 @@
                     <a class="ac-mt-row" href="{{ t.url }}" data-open="{{ t.open ? 1 : 0 }}" data-kind="{{ t.kind }}" data-due="{{ t.due }}"
                        data-search="{{ (t.name ~ ' ' ~ t.project)|lower }}">
                         <div class="ac-mt-main">
-                            <i class="ti {{ {'done': 'ti-circle-check-filled', 'running': 'ti-circle-half-2', 'cancelled': 'ti-circle-x'}[t.kind] ?? 'ti-circle' }} ac-mt-icon kind-{{ t.kind }}"></i>
+                            <i class="ti {{ {'done': 'ti-circle-check-filled', 'running': 'ti-circle-half-2', 'approval': 'ti-hourglass', 'cancelled': 'ti-circle-x'}[t.kind] ?? 'ti-circle' }} ac-mt-icon kind-{{ t.kind }}"></i>
                             <div>
                                 <b>{{ t.name }}</b>
                                 <small><i class="ti ti-briefcase"></i> {{ t.project }}</small>

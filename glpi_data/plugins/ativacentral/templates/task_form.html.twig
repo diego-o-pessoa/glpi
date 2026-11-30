@@ -96,6 +96,22 @@
                 {% if not is_new %}
                     <section class="ac-panel ac-pnew-card">
                         <h2 class="ac-pnew-title"><i class="ti ti-progress-check"></i> Status</h2>
+                        {% if approval.pending %}
+                            <div class="ac-tapproval">
+                                <b><i class="ti ti-hourglass"></i> Aguardando aprovação</b>
+                                <small>Encerrada{% if approval.requested_by %} por {{ approval.requested_by }}{% endif %}{% if approval.requested_at %} em {{ approval.requested_at }}{% endif %}.{% if not can_approve and approvers %} Quem aprova: {{ approvers }}.{% endif %}</small>
+                                {% if can_approve %}
+                                    <div class="ac-tapproval-actions">
+                                        <button type="submit" form="ac-tapprove" class="ac-btn is-primary"><i class="ti ti-check"></i> Aprovar</button>
+                                        <button type="button" class="ac-btn" id="ac-treject-open"><i class="ti ti-x"></i> Reprovar</button>
+                                    </div>
+                                    <div id="ac-treject" hidden>
+                                        <textarea name="reason" form="ac-treject-form" class="ac-pnew-input" rows="3" placeholder="O que precisa ser ajustado? (quem fez a tarefa recebe por e-mail)"></textarea>
+                                        <button type="submit" form="ac-treject-form" class="ac-btn ac-tapproval-reject"><i class="ti ti-x"></i> Confirmar reprovação</button>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        {% endif %}
                         <div class="ac-tstatus">
                             {% for key, st in statuses %}
                                 <label class="ac-tstatus-opt is-{{ key }}">
@@ -170,6 +186,16 @@
             </div>
         </div>
     </form>
+    {% if approval.pending and can_approve %}
+        <form method="post" action="{{ action }}" id="ac-tapprove"><input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="approval_action" value="approve"></form>
+        <form method="post" action="{{ action }}" id="ac-treject-form"><input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="approval_action" value="reject"></form>
+        <script>
+            (function () {
+                var open = document.getElementById('ac-treject-open');
+                if (open) { open.addEventListener('click', function () { document.getElementById('ac-treject').hidden = false; open.hidden = true; }); }
+            })();
+        </script>
+    {% endif %}
 </div>
 <script>
     (function () {

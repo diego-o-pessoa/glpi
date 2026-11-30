@@ -1,0 +1,155 @@
+<?php
+
+declare(strict_types=1);
+
+namespace GlpiPlugin\Ativacentral;
+
+use Group;
+use Project;
+use ProjectTeam;
+use Session;
+use User;
+
+/**
+ * Aba "Equipe" do projeto no estilo novo: lista quem esta na equipe
+ * (pessoas e grupos), com botao para remover e campos para adicionar.
+ * Substitui a aba nativa do GLPI (que so removia por "acoes em massa").
+ */
+final class ProjectTeamView
+{
+    private const TYPES = [
+        'User'     => ['Pessoa', 'ti-user'],
+        'Group'    => ['Grupo', 'ti-users-group'],
+        'Supplier' => ['Fornecedor', 'ti-building-store'],
+        'Contact'  => ['Contato', 'ti-address-book'],
+    ];
+
+    /** @return array<string, mixed> */
+    public static function data(Project $project): array
+    {
+        global $DB;
+
+        $id = (int) $project->getID();
+        $canEdit = $project->can($id, UPDATE);
+        $members = [];
+        foreach ($DB->request(['FROM' => 'glpi_projectteams', 'WHERE' => ['projects_id' => $id], 'ORDER' => 'id ASC']) as $row) {
+            $type = (string) $row['itemtype'];
+            if (!isset(self::TYPES[$type])) {
+                continue;
+            }
+            $itemId = (int) $row['items_id'];
+            $name = self::name($type, $itemId);
+            $members[] = [
+                'link_id'    => (int) $row['id'],
+                'type'       => $type,
+                'type_label' => self::TYPES[$type][0],
+                'icon'       => self::TYPES[$type][1],
+                'name'       => $name !== '' ? $name : self::TYPES[$type][0] . ' #' . $itemId,
+                'initials'   => self::initials($name),
+                'tasks'      => self::taskCount($id, $type, $itemId),
+                'is_owner'   => $type === 'User' && $itemId === (int) $project->fields['users_id'],
+            ];
+        }
+        usort($members, static fn (array $a, array $b): int => [$a['type'] !== 'User', $a['name']] <=> [$b['type'] !== 'User', $b['name']]);
+
+        $data = [
+            'team_members'  => $members,
+            'team_can_edit' => $canEdit,
+            'team_action'   => ProjectPage::url($id, 'team'),
+            'team_csrf'     => Session::getNewCSRFToken(),
+        ];
+        if ($canEdit) {
+            $entity = (int) $project->fields['entities_id'];
+            $data['team_user_html'] = User::dropdown([
+                'name' => 'team_user', 'right' => 'all', 'entity' => $entity, 'entity_sons' => true,
+                'display' => false, 'width' => '100%',
+            ]);
+            $data['team_group_html'] = Group::dropdown([
+                'name' => 'team_group', 'entity' => $entity, 'entity_sons' => true,
+                'display' => false, 'width' => '100%',
+            ]);
+        }
+        return $data;
+    }
+
+    /**
+     * Acoes da aba (adicionar/remover). Remover alguem da equipe do projeto
+     * nao mexe nas tarefas em que a pessoa ja esta (o GLPI trata separado).
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function handle(Project $project, array $post): string
+    {
+        $id = (int) $project->getID();
+        if (!$project->can($id, UPDATE)) {
+            throw new \InvalidArgumentException('Você não tem permissão para alterar a equipe deste projeto.');
+        }
+        $action = (string) ($post['team_action'] ?? '');
+        if ($action === 'remove') {
+            $link = new ProjectTeam();
+            if (!$link->getFromDB((int) ($post['link_id'] ?? 0)) || (int) $link->fields['projects_id'] !== $id) {
+                throw new \InvalidArgumentException('Membro não encontrado na equipe.');
+            }
+            $name = self::name((string) $link->fields['itemtype'], (int) $link->fields['items_id']);
+            if (!$link->delete(['id' => $link->getID()], true)) {
+                throw new \InvalidArgumentException('Não foi possível remover da equipe.');
+            }
+            return ($name !== '' ? $name : 'Membro') . ' removido da equipe.';
+        }
+        if ($action === 'add') {
+            $added = 0;
+            foreach (['User' => (int) ($post['team_user'] ?? 0), 'Group' => (int) ($post['team_group'] ?? 0)] as $type => $itemId) {
+                if ($itemId <= 0) {
+                    continue;
+                }
+                $exists = countElementsInTable('glpi_projectteams', ['projects_id' => $id, 'itemtype' => $type, 'items_id' => $itemId]) > 0;
+                if (!$exists && (new ProjectTeam())->add(['projects_id' => $id, 'itemtype' => $type, 'items_id' => $itemId])) {
+                    $added++;
+                }
+            }
+            if ($added === 0) {
+                throw new \InvalidArgumentException('Escolha uma pessoa ou um grupo que ainda não esteja na equipe.');
+            }
+            return $added === 1 ? 'Adicionado à equipe.' : 'Adicionados à equipe.';
+        }
+        throw new \InvalidArgumentException('Ação inválida.');
+    }
+
+    private static function taskCount(int $projectId, string $type, int $itemId): int
+    {
+        global $DB;
+        $row = $DB->request([
+            'COUNT'      => 'c',
+            'FROM'       => 'glpi_projecttaskteams AS tt',
+            'INNER JOIN' => ['glpi_projecttasks AS t' => ['ON' => ['tt' => 'projecttasks_id', 't' => 'id']]],
+            'WHERE'      => ['t.projects_id' => $projectId, 't.is_deleted' => 0, 'tt.itemtype' => $type, 'tt.items_id' => $itemId],
+        ])->current();
+        return (int) ($row['c'] ?? 0);
+    }
+
+    private static function name(string $type, int $id): string
+    {
+        if ($id <= 0) {
+            return '';
+        }
+        if ($type === 'User') {
+            $user = new User();
+            if (!$user->getFromDB($id)) {
+                return '';
+            }
+            $name = trim((string) $user->fields['firstname'] . ' ' . (string) $user->fields['realname']);
+            $name = $name !== '' ? $name : (string) $user->fields['name'];
+            // "Diego Pessoa - Ativa Locacao" -> "Diego Pessoa"
+            return trim((string) preg_replace('/\s+-\s+.*$/u', '', $name)) ?: $name;
+        }
+        return class_exists($type) ? (string) $type::getFriendlyNameById($id) : '';
+    }
+
+    private static function initials(string $name): string
+    {
+        $parts = preg_split('/\s+/u', trim($name)) ?: [];
+        $first = mb_substr($parts[0] ?? '', 0, 1);
+        $last = count($parts) > 1 ? mb_substr((string) end($parts), 0, 1) : '';
+        return mb_strtoupper($first . $last) ?: '?';
+    }
+}

@@ -40,6 +40,15 @@ if (!isset(ProjectPage::TABS[$tab])) {
 $message = '';
 $error = '';
 $old = [];
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['team_action'])) {
+    // Aba Equipe: adicionar/remover membros.
+    try {
+        Session::addMessageAfterRedirect(GlpiPlugin\Ativacentral\ProjectTeamView::handle($project, $_POST));
+    } catch (InvalidArgumentException $exception) {
+        Session::addMessageAfterRedirect($exception->getMessage(), false, ERROR);
+    }
+    Html::redirect(ProjectPage::url($id, 'team'));
+}
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     if (isset($_POST['delete'])) {
         if (!$project->can($id, DELETE)) {

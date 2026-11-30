@@ -24,6 +24,10 @@ if (!function_exists('painel_state_kind')) {
         if ($isFinished) {
             return 'done';
         }
+        // Encerrada pela equipe, esperando o gestor (Ativa Central TaskApproval).
+        if ($lower !== '' && preg_match('/aprova/u', $lower) === 1) {
+            return 'approval';
+        }
         if ($lower !== '' && preg_match('/execu|andamento|progress|fazendo/u', $lower) === 1) {
             return 'running';
         }
@@ -97,7 +101,7 @@ if (!function_exists('painel_project_recalc')) {
         $kinds = painel_state_kinds();
         $tasks = [];
         foreach ($DB->request([
-            'SELECT' => ['id', 'projecttasks_id', 'projectstates_id', 'percent_done'],
+            'SELECT' => ['id', 'projecttasks_id', 'projectstates_id', 'percent_done', 'real_start_date'],
             'FROM'   => 'glpi_projecttasks',
             'WHERE'  => ['projects_id' => $projectId, 'is_deleted' => 0, 'is_template' => 0],
         ]) as $row) {
@@ -162,6 +166,10 @@ if (!function_exists('painel_project_recalc')) {
             }
         }
 
+        // Tarefa principal: com todas as filhas concluidas (aprovadas) fica
+        // concluida sozinha; se uma filha reabrir, volta para em andamento.
+        painel_close_parents($tasks, $children, $nodes, $kinds);
+
         // Sem tarefas validas: mantem o percentual que o dono definiu.
         if ($rootValues !== []) {
             $percent = (int) round(array_sum($rootValues) / count($rootValues));
@@ -174,6 +182,51 @@ if (!function_exists('painel_project_recalc')) {
         $result['nodes'] = $nodes;
         $result['parents'] = array_fill_keys(array_keys($children), true);
         return $result;
+    }
+}
+
+if (!function_exists('painel_close_parents')) {
+    /**
+     * @param array<int, array<string, mixed>> $tasks
+     * @param array<int, list<int>> $children
+     * @param array<int, array{kind: string, percent: int|null, leaf_total: int, leaf_done: int}> $nodes
+     * @param array<int, string> $kinds
+     */
+    function painel_close_parents(array $tasks, array $children, array &$nodes, array $kinds): void
+    {
+        global $DB;
+        $done = painel_state_for_kind('done');
+        $running = painel_state_for_kind('running');
+        foreach (array_keys($children) as $pid) {
+            $node = $nodes[$pid] ?? null;
+            if ($node === null || $node['kind'] === 'cancelled' || $node['leaf_total'] <= 0) {
+                continue;
+            }
+            $allDone = $node['leaf_done'] >= $node['leaf_total'];
+            if ($allDone && $node['kind'] !== 'done' && $done) {
+                $last = $DB->request([
+                    'SELECT' => [new \Glpi\DBAL\QueryExpression('MAX(real_end_date) AS last_end')],
+                    'FROM'   => 'glpi_projecttasks',
+                    'WHERE'  => ['projecttasks_id' => $pid, 'is_deleted' => 0],
+                ])->current();
+                $update = ['projectstates_id' => $done, 'percent_done' => 100, 'real_end_date' => $last['last_end'] ?: date('Y-m-d H:i:s')];
+                if (empty($tasks[$pid]['real_start_date'] ?? null)) {
+                    $first = $DB->request([
+                        'SELECT' => [new \Glpi\DBAL\QueryExpression('MIN(real_start_date) AS first_start')],
+                        'FROM'   => 'glpi_projecttasks',
+                        'WHERE'  => ['projecttasks_id' => $pid, 'is_deleted' => 0],
+                    ])->current();
+                    if (!empty($first['first_start'])) {
+                        $update['real_start_date'] = $first['first_start'];
+                    }
+                }
+                $DB->update('glpi_projecttasks', $update, ['id' => $pid]);
+                $nodes[$pid]['kind'] = 'done';
+            } elseif (!$allDone && $node['kind'] === 'done' && $running) {
+                $DB->update('glpi_projecttasks', ['projectstates_id' => $running, 'real_end_date' => null], ['id' => $pid]);
+                $nodes[$pid]['kind'] = 'running';
+            }
+        }
     }
 }
 

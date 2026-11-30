@@ -50,9 +50,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         Session::addMessageAfterRedirect('Tarefa excluída.');
         Html::redirect(ProjectPage::url((int) $project->getID(), 'tasks'));
     }
+    if ($task !== null && isset($_POST['approval_action'])) {
+        // Gestor aprova ou reprova a tarefa encerrada.
+        try {
+            if ($_POST['approval_action'] === 'approve') {
+                GlpiPlugin\Ativacentral\TaskApproval::approve($task, $project, (int) Session::getLoginUserID());
+                Session::addMessageAfterRedirect('Tarefa aprovada e concluída.');
+            } else {
+                GlpiPlugin\Ativacentral\TaskApproval::reject($task, $project, (int) Session::getLoginUserID(), (string) ($_POST['reason'] ?? ''));
+                Session::addMessageAfterRedirect('Tarefa reprovada: voltou para "Em andamento" e a data de fim foi limpa.');
+            }
+        } catch (InvalidArgumentException $exception) {
+            Session::addMessageAfterRedirect($exception->getMessage(), false, ERROR);
+            Html::redirect(TaskForm::editUrl($taskId));
+        }
+        Html::redirect(ProjectPage::url((int) $project->getID(), 'tasks'));
+    }
     try {
         TaskForm::save($project, $task, $_POST);
-        Session::addMessageAfterRedirect($task === null ? 'Tarefa criada.' : 'Tarefa salva.');
+        Session::addMessageAfterRedirect(TaskForm::$notice !== '' ? TaskForm::$notice : ($task === null ? 'Tarefa criada.' : 'Tarefa salva.'));
         Html::redirect(ProjectPage::url((int) $project->getID(), 'tasks'));
     } catch (InvalidArgumentException $exception) {
         $error = $exception->getMessage();

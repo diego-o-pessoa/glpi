@@ -10,7 +10,7 @@
                         <button type="button" class="ac-ptask-toggle" data-toggle title="Recolher/expandir"><i class="ti ti-chevron-down"></i></button>
                         <i class="ti {{ t.leaf_total > 0 and t.leaf_done == t.leaf_total ? 'ti-circle-check-filled is-done' : 'ti-folder' }} ac-ptask-icon"></i>
                     {% else %}
-                        <i class="ti {{ {'done': 'ti-circle-check-filled', 'running': 'ti-circle-half-2', 'cancelled': 'ti-circle-x'}[t.kind] ?? 'ti-circle' }} ac-ptask-icon"></i>
+                        <i class="ti {{ {'done': 'ti-circle-check-filled', 'running': 'ti-circle-half-2', 'approval': 'ti-hourglass', 'cancelled': 'ti-circle-x'}[t.kind] ?? 'ti-circle' }} ac-ptask-icon"></i>
                     {% endif %}
                     <div class="ac-ptask-title">
                         <span class="ac-ptask-label" title="{{ t.name }}">{{ t.name }}</span>
@@ -140,6 +140,47 @@
                         }
                     })();
                 </script>
+            {% elseif tab == 'team' %}
+                <div class="ac-panel ac-ptasks ac-pteam">
+                    <div class="ac-ptasks-head">
+                        <div>
+                            <h2 class="ac-pnew-title"><i class="ti ti-users"></i> Equipe do projeto</h2>
+                            <div class="ac-pnew-hint">{{ team_members|length }} {{ team_members|length == 1 ? 'membro' : 'membros' }} · quem participa das tarefas deste projeto</div>
+                        </div>
+                    </div>
+                    {% if team_can_edit %}
+                        <form method="post" action="{{ team_action }}" class="ac-pteam-add">
+                            <input type="hidden" name="_glpi_csrf_token" value="{{ team_csrf }}">
+                            <input type="hidden" name="team_action" value="add">
+                            <label class="ac-pnew-field"><span class="ac-pnew-label">Pessoa</span><div class="ac-pnew-glpi">{{ team_user_html|raw }}</div></label>
+                            <label class="ac-pnew-field"><span class="ac-pnew-label">ou grupo</span><div class="ac-pnew-glpi">{{ team_group_html|raw }}</div></label>
+                            <button class="ac-btn is-primary"><i class="ti ti-user-plus"></i> Adicionar</button>
+                        </form>
+                    {% endif %}
+                    {% if team_members is empty %}
+                        <div class="ac-ptasks-empty"><i class="ti ti-users"></i><b>Ninguém na equipe ainda</b><span>Adicione as pessoas ou grupos que vão trabalhar neste projeto.</span></div>
+                    {% else %}
+                        <div class="ac-pteam-list">
+                            {% for m in team_members %}
+                                <div class="ac-pteam-row">
+                                    <span class="ac-ptask-av {{ m.type != 'User' ? 'is-group' : '' }}">{% if m.type == 'User' %}{{ m.initials }}{% else %}<i class="ti {{ m.icon }}"></i>{% endif %}</span>
+                                    <div class="ac-pteam-main">
+                                        <b>{{ m.name }}</b>
+                                        <small>{{ m.type_label }}{% if m.is_owner %} · Gestor do projeto{% endif %} · {{ m.tasks }} {{ m.tasks == 1 ? 'tarefa' : 'tarefas' }}</small>
+                                    </div>
+                                    {% if team_can_edit %}
+                                        <form method="post" action="{{ team_action }}" onsubmit="return confirm('Remover {{ m.name|e('js') }} da equipe do projeto?{{ m.tasks ? ' Ele continua nas tarefas em que já está.' : '' }}');">
+                                            <input type="hidden" name="_glpi_csrf_token" value="{{ team_csrf }}">
+                                            <input type="hidden" name="team_action" value="remove">
+                                            <input type="hidden" name="link_id" value="{{ m.link_id }}">
+                                            <button class="ac-btn is-small ac-pteam-remove" title="Remover da equipe"><i class="ti ti-trash"></i> Remover</button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
             {% elseif tab_url is defined %}
                 <div class="ac-panel ac-pview-glpi" id="ac-pview-tab" data-url="{{ tab_url }}">
                     <div class="ac-pview-loading"><span class="spinner-border spinner-border-sm"></span> Carregando…</div>
