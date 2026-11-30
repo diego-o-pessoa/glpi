@@ -63,11 +63,11 @@
                     var m = mode.value;
                     modes.forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-mode') === m); });
                     wrap.classList.toggle('is-open', m === 'custom');
-                    var on = 0, tasks = 0;
+                    var on = 0, tasks = 0, picked = [];
                     inputs.innerHTML = '';
                     phases.forEach(function (p) {
-                        var picked = m === 'full' || (m === 'custom' && p.classList.contains('is-on'));
-                        if (picked) { on++; tasks += Number(p.getAttribute('data-tasks')); }
+                        var isPicked = m === 'full' || (m === 'custom' && p.classList.contains('is-on'));
+                        if (isPicked) { on++; tasks += Number(p.getAttribute('data-tasks')); picked.push(p); }
                         if (m === 'custom' && p.classList.contains('is-on')) {
                             var i = document.createElement('input');
                             i.type = 'hidden'; i.name = 'blueprint_phases[]'; i.value = p.getAttribute('data-phase');
@@ -75,8 +75,33 @@
                         }
                     });
                     document.getElementById('ac-bpm-count').textContent = on + ' de ' + phases.length + ' fases';
-                    document.getElementById('ac-bpm-summary').innerHTML = m === 'none' ? 'Será criado: <b>projeto sem tarefas</b>.'
-                        : (on === 0 ? 'Marque pelo menos uma fase (ou escolha <b>Em branco</b>).' : 'Será criado: <b>' + on + (on === 1 ? ' fase' : ' fases') + ' e ' + tasks + (tasks === 1 ? ' tarefa' : ' tarefas') + '</b>.');
+                    var summary = document.getElementById('ac-bpm-summary');
+                    summary.innerHTML = m === 'none' ? 'Será criado: <b>projeto sem tarefas</b>.'
+                        : (on === 0 ? 'Marque pelo menos uma fase (ou escolha <b>Em branco</b>).' : 'Será criado: <b>' + on + (on === 1 ? ' fase' : ' fases') + ' e ' + tasks + (tasks === 1 ? ' tarefa' : ' tarefas') + '</b>');
+                    if (picked.length) {
+                        // Icone "i": ao passar o mouse, lista as fases e tarefas que serao criadas.
+                        var info = document.createElement('span');
+                        info.className = 'ac-bpm-info';
+                        info.tabIndex = 0;
+                        info.innerHTML = '<i class="ti ti-info-circle"></i>';
+                        var tip = document.createElement('div');
+                        tip.className = 'ac-bpm-tip';
+                        picked.forEach(function (p) {
+                            var t = document.createElement('div');
+                            t.className = 'ac-bpm-tip-phase';
+                            t.textContent = p.querySelector('.ac-bpm-top b').textContent;
+                            tip.appendChild(t);
+                            var ul = document.createElement('ul');
+                            p.querySelectorAll('li').forEach(function (li) {
+                                var item = document.createElement('li');
+                                item.textContent = li.textContent;
+                                ul.appendChild(item);
+                            });
+                            tip.appendChild(ul);
+                        });
+                        info.appendChild(tip);
+                        summary.appendChild(info);
+                    }
                 }
                 modes.forEach(function (b) { b.addEventListener('click', function () { mode.value = b.getAttribute('data-mode'); update(); }); });
                 phases.forEach(function (p) { p.addEventListener('click', function () { p.classList.toggle('is-on'); update(); }); });

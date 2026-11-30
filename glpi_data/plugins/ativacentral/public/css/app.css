@@ -3856,3 +3856,12 @@ a.ac-mt-row:hover { background: rgba(var(--ac-blue-rgb), 0.04); color: var(--ac-
 .ac-bpm-summary { margin-top: 14px; font-size: 12.5px; color: var(--ac-muted); }
 .ac-bpm-summary b { color: var(--ac-ink); }
 @media (max-width: 860px) { .ac-bpm-modes, .ac-bpm-phases { grid-template-columns: 1fr; } }
+.ac-bpm-summary { display: flex; align-items: center; gap: 6px; }
+.ac-bpm-info { position: relative; display: inline-grid; place-items: center; color: var(--ac-blue); font-size: 16px; cursor: help; outline: none; }
+.ac-bpm-tip { position: absolute; left: 50%; bottom: calc(100% + 10px); z-index: 30; width: 340px; max-width: 80vw; padding: 12px 14px; border-radius: 12px; background: #1a2340; color: #e8ecf6; font-size: 12.5px; line-height: 1.45; box-shadow: 0 14px 30px -12px rgba(15, 23, 42, .5); opacity: 0; visibility: hidden; transform: translate(-50%, 4px); transition: opacity .15s, transform .15s, visibility .15s; pointer-events: none; }
+.ac-bpm-tip::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 6px solid transparent; border-top-color: #1a2340; }
+.ac-bpm-info:hover .ac-bpm-tip, .ac-bpm-info:focus .ac-bpm-tip { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.ac-bpm-tip-phase { font-weight: 800; color: #fff; margin-top: 8px; }
+.ac-bpm-tip-phase:first-child { margin-top: 0; }
+.ac-bpm-tip ul { margin: 4px 0 0; padding-left: 18px; }
+.ac-bpm-tip li { color: #c9d1e6; }
