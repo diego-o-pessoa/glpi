@@ -3821,3 +3821,38 @@ a.ac-mt-row:hover { background: rgba(var(--ac-blue-rgb), 0.04); color: var(--ac-
 .ac-bp-add[hidden] { display: none; }
 .ac-bp-add form { display: flex; flex-direction: column; gap: 8px; margin: 0; }
 .ac-bp-add .ac-bp-phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin: 0; }
+
+/* Novo projeto: modelo (3 opcoes + fases com animacao) */
+.ac-bpm-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.ac-bpm-mode { position: relative; display: flex; gap: 14px; align-items: flex-start; text-align: left; padding: 18px; border: 1.5px solid var(--ac-line); border-radius: 14px; background: #fff; cursor: pointer; font: inherit; color: inherit; transition: border-color .2s, box-shadow .2s, transform .2s, background .2s; }
+.ac-bpm-mode:hover { border-color: rgba(var(--ac-blue-rgb), .5); transform: translateY(-1px); }
+.ac-bpm-mode.is-active { border-color: var(--ac-blue); background: rgba(var(--ac-blue-rgb), .05); box-shadow: 0 10px 24px -16px rgba(var(--ac-blue-rgb), .9); }
+.ac-bpm-ic { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--ac-track); color: var(--ac-muted); font-size: 22px; transition: background .2s, color .2s; }
+.ac-bpm-mode.is-active .ac-bpm-ic { background: var(--ac-blue); color: #fff; }
+.ac-bpm-mode b { display: block; font-size: 15px; margin-bottom: 4px; color: var(--ac-ink); }
+.ac-bpm-mode small { display: block; font-size: 12.5px; color: var(--ac-muted); line-height: 1.45; }
+.ac-bpm-check { position: absolute; top: 12px; right: 12px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--ac-line); display: grid; place-items: center; color: transparent; font-size: 14px; transition: all .2s; }
+.ac-bpm-mode.is-active .ac-bpm-check { background: var(--ac-blue); border-color: var(--ac-blue); color: #fff; }
+.ac-bpm-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; margin-top: 0; transition: grid-template-rows .35s ease, opacity .25s ease, margin-top .35s ease; }
+.ac-bpm-wrap.is-open { grid-template-rows: 1fr; opacity: 1; margin-top: 16px; }
+.ac-bpm-inner { overflow: hidden; }
+.ac-bpm-box { border: 1px dashed rgba(var(--ac-blue-rgb), .45); background: rgba(var(--ac-blue-rgb), .035); border-radius: 14px; padding: 16px; }
+.ac-bpm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; font-size: 13px; color: var(--ac-muted); }
+.ac-bpm-head b { color: var(--ac-ink); }
+.ac-bpm-phases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ac-bpm-phase { display: flex; flex-direction: column; justify-content: flex-start; text-align: left; padding: 14px; border: 1.5px solid var(--ac-line); border-radius: 12px; background: #fff; cursor: pointer; font: inherit; color: inherit; opacity: 0; transform: translateY(-8px); transition: opacity .3s ease, transform .3s ease, border-color .2s, box-shadow .2s; }
+.ac-bpm-wrap.is-open .ac-bpm-phase { opacity: 1; transform: none; }
+.ac-bpm-wrap.is-open .ac-bpm-phase:nth-child(2) { transition-delay: .06s; }
+.ac-bpm-wrap.is-open .ac-bpm-phase:nth-child(3) { transition-delay: .12s; }
+.ac-bpm-phase.is-on { border-color: #7c3aed; box-shadow: 0 8px 20px -14px rgba(124, 58, 237, .9); }
+.ac-bpm-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.ac-bpm-top b { flex: 1; font-size: 14.5px; color: var(--ac-ink); }
+.ac-bpm-num { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: rgba(124, 58, 237, .12); color: #7c3aed; font-weight: 800; font-size: 13px; }
+.ac-bpm-box-check { width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--ac-line); display: grid; place-items: center; color: transparent; font-size: 13px; transition: all .2s; }
+.ac-bpm-phase.is-on .ac-bpm-box-check { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+.ac-bpm-phase ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.ac-bpm-phase li { display: flex; gap: 6px; font-size: 12.5px; color: var(--ac-muted); }
+.ac-bpm-phase li i { color: #b4bccd; font-size: 14px; margin-top: 1px; }
+.ac-bpm-summary { margin-top: 14px; font-size: 12.5px; color: var(--ac-muted); }
+.ac-bpm-summary b { color: var(--ac-ink); }
+@media (max-width: 860px) { .ac-bpm-modes, .ac-bpm-phases { grid-template-columns: 1fr; } }
