@@ -873,11 +873,39 @@
         }
     }
 
+    // Nomes "Fulano - Ativa Locação" nas listas de selecao (select2): mostra
+    // so "Fulano". Vale para as opcoes abertas e para o que ja foi escolhido.
+    var COMPANY_SUFFIX = /\s+-\s+Ativa\s+Loca(ç|c)(ã|a)o\s*$/i;
+    function cleanNames(root) {
+        var nodes = (root.querySelectorAll ? root : document).querySelectorAll(
+            '.select2-results__option, .select2-selection__rendered, .select2-selection__choice, .select2-selection__choice__display'
+        );
+        Array.prototype.forEach.call(nodes, function (el) {
+            Array.prototype.forEach.call(el.childNodes, function (n) {
+                if (n.nodeType === 3 && COMPANY_SUFFIX.test(n.nodeValue)) {
+                    n.nodeValue = n.nodeValue.replace(COMPANY_SUFFIX, '');
+                }
+            });
+            if (el.title && COMPANY_SUFFIX.test(el.title)) {
+                el.title = el.title.replace(COMPANY_SUFFIX, '');
+            }
+        });
+    }
+    function companyNames() {
+        cleanNames(document);
+        var pending = false;
+        new MutationObserver(function () {
+            if (pending) { return; }
+            pending = true;
+            window.requestAnimationFrame(function () { pending = false; cleanNames(document); });
+        }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+
     function start() {
         if (redirectHome()) {
             return;
         }
-        [sidebar, header, userMenus, finishTicket, branchColumn, fitItilForm].forEach(function (step) {
+        [sidebar, header, userMenus, finishTicket, branchColumn, fitItilForm, companyNames].forEach(function (step) {
             try {
                 step();
             } catch (error) {

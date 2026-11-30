@@ -82,7 +82,7 @@ final class ProjectForm
             'priorities' => self::PRIORITIES,
             'start'      => $start,
             'end'        => (string) ($old['plan_end_date'] ?? ''),
-            'manager'    => getUserName($me),
+            'manager'    => TaskApproval::userName($me) ?: getUserName($me),
             'group'      => $group > 0 ? Group::getFriendlyNameById($group) : '',
             'type_html'  => ProjectType::dropdown([
                 'name'    => 'projecttypes_id',
@@ -95,6 +95,7 @@ final class ProjectForm
                 'value'    => array_map('intval', (array) ($old['team_users'] ?? [])),
                 'multiple' => true,
                 'right'    => 'all',
+                'used'     => PeoplePicker::hidden(array_map('intval', (array) ($old['team_users'] ?? []))),
                 'display'  => false,
                 'width'    => '100%',
             ]),

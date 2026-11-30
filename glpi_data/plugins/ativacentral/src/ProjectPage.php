@@ -132,6 +132,7 @@ final class ProjectPage
             'user_html'   => User::dropdown([
                 'name' => 'users_id', 'value' => (int) $value('users_id', $f['users_id']),
                 'right' => 'see_project', 'entity' => (int) $f['entities_id'],
+                'used' => PeoplePicker::hidden([(int) $value('users_id', $f['users_id'])]),
                 'display' => false, 'width' => '100%',
             ]),
             'group_html'  => Group::dropdown([

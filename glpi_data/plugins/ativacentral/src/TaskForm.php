@@ -92,6 +92,7 @@ final class TaskForm
             ]),
             'users_html'   => User::dropdown([
                 'name' => 'extra_users[]', 'value' => [], 'multiple' => true, 'right' => 'all',
+                'used' => PeoplePicker::hidden(),
                 'display' => false, 'width' => '100%',
             ]),
             'groups_html'  => Group::dropdown([

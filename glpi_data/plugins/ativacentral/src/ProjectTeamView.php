@@ -62,6 +62,7 @@ final class ProjectTeamView
             $entity = (int) $project->fields['entities_id'];
             $data['team_user_html'] = User::dropdown([
                 'name' => 'team_user', 'right' => 'all', 'entity' => $entity, 'entity_sons' => true,
+                'used' => PeoplePicker::hidden(),
                 'display' => false, 'width' => '100%', 'comments' => false,
             ]);
             $data['team_group_html'] = Group::dropdown([
