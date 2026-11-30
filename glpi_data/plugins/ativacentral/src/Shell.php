@@ -350,7 +350,14 @@ final class Shell
     private static function nativeTaskUrl(): string
     {
         $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
-        if (preg_match('#/front/projecttask\.form\.php$#i', $path) !== 1 || isset($_GET['classic']) || isset($_GET['embed'])) {
+        if (isset($_GET['classic']) || isset($_GET['embed'])) {
+            return '';
+        }
+        // Lista/busca nativa de tarefas de projeto ("Minhas tarefas"): tela nova.
+        if (preg_match('#/front/projecttask\.php$#i', $path) === 1 && \ProjectTask::canView()) {
+            return MyTasks::url();
+        }
+        if (preg_match('#/front/projecttask\.form\.php$#i', $path) !== 1) {
             return '';
         }
         if ((int) ($_GET['id'] ?? 0) > 0) {

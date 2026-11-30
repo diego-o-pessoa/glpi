@@ -1,0 +1,94 @@
+{# "Minhas tarefas" (Super-Admin): tarefas de projeto da pessoa, com filtro e busca. #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew ac-mytasks">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Ativa Central · Projetos</div>
+            <h1 class="ac-title">Minhas tarefas</h1>
+            <div class="ac-subtitle">Tarefas dos projetos em que você está na equipe ou é o responsável.</div>
+        </div>
+        <div class="ac-actions">
+            <a class="ac-btn" href="{{ back }}"><i class="ti ti-arrow-left"></i> Projetos</a>
+        </div>
+    </div>
+
+    <div class="ac-panel ac-sup-list">
+        <div class="ac-sup-toolbar ac-mt-toolbar">
+            <div class="ac-mt-filters">
+                <button type="button" data-filter="open" class="is-active">Abertas <em>{{ counts.open }}</em></button>
+                <button type="button" data-filter="late" class="{{ counts.late ? 'is-late' : '' }}">Atrasadas <em>{{ counts.late }}</em></button>
+                <button type="button" data-filter="done">Concluídas <em>{{ counts.done }}</em></button>
+                <button type="button" data-filter="all">Todas <em>{{ counts.all }}</em></button>
+            </div>
+            <label class="ac-sup-search">
+                <i class="ti ti-search"></i>
+                <input type="search" id="ac-mt-search" placeholder="Buscar tarefa ou projeto…">
+            </label>
+        </div>
+
+        {% if tasks is empty %}
+            <div class="ac-ptasks-empty"><i class="ti ti-checklist"></i><b>Nenhuma tarefa sua</b><span>Quando você entrar na equipe de uma tarefa, ela aparece aqui.</span></div>
+        {% else %}
+            <div class="ac-mt-list">
+                <div class="ac-mt-row ac-mt-head"><span>Tarefa</span><span>Status</span><span>Andamento</span><span>Prazo</span><span></span></div>
+                {% for t in tasks %}
+                    <a class="ac-mt-row" href="{{ t.url }}" data-open="{{ t.open ? 1 : 0 }}" data-kind="{{ t.kind }}" data-due="{{ t.due }}"
+                       data-search="{{ (t.name ~ ' ' ~ t.project)|lower }}">
+                        <div class="ac-mt-main">
+                            <i class="ti {{ {'done': 'ti-circle-check-filled', 'running': 'ti-circle-half-2', 'cancelled': 'ti-circle-x'}[t.kind] ?? 'ti-circle' }} ac-mt-icon kind-{{ t.kind }}"></i>
+                            <div>
+                                <b>{{ t.name }}</b>
+                                <small><i class="ti ti-briefcase"></i> {{ t.project }}</small>
+                            </div>
+                        </div>
+                        <div><span class="ac-ptask-state kind-{{ t.kind }}">{{ t.state }}</span></div>
+                        <div class="ac-mt-progress">
+                            <div class="ac-ptask-bar"><span class="{{ t.percent >= 100 ? 'is-done' : '' }}" style="width: {{ t.percent }}%"></span></div>
+                            <b>{{ t.percent }}%</b>
+                        </div>
+                        <div class="ac-mt-due">
+                            {% if t.kind == 'done' and t.finished %}
+                                <span class="is-finished">Concluída em {{ t.finished }}</span>
+                            {% else %}
+                                <span>{{ t.end ? 'Até ' ~ t.end : 'Sem prazo' }}</span>
+                                {% if t.due == 'late' %}<small class="is-late">Atrasada</small>{% elseif t.due == 'soon' %}<small class="is-soon">Vence em breve</small>{% endif %}
+                            {% endif %}
+                        </div>
+                        <i class="ti ti-chevron-right ac-sup-go"></i>
+                    </a>
+                {% endfor %}
+            </div>
+            <div class="ac-ptasks-empty" id="ac-mt-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outro filtro ou termo.</span></div>
+        {% endif %}
+    </div>
+</div>
+<script>
+    (function () {
+        var rows = Array.prototype.slice.call(document.querySelectorAll('.ac-mt-list a.ac-mt-row'));
+        var search = document.getElementById('ac-mt-search');
+        var none = document.getElementById('ac-mt-none');
+        var filter = 'open';
+        function match(r) {
+            if (filter === 'open') { return r.getAttribute('data-open') === '1'; }
+            if (filter === 'late') { return r.getAttribute('data-due') === 'late'; }
+            if (filter === 'done') { return r.getAttribute('data-kind') === 'done'; }
+            return true;
+        }
+        function apply() {
+            var q = (search && search.value || '').trim().toLowerCase();
+            var shown = 0;
+            rows.forEach(function (r) {
+                var ok = match(r) && (!q || r.getAttribute('data-search').indexOf(q) !== -1);
+                r.hidden = !ok;
+                shown += ok ? 1 : 0;
+            });
+            if (none) { none.hidden = shown > 0; }
+            document.querySelectorAll('.ac-mt-filters button').forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-filter') === filter); });
+        }
+        document.querySelectorAll('.ac-mt-filters button').forEach(function (b) {
+            b.addEventListener('click', function () { filter = b.getAttribute('data-filter'); apply(); });
+        });
+        if (search) { search.addEventListener('input', apply); }
+        apply();
+    })();
+</script>
