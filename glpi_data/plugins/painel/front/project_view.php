@@ -513,7 +513,6 @@ $client_payload = painel_project_client_payload($project);
                         <button type="button" class="tree-filter <?= $default_filter === 'mine' ? 'is-active' : '' ?>" data-tfilter="mine" title="Tarefas em que você está">Minhas tarefas</button>
                         <button type="button" class="tree-filter" data-tfilter="team" title="Tarefas que as outras pessoas da equipe estão fazendo">Da equipe</button>
                         <button type="button" class="tree-filter <?= $default_filter === 'all' ? 'is-active' : '' ?>" data-tfilter="all">Todas</button>
-                        <button type="button" class="tree-filter" data-tfilter="pending">Pendentes</button>
                     </div>
                 </div>
 
