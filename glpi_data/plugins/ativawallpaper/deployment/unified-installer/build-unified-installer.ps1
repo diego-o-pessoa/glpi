@@ -307,6 +307,20 @@ if ($UpdaterInterval -lt 300 -or $UpdaterInterval -gt 86400) {
     throw "O intervalo do Ativa Updater deve estar entre 300 e 86400 segundos."
 }
 
+# Segredo do acesso externo (api.ativalocacao.com.br, Cloudflare Tunnel): opcional,
+# vem do bootstrap-config.json (campo api_gate_key) e vai para o Wallpaper e o Updater.
+$GateKey = [string]$Bootstrap.api_gate_key
+if ($GateKey) {
+    if ($GateKey -notmatch '^[a-fA-F0-9]{32,128}$') {
+        throw "api_gate_key do bootstrap-config.json deve ter de 32 a 128 caracteres hexadecimais."
+    }
+    $GateKey = $GateKey.ToLowerInvariant()
+    $Bootstrap.api_gate_key = $GateKey
+    $UpdaterBootstrap | Add-Member -NotePropertyName api_gate_key -NotePropertyValue $GateKey -Force
+} else {
+    Write-Warning "bootstrap-config.json sem api_gate_key: fora da VPN os computadores so funcionam enquanto o segredo nao for exigido."
+}
+
 # A configuracao do Guardian e validada aqui, no build, pelas mesmas regras que o
 # --configure aplica na maquina. Assim um token errado falha no seu computador e
 # nao numa instalacao silenciosa em producao.

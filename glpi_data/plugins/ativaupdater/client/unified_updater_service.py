@@ -29,7 +29,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHand
 
 SERVICE_NAME = "AtivaUnifiedUpdater"
 SERVICE_DISPLAY_NAME = "Ativa Unified Updater"
-UPDATER_VERSION = "1.7.20"
+UPDATER_VERSION = "1.7.21"
 DEFAULT_INTERVAL = 3600
 COMMAND_POLL_SECONDS = 60
 
@@ -1095,11 +1095,15 @@ def validate_config(config: dict[str, Any]) -> dict[str, Any]:
     interval = int(config.get("check_interval_seconds", DEFAULT_INTERVAL))
     if interval < 300 or interval > 86400:
         raise UpdaterError("check_interval_seconds deve estar entre 300 e 86400.")
+    gate = str(config.get("api_gate_key") or "").strip().lower()
+    if gate and not GATE_KEY_RE.fullmatch(gate):
+        raise UpdaterError("api_gate_key invalido.")
     return {
         "api_url": api_url,
         "api_token": token,
         "verify_tls": True,
         "check_interval_seconds": interval,
+        "api_gate_key": gate,
     }
 
 
@@ -1176,6 +1180,22 @@ def glpi_agent_version() -> str:
     return ""
 
 
+# Endereco de reserva (Cloudflare Tunnel) para quando o servidor interno nao
+# responde (computador fora da VPN). So a API do Updater usa a reserva.
+UPDATER_API_MARKER = "/plugins/ativaupdater/api/v1"
+FALLBACK_HOSTNAME = "api.ativalocacao.com.br"
+PRIMARY_TIMEOUT_SECONDS = 12      # sem VPN o IP interno nao responde: nao espera o timeout inteiro
+FALLBACK_RECHECK_SECONDS = 600    # usando a reserva, tenta o principal de novo a cada 10 min
+_FALLBACK_STATE = {"until": 0.0}
+GATE_KEY_RE = re.compile(r"[a-f0-9]{32,128}")
+
+
+def fallback_url(url: str) -> str:
+    """Mesmo caminho no endereco de reserva (sem porta)."""
+    parts = urlsplit(url)
+    return parts._replace(netloc=FALLBACK_HOSTNAME).geturl()
+
+
 def is_transient_network_error(exc: BaseException) -> bool:
     """Connection problems worth retrying (timeouts, resets, gateway errors)."""
     if isinstance(exc, HTTPError):
@@ -1189,6 +1209,16 @@ class ApiClient:
         self.token = str(config["api_token"])
         self.origin = self._origin(self.base_url)
         self.opener = build_opener(NoRedirect(), HTTPSHandler(context=ssl.create_default_context()))
+        gate = str(config.get("api_gate_key") or "").strip().lower()
+        self.gate_key = gate if GATE_KEY_RE.fullmatch(gate) else ""
+        # Reserva so para a API do Updater (o Ativa Remote usa outra API).
+        self.fallback_base: str | None = None
+        self.fallback_origin: tuple[str, str, int] | None = None
+        self.fallback_opener: Any = None
+        if urlsplit(self.base_url).path.endswith(UPDATER_API_MARKER):
+            self.fallback_base = fallback_url(self.base_url)
+            self.fallback_origin = self._origin(self.fallback_base)
+            self.fallback_opener = build_opener(NoRedirect(), HTTPSHandler(context=ssl.create_default_context()))
         self.retry_sleep = retry_sleep
         # Highest dashboard command received; sent with every report as acknowledgement.
         self.command_seq: int | None = None
@@ -1201,6 +1231,21 @@ class ApiClient:
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
         return parsed.scheme.lower(), (parsed.hostname or "").lower(), port
 
+    def _allowed_origin(self, url: str) -> bool:
+        return self._origin(url) in (self.origin, self.fallback_origin)
+
+    def _routes(self, url: str, timeout: int) -> list[tuple[str, Any, int, bool]]:
+        """Enderecos a tentar, em ordem: (url, opener, timeout, e_reserva)."""
+        parts = urlsplit(url)
+        if self.fallback_opener is None or self.fallback_base is None or UPDATER_API_MARKER not in parts.path:
+            return [(url, self.opener, timeout, False)]
+        suffix = parts.path[parts.path.index(UPDATER_API_MARKER) + len(UPDATER_API_MARKER):]
+        if parts.query:
+            suffix += "?" + parts.query
+        primary = (self.base_url + suffix, self.opener, min(timeout, PRIMARY_TIMEOUT_SECONDS), False)
+        fallback = (self.fallback_base + suffix, self.fallback_opener, timeout, True)
+        return [fallback, primary] if time.monotonic() < _FALLBACK_STATE["until"] else [primary, fallback]
+
     def _request(
         self,
         url: str,
@@ -1211,20 +1256,22 @@ class ApiClient:
         headers: dict[str, str] | None = None,
         retry_delays: tuple[float, ...] = (),
     ):
-        if self._origin(url) != self.origin:
+        if not self._allowed_origin(url):
             raise UpdaterError("A API retornou um endereco de download fora da origem permitida.")
         request_headers = {
             "Authorization": f"Bearer {self.token}",
             "Accept": "application/json",
             "User-Agent": f"AtivaUnifiedUpdater/{UPDATER_VERSION}",
         }
+        if self.gate_key:
+            # Exigido pelo GLPI/Cloudflare no endereco de reserva.
+            request_headers["X-Ativa-Key"] = self.gate_key
         if data is not None:
             request_headers["Content-Type"] = "application/json"
         request_headers.update(headers or {})
         for attempt in range(len(retry_delays) + 1):
-            request = Request(url, data=data, headers=request_headers, method=method)
             try:
-                return self.opener.open(request, timeout=timeout)
+                return self._open_routes(url, data, request_headers, method, timeout)
             except HTTPError as exc:
                 body = exc.read(4096).decode("utf-8", errors="replace")
                 if exc.code == 404 and '"NO_RELEASE"' in body:
@@ -1250,6 +1297,25 @@ class ApiClient:
                 ) from exc
         raise UpdaterError("Falha de comunicacao com a API.")
 
+    def _open_routes(self, url: str, data: bytes | None, headers: dict[str, str], method: str, timeout: int):
+        """Abre no endereco principal; sem conexao, no de reserva. Erro HTTP nao troca de endereco."""
+        routes = self._routes(url, timeout)
+        last: BaseException | None = None
+        for target, opener, route_timeout, is_fallback in routes:
+            request = Request(target, data=data, headers=headers, method=method)
+            try:
+                response = opener.open(request, timeout=route_timeout)
+            except HTTPError:
+                raise
+            except (URLError, OSError) as exc:
+                last = exc
+                continue
+            if len(routes) > 1:
+                _FALLBACK_STATE["until"] = time.monotonic() + FALLBACK_RECHECK_SECONDS if is_fallback else 0.0
+            return response
+        assert last is not None
+        raise last
+
     def latest(self) -> dict[str, Any]:
         with self._request(self.base_url + "/latest", retry_delays=API_RETRY_DELAYS_SECONDS) as response:
             if "application/json" not in response.headers.get("Content-Type", ""):
@@ -1266,7 +1332,7 @@ class ApiClient:
             or not re.fullmatch(r"[a-f0-9]{64}", sha256)
             or size < 1024
             or size > MAX_INSTALLER_BYTES
-            or self._origin(download_url) != self.origin
+            or not self._allowed_origin(download_url)
         ):
             raise UpdaterError("Metadados da versao publicada sao invalidos.")
         payload["version"] = version

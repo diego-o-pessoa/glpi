@@ -149,6 +149,20 @@ class FallbackTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), content)
         self.assertEqual(fallback.requests[0].full_url, "https://api.ativalocacao.com.br/plugins/ativawallpaper/api/v1/wallpaper/3/download")
 
+    def test_gate_key_header_is_sent_when_configured(self):
+        opener = FakeOpener(FakeResponse(b'{"ok":true}'))
+        api = api_with_opener(opener)
+        try:
+            wc.set_gate_key("AB" * 32)
+            api.get_config(None)
+            self.assertEqual(opener.requests[0].get_header("X-ativa-key"), "ab" * 32)
+            wc.set_gate_key("nao-hex")
+            opener.response = FakeResponse(b'{"ok":true}')
+            api.get_config(None)
+            self.assertIsNone(opener.requests[1].get_header("X-ativa-key"))
+        finally:
+            wc.set_gate_key("")
+
     def test_download_from_other_origin_is_refused(self):
         api = api_with_opener(FakeOpener(FakeResponse(b"x", content_type="image/jpeg")))
         with self.assertRaises(wc.ClientError) as caught:

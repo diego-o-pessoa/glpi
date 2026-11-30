@@ -160,6 +160,25 @@ try {
             Session::addMessageAfterRedirect('Configuracoes salvas.', true, INFO);
             break;
 
+        case 'gate_key':
+            // Segredo do acesso externo (Cloudflare Tunnel): guarda so o hash.
+            Session::checkRight(PluginAtivawallpaperProfile::RIGHT_CONFIG, UPDATE);
+            $redirect = $base . '/settings.php';
+            if (isset($_POST['remove'])) {
+                ConfigService::set(['api_gate_key_hash' => '']);
+                Audit::record('api_gate_key_remove', 'configuration', null, null, []);
+                Session::addMessageAfterRedirect('Segredo do acesso externo removido: o acesso pelo tunel nao exige mais a chave.', true, WARNING);
+                break;
+            }
+            $key = trim((string) ($_POST['api_gate_key'] ?? ''));
+            if (!\GlpiPlugin\Ativawallpaper\TunnelGate::isValidKey($key)) {
+                throw new RuntimeException('O segredo deve ter de 32 a 128 caracteres hexadecimais (ex.: gerado com openssl rand -hex 32).');
+            }
+            ConfigService::set(['api_gate_key_hash' => hash('sha256', strtolower($key))]);
+            Audit::record('api_gate_key_set', 'configuration', null, null, []);
+            Session::addMessageAfterRedirect('Segredo do acesso externo salvo.', true, INFO);
+            break;
+
         case 'update_upload':
             Session::checkRight(PluginAtivawallpaperProfile::RIGHT_CONFIG, UPDATE);
             $redirect = $base . '/updates.php';

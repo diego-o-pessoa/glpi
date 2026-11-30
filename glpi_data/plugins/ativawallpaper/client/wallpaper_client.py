@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import platform
 import random
+import re
 import shutil
 import socket
 import ssl
@@ -35,7 +36,7 @@ else:  # pragma: no cover - imported only to make unit tests platform-neutral
     winreg = None  # type: ignore[assignment]
 
 
-CLIENT_VERSION = "1.8.0"
+CLIENT_VERSION = "1.8.1"
 SERVER_HOSTNAME = "chamados.ativalocacao.com.br"
 # Endereco de reserva publicado pelo Cloudflare Tunnel: usado so quando o
 # principal (rede interna/VPN) nao responde. As atualizacoes (/updates) nao
@@ -44,6 +45,14 @@ FALLBACK_SERVER_HOSTNAME = "api.ativalocacao.com.br"
 PRIMARY_TIMEOUT_SECONDS = 12      # sem VPN o IP interno nao responde: nao espera 30 s
 FALLBACK_RECHECK_SECONDS = 600    # usando a reserva, tenta o principal de novo a cada 10 min
 _FALLBACK_STATE = {"until": 0.0}  # ate quando (monotonic) a reserva e a primeira opcao
+# Segredo exigido pelo GLPI/Cloudflare no endereco de reserva (cabecalho X-Ativa-Key).
+# Vem do bootstrap (api_gate_key) e fica no client.json.
+_GATE = {"key": ""}
+
+
+def set_gate_key(value: Any) -> None:
+    key = str(value or "").strip().lower()
+    _GATE["key"] = key if re.fullmatch(r"[a-f0-9]{32,128}", key) else ""
 PRODUCT_DIR = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData")) / "AtivaLocacao" / "Wallpaper"
 EXECUTABLE_NAME = "AtivaWallpaperClient.exe"
 UPDATER_EXECUTABLE_NAME = "AtivaWallpaperUpdater.exe"
@@ -340,6 +349,8 @@ class ApiClient:
 
     def _headers(self) -> dict[str, str]:
         headers = {"Accept": "application/json", "User-Agent": f"AtivaWallpaperClient/{CLIENT_VERSION}"}
+        if _GATE["key"]:
+            headers["X-Ativa-Key"] = _GATE["key"]
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
             # Some Apache CGI/FastCGI configurations hide Authorization from
@@ -798,6 +809,7 @@ class WallpaperClient:
         if config.get("verify_tls") is False:
             raise ClientError("TLS_VERIFICATION_DISABLED", "TLS verification cannot be disabled", retriable=False)
         config["server"] = normalize_server_url(str(config.get("server", "")))
+        set_gate_key(config.get("api_gate_key"))
         token = config.get("client_token")
         if not isinstance(token, str) or len(token) < 32:
             raise ClientError("MISSING_CLIENT_TOKEN", "Client is not registered; redeploy the bootstrap", retriable=False)
@@ -1288,6 +1300,7 @@ def _bootstrap_values(args: argparse.Namespace) -> dict[str, Any]:
     if values.get("verify_tls") is False:
         raise ClientError("TLS_VERIFICATION_DISABLED", "Bootstrap cannot disable TLS verification", retriable=False)
     values["server"] = normalize_server_url(str(values.get("server", "")))
+    set_gate_key(values.get("api_gate_key"))
     secret = values.get("registration_secret")
     if not isinstance(secret, str) or len(secret) < 32:
         raise ClientError("MISSING_REGISTRATION_SECRET", "Bootstrap registration secret is missing", retriable=False)
@@ -1509,6 +1522,7 @@ def install_client(args: argparse.Namespace) -> None:
         "client_token": token,
         "verify_tls": True,
         "allow_windows_server": bool(values.get("allow_windows_server", False)),
+        "api_gate_key": _GATE["key"],
     })
     atomic_write_json(root / "version.json", {"client_version": CLIENT_VERSION, "installed_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
     # Inicializacao automatica: chave Run + tarefa de logon, e o servico Ativa

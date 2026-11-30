@@ -31,6 +31,13 @@ final class ApiController extends AbstractController
             return $this->error('API_DISABLED', 'A API de atualizacao esta desabilitada.', 503);
         }
 
+        // Pelo Cloudflare Tunnel (api.ativalocacao.com.br), so com o segredo
+        // X-Ativa-Key configurado no Ativa Wallpaper; pela VPN nada muda.
+        if (class_exists(\GlpiPlugin\Ativawallpaper\TunnelGate::class)
+            && !\GlpiPlugin\Ativawallpaper\TunnelGate::allows($request)) {
+            return $this->error('GATE_DENIED', 'Acesso externo nao autorizado.', 403);
+        }
+
         $header = trim((string) $request->headers->get('Authorization', ''));
         if (!preg_match('/^Bearer\s+([^\s]+)$/D', $header, $matches)) {
             return $this->error('UNAUTHORIZED', 'Token Bearer ausente ou invalido.', 401);
@@ -259,7 +266,8 @@ final class ApiController extends AbstractController
             'glpi_agent_version' => $agentVersion,
             'status'            => $status,
             'message'           => $message,
-            'last_ip'           => mb_substr((string) ($request->getClientIp() ?? ''), 0, 64),
+            'last_ip'           => mb_substr((string) ((class_exists(\GlpiPlugin\Ativawallpaper\ClientIp::class)
+                ? \GlpiPlugin\Ativawallpaper\ClientIp::of($request) : $request->getClientIp()) ?? ''), 0, 64),
             'last_check'        => ServerClock::now(),
         ];
         if (in_array($status, InstallStatus::FINISHED, true)) {

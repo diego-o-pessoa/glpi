@@ -40,6 +40,8 @@ final class ConfigService
             'bootstrap_configured'       => '0',
             'setup_completed'            => '0',
             'preserve_data_on_uninstall' => '1',
+            // Hash (SHA-256) do segredo exigido nas APIs pelo Cloudflare Tunnel (TunnelGate).
+            'api_gate_key_hash'          => '',
         ];
     }
 

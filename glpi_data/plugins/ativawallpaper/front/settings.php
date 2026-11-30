@@ -31,6 +31,8 @@ if ($DB->tableExists('glpi_crontasks')) {
 $settings = ConfigService::all();
 $secretReady = strlen((string) $settings['registration_secret_hash']) === 64;
 $settings['registration_secret_hash'] = '';
+$gateReady = strlen((string) $settings['api_gate_key_hash']) === 64;
+$settings['api_gate_key_hash'] = '';
 $cronRecent = $cron !== null && !empty($cron['lastrun']) && strtotime((string) $cron['lastrun']) >= time() - 3600;
 
 Html::header('Configuracoes - Ativa Wallpaper', '', 'admin', 'pluginativawallpapermenu', 'settings');
@@ -42,6 +44,7 @@ TemplateRenderer::getInstance()->display('@ativawallpaper/settings.html.twig', [
     'cron'              => $cron,
     'cron_recent'       => $cronRecent,
     'secret_ready'      => $secretReady,
+    'gate_ready'        => $gateReady,
     'current_wallpaper' => (new WallpaperManager())->current(),
     'client_versions'   => (new DashboardService())->clientVersionCounts(),
     'can_configure'     => Session::haveRight(PluginAtivawallpaperProfile::RIGHT_CONFIG, UPDATE),

@@ -13,6 +13,7 @@ use GlpiPlugin\Ativawallpaper\ConfigService;
 use GlpiPlugin\Ativawallpaper\RateLimiter;
 use GlpiPlugin\Ativawallpaper\Security;
 use GlpiPlugin\Ativawallpaper\Storage;
+use GlpiPlugin\Ativawallpaper\TunnelGate;
 use GlpiPlugin\Ativawallpaper\UpdateManager;
 use GlpiPlugin\Ativawallpaper\WallpaperManager;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -330,6 +331,10 @@ final class ApiController extends AbstractController
     private function guard(callable $callback): Response
     {
         try {
+            // Pelo Cloudflare Tunnel, so com o segredo X-Ativa-Key (rede interna nao muda).
+            if (!TunnelGate::allows(Request::createFromGlobals())) {
+                throw new ApiException('Acesso externo nao autorizado', 403, 'GATE_DENIED');
+            }
             return $callback();
         } catch (ApiException $exception) {
             return $this->json([

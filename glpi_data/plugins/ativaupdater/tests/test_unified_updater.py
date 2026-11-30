@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import time
+from urllib.error import HTTPError, URLError
 import unittest
 from unittest import mock
 
@@ -50,8 +51,8 @@ class GuardianMaintenanceTests(unittest.TestCase):
 
 class VersionTests(unittest.TestCase):
     def test_updater_version_is_valid(self) -> None:
-        self.assertEqual(updater.UPDATER_VERSION, "1.7.20")
-        self.assertEqual(updater.version_tuple(updater.UPDATER_VERSION), (1, 7, 20))
+        self.assertEqual(updater.UPDATER_VERSION, "1.7.21")
+        self.assertEqual(updater.version_tuple(updater.UPDATER_VERSION), (1, 7, 21))
         self.assertEqual(updater.COMMAND_POLL_SECONDS, 60)
 
     def test_semantic_version_comparison(self) -> None:
@@ -1039,6 +1040,65 @@ class FakeOpener:
         return outcome
 
 
+class FallbackTests(unittest.TestCase):
+    """Fora da VPN o servidor interno nao responde: usa api.ativalocacao.com.br."""
+
+    def setUp(self) -> None:
+        updater._FALLBACK_STATE["until"] = 0.0
+
+    tearDown = setUp
+
+    def make(self, primary: list, fallback: list, gate: str = "") -> updater.ApiClient:
+        api = updater.ApiClient({"api_url": API_URL, "api_token": "a" * 64, "api_gate_key": gate}, retry_sleep=lambda _s: None)
+        api.opener = FakeOpener(primary)
+        api.fallback_opener = FakeOpener(fallback)
+        return api
+
+    def test_fallback_url_drops_port(self) -> None:
+        self.assertEqual(updater.fallback_url(API_URL), "https://api.ativalocacao.com.br/plugins/ativaupdater/api/v1")
+
+    def test_unreachable_primary_uses_fallback_and_remembers(self) -> None:
+        api = self.make([URLError("no route")], [FakeHttpResponse({"ok": 1}), FakeHttpResponse({"ok": 2})])
+        with api._request(API_URL + "/latest") as response:
+            response.read()
+        self.assertEqual(api.fallback_opener.requests[0].full_url, "https://api.ativalocacao.com.br/plugins/ativaupdater/api/v1/latest")
+        with api._request(API_URL + "/status"):
+            pass
+        self.assertEqual((len(api.opener.requests), len(api.fallback_opener.requests)), (1, 2))
+
+    def test_http_error_does_not_switch_address(self) -> None:
+        failure = HTTPError(API_URL + "/latest", 403, "Forbidden", {}, io.BytesIO(b'{"error":"x"}'))
+        api = self.make([failure], [FakeHttpResponse({"ok": 1})])
+        with self.assertRaises(updater.UpdaterError):
+            api._request(API_URL + "/latest")
+        self.assertEqual(api.fallback_opener.requests, [])
+
+    def test_download_url_from_server_goes_to_fallback(self) -> None:
+        api = self.make([URLError("no route")], [FakeHttpResponse({"ok": 1})])
+        with api._request(API_URL + "/download/1.9.10?x=1"):
+            pass
+        self.assertEqual(api.fallback_opener.requests[0].full_url, "https://api.ativalocacao.com.br/plugins/ativaupdater/api/v1/download/1.9.10?x=1")
+
+    def test_other_origins_are_refused(self) -> None:
+        api = self.make([], [])
+        with self.assertRaises(updater.UpdaterError):
+            api._request("https://evil.example.com/plugins/ativaupdater/api/v1/latest")
+
+    def test_gate_key_header_is_sent(self) -> None:
+        api = self.make([FakeHttpResponse({"ok": 1})], [], gate="AB" * 32)
+        with api._request(API_URL + "/latest"):
+            pass
+        self.assertEqual(api.opener.requests[0].get_header("X-ativa-key"), "ab" * 32)
+
+    def test_remote_api_has_no_fallback(self) -> None:
+        api = updater.ApiClient({"api_url": "https://chamados.ativalocacao.com.br:8443/plugins/ativaremote/api/v1", "api_token": "a" * 64})
+        self.assertIsNone(api.fallback_opener)
+
+    def test_invalid_gate_key_is_rejected(self) -> None:
+        with self.assertRaises(updater.UpdaterError):
+            updater.validate_config({"api_url": API_URL, "api_token": "a" * 64, "verify_tls": True, "api_gate_key": "xyz"})
+
+
 class FakeDownloadResponse:
     def __init__(self, body: bytes, status: int = 200) -> None:
         self.stream = io.BytesIO(body)
@@ -1060,6 +1120,7 @@ class NetworkResilienceTests(unittest.TestCase):
         sleeps: list = []
         api = updater.ApiClient({"api_url": API_URL, "api_token": "a" * 64}, retry_sleep=sleeps.append)
         api.opener = FakeOpener(outcomes)
+        api.fallback_opener = None  # estes testes cobrem so o endereco principal
         return api, api.opener, sleeps
 
     def test_transient_connection_errors_are_retried(self) -> None:

@@ -220,6 +220,7 @@ def check_updates(debug: bool = False) -> int:
         return 2
     logger = configure_logger(debug)
     config = wc.load_json(wc.PRODUCT_DIR / "client.json")
+    wc.set_gate_key(config.get("api_gate_key"))
     api = wc.ApiClient(str(config.get("server", "")), str(config.get("client_token", "")))
     payload = {
         "machine_guid": wc.machine_guid(),

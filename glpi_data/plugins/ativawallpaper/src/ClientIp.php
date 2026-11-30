@@ -25,6 +25,13 @@ final class ClientIp
         return $request->getClientIp();
     }
 
+    /** A requisicao veio pela Cloudflare (tunel), e nao pela rede interna/VPN. */
+    public static function isTunnel(Request $request): bool
+    {
+        return $request->headers->has('CF-Connecting-IP')
+            && self::fromTunnel((string) ($request->server->get('REMOTE_ADDR') ?? ''));
+    }
+
     private static function fromTunnel(string $remote): bool
     {
         if ($remote === '127.0.0.1' || $remote === '::1') {
