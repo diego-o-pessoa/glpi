@@ -3899,3 +3899,14 @@ a.ac-mt-row:hover { background: rgba(var(--ac-blue-rgb), 0.04); color: var(--ac-
 @media (max-width: 1100px) { .ac-pnew.is-compact .ac-pnew-row2 { grid-template-columns: 1fr; } }
 .ac-pnew.is-compact .ac-pnew-prio-opt span { height: 38px; font-size: 13px; }
 .ac-pnew.is-compact .ac-pnew-dates input { box-sizing: border-box; }
+/* Fases compactas: uma linha por fase (tarefas no balao do i e no title) */
+.ac-pnew.is-compact .ac-bpm-box { padding: 10px 12px; }
+.ac-pnew.is-compact .ac-bpm-head { margin-bottom: 8px; font-size: 12.5px; }
+.ac-pnew.is-compact .ac-bpm-phases { gap: 10px; }
+.ac-pnew.is-compact .ac-bpm-phase { padding: 9px 12px; }
+.ac-pnew.is-compact .ac-bpm-top { margin-bottom: 0; }
+.ac-pnew.is-compact .ac-bpm-num { width: 24px; height: 24px; font-size: 12px; border-radius: 7px; }
+.ac-pnew.is-compact .ac-bpm-top b { flex: 0 1 auto; font-size: 14px; }
+.ac-pnew.is-compact .ac-bpm-n { margin-left: auto; font-size: 12px; color: var(--ac-muted); white-space: nowrap; }
+.ac-pnew.is-compact .ac-bpm-phase ul { display: none; }
+.ac-pnew.is-compact .ac-pnew-editor .tox-tinymce { height: 140px !important; min-height: 140px !important; }

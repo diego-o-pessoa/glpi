@@ -41,8 +41,8 @@
                         <div class="ac-bpm-head"><span><b>Quais fases entram no projeto?</b> Cada uma vem com as tarefas, o tipo e a descrição.</span><span id="ac-bpm-count"></span></div>
                         <div class="ac-bpm-phases">
                             {% for ph in blueprint_phases %}
-                                <button type="button" class="ac-bpm-phase {{ blueprint != 'custom' or ph.key in blueprint_selected ? 'is-on' : '' }}" data-phase="{{ ph.key }}" data-tasks="{{ ph.tasks|length }}">
-                                    <span class="ac-bpm-top"><span class="ac-bpm-num">{{ loop.index }}</span><b>{{ ph.name }}</b><span class="ac-bpm-box-check"><i class="ti ti-check"></i></span></span>
+                                <button type="button" class="ac-bpm-phase {{ blueprint != 'custom' or ph.key in blueprint_selected ? 'is-on' : '' }}" data-phase="{{ ph.key }}" data-tasks="{{ ph.tasks|length }}" title="{{ ph.tasks|join('\n') }}">
+                                    <span class="ac-bpm-top"><span class="ac-bpm-num">{{ loop.index }}</span><b>{{ ph.name }}</b><small class="ac-bpm-n">{{ ph.tasks|length }} tarefas</small><span class="ac-bpm-box-check"><i class="ti ti-check"></i></span></span>
                                     <ul>{% for t in ph.tasks %}<li><i class="ti ti-point"></i>{{ t }}</li>{% endfor %}</ul>
                                 </button>
                             {% endfor %}
