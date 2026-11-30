@@ -16,8 +16,74 @@
         <div class="ac-pnew-error"><i class="ti ti-alert-circle"></i> {{ error }}</div>
     {% endif %}
 
-    <form method="post" action="{{ action }}" class="ac-pnew-form" autocomplete="off">
+    <form method="post" action="{{ action }}" class="ac-tform-form" autocomplete="off">
         <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="blueprint" value="{{ blueprint }}" id="ac-bp-mode">
+
+        {# Modelo do projeto: cartoes em fileira, como em Nova tarefa. #}
+        <section class="ac-panel ac-pnew-card">
+            <h2 class="ac-pnew-title"><i class="ti ti-template"></i> Começar a partir de um modelo</h2>
+            <div class="ac-tpl-grid" id="ac-bp-grid">
+                <button type="button" class="ac-tpl-card {{ blueprint == 'none' ? 'is-active' : '' }}" data-bp="none">
+                    <span class="ac-tpl-icon"><i class="ti ti-file-plus"></i></span>
+                    <b>Em branco</b>
+                    <small>Sem tarefas; você cria depois.</small>
+                </button>
+                <button type="button" class="ac-tpl-card {{ blueprint == 'full' ? 'is-active' : '' }}" data-bp="full">
+                    <span class="ac-tpl-icon is-phase"><i class="ti ti-layout-list"></i></span>
+                    <b>Projeto padrão</b>
+                    <small>{{ blueprint_phases|map(p => p.name)|join(' · ') }} com todas as tarefas.</small>
+                </button>
+                {% for ph in blueprint_phases %}
+                    <button type="button" class="ac-tpl-card {{ blueprint == 'custom' and ph.key in blueprint_selected ? 'is-active' : '' }}" data-bp-phase="{{ ph.key }}">
+                        <span class="ac-tpl-icon is-phase"><i class="ti ti-star"></i></span>
+                        <b>{{ ph.name }}</b>
+                        <small>{{ ph.tasks|length }} tarefas · {{ ph.tasks|join(' · ') }}</small>
+                    </button>
+                {% endfor %}
+            </div>
+            <div class="ac-pnew-hint">Escolha o projeto padrão completo ou só as fases que quiser (pode marcar mais de uma). Cada fase vem com as tarefas, tipo e descrição já preenchidos.</div>
+            <div id="ac-bp-inputs">
+                {% for key in blueprint_selected %}<input type="hidden" name="blueprint_phases[]" value="{{ key }}">{% endfor %}
+            </div>
+        </section>
+        <script>
+            (function () {
+                var grid = document.getElementById('ac-bp-grid');
+                var mode = document.getElementById('ac-bp-mode');
+                var inputs = document.getElementById('ac-bp-inputs');
+                function phases() {
+                    return Array.prototype.map.call(grid.querySelectorAll('[data-bp-phase].is-active'), function (c) { return c.getAttribute('data-bp-phase'); });
+                }
+                function sync() {
+                    var picked = phases();
+                    inputs.innerHTML = '';
+                    picked.forEach(function (k) {
+                        var i = document.createElement('input');
+                        i.type = 'hidden'; i.name = 'blueprint_phases[]'; i.value = k;
+                        inputs.appendChild(i);
+                    });
+                    if (picked.length) { mode.value = 'custom'; }
+                    grid.querySelector('[data-bp="none"]').classList.toggle('is-active', mode.value === 'none');
+                    grid.querySelector('[data-bp="full"]').classList.toggle('is-active', mode.value === 'full');
+                }
+                grid.addEventListener('click', function (e) {
+                    var card = e.target.closest('.ac-tpl-card');
+                    if (!card) { return; }
+                    if (card.hasAttribute('data-bp-phase')) {
+                        card.classList.toggle('is-active');
+                        // Desmarcou a ultima fase: volta para projeto padrao.
+                        if (!phases().length) { mode.value = 'full'; }
+                    } else {
+                        mode.value = card.getAttribute('data-bp');
+                        grid.querySelectorAll('[data-bp-phase]').forEach(function (c) { c.classList.remove('is-active'); });
+                    }
+                    sync();
+                });
+            })();
+        </script>
+
+        <div class="ac-pnew-form">
 
         <section class="ac-panel ac-pnew-card">
             <h2 class="ac-pnew-title"><i class="ti ti-clipboard-text"></i> Sobre o projeto</h2>
@@ -85,39 +151,11 @@
                 <div class="ac-pnew-hint">Opcional. Quem estiver na equipe vê o projeto no portal.</div>
             </section>
 
-            <section class="ac-panel ac-pnew-card">
-                <h2 class="ac-pnew-title"><i class="ti ti-template"></i> Modelo do projeto</h2>
-                <div class="ac-bp-opts">
-                    <label class="ac-bp-opt"><input type="radio" name="blueprint" value="full" {{ blueprint == 'full' ? 'checked' : '' }}><span><b>Projeto padrão</b><small>Todas as fases e tarefas já preenchidas</small></span></label>
-                    <label class="ac-bp-opt"><input type="radio" name="blueprint" value="custom" {{ blueprint == 'custom' ? 'checked' : '' }}><span><b>Escolher fases</b><small>Só as fases que você marcar</small></span></label>
-                    <label class="ac-bp-opt"><input type="radio" name="blueprint" value="none" {{ blueprint == 'none' ? 'checked' : '' }}><span><b>Em branco</b><small>Sem tarefas; você cria depois</small></span></label>
-                </div>
-                <div class="ac-bp-phases" id="ac-bp-phases">
-                    {% for ph in blueprint_phases %}
-                        <label class="ac-bp-phase">
-                            <input type="checkbox" name="blueprint_phases[]" value="{{ ph.key }}" {{ blueprint != 'custom' or ph.key in blueprint_selected ? 'checked' : '' }}>
-                            <span><b><i class="ti ti-star"></i> {{ ph.name }}</b><small>{{ ph.tasks|join(' · ') }}</small></span>
-                        </label>
-                    {% endfor %}
-                </div>
-            </section>
-            <script>
-                (function () {
-                    var box = document.getElementById('ac-bp-phases');
-                    function sync() {
-                        var mode = (document.querySelector('input[name="blueprint"]:checked') || {}).value;
-                        box.hidden = mode === 'none';
-                        box.querySelectorAll('input').forEach(function (c) { c.disabled = mode !== 'custom'; if (mode === 'full') { c.checked = true; } });
-                    }
-                    document.querySelectorAll('input[name="blueprint"]').forEach(function (r) { r.addEventListener('change', sync); });
-                    sync();
-                })();
-            </script>
-
             <div class="ac-pnew-submit">
                 <a class="ac-btn" href="{{ back }}">Cancelar</a>
                 <button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> Criar projeto</button>
             </div>
+        </div>
         </div>
     </form>
 </div>
