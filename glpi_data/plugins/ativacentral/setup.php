@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Glpi\Plugin\Hooks;
 use GlpiPlugin\Ativacentral\Mail;
+use GlpiPlugin\Ativacentral\NotificationsMenu;
 use GlpiPlugin\Ativacentral\Shell;
 use GlpiPlugin\Ativacentral\Statuses;
 
@@ -35,7 +36,9 @@ function plugin_init_ativacentral(): void
 
     // E-mail "voce foi adicionado ao projeto" (o GLPI nao tem esse aviso).
     $PLUGIN_HOOKS[Hooks::ITEM_ADD]['ativacentral'] = [
-        'ProjectTeam'        => [Mail::class, 'onTeamAdd'],
+        // E-mail + aviso no sino ("voce foi adicionado ao projeto/tarefa").
+        'ProjectTeam'        => [NotificationsMenu::class, 'onProjectTeamAdd'],
+        'ProjectTaskTeam'    => [NotificationsMenu::class, 'onTaskTeamAdd'],
         // Envia os e-mails na hora, sem esperar a acao automatica.
         'QueuedNotification' => [Mail::class, 'onQueued'],
     ];

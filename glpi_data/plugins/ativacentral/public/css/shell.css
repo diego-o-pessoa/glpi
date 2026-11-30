@@ -678,3 +678,6 @@ body.central main#page {
 .ac-notif-more { display: block; padding: 4px 16px 6px; font-size: 12px; font-weight: 700; color: var(--ac-blue, #4a6cf7); text-decoration: none; }
 .ac-notif-empty { display: flex; align-items: center; gap: 8px; padding: 18px 16px; font-size: 13px; color: var(--ac-muted, #6b7489); }
 .ac-notif-empty i { color: #2fb67c; font-size: 18px; }
+.ac-notif-title.is-green i { color: #2fb67c; }
+.ac-notif-title.is-red i { color: #dc2626; }
+.ac-notif-item.is-unseen b::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #3b82f6; vertical-align: middle; }

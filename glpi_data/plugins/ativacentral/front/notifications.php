@@ -10,4 +10,9 @@ include '../../../inc/includes.php';
 Session::checkCentralAccess();
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
-echo json_encode(NotificationsMenu::data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+$data = NotificationsMenu::data();
+// Abriu o sino: os avisos "voce foi adicionado" deixam de contar na bolinha.
+if (isset($_GET['seen'])) {
+    NotificationsMenu::markSeen();
+}
+echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

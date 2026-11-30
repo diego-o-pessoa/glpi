@@ -669,7 +669,7 @@
                 title.appendChild(el('em', '', String(g.count)));
                 sec.appendChild(title);
                 (g.items || []).forEach(function (it) {
-                    var a = el('a', 'ac-notif-item');
+                    var a = el('a', 'ac-notif-item' + (it.unseen ? ' is-unseen' : ''));
                     a.href = it.url;
                     a.appendChild(el('b', '', it.title));
                     if (it.sub) { a.appendChild(el('small', '', it.sub)); }
@@ -684,11 +684,15 @@
             });
         }
 
-        function load() {
-            loaded = fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+        function load(seen) {
+            loaded = fetch(url + (seen ? '?seen=1' : ''), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
                 .then(function (r) { return r.ok ? r.json() : { total: 0, groups: [] }; })
                 .catch(function () { return { total: 0, groups: [] }; })
                 .then(function (payload) {
+                    if (seen) {
+                        // Os avisos abertos agora ja foram vistos: saem da contagem.
+                        (payload.groups || []).forEach(function (g) { if (g.key === 'feed') { payload.total -= g.count; } });
+                    }
                     var dot = bell.querySelector('.ac-dot');
                     if (payload.total > 0 && !dot) { bell.appendChild(el('span', 'ac-dot')); }
                     if (payload.total === 0 && dot) { dot.remove(); }
@@ -706,7 +710,7 @@
             bell.setAttribute('aria-expanded', open ? 'true' : 'false');
             if (open) {
                 if (!loaded) { panel.appendChild(el('div', 'ac-notif-empty', 'Carregando…')); }
-                load(); // sempre atualiza ao abrir
+                load(true); // sempre atualiza ao abrir (e marca os avisos como vistos)
             }
         });
         document.addEventListener('click', function (e) {

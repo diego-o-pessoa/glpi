@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace GlpiPlugin\Ativacentral;
 
+use Group_User;
+use Project;
+use ProjectTask;
+use ProjectTaskTeam;
+use ProjectTeam;
 use Session;
 use Ticket;
+use Toolbox;
 
 /**
  * Mini menu do sino (barra do topo): o que pede atencao de quem esta logado.
@@ -16,6 +22,7 @@ use Ticket;
 final class NotificationsMenu
 {
     private const LIMIT = 5;
+    public const FEED_TABLE = 'glpi_plugin_ativacentral_notifications';
 
     public static function url(): string
     {
@@ -30,7 +37,11 @@ final class NotificationsMenu
         foreach ([
             static fn () => self::taskApprovals($me),
             static fn () => self::ticketApprovals($me),
+            static fn () => self::lateTickets($me),
+            static fn () => self::myTasksDue($me),
             static fn () => self::newReplies($me),
+            static fn () => self::feed($me),
+            static fn () => self::machineAlerts(),
             static fn () => self::newTickets(),
         ] as $build) {
             try {
@@ -38,11 +49,282 @@ final class NotificationsMenu
             } catch (\Throwable $e) {
                 $group = null; // um grupo com problema nao derruba o menu
             }
-            if ($group !== null && $group['count'] > 0) {
+            if ($group !== null && ($group['count'] > 0 || $group['items'] !== [])) {
                 $groups[] = $group;
             }
         }
         return ['total' => array_sum(array_column($groups, 'count')), 'groups' => $groups];
+    }
+
+    /** Avisos guardados (adicionado a projeto/tarefa) ja vistos: abriu o sino. */
+    public static function markSeen(): void
+    {
+        global $DB;
+        if (self::ensureFeed()) {
+            $DB->update(self::FEED_TABLE, ['seen_at' => date('Y-m-d H:i:s')], ['users_id' => (int) Session::getLoginUserID(), 'seen_at' => null]);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Ganchos: guardam o aviso "voce foi adicionado".
+    // ------------------------------------------------------------------
+
+    public static function onProjectTeamAdd(ProjectTeam $team): void
+    {
+        Mail::onTeamAdd($team);
+        try {
+            $project = new Project();
+            if (!$project->getFromDB((int) $team->fields['projects_id'])) {
+                return;
+            }
+            $by = TaskApproval::userName((int) Session::getLoginUserID());
+            foreach (self::usersOf((string) $team->fields['itemtype'], (int) $team->fields['items_id']) as $uid) {
+                self::push($uid, 'project', 'Projeto: ' . $project->fields['name'], ($by !== '' ? $by . ' adicionou você à equipe' : 'Você entrou na equipe'), ProjectPage::url((int) $project->getID()));
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Falha no aviso de equipe: ' . $e->getMessage() . "\n");
+        }
+    }
+
+    public static function onTaskTeamAdd(ProjectTaskTeam $team): void
+    {
+        try {
+            $task = new ProjectTask();
+            if (!$task->getFromDB((int) $team->fields['projecttasks_id'])) {
+                return;
+            }
+            $project = new Project();
+            $project->getFromDB((int) $task->fields['projects_id']);
+            $by = TaskApproval::userName((int) Session::getLoginUserID());
+            foreach (self::usersOf((string) $team->fields['itemtype'], (int) $team->fields['items_id']) as $uid) {
+                self::push($uid, 'task', 'Tarefa: ' . $task->fields['name'], ($project->fields['name'] ?? '') . ($by !== '' ? ' · ' . $by . ' te colocou na equipe' : ''), TaskForm::editUrl((int) $task->getID()));
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Falha no aviso de tarefa: ' . $e->getMessage() . "\n");
+        }
+    }
+
+    /** @return list<int> pessoas de um membro de equipe (o grupo vira seus usuarios), sem quem fez. */
+    private static function usersOf(string $itemtype, int $id): array
+    {
+        $users = [];
+        if ($itemtype === 'User') {
+            $users[] = $id;
+        } elseif ($itemtype === 'Group') {
+            foreach (Group_User::getGroupUsers($id) as $u) {
+                $users[] = (int) $u['id'];
+            }
+        }
+        $me = (int) Session::getLoginUserID();
+        return array_values(array_filter(array_unique($users), static fn (int $u): bool => $u > 0 && $u !== $me));
+    }
+
+    private static function push(int $userId, string $kind, string $title, string $sub, string $url): void
+    {
+        global $DB;
+        if (!self::ensureFeed()) {
+            return;
+        }
+        $DB->insert(self::FEED_TABLE, [
+            'users_id' => $userId, 'kind' => $kind, 'title' => mb_substr($title, 0, 255),
+            'sub' => mb_substr($sub, 0, 255), 'url' => mb_substr($url, 0, 500), 'date' => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    private static function ensureFeed(): bool
+    {
+        global $DB;
+        static $ok = null;
+        if ($ok !== null) {
+            return $ok;
+        }
+        try {
+            if (!$DB->tableExists(self::FEED_TABLE)) {
+                $DB->doQuery("CREATE TABLE IF NOT EXISTS `" . self::FEED_TABLE . "` (
+                    `id` int unsigned NOT NULL AUTO_INCREMENT,
+                    `users_id` int unsigned NOT NULL,
+                    `kind` varchar(20) NOT NULL DEFAULT '',
+                    `title` varchar(255) NOT NULL DEFAULT '',
+                    `sub` varchar(255) NOT NULL DEFAULT '',
+                    `url` varchar(500) NOT NULL DEFAULT '',
+                    `date` timestamp NULL DEFAULT NULL,
+                    `seen_at` timestamp NULL DEFAULT NULL,
+                    PRIMARY KEY (`id`),
+                    KEY `users_date` (`users_id`, `date`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+            }
+            return $ok = true;
+        } catch (\Throwable $e) {
+            return $ok = false;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Grupos do menu
+    // ------------------------------------------------------------------
+
+    /** Adicionado a projeto/tarefa nos ultimos 7 dias (conta so o que nao foi visto). */
+    private static function feed(int $me): ?array
+    {
+        global $DB;
+        if (!$DB->tableExists(self::FEED_TABLE)) {
+            return null;
+        }
+        $items = [];
+        $unseen = 0;
+        foreach ($DB->request([
+            'FROM'  => self::FEED_TABLE,
+            'WHERE' => ['users_id' => $me, 'date' => ['>=', date('Y-m-d H:i:s', strtotime('-7 days'))]],
+            'ORDER' => 'id DESC',
+            'LIMIT' => 20,
+        ]) as $r) {
+            $unseen += $r['seen_at'] === null ? 1 : 0;
+            if (count($items) < self::LIMIT) {
+                $items[] = self::item((string) $r['title'], trim($r['sub'] . ' · ' . self::ago((string) $r['date']), ' ·'), (string) $r['url']) + ['unseen' => $r['seen_at'] === null];
+            }
+        }
+        return ['key' => 'feed', 'title' => 'Você foi adicionado', 'icon' => 'ti-user-plus', 'tone' => 'green', 'count' => $unseen, 'items' => $items, 'more' => ''];
+    }
+
+    /** Chamados meus atrasados (passou do prazo) ou parados ha 3 dias ou mais. */
+    private static function lateTickets(int $me): ?array
+    {
+        global $DB;
+        $now = date('Y-m-d H:i:s');
+        $stale = date('Y-m-d H:i:s', strtotime('-3 days'));
+        $items = [];
+        $count = 0;
+        foreach ($DB->request([
+            'SELECT'     => ['t.id', 't.name', 't.time_to_resolve', 't.date_mod'],
+            'FROM'       => 'glpi_tickets AS t',
+            'INNER JOIN' => ['glpi_tickets_users AS tu' => ['ON' => ['tu' => 'tickets_id', 't' => 'id']]],
+            'WHERE'      => [
+                'tu.type' => 2, 'tu.users_id' => $me, 't.is_deleted' => 0,
+                // Aguardando (4) nao conta como parado: depende de outra pessoa.
+                't.status' => [Ticket::INCOMING, Ticket::ASSIGNED, Ticket::PLANNED],
+                'OR' => [['t.time_to_resolve' => ['<', $now]], ['t.date_mod' => ['<', $stale]]],
+            ],
+            'ORDER'      => 't.date_mod ASC',
+        ]) as $r) {
+            $count++;
+            if (count($items) >= self::LIMIT) {
+                continue;
+            }
+            $late = !empty($r['time_to_resolve']) && $r['time_to_resolve'] < $now;
+            $sub = $late ? 'Prazo venceu em ' . date('d/m H:i', strtotime((string) $r['time_to_resolve'])) : 'Sem movimento ' . self::ago((string) $r['date_mod']);
+            $items[] = self::item('#' . $r['id'] . ' ' . $r['name'], $sub, TicketView::url((int) $r['id']));
+        }
+        return ['key' => 'late', 'title' => 'Seus chamados atrasados ou parados', 'icon' => 'ti-alarm', 'tone' => 'red', 'count' => $count, 'items' => $items, 'more' => TicketsList::url()];
+    }
+
+    /** Minhas tarefas de projeto vencidas ou vencendo em 2 dias, e as reprovadas pelo gestor. */
+    private static function myTasksDue(int $me): ?array
+    {
+        global $DB;
+        $myGroups = array_values(array_filter(array_map('intval', (array) ($_SESSION['glpigroups'] ?? []))));
+        $match = [['itemtype' => 'User', 'items_id' => $me]];
+        if ($myGroups !== []) {
+            $match[] = ['itemtype' => 'Group', 'items_id' => $myGroups];
+        }
+        $ids = [];
+        foreach ($DB->request(['SELECT' => 'projecttasks_id', 'FROM' => 'glpi_projecttaskteams', 'WHERE' => ['OR' => $match]]) as $r) {
+            $ids[(int) $r['projecttasks_id']] = true;
+        }
+        $open = [];
+        foreach ($DB->request(['SELECT' => ['id', 'name', 'is_finished'], 'FROM' => 'glpi_projectstates']) as $s) {
+            $name = mb_strtolower((string) $s['name']);
+            $open[(int) $s['id']] = (int) $s['is_finished'] === 0 && !str_contains($name, 'cancel') && !str_contains($name, 'aprova');
+        }
+        $items = [];
+        $count = 0;
+
+        // Reprovadas pelo gestor nos ultimos 7 dias (ainda nao concluidas).
+        if ($DB->tableExists(TaskApproval::TABLE)) {
+            foreach ($DB->request([
+                'SELECT'     => ['t.id', 't.name', 't.projectstates_id', 'a.decided_by', 'a.decided_at', 'a.comment'],
+                'FROM'       => TaskApproval::TABLE . ' AS a',
+                'INNER JOIN' => ['glpi_projecttasks AS t' => ['ON' => ['a' => 'projecttasks_id', 't' => 'id']]],
+                'WHERE'      => ['a.status' => 'rejected', 'a.requested_by' => $me, 'a.decided_at' => ['>=', date('Y-m-d H:i:s', strtotime('-7 days'))], 't.is_deleted' => 0],
+                'ORDER'      => 'a.decided_at DESC',
+            ]) as $r) {
+                if (!($open[(int) $r['projectstates_id']] ?? true)) {
+                    continue;
+                }
+                $count++;
+                if (count($items) < self::LIMIT) {
+                    $items[] = self::item((string) $r['name'], 'Reprovada por ' . TaskApproval::userName((int) $r['decided_by']) . ': ' . mb_substr((string) $r['comment'], 0, 80), TaskForm::editUrl((int) $r['id']));
+                }
+            }
+        }
+
+        $where = [
+            'is_deleted' => 0, 'is_template' => 0,
+            'plan_end_date' => ['<', date('Y-m-d', strtotime('+3 days')) . ' 00:00:00'],
+            'NOT' => ['plan_end_date' => null],
+            'OR' => array_filter([['users_id' => $me], $ids !== [] ? ['id' => array_keys($ids)] : null]),
+        ];
+        $parents = [];
+        foreach ($DB->request(['SELECT' => 'projecttasks_id', 'DISTINCT' => true, 'FROM' => 'glpi_projecttasks', 'WHERE' => ['is_deleted' => 0, 'projecttasks_id' => ['>', 0]]]) as $r) {
+            $parents[(int) $r['projecttasks_id']] = true;
+        }
+        $today = date('Y-m-d');
+        foreach ($DB->request(['SELECT' => ['id', 'name', 'plan_end_date', 'projectstates_id'], 'FROM' => 'glpi_projecttasks', 'WHERE' => $where, 'ORDER' => 'plan_end_date ASC']) as $r) {
+            if (isset($parents[(int) $r['id']]) || !($open[(int) $r['projectstates_id']] ?? true)) {
+                continue;
+            }
+            $count++;
+            if (count($items) < self::LIMIT) {
+                $end = substr((string) $r['plan_end_date'], 0, 10);
+                $sub = $end < $today ? 'Atrasada desde ' . date('d/m', strtotime($end)) : ($end === $today ? 'Vence hoje' : 'Vence em ' . date('d/m', strtotime($end)));
+                $items[] = self::item((string) $r['name'], $sub, TaskForm::editUrl((int) $r['id']));
+            }
+        }
+        return ['key' => 'tasks_due', 'title' => 'Suas tarefas para resolver', 'icon' => 'ti-calendar-due', 'tone' => 'orange', 'count' => $count, 'items' => $items, 'more' => MyTasks::url()];
+    }
+
+    /** Alertas das maquinas (so para quem ve os paineis do Guardian/Updater). */
+    private static function machineAlerts(): ?array
+    {
+        global $DB, $CFG_GLPI;
+        $root = rtrim((string) $CFG_GLPI['root_doc'], '/');
+        $items = [];
+        $count = 0;
+
+        if (class_exists(\GlpiPlugin\Ativaguardian\MachineRepository::class) && class_exists('PluginAtivaguardianProfile')
+            && Session::haveRight(\PluginAtivaguardianProfile::RIGHT_VIEW, READ)) {
+            $labels = ['error' => 'Com falha', 'service_stopped' => 'Serviço parado', 'process_stopped' => 'Processo parado', 'file_missing' => 'Arquivo ausente'];
+            foreach (\GlpiPlugin\Ativaguardian\MachineRepository::loadAll() as $m) {
+                $status = (string) ($m['effective_status'] ?? '');
+                if (!isset($labels[$status])) {
+                    continue; // offline e normal (maquina desligada)
+                }
+                $count++;
+                if (count($items) < self::LIMIT) {
+                    $items[] = self::item((string) $m['hostname'], 'Guardian: ' . $labels[$status], $root . '/plugins/ativaguardian/front/dashboard.php');
+                }
+            }
+        }
+
+        if (class_exists('PluginAtivaupdaterProfile')
+            && (Session::haveRight(\PluginAtivaupdaterProfile::RIGHT_VIEW, READ) || Session::haveRight('config', UPDATE))
+            && $DB->tableExists('glpi_plugin_ativaupdater_clients')) {
+            foreach ($DB->request([
+                'SELECT' => ['hostname', 'status', 'last_check'],
+                'FROM'   => 'glpi_plugin_ativaupdater_clients',
+                'WHERE'  => ['status' => ['error', 'install_failed'], 'last_check' => ['>=', date('Y-m-d H:i:s', strtotime('-2 days'))]],
+                'ORDER'  => 'last_check DESC',
+            ]) as $r) {
+                $count++;
+                if (count($items) < self::LIMIT) {
+                    $items[] = self::item((string) $r['hostname'], $r['status'] === 'install_failed' ? 'Updater: instalação falhou' : 'Updater: erro na atualização', $root . '/plugins/ativaupdater/front/dashboard.php');
+                }
+            }
+        }
+
+        if ($count === 0 && $items === []) {
+            return null;
+        }
+        return ['key' => 'machines', 'title' => 'Alertas das máquinas', 'icon' => 'ti-device-desktop-exclamation', 'tone' => 'red', 'count' => $count, 'items' => $items, 'more' => ''];
     }
 
     /** Chamados novos, ainda sem atendente. */
