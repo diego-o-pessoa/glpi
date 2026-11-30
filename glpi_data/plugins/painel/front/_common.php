@@ -782,7 +782,7 @@ if (!function_exists('painel_project_detail')) {
      */
     function painel_project_detail(int $projectId, int $uid, array $myGroups): ?array
     {
-        global $DB;
+        global $DB, $CFG_GLPI;
 
         if ($projectId <= 0) {
             return null;
@@ -852,6 +852,7 @@ if (!function_exists('painel_project_detail')) {
 
         $taskTeams = [];
         $notesRaw = [];
+        $docsRaw = [];
         if ($taskIds !== []) {
             foreach ($DB->request([
                 'SELECT' => ['projecttasks_id', 'itemtype', 'items_id'],
@@ -888,6 +889,21 @@ if (!function_exists('painel_project_detail')) {
                     $userIds[$uidAuthor] = $uidAuthor;
                 }
                 $notesRaw[$tid][] = $n;
+            }
+
+            // Anexos das tarefas (baixados por task_doc.php, que confere o acesso).
+            foreach ($DB->request([
+                'SELECT'     => ['di.items_id', 'd.id', 'd.name', 'd.filename', 'd.filepath', 'd.users_id', 'di.date_creation'],
+                'FROM'       => 'glpi_documents_items AS di',
+                'INNER JOIN' => ['glpi_documents AS d' => ['ON' => ['di' => 'documents_id', 'd' => 'id']]],
+                'WHERE'      => ['di.itemtype' => 'ProjectTask', 'di.items_id' => $taskIds, 'd.is_deleted' => 0],
+                'ORDER'      => 'di.id DESC',
+            ]) as $d) {
+                $uidAuthor = (int) ($d['users_id'] ?? 0);
+                if ($uidAuthor > 0) {
+                    $userIds[$uidAuthor] = $uidAuthor;
+                }
+                $docsRaw[(int) $d['items_id']][] = $d;
             }
         }
 
@@ -1014,6 +1030,18 @@ if (!function_exists('painel_project_detail')) {
                 'assignees'    => $assignees,
                 'mine'         => $isMine,
                 'notes'        => $notes,
+                'docs'         => array_map(static function (array $d) use ($uNames, $tid, $CFG_GLPI): array {
+                    $path = GLPI_DOC_DIR . '/' . $d['filepath'];
+                    $bytes = ((string) $d['filepath'] !== '' && is_file($path)) ? (int) filesize($path) : 0;
+                    return [
+                        'id'     => (int) $d['id'],
+                        'name'   => (string) ($d['filename'] ?: $d['name']),
+                        'size'   => $bytes >= 1048576 ? round($bytes / 1048576, 1) . ' MB' : ($bytes > 0 ? max(1, (int) round($bytes / 1024)) . ' KB' : ''),
+                        'author' => $uNames[(int) $d['users_id']] ?? '',
+                        'date'   => !empty($d['date_creation']) ? date('d/m/Y', strtotime((string) $d['date_creation'])) : '',
+                        'url'    => rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/') . '/plugins/painel/front/task_doc.php?task=' . $tid . '&doc=' . (int) $d['id'],
+                    ];
+                }, $docsRaw[$tid] ?? []),
                 'notes_count'  => count($notes),
                 'approval_by'  => '',
                 'approval_at'  => '',

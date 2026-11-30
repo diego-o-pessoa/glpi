@@ -186,6 +186,9 @@
             </div>
         </div>
     </form>
+    {% if docs_panel %}
+        <div class="ac-tform-docs">{% include '@ativacentral/documents_panel.html.twig' with docs_panel only %}</div>
+    {% endif %}
     {% if approval.pending and can_approve %}
         <form method="post" action="{{ action }}" id="ac-tapprove"><input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="approval_action" value="approve"></form>
         <form method="post" action="{{ action }}" id="ac-treject-form"><input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="approval_action" value="reject"></form>

@@ -31,6 +31,7 @@ final class TicketView
         'projects'  => ['Projetos', 'ti-briefcase', 'Itil_Project$1'],
         'problems'  => ['Problemas', 'ti-alert-triangle', 'Problem_Ticket$1'],
         'contracts' => ['Contratos', 'ti-file-certificate', 'Ticket_Contract$1'],
+        'documents' => ['Documentos', 'ti-files', 'Document_Item$1'],
         'stats'     => ['Estatísticas', 'ti-chart-bar', 'Ticket$4'],
     ];
 

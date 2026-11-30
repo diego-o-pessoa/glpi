@@ -285,6 +285,18 @@ $client_payload = painel_project_client_payload($project);
         .drawer-chip i { color: #64748b; }
 
         .drawer-sec-title { font-size: 14px; font-weight: 800; color: #1a2340; margin-bottom: 10px; }
+        .docs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+        .docs-head .drawer-sec-title { margin: 0; }
+        .docs-add { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid #dbe4fb; border-radius: 9px; background: #f4f7ff; color: #3b5bdb; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+        .docs-add:disabled { opacity: .6; cursor: wait; }
+        .docs-list { display: flex; flex-direction: column; gap: 6px; }
+        .docs-item { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid #e9ecf4; border-radius: 10px; background: #fff; text-decoration: none; color: #1a2340; }
+        .docs-item:hover { border-color: #b9c8f6; background: #f8faff; }
+        .docs-item i.fa-file-lines { color: #4a6cf7; font-size: 16px; }
+        .docs-item b { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .docs-item small { color: #8a93ad; font-size: 11.5px; white-space: nowrap; }
+        .docs-empty { font-size: 12.5px; color: #8a93ad; padding: 6px 0; }
+        .docs-drop.is-over { outline: 2px dashed #4a6cf7; outline-offset: 4px; border-radius: 10px; }
         .status-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
         .status-pill-btn { padding: 8px 14px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; color: #475569; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: all 0.15s; }
         .status-pill-btn:hover { border-color: #4a6cf7; color: #1a2340; }
@@ -642,6 +654,16 @@ $client_payload = painel_project_client_payload($project);
                     <div class="drawer-box-title">Sobre esta tarefa</div>
                     <div class="drawer-box-text" id="drawer-desc"></div>
                     <div class="drawer-box-text" id="drawer-comment" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #d5dff5; display: none;"></div>
+                </div>
+
+                <div class="docs-drop" id="drawer-docs">
+                    <div class="docs-head">
+                        <div class="drawer-sec-title">Anexos</div>
+                        <button type="button" class="docs-add" id="drawer-docs-add"><i class="fa-solid fa-paperclip"></i> Anexar arquivo</button>
+                        <input type="file" id="drawer-docs-input" multiple hidden>
+                    </div>
+                    <div class="docs-list" id="drawer-docs-list"></div>
+                    <div class="drawer-feedback" id="docs-feedback" style="margin-top: 6px;"></div>
                 </div>
 
                 <div>
@@ -1058,6 +1080,7 @@ $client_payload = painel_project_client_payload($project);
             noteFeedback.textContent = '';
             noteInput.value = '';
             renderNotes(task);
+            renderDocs(task, canEdit || !!projectData.can_approve);
 
             drawer.classList.add('is-open');
         }
@@ -1141,6 +1164,76 @@ $client_payload = painel_project_client_payload($project);
                 stepBtn.disabled = false;
             }
         });
+
+        // Anexos da tarefa: lista (todos do projeto veem) e envio (quem esta na tarefa ou o gerente).
+        const docsList = $('drawer-docs-list');
+        const docsAdd = $('drawer-docs-add');
+        const docsInput = $('drawer-docs-input');
+        const docsFeedback = $('docs-feedback');
+        const docsBox = $('drawer-docs');
+        let docsCanUpload = false;
+        function renderDocs(task, canUpload) {
+            docsCanUpload = !!canUpload;
+            docsAdd.style.display = docsCanUpload ? '' : 'none';
+            docsFeedback.textContent = '';
+            docsList.innerHTML = '';
+            const docs = task.docs || [];
+            if (!docs.length) {
+                const e = document.createElement('div');
+                e.className = 'docs-empty';
+                e.textContent = docsCanUpload ? 'Nenhum arquivo ainda. Anexe prints, documentos ou planilhas (pode arrastar aqui).' : 'Nenhum arquivo anexado.';
+                docsList.appendChild(e);
+                return;
+            }
+            docs.forEach(d => {
+                const a = document.createElement('a');
+                a.className = 'docs-item';
+                a.href = d.url;
+                a.target = '_blank';
+                a.rel = 'noopener';
+                a.innerHTML = '<i class="fa-regular fa-file-lines"></i>';
+                const b = document.createElement('b'); b.textContent = d.name; a.appendChild(b);
+                const s = document.createElement('small');
+                s.textContent = [d.size, d.author, d.date].filter(Boolean).join(' · ');
+                a.appendChild(s);
+                const dl = document.createElement('i'); dl.className = 'fa-solid fa-download'; dl.style.color = '#8a93ad'; a.appendChild(dl);
+                docsList.appendChild(a);
+            });
+        }
+        async function uploadDocs(fileList) {
+            if (!docsCanUpload || !fileList || !fileList.length) return;
+            const body = new FormData();
+            Array.prototype.forEach.call(fileList, f => body.append('files[]', f));
+            body.append('task_id', String(currentTaskId));
+            body.append('project_id', String(projectData.id));
+            body.append('_glpi_csrf_token', csrfToken);
+            docsAdd.disabled = true;
+            docsFeedback.className = 'drawer-feedback';
+            docsFeedback.textContent = 'Enviando...';
+            try {
+                const res = await fetch(<?= json_encode(rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/') . '/plugins/painel/front/task_doc.php') ?>, {
+                    method: 'POST', body: body, credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-Glpi-Csrf-Token': csrfToken }
+                });
+                const data = await res.json();
+                if (data && data.csrf) csrfToken = data.csrf;
+                if (data && data.project) updateDomFromProject(data.project);
+                if (data && data.task) renderDocs(data.task, docsCanUpload);
+                docsFeedback.className = 'drawer-feedback ' + (data && data.ok ? 'is-ok' : 'is-err');
+                docsFeedback.textContent = (data && data.message) || 'Não foi possível anexar.';
+            } catch (err) {
+                docsFeedback.className = 'drawer-feedback is-err';
+                docsFeedback.textContent = 'Erro de comunicação ao enviar.';
+            } finally {
+                docsAdd.disabled = false;
+                docsInput.value = '';
+            }
+        }
+        docsAdd.addEventListener('click', () => docsInput.click());
+        docsInput.addEventListener('change', () => uploadDocs(docsInput.files));
+        ['dragenter', 'dragover'].forEach(ev => docsBox.addEventListener(ev, e => { if (!docsCanUpload) return; e.preventDefault(); docsBox.classList.add('is-over'); }));
+        ['dragleave', 'drop'].forEach(ev => docsBox.addEventListener(ev, e => { docsBox.classList.remove('is-over'); }));
+        docsBox.addEventListener('drop', e => { if (!docsCanUpload) return; e.preventDefault(); uploadDocs(e.dataTransfer.files); });
 
         // Gestor: aprovar ou reprovar a tarefa encerrada.
         async function decide(action, reason) {

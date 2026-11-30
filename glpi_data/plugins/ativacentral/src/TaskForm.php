@@ -77,6 +77,8 @@ final class TaskForm
             'end'          => (string) $value('plan_end_date', self::dateOnly((string) ($f['plan_end_date'] ?? ''))),
             'status'       => (string) $value('status', $task !== null ? self::statusOf($task) : 'todo'),
             'approval'     => $task !== null ? TaskApproval::info($task) : ['pending' => false],
+            // Anexos da tarefa (mesmo painel da aba Documentos de qualquer item).
+            'docs_panel'   => $task !== null ? DocumentsPanel::data($task) : null,
             'can_approve'  => $task !== null && TaskApproval::canApprove($project, (int) Session::getLoginUserID()),
             'approvers'    => implode(', ', array_filter(array_map([TaskApproval::class, 'userName'], TaskApproval::approvers($project)))),
             'statuses'     => self::STATUSES,
