@@ -46,7 +46,7 @@ import ativa_workspace_uninstall as uninstall
 SERVICE_NAME = "AtivaWorkspace"
 SERVICE_DISPLAY_NAME = "Ativa Workspace"
 SERVICE_DESCRIPTION = "Provisionamento Ativa: conduz a etapa de ingresso no Microsoft Entra ID."
-WORKSPACE_AGENT_VERSION = "1.8.17"
+WORKSPACE_AGENT_VERSION = "1.8.18"
 
 PROGRAM_DATA = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
 PRODUCT_DIR = PROGRAM_DATA / "AtivaLocacao" / "Workspace"
@@ -55,7 +55,8 @@ STATE_PATH = PRODUCT_DIR / "entra-state.json"
 VERSION_PATH = PRODUCT_DIR / "version.json"
 SERVICE_EXE = PRODUCT_DIR / "AtivaWorkspace.exe"
 
-POLL_SECONDS = 15               # ritmo normal do loop
+POLL_SECONDS = 15               # ritmo durante uma etapa (provisionamento)
+IDLE_POLL_SECONDS = 300        # sem etapa pendente: poupa o servidor
 WAIT_HUMAN_TIMEOUT = 30 * 60    # desiste de aguardar o tecnico depois disto
 OPEN_UI_MIN_INTERVAL = 120      # nao reabre a janela com mais frequencia que isto
 DESKTOP_STABLE_SECONDS = 45     # area de trabalho estavel (PIN ja criado) antes de concluir
@@ -71,7 +72,7 @@ PENDING_RESULT_PATH = PRODUCT_DIR / "pending-result.json"  # resultado que nao c
 OPENVPN_CONNECT_TIMEOUT = 3 * 60  # tempo para a VPN conectar depois de mandar o GUI
 SOFTWARE_LOCK_SECONDS = 4 * 60 * 60  # nao reentra na instalacao dentro disto
 INVENTORY_MARKER = PRODUCT_DIR / "inventory.stamp"  # ultimo envio de inventario
-INVENTORY_INTERVAL = 60  # coleta e envia o inventario a cada 1 min
+INVENTORY_INTERVAL = 300  # coleta e envia o inventario a cada 5 min (poupa o servidor)
 
 # Subestados (espelham EntraStep.php).
 PRECHECK = "PRECHECK"
@@ -384,6 +385,7 @@ class WorkspaceRuntime:
     def __init__(self) -> None:
         self.stop_event = _StopEvent()
         self._last_reason = ""
+        self._quiet = False
 
     def run(self, logger: logging.Logger) -> None:
         logger.info("Ativa Workspace %s iniciado.", WORKSPACE_AGENT_VERSION)
@@ -400,14 +402,18 @@ class WorkspaceRuntime:
                 self.tick(logger)
             except Exception:  # noqa: BLE001 - nada derruba o loop
                 logger.exception("Falha inesperada no ciclo do Workspace.")
-            self.stop_event.wait(POLL_SECONDS)
+                self._quiet = False
+            self.stop_event.wait(IDLE_POLL_SECONDS if self._quiet else POLL_SECONDS)
 
     def _idle(self, logger: logging.Logger, reason: str) -> None:
+        # Nada a fazer: ritmo lento, salvo troca de VPN em andamento (acompanhada pelo log local).
+        self._quiet = not OPENVPN_STATE_PATH.exists() and not PENDING_RESULT_PATH.exists()
         if reason != self._last_reason:
             self._last_reason = reason
             logger.info("Workspace: %s", reason)
 
     def tick(self, logger: logging.Logger) -> None:
+        self._quiet = False
         config = lib.load_config()
         if config is None:
             self._idle(logger, f"inativo: {lib.CONFIG_PATH} ausente ou sem api_url/api_token")

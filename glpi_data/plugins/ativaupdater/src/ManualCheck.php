@@ -35,7 +35,7 @@ final class ManualCheck
     public const REMOTE_ACTIONS_MIN_VERSION = '1.5.0';
 
     /** The service polls every 15 s; allow for a slow network before warning. */
-    public const RESPONSE_TIMEOUT_SECONDS = 120;
+    public const RESPONSE_TIMEOUT_SECONDS = 300;
 
     public const STATE_NONE = 'none';
     public const STATE_UNSUPPORTED = 'unsupported';

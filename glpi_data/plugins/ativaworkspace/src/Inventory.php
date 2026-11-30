@@ -88,8 +88,8 @@ final class Inventory
             ],
         ]);
         $users = self::windowsUsers();
-        // O servico envia inventario a cada minuto: sem relato ha 3 min, esta offline.
-        $onlineSince = strtotime((string) ($_SESSION['glpi_currenttime'] ?? 'now')) - 180;
+        // O servico envia inventario a cada 5 min: sem relato ha 12 min, esta offline.
+        $onlineSince = strtotime((string) ($_SESSION['glpi_currenttime'] ?? 'now')) - 720;
         foreach ($iterator as $row) {
             $data = json_decode((string) ($row['data'] ?? ''), true);
             $system = is_array($data) && is_array($data['system'] ?? null) ? $data['system'] : [];

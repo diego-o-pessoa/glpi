@@ -50,9 +50,9 @@ class GuardianMaintenanceTests(unittest.TestCase):
 
 class VersionTests(unittest.TestCase):
     def test_updater_version_is_valid(self) -> None:
-        self.assertEqual(updater.UPDATER_VERSION, "1.7.19")
-        self.assertEqual(updater.version_tuple(updater.UPDATER_VERSION), (1, 7, 19))
-        self.assertEqual(updater.COMMAND_POLL_SECONDS, 15)
+        self.assertEqual(updater.UPDATER_VERSION, "1.7.20")
+        self.assertEqual(updater.version_tuple(updater.UPDATER_VERSION), (1, 7, 20))
+        self.assertEqual(updater.COMMAND_POLL_SECONDS, 60)
 
     def test_semantic_version_comparison(self) -> None:
         self.assertLess(updater.version_tuple("1.4.3"), updater.version_tuple("1.4.4"))

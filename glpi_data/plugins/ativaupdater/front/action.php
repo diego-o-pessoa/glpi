@@ -119,7 +119,7 @@ if ($action === 'check_now') {
         }
     }
     $message = $requested > 0
-        ? 'Verificação reiniciada em ' . $requested . ' computador(es): o que estava em andamento é cancelado e a consulta recomeça em até 15 segundos.'
+        ? 'Verificação reiniciada em ' . $requested . ' computador(es): o que estava em andamento é cancelado e a consulta recomeça em até 1 minuto.'
         : 'Nenhum computador pôde receber o comando.';
     if ($waiting > 0) {
         $message .= ' ' . $waiting . ' computador(es) com serviço anterior a ' . ManualCheck::REMOTE_ACTIONS_MIN_VERSION
@@ -155,10 +155,10 @@ if ($action === 'client_command') {
         ));
     }
     $respond(true, match ($command) {
-        ManualCheck::COMMAND_REINSTALL => $hostname . ': reinstalação solicitada; começa em até 15 segundos.',
-        ManualCheck::COMMAND_RESTART_SERVICE => $hostname . ': o serviço será reiniciado em até 15 segundos.',
-        ManualCheck::COMMAND_SEND_LOGS => $hostname . ': coleta de logs solicitada; aparecerão na tabela em até 15 segundos.',
-        default => $hostname . ': verificação reiniciada; começa em até 15 segundos.',
+        ManualCheck::COMMAND_REINSTALL => $hostname . ': reinstalação solicitada; começa em até 1 minuto.',
+        ManualCheck::COMMAND_RESTART_SERVICE => $hostname . ': o serviço será reiniciado em até 1 minuto.',
+        ManualCheck::COMMAND_SEND_LOGS => $hostname . ': coleta de logs solicitada; aparecerão na tabela em até 1 minuto.',
+        default => $hostname . ': verificação reiniciada; começa em até 1 minuto.',
     }, [
         'client_id'     => $id,
         'hostname'      => $hostname,

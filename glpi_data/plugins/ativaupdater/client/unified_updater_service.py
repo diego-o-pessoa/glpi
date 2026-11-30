@@ -29,9 +29,9 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHand
 
 SERVICE_NAME = "AtivaUnifiedUpdater"
 SERVICE_DISPLAY_NAME = "Ativa Unified Updater"
-UPDATER_VERSION = "1.7.19"
+UPDATER_VERSION = "1.7.20"
 DEFAULT_INTERVAL = 3600
-COMMAND_POLL_SECONDS = 15
+COMMAND_POLL_SECONDS = 60
 
 # check_once results.
 RESULT_OK = 0

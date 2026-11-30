@@ -288,14 +288,14 @@ final class ClientsView
                     $displayMessage = 'Reinício do serviço enviado; ele volta em alguns segundos.';
                     break;
                 case ManualCheck::COMMAND_SEND_LOGS:
-                    $displayMessage = 'Coleta de logs solicitada; aparece aqui em até 15 segundos. ' . $displayMessage;
+                    $displayMessage = 'Coleta de logs solicitada; aparece aqui em até 1 minuto. ' . $displayMessage;
                     break;
                 default:
                     $statusKey = 'manual_check';
                     $displayAvailable = $activeVersion ?: $displayAvailable;
                     $displayMessage = ManualCheck::cancelsInstallations($serviceVersion)
-                        ? 'Comando enviado; o serviço cancela o que estiver fazendo e recomeça a verificação em até 15 segundos.'
-                        : 'Comando enviado; o serviço iniciará a consulta em até 15 segundos.';
+                        ? 'Comando enviado; o serviço cancela o que estiver fazendo e recomeça a verificação em até 1 minuto.'
+                        : 'Comando enviado; o serviço iniciará a consulta em até 1 minuto.';
             }
         } elseif ($waitingForNextCheck) {
             $statusKey = 'waiting_check';
@@ -324,7 +324,7 @@ final class ClientsView
                 : 'O computador não entra em contato com o servidor há mais de 2 horas. Verifique se ele está ligado, conectado à rede e se o serviço Ativa Unified Updater está em execução.';
         }
         [$statusLabel, $statusClass] = self::LABELS[$statusKey] ?? [$statusKey, 'bg-secondary'];
-        $nextCheckLabel = $manualState === ManualCheck::STATE_WAITING ? 'Em até 15 segundos' : ucfirst($nextRegularCheckLabel);
+        $nextCheckLabel = $manualState === ManualCheck::STATE_WAITING ? 'Em até 1 minuto' : ucfirst($nextRegularCheckLabel);
         $hostname = (string) $client['hostname'];
 
         $problem = in_array($statusKey, ['error', 'offline', 'service_down', 'manual_no_response', InstallStatus::STATUS_INSTALL_FAILED], true);

@@ -55,7 +55,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
-GUARDIAN_VERSION = "1.6.16"
+GUARDIAN_VERSION = "1.6.17"
 
 SERVICE_NAME = "AtivaGuardian"
 SERVICE_DISPLAY_NAME = "Ativa Guardian"
@@ -76,8 +76,9 @@ SERVICE_EXE = INSTALL_DIR / "AtivaGuardian.exe"
 
 MUTEX_NAME = r"Global\AtivaGuardianService"
 
-DEFAULT_INTERVAL_SECONDS = 30
+DEFAULT_INTERVAL_SECONDS = 60
 MIN_INTERVAL_SECONDS = 30
+EFFECTIVE_MIN_INTERVAL_SECONDS = 60
 MAX_INTERVAL_SECONDS = 86400
 API_TIMEOUT_SECONDS = 30
 # Backoff between heartbeat attempts. The loop never gives up for good: after the
@@ -87,7 +88,7 @@ API_RETRY_DELAYS_SECONDS = (5, 15, 45)
 MAX_RESPONSE_BYTES = 65536
 # Acoes sao consultadas entre um heartbeat e outro, para o clique no painel
 # nao esperar os 5 minutos do ciclo completo.
-ACTION_POLL_SECONDS = 30
+ACTION_POLL_SECONDS = 60
 ANTIVIRUS_CACHE_SECONDS = 3600
 
 API_PATH_SUFFIX = "/plugins/ativaguardian/api/v1"
@@ -1474,7 +1475,9 @@ class GuardianRuntime:
 
     def interval(self, logger: logging.Logger) -> int:
         try:
-            return int(validate_config(load_json(CONFIG_PATH))["heartbeat_interval_seconds"])
+            # Minimo de 60 s mesmo com configs antigas de 30 s: poupa o servidor.
+            # Mudanca de status continua indo na hora.
+            return max(EFFECTIVE_MIN_INTERVAL_SECONDS, int(validate_config(load_json(CONFIG_PATH))["heartbeat_interval_seconds"]))
         except GuardianError:
             return DEFAULT_INTERVAL_SECONDS
         except Exception:  # noqa: BLE001
