@@ -72,7 +72,7 @@ function painel_render_task_nodes(array $nodes, int $depth = 0): void
         $pad = 16 + ($depth * 26);
         [$iconTone, $iconClass] = painel_task_icon($node);
         ?>
-        <div class="tree-node" data-task-id="<?= (int) $node['id'] ?>" data-mine="<?= $isMine ? '1' : '0' ?>" data-done="<?= $isDone || $node['kind'] === 'cancelled' ? '1' : '0' ?>">
+        <div class="tree-node" data-task-id="<?= (int) $node['id'] ?>" data-leaf="<?= $hasChildren ? '0' : '1' ?>" data-mine="<?= $isMine ? '1' : '0' ?>" data-done="<?= $isDone || $node['kind'] === 'cancelled' ? '1' : '0' ?>">
             <div class="tree-row <?= $hasChildren ? 'is-phase' : '' ?> <?= $isMine && !$hasChildren ? 'is-mine' : '' ?>" style="padding-left: <?= $pad ?>px;" role="button" tabindex="0">
                 <div class="tree-main">
                     <?php if ($hasChildren): ?>
@@ -211,6 +211,8 @@ $client_payload = painel_project_client_payload($project);
         .tree-head-left h2 { font-size: 17px; font-weight: 800; color: #1a2340; }
         .tree-head-sub { font-size: 12.5px; color: #7a85a3; margin-top: 3px; }
         .tree-filters { display: flex; gap: 8px; }
+        .tree-filter-empty { padding: 22px; text-align: center; color: #7a85a3; font-size: 13.5px; }
+        .tree-filter-empty[hidden] { display: none; }
         .tree-filter { height: 34px; padding: 0 12px; border: 1px solid #e9ecf4; border-radius: 9px; background: #f8f9fc; color: #64708f; font-size: 12.5px; font-weight: 600; cursor: pointer; }
         .tree-filter.is-active { background: #4a6cf7; border-color: #4a6cf7; color: #fff; }
 
@@ -441,7 +443,8 @@ $client_payload = painel_project_client_payload($project);
                     break;
                 }
             }
-            $default_filter = $project['my_pending'] > 0 ? 'mine' : 'all';
+            // Comeca nas tarefas da propria pessoa; o gestor ve o projeto todo.
+            $default_filter = !empty($project['can_approve']) ? 'all' : 'mine';
             $needs_read_more = mb_strlen($full_desc) > 170 || substr_count($full_desc, "\n") >= 2 || !empty($project['team']) || $project['owner_name'] !== '';
         ?>
             <div class="summary-card">
@@ -507,10 +510,9 @@ $client_payload = painel_project_client_payload($project);
                         <div class="tree-head-sub">Clique numa tarefa para ver os detalhes. Nas suas tarefas você marca o status e conta o que fez.</div>
                     </div>
                     <div class="tree-filters" data-default-filter="<?= $default_filter ?>">
+                        <button type="button" class="tree-filter <?= $default_filter === 'mine' ? 'is-active' : '' ?>" data-tfilter="mine" title="Tarefas em que você está">Minhas tarefas</button>
+                        <button type="button" class="tree-filter" data-tfilter="team" title="Tarefas que as outras pessoas da equipe estão fazendo">Da equipe</button>
                         <button type="button" class="tree-filter <?= $default_filter === 'all' ? 'is-active' : '' ?>" data-tfilter="all">Todas</button>
-                        <?php if ($has_mine): ?>
-                            <button type="button" class="tree-filter <?= $default_filter === 'mine' ? 'is-active' : '' ?>" data-tfilter="mine">Minhas tarefas</button>
-                        <?php endif; ?>
                         <button type="button" class="tree-filter" data-tfilter="pending">Pendentes</button>
                     </div>
                 </div>
@@ -676,7 +678,9 @@ $client_payload = painel_project_client_payload($project);
 
         function matches(node, mode) {
             if (mode === 'all') return true;
-            if (mode === 'mine' && node.getAttribute('data-mine') === '1') return true;
+            const leaf = node.getAttribute('data-leaf') === '1';
+            if (mode === 'mine' && leaf && node.getAttribute('data-mine') === '1') return true;
+            if (mode === 'team' && leaf && node.getAttribute('data-mine') === '0') return true;
             if (mode === 'pending' && node.getAttribute('data-done') === '0') return true;
             const children = node.querySelectorAll(':scope > .tree-children > .tree-node');
             for (let i = 0; i < children.length; i++) {
@@ -687,9 +691,28 @@ $client_payload = painel_project_client_payload($project);
 
         function applyTaskFilter(mode) {
             if (!rootList) return;
+            let visible = 0;
             rootList.querySelectorAll('.tree-node').forEach(node => {
-                node.classList.toggle('is-hidden', !matches(node, mode));
+                const ok = matches(node, mode);
+                node.classList.toggle('is-hidden', !ok);
+                if (ok) visible++;
             });
+            // Filtro sem nada: explica em vez de deixar a lista vazia.
+            let empty = document.getElementById('tree-filter-empty');
+            if (!empty) {
+                empty = document.createElement('div');
+                empty.id = 'tree-filter-empty';
+                empty.className = 'tree-filter-empty';
+                rootList.parentNode.insertBefore(empty, rootList.nextSibling);
+            }
+            const texts = {
+                mine: 'Você ainda não está em nenhuma tarefa deste projeto. Veja "Da equipe" ou "Todas" para acompanhar.',
+                team: 'Nenhuma tarefa de outras pessoas neste projeto.',
+                pending: 'Nenhuma tarefa pendente.',
+                all: ''
+            };
+            empty.textContent = texts[mode] || '';
+            empty.hidden = visible > 0 || !texts[mode];
         }
 
         filterBtns.forEach(btn => {
