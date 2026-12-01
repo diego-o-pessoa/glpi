@@ -4226,3 +4226,15 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-tform .ac-pnew-card { padding-top: 16px; padding-bottom: 16px; }
 .ac-tform-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
 @media (max-width: 760px) { .ac-tform-row { grid-template-columns: 1fr; } }
+/* Anexo da resposta: arquivos enviados numa linha propria abaixo do botao */
+.ac-tv-composer .fileupload > b { order: 1; }
+.ac-tv-composer .fileupload > span.b { order: 2; }
+.ac-tv-composer .fileupload > input[type=file] { order: 3; }
+.ac-tv-composer .fileupload > [id^=progress] { order: 4; flex: 1 1 120px; }
+.ac-tv-composer .fileupload > .fileupload_info { order: 5; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.ac-tv-composer .fileupload > .fileupload_info:empty { display: none; }
+.ac-tv-composer .fileupload_info > * { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 3px 10px; border-radius: 999px; background: var(--ac-track); font-size: 12px; }
+.ac-tv-composer .fileupload_info img { max-height: 16px; }
+.ac-tv-composer .fileupload .uploadbar { border-radius: 999px; font-size: 11px; padding: 1px 10px; white-space: nowrap; }
+/* Informacoes do chamado: salvamento automatico */
+.ac-tv-autosave { display: inline-flex; align-items: center; gap: 5px; color: var(--ac-muted); font-size: 11.5px; font-weight: 600; }

@@ -206,8 +206,9 @@
 
             <section class="ac-panel ac-tv-card">
                 <h3><i class="ti ti-file-description"></i> Informações do chamado</h3>
-                <form method="post" action="{{ action }}" class="ac-tv-details">
+                <form method="post" action="{{ action }}" class="ac-tv-details" id="ac-tv-details">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <input type="hidden" name="ticket_action" value="details">
                     <div class="ac-tv-info"><small>Assunto</small><b>{{ title }}</b></div>
                     <div class="ac-tv-info"><small>Aberto em</small><span>{{ date }}</span></div>
                     <div class="ac-tv-2col">
@@ -232,7 +233,7 @@
                             {% endfor %}
                         </select>
                     </label>
-                    {% if can_update %}<button class="ac-btn" name="ticket_action" value="details"><i class="ti ti-device-floppy"></i> Salvar</button>{% endif %}
+                    {% if can_update %}<small class="ac-tv-autosave" id="ac-tv-autosave"><i class="ti ti-cloud-check"></i> Salva sozinho ao mudar</small>{% endif %}
                 </form>
             </section>
 
@@ -313,6 +314,18 @@
     (function () {
         var thread = document.getElementById('ac-tv-thread');
         if (thread) { thread.scrollTop = thread.scrollHeight; }
+        // Informacoes do chamado: salva ao mudar qualquer campo
+        var details = document.getElementById('ac-tv-details');
+        var saved = document.getElementById('ac-tv-autosave');
+        if (details && saved) {
+            details.querySelectorAll('select').forEach(function (sel) {
+                sel.addEventListener('change', function () {
+                    saved.innerHTML = '<i class="ti ti-loader-2"></i> Salvando...';
+                    details.querySelectorAll('select').forEach(function (x) { x.style.pointerEvents = 'none'; });
+                    details.submit();
+                });
+            });
+        }
         // Editor da resposta: comeca baixo e cresce com o texto (autoresize) ate um limite
         function acGrow(ed) {
             if (!ed || !ed.getElement || !ed.getElement().closest('#ac-tv-composer')) { return; }
