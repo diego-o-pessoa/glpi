@@ -32,13 +32,13 @@
             {% endif %}
         </div>
         {# Faixa de informacoes (opcao A) #}
-        <div class="ac-tv-facts">
-            <div class="ac-tv-fact"><small>Situação</small><b><i class="ac-tv-fdot is-{{ sit_tone }}"></i> {{ sit_label }}</b></div>
-            {% if status_key %}<div class="ac-tv-fact"><small>Status</small><b><i class="ac-tv-fdot is-{{ status_tone }}"></i> {{ status_label }}</b></div>{% endif %}
-            <div class="ac-tv-fact"><small>Prioridade</small><b class="ac-tv-fprio is-p{{ priority }}"><i class="ti ti-flag-filled"></i> {{ priority_label }}</b></div>
-            <div class="ac-tv-fact"><small>Solicitante</small><b>{{ requester ? requester.name : '—' }}</b></div>
-            <div class="ac-tv-fact"><small>Atendente</small><b>{{ assigned is not empty ? assigned|map(a => a.name)|join(', ') : 'Sem atendente' }}</b></div>
-            <div class="ac-tv-fact"><small>Aberto em</small><b>{{ date }}</b></div>
+        <div class="ac-tv-hfacts">
+            <div class="ac-tv-hfact"><small>Situação</small><b><i class="ac-tv-fdot is-{{ sit_tone }}"></i> {{ sit_label }}</b></div>
+            {% if status_key %}<div class="ac-tv-hfact"><small>Status</small><b><i class="ac-tv-fdot is-{{ status_tone }}"></i> {{ status_label }}</b></div>{% endif %}
+            <div class="ac-tv-hfact"><small>Prioridade</small><b class="ac-tv-fprio is-p{{ priority }}"><i class="ti ti-flag-filled"></i> {{ priority_label }}</b></div>
+            <div class="ac-tv-hfact"><small>Solicitante</small><b>{{ requester ? requester.name : '—' }}</b></div>
+            <div class="ac-tv-hfact"><small>Atendente</small><b>{{ assigned is not empty ? assigned|map(a => a.name)|join(', ') : 'Sem atendente' }}</b></div>
+            <div class="ac-tv-hfact"><small>Aberto em</small><b>{{ date }}</b></div>
         </div>
     </div>
 
@@ -264,7 +264,7 @@
                         <span class="ac-tv-avatar is-user">{{ requester.initials }}</span>
                         <div><b>{{ requester.name }}</b></div>
                     </div>
-                    <ul class="ac-tv-facts">
+                    <ul class="ac-tv-hfacts">
                         <li><i class="ti ti-building"></i> <span class="ac-tv-fact-label">Setor</span> {{ requester.dept ?: 'Não informado' }}</li>
                         {% if requester.location %}<li><i class="ti ti-map-pin"></i> <span class="ac-tv-fact-label">Filial</span> {{ requester.location }}</li>{% endif %}
                         {% if requester.email %}<li><i class="ti ti-mail"></i> <a href="mailto:{{ requester.email }}">{{ requester.email }}</a></li>{% endif %}

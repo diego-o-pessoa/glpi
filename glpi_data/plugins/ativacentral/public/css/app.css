@@ -4318,15 +4318,15 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-tv-hcard .ac-tv-title { margin: 1px 0 0; font-size: 20px; }
 .ac-tv-hcard .ac-actions { margin-left: auto; align-items: center; }
 .ac-tv-hcard .ac-actions form { margin: 0; }
-.ac-tv-facts { flex: 1 1 100%; display: flex; flex-wrap: wrap; row-gap: 8px; padding-top: 10px; border-top: 1px solid var(--ac-line); }
-.ac-tv-fact { display: flex; flex-direction: column; gap: 2px; padding: 0 20px; border-left: 1px solid var(--ac-line); min-width: 0; }
-.ac-tv-fact:first-child { padding-left: 0; border-left: 0; }
-.ac-tv-fact small { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ac-muted); }
-.ac-tv-fact b { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ac-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.ac-tv-hfacts { flex: 1 1 100%; display: flex; flex-wrap: wrap; row-gap: 8px; padding-top: 10px; border-top: 1px solid var(--ac-line); }
+.ac-tv-hfact { display: flex; flex-direction: column; gap: 2px; padding: 0 20px; border-left: 1px solid var(--ac-line); min-width: 0; }
+.ac-tv-hfact:first-child { padding-left: 0; border-left: 0; }
+.ac-tv-hfact small { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ac-muted); }
+.ac-tv-hfact b { display: flex; margin: 0; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ac-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
 .ac-tv-fdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #94a3b8; }
 .ac-tv-fdot.is-blue { background: #2563eb; } .ac-tv-fdot.is-cyan { background: #0891b2; } .ac-tv-fdot.is-orange { background: #ea580c; }
 .ac-tv-fdot.is-purple { background: #7c3aed; } .ac-tv-fdot.is-pink { background: #db2777; } .ac-tv-fdot.is-green { background: #16a34a; }
 .ac-tv-fprio { color: #2563eb !important; }
 .ac-tv-fprio.is-p4 { color: #d97706 !important; } .ac-tv-fprio.is-p5, .ac-tv-fprio.is-p6 { color: #dc2626 !important; } .ac-tv-fprio.is-p1, .ac-tv-fprio.is-p2 { color: #64748b !important; }
 .ac-tv.is-imp .ac-tv-head.ac-tv-hcard { margin-bottom: 10px; }
-@media (max-width: 700px) { .ac-tv-fact { padding: 0 12px; } }
+@media (max-width: 700px) { .ac-tv-hfact { padding: 0 12px; } }
