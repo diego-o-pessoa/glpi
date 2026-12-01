@@ -94,6 +94,10 @@ final class Improvements
     public static function onKind(int $ticketId, string $kind): void
     {
         if ($kind !== 'improvement') {
+            // Era melhoria e mudou de tipo pela tela do chamado: sai de Melhorias.
+            if (in_array(self::row($ticketId)['status'], ['pending', 'approved', 'refused'], true)) {
+                self::leaveImprovements($ticketId);
+            }
             return;
         }
         try {
@@ -247,35 +251,49 @@ final class Improvements
     }
 
     /**
-     * Gestor (ou T.I.) muda o tipo: Servico vira chamado normal (sai de
-     * Melhorias, volta para Chamados com o numero do chamado).
+     * Gestor (ou T.I.) muda o tipo (Servico, Incidente, Projeto): vira chamado
+     * normal (sai de Melhorias, volta para Chamados com o numero do chamado).
      *
      * @throws \InvalidArgumentException
      */
-    public static function convertToService(int $ticketId, int $userId): void
+    public static function convertTo(int $ticketId, int $userId, string $kind): void
     {
         global $DB;
         if (!self::canChangeType($ticketId, $userId)) {
             throw new \InvalidArgumentException('Só o gestor ou o T.I. pode mudar o tipo.');
         }
-        $DB->updateOrInsert('glpi_plugin_ativacentral_ticketkinds', ['kind' => 'service'], ['tickets_id' => $ticketId]);
-        $ticket = new Ticket();
-        if ($ticket->getFromDB($ticketId) && (int) $ticket->fields['type'] !== Ticket::DEMAND_TYPE) {
-            $ticket->update(['id' => $ticketId, 'type' => Ticket::DEMAND_TYPE]);
+        if ($kind === 'improvement') {
+            return;
         }
-        // Pedidos de aprovacao da melhoria que ainda estavam abertos saem.
+        if (!isset(Statuses::KINDS[$kind])) {
+            throw new \InvalidArgumentException('Tipo inválido.');
+        }
+        $DB->updateOrInsert('glpi_plugin_ativacentral_ticketkinds', ['kind' => $kind], ['tickets_id' => $ticketId]);
+        $ticket = new Ticket();
+        $glpiType = (int) Statuses::KINDS[$kind][1];
+        if ($ticket->getFromDB($ticketId) && (int) $ticket->fields['type'] !== $glpiType) {
+            $ticket->update(['id' => $ticketId, 'type' => $glpiType]);
+        }
+        self::leaveImprovements($ticketId);
+        Statuses::logEvent($ticketId, 'Tipo alterado de Melhoria para ' . Statuses::KINDS[$kind][0] . ' por ' . TaskApproval::userName($userId));
+    }
+
+    /** Deixa de ser melhoria: pedidos de aprovacao abertos saem e o chamado volta ao normal. */
+    private static function leaveImprovements(int $ticketId): void
+    {
+        global $DB;
         foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_ticketvalidations', 'WHERE' => ['tickets_id' => $ticketId, 'status' => TicketValidation::WAITING]]) as $v) {
             (new TicketValidation())->delete(['id' => (int) $v['id']], true);
         }
         self::save($ticketId, ['status' => 'converted', 'decided_at' => date('Y-m-d H:i:s')]);
         try {
+            $ticket = new Ticket();
             if ($ticket->getFromDB($ticketId) && (int) $ticket->fields['status'] === Ticket::WAITING) {
                 TicketView::setStatus($ticket, '');
             }
         } catch (\Throwable $e) {
             // segue
         }
-        Statuses::logEvent($ticketId, 'Tipo alterado de Melhoria para Serviço por ' . TaskApproval::userName($userId));
     }
 
     public static function canChangeType(int $ticketId, int $userId): bool
@@ -474,6 +492,8 @@ final class Improvements
             'techs'       => implode(', ', self::actorNames($ticketId, 2)),
             'hours'       => $row['hours'] !== null ? self::hours((float) $row['hours']) : '',
             'priority'    => TicketForm::PRIORITIES[(int) $row['priority']] ?? '',
+            'priority_value' => (int) $row['priority'],
+            'decided_at'  => !empty($row['decided_at']) ? date('d/m/Y H:i', strtotime((string) $row['decided_at'])) : '',
             'tool'        => (string) $row['tool'],
             'module'      => (string) $row['module'],
             'it_due'      => self::date((string) ($row['it_due_date'] ?? '')),

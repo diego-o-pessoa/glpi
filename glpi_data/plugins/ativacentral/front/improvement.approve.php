@@ -43,9 +43,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 Improvements::refuse($id, $me, (string) ($_POST['reason'] ?? ''));
                 $done = 'refused';
                 break;
-            case 'service':
-                Improvements::convertToService($id, $me);
-                Session::addMessageAfterRedirect('Tipo alterado para Serviço: agora é um chamado normal (#' . $id . ').');
+            case 'kind':
+                $kind = (string) ($_POST['kind'] ?? 'improvement');
+                if ($kind === 'improvement') {
+                    break;
+                }
+                Improvements::convertTo($id, $me, $kind);
+                Session::addMessageAfterRedirect('Tipo alterado para ' . GlpiPlugin\Ativacentral\Statuses::KINDS[$kind][0] . ': agora é o chamado #' . $id . '.');
                 Html::redirect(Session::getCurrentInterface() === 'central' ? TicketView::url($id) : Shell::glpiUrl('/'));
                 break;
             case 'remind':
@@ -76,6 +80,7 @@ $data = [
     'error'       => $error,
     'old'         => $old,
     'priorities'  => TicketForm::PRIORITIES,
+    'kinds'       => array_map(static fn (array $k): string => $k[0], GlpiPlugin\Ativacentral\Statuses::KINDS),
     'known_tools'   => $known['tools'],
     'known_modules' => $known['modules'],
     'csrf'        => Session::getNewCSRFToken(),

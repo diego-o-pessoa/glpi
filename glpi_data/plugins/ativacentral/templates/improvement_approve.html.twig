@@ -1,5 +1,5 @@
-{# Tela da melhoria: detalhes, aprovacao do gestor, mudar tipo e lembrar o gestor.
-   embedded = dentro do GLPI (Super-Admin); senao pagina propria (Self-Service). #}
+{# Tela da melhoria (estilo da tela do chamado): detalhes, aprovacao do gestor,
+   tipo editavel e lembrete. embedded = dentro do GLPI; senao pagina propria. #}
 {% if not embedded %}
 <!doctype html>
 <html lang="pt-BR">
@@ -7,180 +7,159 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Melhoria #{{ imp.number }} · {{ subject }}</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/2.47.0/tabler-icons.min.css">
 </head>
-<body style="margin:0;background:#eef1f5">
+<body style="margin:0;background:#f4f6fb;font-family:Inter,'Segoe UI',Arial,sans-serif">
 {% endif %}
-<style>
-    .imp-page { --ink: #111827; --muted: #6b7280; --line: #e5e7eb; --brand: #0b5cad; font-family: "Segoe UI", Inter, Arial, sans-serif; color: var(--ink); }
-    .imp-page * { box-sizing: border-box; }
-    .imp-page .imp-wrap { max-width: 760px; margin: 28px auto; padding: 0 16px; }
-    .imp-page .imp-back { display: inline-flex; gap: 6px; align-items: center; margin-bottom: 12px; color: var(--muted); font-weight: 600; font-size: 13.5px; text-decoration: none; }
-    .imp-page .imp-card { background: #fff; border-radius: 16px; box-shadow: 0 10px 30px -18px rgba(15, 23, 42, .35); overflow: hidden; margin-bottom: 16px; }
-    .imp-page .imp-head { background: linear-gradient(120deg, #6d28d9, #2563eb); color: #fff; padding: 20px 24px; }
-    .imp-page .imp-head small { opacity: .85; font-size: 13px; }
-    .imp-page .imp-head h1 { margin: 6px 0 6px; font-size: 21px; line-height: 1.3; color: #fff; }
-    .imp-page .imp-head .imp-meta { font-size: 13.5px; opacity: .92; display: flex; flex-wrap: wrap; gap: 4px 14px; }
-    .imp-page .imp-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: rgba(255,255,255,.2); }
-    .imp-page .imp-body { padding: 20px 24px 22px; }
-    .imp-page .imp-body h2 { margin: 0 0 10px; font-size: 15px; }
-    .imp-page .imp-desc { white-space: pre-line; background: #f8fafc; border-radius: 10px; padding: 12px 14px; font-size: 14px; color: #374151; max-height: 260px; overflow: auto; }
-    .imp-page .imp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    .imp-page .imp-field { display: flex; flex-direction: column; gap: 6px; }
-    .imp-page .imp-field.full { grid-column: 1 / -1; }
-    .imp-page .imp-field > span { font-size: 13px; font-weight: 600; }
-    .imp-page .imp-field > span b { color: #b91c1c; }
-    .imp-page .imp-field > span em { font-style: normal; font-weight: 500; color: var(--muted); }
-    .imp-page input, .imp-page select, .imp-page textarea { width: 100%; padding: 9px 11px; border: 1.5px solid var(--line); border-radius: 9px; font: inherit; font-size: 14.5px; background: #fff; color: var(--ink); }
-    .imp-page input:focus, .imp-page select:focus, .imp-page textarea:focus { outline: none; border-color: var(--brand); }
-    .imp-page textarea { min-height: 80px; resize: vertical; }
-    .imp-page .imp-prio { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-    .imp-page .imp-prio input { position: absolute; opacity: 0; pointer-events: none; width: auto; }
-    .imp-page .imp-prio label { display: block; text-align: center; padding: 8px 4px; border: 1.5px solid var(--line); border-radius: 9px; cursor: pointer; font-size: 13px; font-weight: 600; color: #374151; margin: 0; }
-    .imp-page .imp-prio input:checked + label { border-color: var(--pc); background: var(--pb); color: var(--pc); }
-    .imp-page .imp-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
-    .imp-page .imp-btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border-radius: 10px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); text-decoration: none; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-    .imp-page .imp-btn.primary { background: #15803d; border-color: #15803d; color: #fff; }
-    .imp-page .imp-btn.danger { color: #b91c1c; border-color: #fecaca; }
-    .imp-page .imp-btn.violet { color: #6d28d9; border-color: #ddd6fe; }
-    .imp-page .imp-msg { margin-bottom: 14px; padding: 10px 12px; border-radius: 10px; font-size: 14px; }
-    .imp-page .imp-msg.is-error { background: #fee2e2; color: #991b1b; }
-    .imp-page .imp-msg.is-ok { background: #dcfce7; color: #166534; }
-    .imp-page .imp-msg.is-warn { background: #fff7ed; color: #9a3412; }
-    .imp-page .imp-panel { display: none; margin-top: 14px; padding: 14px; border: 1.5px solid #e5e7eb; border-radius: 12px; background: #fafafa; }
-    .imp-page .imp-panel.is-open { display: block; }
-    .imp-page .imp-panel.is-red { border-color: #fecaca; background: #fff7f7; }
-    .imp-page dl { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; margin: 0; font-size: 14px; }
-    .imp-page dt { color: var(--muted); }
-    .imp-page dd { margin: 0; font-weight: 600; }
-    .imp-page .imp-type { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 14px; }
-    .imp-page .imp-type small { color: var(--muted); display: block; }
-    @media (max-width: 560px) { .imp-page .imp-grid { grid-template-columns: 1fr; } .imp-page dl { grid-template-columns: 1fr; } }
-</style>
-<div class="imp-page">
-<div class="imp-wrap">
-    {% if embedded %}<a class="imp-back" href="{{ back }}">← Voltar para Melhorias</a>{% endif %}
-    <div class="imp-card">
-        <div class="imp-head">
-            <small>Ativa Locação · Melhoria</small>
-            <h1>#{{ imp.number }} · {{ subject }}</h1>
-            <div class="imp-meta">
-                <span>Solicitante: {{ imp.requester ?: '—' }}</span>
-                <span>Aberta em {{ created }}</span>
-                <span class="imp-badge">{{ {'pending': 'Aguardando aprovação', 'approved': 'Aprovada', 'refused': 'Reprovada'}[imp.status] ?? 'Melhoria' }}</span>
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{% set status_label = {'pending': 'Aguardando aprovação', 'approved': 'Aprovada', 'refused': 'Reprovada'}[imp.status] ?? 'Melhoria' %}
+{% set status_tone = {'pending': 'purple', 'approved': 'green', 'refused': 'pink'}[imp.status] ?? 'gray' %}
+<div class="ac-app ac-tv ac-impv {{ embedded ? '' : 'is-standalone' }}">
+    <div class="ac-tv-head">
+        <a class="ac-tv-back" href="{{ back }}" title="Voltar"><i class="ti ti-arrow-left"></i></a>
+        <div class="ac-tv-headmain">
+            <div class="ac-tv-meta">
+                <b>Melhoria #{{ imp.number }}</b>
+                <span class="ac-tk-sit is-{{ status_tone }}">{{ status_label }}</span>
+                {% if imp.status == 'approved' and imp.priority_value %}<span class="ac-tk-prio is-p{{ imp.priority_value }}">{{ imp.priority }}</span>{% endif %}
+                <span>Chamado #{{ id }}</span>
             </div>
+            <h1 class="ac-tv-title">{{ subject }}</h1>
         </div>
-        <div class="imp-body">
-            {% if error %}<div class="imp-msg is-error">{{ error }}</div>{% endif %}
-            {% if done == 'approved' %}<div class="imp-msg is-ok">Melhoria aprovada. Ela já está na lista de Melhorias do T.I.</div>{% endif %}
-            {% if done == 'refused' %}<div class="imp-msg is-ok">Melhoria reprovada. O T.I. foi avisado.</div>{% endif %}
-            {% if done == 'reminded' %}<div class="imp-msg is-ok">Lembrete enviado ao gestor por e-mail.</div>{% endif %}
-            {% if imp.status == 'pending' and imp.approvers_missing %}<div class="imp-msg is-warn">Nenhum gestor cadastrado para aprovar melhorias. Cadastre em Usuários e equipes › Gestores.</div>{% endif %}
-
-            <h2>Descrição</h2>
-            <div class="imp-desc">{{ content ?: 'Sem descrição.' }}</div>
-            {% if ticket_url %}<div class="imp-actions" style="margin-top:10px"><span></span><a class="imp-btn" href="{{ ticket_url }}">Abrir a conversa do chamado</a></div>{% endif %}
-        </div>
-    </div>
-
-    <div class="imp-card">
-        <div class="imp-body">
-            {% if imp.status == 'approved' %}
-                <h2>Aprovada{{ imp.approver ? ' por ' ~ imp.approver : '' }}</h2>
-                <dl>
-                    <dt>Horas estimadas</dt><dd>{{ imp.hours }}</dd>
-                    <dt>Prioridade</dt><dd>{{ imp.priority }}</dd>
-                    <dt>Ferramenta</dt><dd>{{ imp.tool }}</dd>
-                    <dt>Módulo</dt><dd>{{ imp.module }}</dd>
-                    <dt>Previsão T.I.</dt><dd>{{ imp.it_due ?: '—' }}</dd>
-                    <dt>Responsável</dt><dd>{{ imp.techs ?: '—' }}</dd>
-                    {% if imp.comment %}<dt>Observação</dt><dd>{{ imp.comment }}</dd>{% endif %}
-                </dl>
-            {% elseif imp.status == 'refused' %}
-                <h2 style="color:#b91c1c">Reprovada{{ imp.approver ? ' por ' ~ imp.approver : '' }}</h2>
-                {% if imp.comment %}<div class="imp-desc">Motivo: {{ imp.comment }}</div>{% endif %}
-            {% elseif can_decide %}
-                <h2>Aprovar melhoria</h2>
+        <div class="ac-actions">
+            {% if imp.can_remind %}
                 <form method="post" action="{{ action }}">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="id" value="{{ id }}">
-                    <div class="imp-grid">
-                        <label class="imp-field"><span>Horas estimadas <b>*</b></span>
-                            <input type="number" name="hours" min="0.5" step="0.5" value="{{ old.hours ?? '' }}" required placeholder="Ex.: 8"></label>
-                        <label class="imp-field"><span>Previsão do T.I. <em>(opcional)</em></span>
-                            <input type="date" name="it_due_date" value="{{ old.it_due_date ?? '' }}"></label>
-                        <div class="imp-field full"><span>Prioridade <b>*</b></span>
-                            <div class="imp-prio">
-                                {% set tones = {2: ['#2563eb', '#dbeafe'], 3: ['#475569', '#f1f5f9'], 4: ['#ea580c', '#ffedd5'], 5: ['#dc2626', '#fee2e2']} %}
-                                {% for value, label in priorities %}
-                                    <span style="--pc: {{ tones[value][0] }}; --pb: {{ tones[value][1] }}">
-                                        <input type="radio" name="priority" id="p{{ value }}" value="{{ value }}" {{ (old.priority ?? 3) == value ? 'checked' : '' }} required>
-                                        <label for="p{{ value }}">{{ label }}</label>
-                                    </span>
-                                {% endfor %}
-                            </div>
-                        </div>
-                        <label class="imp-field"><span>Ferramenta <b>*</b></span>
-                            <input type="text" name="tool" list="imp-tools" maxlength="100" value="{{ old.tool ?? '' }}" required placeholder="Ex.: Protheus"></label>
-                        <label class="imp-field"><span>Módulo <b>*</b></span>
-                            <input type="text" name="module" list="imp-modules" maxlength="100" value="{{ old.module ?? '' }}" required placeholder="Ex.: Financeiro"></label>
-                        <label class="imp-field full"><span>Observação <em>(opcional)</em></span>
-                            <textarea name="comment" maxlength="2000" placeholder="Algo que o T.I. precisa saber?">{{ old.comment ?? '' }}</textarea></label>
-                    </div>
-                    <datalist id="imp-tools">{% for t in known_tools %}<option value="{{ t }}">{% endfor %}</datalist>
-                    <datalist id="imp-modules">{% for m in known_modules %}<option value="{{ m }}">{% endfor %}</datalist>
-                    <div class="imp-actions">
-                        <button type="button" class="imp-btn danger" data-open="imp-refuse">Reprovar</button>
-                        <button type="submit" class="imp-btn primary" name="decision" value="approve">Aprovar melhoria</button>
-                    </div>
+                    <button class="ac-btn" name="decision" value="remind" title="Manda o e-mail de novo para o gestor"><i class="ti ti-bell-ringing"></i> Lembrar o gestor</button>
                 </form>
-                <form method="post" action="{{ action }}" class="imp-panel is-red" id="imp-refuse">
-                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                    <input type="hidden" name="id" value="{{ id }}">
-                    <label class="imp-field"><span>Motivo da reprovação <b>*</b></span>
-                        <textarea name="reason" minlength="3" required placeholder="Por que esta melhoria não será feita?"></textarea></label>
-                    <div class="imp-actions"><span></span><button type="submit" class="imp-btn danger" name="decision" value="refuse">Confirmar reprovação</button></div>
-                </form>
-            {% else %}
-                <h2>Aguardando aprovação</h2>
-                <div style="font-size:14px;color:#374151">Gestor: <b>{{ imp.approver ?: '—' }}</b>{% if imp.requested_at %} · pedido em {{ imp.requested_at }}{% endif %}</div>
-                {% if imp.can_remind %}
-                    <form method="post" action="{{ action }}" class="imp-actions">
-                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                        <input type="hidden" name="id" value="{{ id }}">
-                        <span style="font-size:13px;color:#6b7280">O gestor ainda não viu? Mande um lembrete por e-mail.</span>
-                        <button type="submit" class="imp-btn violet" name="decision" value="remind">Lembrar o gestor</button>
-                    </form>
-                {% endif %}
             {% endif %}
+            {% if ticket_url %}<a class="ac-btn" href="{{ ticket_url }}"><i class="ti ti-messages"></i> Conversa</a>{% endif %}
         </div>
     </div>
 
-    {% if imp.can_change_type %}
-        <div class="imp-card">
-            <div class="imp-body">
-                <div class="imp-type">
-                    <div><b>Tipo: Melhoria</b><small>Não é uma melhoria? Mude para Serviço: vira um chamado normal, com os mesmos dados, e vai para Chamados.</small></div>
-                    <form method="post" action="{{ action }}" onsubmit="return confirm('Mudar o tipo para Serviço? Ela sai de Melhorias e vira o chamado #{{ id }}.');">
+    {% if error %}<div class="ac-impv-msg is-error"><i class="ti ti-alert-circle"></i> {{ error }}</div>{% endif %}
+    {% if done == 'approved' %}<div class="ac-impv-msg is-ok"><i class="ti ti-circle-check"></i> Melhoria aprovada. Ela já está na lista de Melhorias do T.I.</div>{% endif %}
+    {% if done == 'refused' %}<div class="ac-impv-msg is-ok"><i class="ti ti-circle-check"></i> Melhoria reprovada. O T.I. foi avisado.</div>{% endif %}
+    {% if done == 'reminded' %}<div class="ac-impv-msg is-ok"><i class="ti ti-mail-forward"></i> Lembrete enviado ao gestor por e-mail.</div>{% endif %}
+    {% if imp.status == 'pending' and imp.approvers_missing %}<div class="ac-impv-msg is-warn"><i class="ti ti-info-circle"></i> Nenhum gestor cadastrado para aprovar melhorias. Cadastre em Usuários e equipes › Gestores.</div>{% endif %}
+
+    <div class="ac-tv-grid">
+        <div class="ac-impv-main">
+            <section class="ac-panel ac-tv-card">
+                <h3><i class="ti ti-file-description"></i> Descrição</h3>
+                <div class="ac-impv-desc">{{ content ?: 'Sem descrição.' }}</div>
+            </section>
+
+            {% if imp.status == 'approved' %}
+                <section class="ac-panel ac-tv-card">
+                    <h3><i class="ti ti-circle-check"></i> Aprovada{{ imp.approver ? ' por ' ~ imp.approver : '' }}{% if imp.decided_at %}<small class="ac-tv-hint">em {{ imp.decided_at }}</small>{% endif %}</h3>
+                    <div class="ac-impv-facts">
+                        <div><small>Horas estimadas</small><b>{{ imp.hours }}</b></div>
+                        <div><small>Prioridade</small><b>{{ imp.priority }}</b></div>
+                        <div><small>Ferramenta</small><b>{{ imp.tool }}</b></div>
+                        <div><small>Módulo</small><b>{{ imp.module }}</b></div>
+                        <div><small>Previsão T.I.</small><b>{{ imp.it_due ?: '—' }}</b></div>
+                        <div><small>Responsável</small><b>{{ imp.techs ?: '—' }}</b></div>
+                    </div>
+                    {% if imp.comment %}<div class="ac-impv-note"><i class="ti ti-message-2"></i> {{ imp.comment }}</div>{% endif %}
+                </section>
+            {% elseif imp.status == 'refused' %}
+                <section class="ac-panel ac-tv-card">
+                    <h3 class="is-red"><i class="ti ti-circle-x"></i> Reprovada{{ imp.approver ? ' por ' ~ imp.approver : '' }}{% if imp.decided_at %}<small class="ac-tv-hint">em {{ imp.decided_at }}</small>{% endif %}</h3>
+                    {% if imp.comment %}<div class="ac-impv-note">Motivo: {{ imp.comment }}</div>{% endif %}
+                </section>
+            {% elseif can_decide %}
+                <section class="ac-panel ac-tv-card">
+                    <h3><i class="ti ti-thumb-up"></i> Aprovar melhoria <small class="ac-tv-hint">os campos com * são obrigatórios</small></h3>
+                    <form method="post" action="{{ action }}" class="ac-impv-form" id="ac-impv-approve">
                         <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                         <input type="hidden" name="id" value="{{ id }}">
-                        <button type="submit" class="imp-btn" name="decision" value="service">Mudar para Serviço</button>
+                        <div class="ac-impv-row4">
+                            <label class="ac-pnew-field"><span class="ac-pnew-label">Horas estimadas *</span>
+                                <input type="number" name="hours" min="0.5" step="0.5" value="{{ old.hours ?? '' }}" required placeholder="Ex.: 8" class="ac-pnew-input"></label>
+                            <label class="ac-pnew-field"><span class="ac-pnew-label">Ferramenta *</span>
+                                <input type="text" name="tool" list="ac-impv-tools" maxlength="100" value="{{ old.tool ?? '' }}" required placeholder="Ex.: Protheus" class="ac-pnew-input"></label>
+                            <label class="ac-pnew-field"><span class="ac-pnew-label">Módulo *</span>
+                                <input type="text" name="module" list="ac-impv-modules" maxlength="100" value="{{ old.module ?? '' }}" required placeholder="Ex.: Financeiro" class="ac-pnew-input"></label>
+                            <label class="ac-pnew-field"><span class="ac-pnew-label">Previsão do T.I.</span>
+                                <input type="date" name="it_due_date" value="{{ old.it_due_date ?? '' }}" class="ac-pnew-input"></label>
+                        </div>
+                        <div class="ac-pnew-field">
+                            <span class="ac-pnew-label">Prioridade *</span>
+                            <div class="ac-impv-prio">
+                                {% for value, label in priorities %}
+                                    <input type="radio" name="priority" id="ac-p{{ value }}" value="{{ value }}" {{ (old.priority ?? 3) == value ? 'checked' : '' }} required>
+                                    <label for="ac-p{{ value }}" class="is-p{{ value }}">{{ label }}</label>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <label class="ac-pnew-field"><span class="ac-pnew-label">Observação</span>
+                            <textarea name="comment" maxlength="2000" rows="2" placeholder="Algo que o T.I. precisa saber? (opcional)" class="ac-pnew-input">{{ old.comment ?? '' }}</textarea></label>
+                        <datalist id="ac-impv-tools">{% for t in known_tools %}<option value="{{ t }}">{% endfor %}</datalist>
+                        <datalist id="ac-impv-modules">{% for m in known_modules %}<option value="{{ m }}">{% endfor %}</datalist>
                     </form>
-                </div>
-            </div>
+                    <form method="post" action="{{ action }}" class="ac-impv-refuse" id="ac-impv-refuse" hidden>
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                        <input type="hidden" name="id" value="{{ id }}">
+                        <label class="ac-pnew-field"><span class="ac-pnew-label">Motivo da reprovação *</span>
+                            <textarea name="reason" minlength="3" rows="2" required placeholder="Por que esta melhoria não será feita?" class="ac-pnew-input"></textarea></label>
+                        <div class="ac-impv-btns">
+                            <button type="button" class="ac-btn" id="ac-impv-refuse-cancel">Cancelar</button>
+                            <button class="ac-btn ac-impv-danger" name="decision" value="refuse"><i class="ti ti-x"></i> Confirmar reprovação</button>
+                        </div>
+                    </form>
+                    <div class="ac-impv-btns" id="ac-impv-btns">
+                        <button type="button" class="ac-btn ac-impv-danger" id="ac-impv-refuse-open"><i class="ti ti-thumb-down"></i> Reprovar</button>
+                        <button type="submit" form="ac-impv-approve" class="ac-btn ac-impv-ok" name="decision" value="approve"><i class="ti ti-check"></i> Aprovar melhoria</button>
+                    </div>
+                </section>
+            {% else %}
+                <section class="ac-panel ac-tv-card">
+                    <h3><i class="ti ti-hourglass"></i> Aguardando aprovação</h3>
+                    <div class="ac-tv-hint" style="font-size:13.5px">O gestor <b>{{ imp.approver ?: '—' }}</b> aprova definindo horas estimadas, prioridade, ferramenta e módulo.{% if imp.requested_at %} Pedido em {{ imp.requested_at }}.{% endif %}</div>
+                </section>
+            {% endif %}
         </div>
-    {% endif %}
 
-    {% if not embedded %}<div class="imp-actions"><a class="imp-btn" href="{{ back }}">Voltar</a></div>{% endif %}
-</div>
+        <aside class="ac-tv-side">
+            <section class="ac-panel ac-tv-card">
+                <h3><i class="ti ti-info-circle"></i> Informações</h3>
+                <form method="post" action="{{ action }}" class="ac-tv-details" onsubmit="var k = this.kind.value; return k === 'improvement' || confirm('Mudar o tipo para ' + this.kind.options[this.kind.selectedIndex].text + '? Ela sai de Melhorias e vira o chamado #{{ id }}.');">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <input type="hidden" name="id" value="{{ id }}">
+                    <label class="ac-pnew-field"><span class="ac-pnew-label">Tipo</span>
+                        <select name="kind" class="ac-pnew-input" {{ imp.can_change_type ? '' : 'disabled' }}>
+                            {% for key, label in kinds %}<option value="{{ key }}" {{ key == 'improvement' ? 'selected' : '' }}>{{ label }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    {% if imp.can_change_type %}
+                        <button class="ac-btn" name="decision" value="kind"><i class="ti ti-device-floppy"></i> Salvar tipo</button>
+                        <small class="ac-tv-hint">Outro tipo: vira um chamado normal, com os mesmos dados, e vai para Chamados.</small>
+                    {% endif %}
+                </form>
+                <div class="ac-impv-list">
+                    <div><small>Solicitante</small><b>{{ imp.requester ?: '—' }}</b></div>
+                    <div><small>Aberta em</small><b>{{ created }}</b></div>
+                    <div><small>Gestor aprovador</small><b>{{ imp.approver ?: '—' }}</b></div>
+                    {% if imp.status == 'pending' and imp.requested_at %}<div><small>Aprovação pedida em</small><b>{{ imp.requested_at }}</b></div>{% endif %}
+                    <div><small>Responsável (T.I.)</small><b>{{ imp.techs ?: '—' }}</b></div>
+                </div>
+            </section>
+        </aside>
+    </div>
 </div>
 <script>
-    document.querySelectorAll('.imp-page [data-open]').forEach(function (b) {
-        b.addEventListener('click', function () {
-            var p = document.getElementById(b.getAttribute('data-open'));
-            p.classList.toggle('is-open');
-            if (p.classList.contains('is-open')) { var t = p.querySelector('textarea'); if (t) { t.focus(); } }
-        });
-    });
+    (function () {
+        var open = document.getElementById('ac-impv-refuse-open');
+        if (!open) { return; }
+        var refuse = document.getElementById('ac-impv-refuse');
+        var approve = document.getElementById('ac-impv-approve');
+        var btns = document.getElementById('ac-impv-btns');
+        function toggle(show) { refuse.hidden = !show; approve.hidden = show; btns.hidden = show; if (show) { refuse.querySelector('textarea').focus(); } }
+        open.addEventListener('click', function () { toggle(true); });
+        document.getElementById('ac-impv-refuse-cancel').addEventListener('click', function () { toggle(false); });
+    })();
 </script>
 {% if not embedded %}
 </body>
