@@ -1,5 +1,5 @@
-{# Tela da melhoria (estilo da tela do chamado): detalhes, aprovacao do gestor,
-   tipo editavel e lembrete. embedded = dentro do GLPI; senao pagina propria. #}
+{# Tela da melhoria (estilo da tela do chamado): detalhes, aprovacao do gestor
+   (mudar o tipo fica na janela Reprovar) e lembrete. embedded = dentro do GLPI; senao pagina propria. #}
 {% if not embedded %}
 <!doctype html>
 <html lang="pt-BR">
@@ -26,27 +26,25 @@
             </div>
             <h1 class="ac-tv-title">{{ subject }}</h1>
         </div>
-        <div class="ac-actions">
-            {% if imp.can_remind %}
+        <div class="ac-actions ac-impv-actions">
+            {# Quem aprova ja tem o formulario na tela: sem lembrete nem Aprovar/Reprovar repetidos no topo. #}
+            {% if imp.can_remind and not can_decide %}
                 <form method="post" action="{{ action }}">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="id" value="{{ id }}">
                     <button class="ac-btn" name="decision" value="remind" title="Manda o e-mail de novo para o gestor"><i class="ti ti-bell-ringing"></i> Lembrar o gestor</button>
                 </form>
             {% endif %}
-            {% if ticket_url %}<a class="ac-btn" href="{{ ticket_url }}"><i class="ti ti-messages"></i> Conversa</a>{% endif %}
-            {% if imp.status == 'pending' and (can_decide or imp.can_change_type) %}
+            {% if imp.status == 'pending' and not can_decide and imp.can_change_type %}
                 <button type="button" class="ac-btn ac-impv-danger" data-refuse-open><i class="ti ti-thumb-down"></i> Reprovar</button>
             {% endif %}
-            {% if can_decide and imp.status == 'pending' %}
-                <button type="button" class="ac-btn ac-impv-blue" id="ac-impv-go-approve"><i class="ti ti-check"></i> Aprovar</button>
-            {% endif %}
+            {% if ticket_url %}<a class="ac-impv-icon" href="{{ ticket_url }}" title="Abrir a conversa do chamado"><i class="ti ti-messages"></i></a>{% endif %}
             {% if can_delete %}
-                <form method="post" action="{{ delete_url }}" style="margin:0" onsubmit="return confirm('Excluir a melhoria #{{ imp.number }}? Não dá para desfazer.');">
+                <form method="post" action="{{ delete_url }}" onsubmit="return confirm('Excluir a melhoria #{{ imp.number }}? Não dá para desfazer.');">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="ids[]" value="{{ id }}">
                     <input type="hidden" name="back" value="{{ back }}">
-                    <button class="ac-btn ac-btn-del" title="Excluir"><i class="ti ti-trash"></i> Excluir</button>
+                    <button class="ac-impv-icon is-del" title="Excluir a melhoria"><i class="ti ti-trash"></i></button>
                 </form>
             {% endif %}
         </div>
@@ -122,6 +120,7 @@
                     </form>
                     <div class="ac-impv-btns" id="ac-impv-btns">
                         <button type="button" class="ac-btn ac-impv-danger" data-refuse-open><i class="ti ti-thumb-down"></i> Reprovar</button>
+                        <span class="ac-impv-btns-hint">Tipo errado? Use Reprovar para virar chamado normal.</span>
                         <button type="submit" form="ac-impv-approve" class="ac-btn ac-impv-ok" name="decision" value="approve"><i class="ti ti-check"></i> Aprovar melhoria</button>
                     </div>
                 </section>
@@ -136,20 +135,8 @@
         <aside class="ac-tv-side">
             <section class="ac-panel ac-tv-card">
                 <h3><i class="ti ti-info-circle"></i> Informações</h3>
-                <form method="post" action="{{ action }}" class="ac-tv-details" onsubmit="var k = this.kind.value; return k === 'improvement' || confirm('Mudar o tipo para ' + this.kind.options[this.kind.selectedIndex].text + '? Ela sai de Melhorias e vira o chamado #{{ id }}.');">
-                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                    <input type="hidden" name="id" value="{{ id }}">
-                    <label class="ac-pnew-field"><span class="ac-pnew-label">Tipo</span>
-                        <select name="kind" class="ac-pnew-input" {{ imp.can_change_type ? '' : 'disabled' }}>
-                            {% for key, label in kinds %}<option value="{{ key }}" {{ key == 'improvement' ? 'selected' : '' }}>{{ label }}</option>{% endfor %}
-                        </select>
-                    </label>
-                    {% if imp.can_change_type %}
-                        <button class="ac-btn" name="decision" value="kind"><i class="ti ti-device-floppy"></i> Salvar tipo</button>
-                        <small class="ac-tv-hint">Outro tipo: vira um chamado normal, com os mesmos dados, e vai para Chamados.</small>
-                    {% endif %}
-                </form>
                 <div class="ac-impv-list">
+                    <div><small>Tipo</small><b><i class="ti ti-bulb"></i> Melhoria</b></div>
                     <div><small>Solicitante</small><b>{{ imp.requester ?: '—' }}</b></div>
                     <div><small>Aberta em</small><b>{{ created }}</b></div>
                     <div><small>Gestor aprovador</small><b>{{ imp.approver ?: '—' }}</b></div>
