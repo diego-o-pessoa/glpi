@@ -51,8 +51,8 @@ class GuardianMaintenanceTests(unittest.TestCase):
 
 class VersionTests(unittest.TestCase):
     def test_updater_version_is_valid(self) -> None:
-        self.assertEqual(updater.UPDATER_VERSION, "1.7.21")
-        self.assertEqual(updater.version_tuple(updater.UPDATER_VERSION), (1, 7, 21))
+        self.assertEqual(updater.UPDATER_VERSION, "1.7.22")
+        self.assertEqual(updater.version_tuple(updater.UPDATER_VERSION), (1, 7, 22))
         self.assertEqual(updater.COMMAND_POLL_SECONDS, 60)
 
     def test_semantic_version_comparison(self) -> None:
@@ -1703,6 +1703,40 @@ class RemoteAccessTests(unittest.TestCase):
         self.assertEqual(api.sent[0][1]["rustdesk"]["message"], "Servico do RustDesk nao encontrado.")
         self.assertEqual(api.sent[1][1]["result"]["status"], "error")
         self.assertEqual(self.passwords, [])
+
+
+class ConsentWindowTests(unittest.TestCase):
+    def test_initials(self) -> None:
+        self.assertEqual(updater.consent_initials("Diego Pessoa"), "DP")
+        self.assertEqual(updater.consent_initials("fernando"), "FE")
+        self.assertEqual(updater.consent_initials(""), "TI")
+
+    def test_requester_round_trip(self) -> None:
+        name = "Jo\u00e3o \"da\" Silva & Cia"
+        self.assertEqual(updater.decode_consent_arg(updater.encode_consent_arg(name)), name)
+        self.assertEqual(updater.decode_consent_arg("-"), "")
+        self.assertEqual(updater.decode_consent_arg("%%%"), "")
+
+    def test_window_answer_is_used(self) -> None:
+        with mock.patch.object(updater.sys, "frozen", True, create=True), \
+                mock.patch.object(updater, "run_in_session_and_wait", return_value=20), \
+                mock.patch.object(updater, "ask_user_consent_box") as box:
+            self.assertEqual(updater.ask_user_consent(1, "Diego"), "accepted")
+            box.assert_not_called()
+
+    def test_window_failure_falls_back_to_box(self) -> None:
+        with mock.patch.object(updater.sys, "frozen", True, create=True), \
+                mock.patch.object(updater, "run_in_session_and_wait", return_value=updater.CONSENT_UI_FAILED), \
+                mock.patch.object(updater, "ask_user_consent_box", return_value="rejected") as box:
+            self.assertEqual(updater.ask_user_consent(1, "Diego"), "rejected")
+            box.assert_called_once()
+
+    def test_window_not_finished_is_timeout(self) -> None:
+        with mock.patch.object(updater.sys, "frozen", True, create=True), \
+                mock.patch.object(updater, "run_in_session_and_wait", return_value=None), \
+                mock.patch.object(updater, "ask_user_consent_box") as box:
+            self.assertEqual(updater.ask_user_consent(1, "Diego"), "timeout")
+            box.assert_not_called()
 
 
 if __name__ == "__main__":

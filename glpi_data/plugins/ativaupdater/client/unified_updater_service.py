@@ -29,7 +29,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHand
 
 SERVICE_NAME = "AtivaUnifiedUpdater"
 SERVICE_DISPLAY_NAME = "Ativa Unified Updater"
-UPDATER_VERSION = "1.7.21"
+UPDATER_VERSION = "1.7.22"
 DEFAULT_INTERVAL = 3600
 COMMAND_POLL_SECONDS = 60
 
@@ -2754,8 +2754,8 @@ def console_session_id() -> int | None:
     return None if value == 0xFFFFFFFF else value
 
 
-def ask_user_consent(session_id: int, requester: str, timeout_seconds: int = REMOTE_CONSENT_TIMEOUT_SECONDS) -> str:
-    """Yes/No prompt on the user's desktop. Returns accepted, rejected, timeout or error."""
+def ask_user_consent_box(session_id: int, requester: str, timeout_seconds: int = REMOTE_CONSENT_TIMEOUT_SECONDS) -> str:
+    """Caixa Sim/Nao simples do Windows (reserva da janela propria). Returns accepted, rejected, timeout or error."""
     wtsapi32 = ctypes.WinDLL("wtsapi32", use_last_error=True)
     wtsapi32.WTSSendMessageW.argtypes = [
         wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, wintypes.DWORD, wintypes.LPWSTR, wintypes.DWORD,
@@ -2782,6 +2782,309 @@ def ask_user_consent(session_id: int, requester: str, timeout_seconds: int = REM
     if response.value == IDTIMEOUT:
         return "timeout"
     return "rejected"
+
+
+# Janela propria de consentimento: o servico (sessao 0) abre este mesmo exe com
+# --consent-ui na sessao do usuario; a resposta volta pelo codigo de saida.
+CONSENT_EXIT_CODES = {"accepted": 20, "rejected": 21, "timeout": 22}
+CONSENT_UI_FAILED = 23
+
+
+def consent_initials(name: str) -> str:
+    parts = [p for p in re.split(r"\s+", name.strip()) if p and p[0].isalnum()]
+    if not parts:
+        return "TI"
+    if len(parts) == 1:
+        return parts[0][:2].upper()
+    return (parts[0][0] + parts[-1][0]).upper()
+
+
+def encode_consent_arg(text: str) -> str:
+    import base64
+
+    return base64.urlsafe_b64encode(text.encode("utf-8")).decode("ascii") or "-"
+
+
+def decode_consent_arg(value: str) -> str:
+    import base64
+
+    if value in ("", "-"):
+        return ""
+    try:
+        return base64.urlsafe_b64decode(value.encode("ascii")).decode("utf-8")[:80]
+    except (ValueError, UnicodeDecodeError):
+        return ""
+
+
+def run_in_session_and_wait(session_id: int, executable: Path, arguments: list[str], timeout_seconds: int) -> int | None:
+    """Roda o exe como o usuario da sessao, sem console, e devolve o codigo de saida (None = nao terminou)."""
+    maximum_allowed = 0x02000000
+    security_impersonation = 2
+    token_primary = 1
+    create_unicode_environment = 0x00000400
+    create_no_window = 0x08000000
+    wait_timeout = 0x00000102
+    wtsapi32 = ctypes.WinDLL("wtsapi32", use_last_error=True)
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    userenv = ctypes.WinDLL("userenv", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    wtsapi32.WTSQueryUserToken.argtypes = [wintypes.ULONG, ctypes.POINTER(wintypes.HANDLE)]
+    wtsapi32.WTSQueryUserToken.restype = wintypes.BOOL
+    advapi32.DuplicateTokenEx.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID, ctypes.c_int, ctypes.c_int, ctypes.POINTER(wintypes.HANDLE),
+    ]
+    advapi32.DuplicateTokenEx.restype = wintypes.BOOL
+    advapi32.CreateProcessAsUserW.argtypes = [
+        wintypes.HANDLE, wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.LPVOID, wintypes.LPVOID, wintypes.BOOL,
+        wintypes.DWORD, wintypes.LPVOID, wintypes.LPCWSTR, ctypes.POINTER(STARTUPINFOW),
+        ctypes.POINTER(PROCESS_INFORMATION),
+    ]
+    advapi32.CreateProcessAsUserW.restype = wintypes.BOOL
+    userenv.CreateEnvironmentBlock.argtypes = [ctypes.POINTER(wintypes.LPVOID), wintypes.HANDLE, wintypes.BOOL]
+    userenv.CreateEnvironmentBlock.restype = wintypes.BOOL
+    userenv.DestroyEnvironmentBlock.argtypes = [wintypes.LPVOID]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+
+    user_token = wintypes.HANDLE()
+    primary_token = wintypes.HANDLE()
+    environment = wintypes.LPVOID()
+    process = PROCESS_INFORMATION()
+    try:
+        if not wtsapi32.WTSQueryUserToken(session_id, ctypes.byref(user_token)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if not advapi32.DuplicateTokenEx(
+            user_token, maximum_allowed, None, security_impersonation, token_primary, ctypes.byref(primary_token)
+        ):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if not userenv.CreateEnvironmentBlock(ctypes.byref(environment), primary_token, False):
+            raise ctypes.WinError(ctypes.get_last_error())
+        desktop = ctypes.create_unicode_buffer("winsta0\\default")
+        command_line = ctypes.create_unicode_buffer(subprocess.list2cmdline([str(executable), *arguments]))
+        startup = STARTUPINFOW()
+        startup.cb = ctypes.sizeof(STARTUPINFOW)
+        startup.lpDesktop = ctypes.cast(desktop, wintypes.LPWSTR)
+        if not advapi32.CreateProcessAsUserW(
+            primary_token, str(executable), command_line, None, None, False,
+            create_unicode_environment | create_no_window, environment, str(executable.parent),
+            ctypes.byref(startup), ctypes.byref(process),
+        ):
+            raise ctypes.WinError(ctypes.get_last_error())
+        kernel32.CloseHandle(process.hThread)
+        if kernel32.WaitForSingleObject(process.hProcess, max(1, timeout_seconds) * 1000) == wait_timeout:
+            kernel32.TerminateProcess(process.hProcess, 1)
+            return None
+        code = wintypes.DWORD()
+        if not kernel32.GetExitCodeProcess(process.hProcess, ctypes.byref(code)):
+            return None
+        return int(code.value)
+    finally:
+        if process.hProcess:
+            kernel32.CloseHandle(process.hProcess)
+        if environment:
+            userenv.DestroyEnvironmentBlock(environment)
+        for handle in (primary_token, user_token):
+            if handle:
+                kernel32.CloseHandle(handle)
+
+
+def ask_user_consent(session_id: int, requester: str, timeout_seconds: int = REMOTE_CONSENT_TIMEOUT_SECONDS) -> str:
+    """Pergunta ao usuario na janela propria da Ativa; se ela nao abrir, usa a caixa simples do Windows."""
+    if getattr(sys, "frozen", False):
+        started = time.monotonic()
+        try:
+            # Folga para o exe (onefile) abrir antes de a contagem da janela comecar.
+            code = run_in_session_and_wait(
+                session_id, Path(sys.executable),
+                ["--consent-ui", encode_consent_arg(requester), str(timeout_seconds)],
+                timeout_seconds + 30,
+            )
+        except OSError:
+            code = CONSENT_UI_FAILED
+        for answer, value in CONSENT_EXIT_CODES.items():
+            if code == value:
+                return answer
+        if code is None:
+            return "timeout"
+        # Janela falhou: a caixa simples usa o tempo que sobrou (no minimo 30 s).
+        remaining = max(30, timeout_seconds - int(time.monotonic() - started))
+        return ask_user_consent_box(session_id, requester, remaining)
+    return ask_user_consent_box(session_id, requester, timeout_seconds)
+
+
+def run_consent_window(requester: str, timeout_seconds: int) -> int:
+    """Janela "Pedido de acesso remoto" (roda na sessao do usuario). Devolve um CONSENT_EXIT_CODES."""
+    try:
+        import tkinter as tk
+        import tkinter.font as tkfont
+    except Exception:  # noqa: BLE001 - sem Tk no build: o servico usa a caixa simples
+        return CONSENT_UI_FAILED
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001
+        pass
+
+    result = {"code": CONSENT_EXIT_CODES["timeout"]}
+    root = tk.Tk()
+    root.withdraw()
+    scale = max(1.0, root.winfo_fpixels("1i") / 96.0)
+
+    def px(value: float) -> int:
+        return int(round(value * scale))
+
+    width, height = px(440), px(452)
+    key = "#ff00fe"  # cor transparente (cantos arredondados)
+    root.overrideredirect(True)
+    root.attributes("-topmost", True)
+    root.configure(bg=key)
+    try:
+        root.attributes("-transparentcolor", key)
+    except tk.TclError:
+        pass
+    x = (root.winfo_screenwidth() - width) // 2
+    y = (root.winfo_screenheight() - height) // 2
+    root.geometry(f"{width}x{height}+{x}+{y}")
+    canvas = tk.Canvas(root, width=width, height=height, bg=key, highlightthickness=0, bd=0)
+    canvas.pack()
+
+    family = "Segoe UI"
+    icons = "Segoe MDL2 Assets"
+    if icons not in tkfont.families(root):
+        icons = family
+
+    def font(size: float, weight: str = "normal", fam: str = family) -> tuple:
+        return (fam, -px(size), weight)
+
+    def rounded(x1: float, y1: float, x2: float, y2: float, r: float, **kw: Any) -> int:
+        x1, y1, x2, y2, r = px(x1), px(y1), px(x2), px(y2), px(r)
+        points = [
+            x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2,
+            x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1,
+        ]
+        return canvas.create_polygon(points, smooth=True, splinesteps=24, **kw)
+
+    def blend(c1: tuple, c2: tuple, t: float) -> str:
+        return "#%02x%02x%02x" % tuple(int(a + (b - a) * t) for a, b in zip(c1, c2))
+
+    # Fundo branco com cantos arredondados e faixa azul (degrade) no topo
+    rounded(0, 0, 440, 452, 16, fill="#ffffff", outline="#d7dceb")
+    head_h = 84
+    for i in range(px(head_h)):
+        color = blend((29, 78, 216), (74, 108, 247), i / max(1, px(head_h)))
+        inset = 0
+        if i < px(16):  # acompanha o arredondado do topo
+            dy = px(16) - i
+            inset = px(16) - int((px(16) ** 2 - dy ** 2) ** 0.5)
+        canvas.create_line(inset + 1, i, width - inset - 1, i, fill=color)
+    rounded(20, 16, 42, 38, 6, fill="#ffffff", outline="")
+    canvas.create_text(px(31), px(27), text="A", fill="#1d4ed8", font=font(13, "bold"))
+    canvas.create_text(px(50), px(27), text="Ativa Suporte", anchor="w", fill="#ffffff", font=font(12.5, "bold"))
+    close = canvas.create_text(px(418), px(24), text="" if icons != family else "✕", fill="#dbe4ff", font=font(11, fam=icons))
+
+    # Avatar com as iniciais de quem pediu e selo de headset
+    cx, cy = 220, head_h
+    canvas.create_oval(px(cx - 36), px(cy - 36), px(cx + 36), px(cy + 36), fill="#ffffff", outline="")
+    canvas.create_oval(px(cx - 32), px(cy - 32), px(cx + 32), px(cy + 32), fill="#7c3aed", outline="")
+    canvas.create_text(px(cx), px(cy), text=consent_initials(requester), fill="#ffffff", font=font(21, "bold"))
+    bx, by = cx + 22, cy + 22
+    canvas.create_oval(px(bx - 13), px(by - 13), px(bx + 13), px(by + 13), fill="#ffffff", outline="")
+    canvas.create_oval(px(bx - 10), px(by - 10), px(bx + 10), px(by + 10), fill="#16a34a", outline="")
+    canvas.create_text(px(bx), px(by), text="" if icons != family else "☎", fill="#ffffff", font=font(9.5, fam=icons))
+
+    canvas.create_text(px(220), px(146), text="Pedido de acesso remoto", fill="#1a2340", font=font(18, "bold"))
+    canvas.create_text(px(220), px(174), text="A equipe de T.I. quer acessar este computador para te ajudar.",
+                       fill="#55607e", font=font(12.5), width=px(380), justify="center")
+    who = (requester or "Equipe de T.I.") + " · T.I."
+    who_font = font(12, "bold")
+    who_w = tkfont.Font(root, font=who_font).measure(who) / scale + 44
+    rounded(220 - who_w / 2, 194, 220 + who_w / 2, 222, 14, fill="#eef1f8", outline="")
+    canvas.create_text(px(220 - who_w / 2 + 20), px(208), text="" if icons != family else "☺", fill="#475069", font=font(11, fam=icons))
+    canvas.create_text(px(220 - who_w / 2 + 34), px(208), text=who, anchor="w", fill="#1a2340", font=who_font)
+
+    rounded(26, 238, 414, 330, 12, fill="#f6f8fc", outline="")
+    lines = [
+        ("", "O técnico vai ver e usar a sua tela."),
+        ("", "Você pode encerrar o acesso a qualquer momento."),
+        ("", "Conexão segura pelo servidor da Ativa."),
+    ]
+    for index, (glyph, text) in enumerate(lines):
+        ly = 260 + index * 24
+        if icons != family:
+            canvas.create_text(px(46), px(ly), text=glyph, fill="#4a6cf7", font=font(13, fam=icons))
+        else:
+            canvas.create_oval(px(43), px(ly - 3), px(49), px(ly + 3), fill="#4a6cf7", outline="")
+        canvas.create_text(px(62), px(ly), text=text, anchor="w", fill="#475069", font=font(12.5))
+
+    done = {"value": False}
+
+    def finish(answer: str) -> None:
+        # Sai do mainloop depois do evento atual (destruir dentro do clique derruba o Tk).
+        if done["value"]:
+            return
+        done["value"] = True
+        result["code"] = CONSENT_EXIT_CODES[answer]
+        root.after(10, root.quit)
+
+    def button(x1: float, label: str, fill: str, text_color: str, outline: str, hover: str, answer: str) -> None:
+        shape = rounded(x1, 350, x1 + 189, 392, 21, fill=fill, outline=outline, width=px(1.5) if outline else 0)
+        text = canvas.create_text(px(x1 + 94.5), px(371), text=label, fill=text_color, font=font(14, "bold"))
+        for item in (shape, text):
+            canvas.tag_bind(item, "<Button-1>", lambda _e: finish(answer))
+            canvas.tag_bind(item, "<Enter>", lambda _e: (canvas.itemconfigure(shape, fill=hover), canvas.configure(cursor="hand2")))
+            canvas.tag_bind(item, "<Leave>", lambda _e: (canvas.itemconfigure(shape, fill=fill), canvas.configure(cursor="")))
+
+    button(26, "✕  Recusar", "#ffffff", "#475069", "#e2e6f0", "#f4f6fb", "rejected")
+    button(225, "✓  Permitir acesso", "#16a34a", "#ffffff", "", "#15803d", "accepted")
+
+    countdown = canvas.create_text(px(220), px(414), text="", fill="#7a85a3", font=font(11.5))
+    rounded(26, 428, 414, 432, 2, fill="#eef1f8", outline="")
+    bar = canvas.create_rectangle(px(26), px(428), px(414), px(432), fill="#4a6cf7", outline="")
+
+    canvas.tag_bind(close, "<Button-1>", lambda _e: finish("rejected"))
+    root.bind("<Escape>", lambda _e: finish("rejected"))
+    root.protocol("WM_DELETE_WINDOW", lambda: finish("rejected"))
+
+    # Arrastar a janela pela faixa azul
+    drag = {"x": 0, "y": 0}
+
+    def start_drag(event: Any) -> None:
+        drag["x"], drag["y"] = event.x, event.y
+
+    def do_drag(event: Any) -> None:
+        if drag["y"] <= px(head_h - 36):
+            root.geometry(f"+{root.winfo_x() + event.x - drag['x']}+{root.winfo_y() + event.y - drag['y']}")
+
+    canvas.bind("<ButtonPress-1>", start_drag, add="+")
+    canvas.bind("<B1-Motion>", do_drag, add="+")
+
+    deadline = time.monotonic() + max(5, timeout_seconds)
+    total = max(5, timeout_seconds)
+
+    def tick() -> None:
+        if done["value"]:
+            return
+        left = deadline - time.monotonic()
+        if left <= 0:
+            finish("timeout")
+            return
+        canvas.itemconfigure(countdown, text=f"Sem resposta, o pedido é recusado em {int(left) + 1} s")
+        canvas.coords(bar, px(26), px(428), px(26) + int((px(414) - px(26)) * left / total), px(432))
+        root.after(200, tick)
+
+    root.deiconify()
+    root.lift()
+    root.focus_force()
+    tick()
+    root.mainloop()
+    try:
+        root.destroy()
+    except tk.TclError:
+        pass
+    return int(result["code"])
 
 
 def parse_remote_response(payload: Any) -> dict[str, Any]:
@@ -3364,10 +3667,21 @@ def main() -> int:
     parser.add_argument("--installed-version", default="")
     parser.add_argument("--debug", action="store_true")
     parser.add_argument("--version", action="store_true")
+    parser.add_argument("--consent-ui", nargs=2, metavar=("SOLICITANTE", "SEGUNDOS"), help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.version:
         print(UPDATER_VERSION)
         return 0
+    if args.consent_ui:
+        # Aberto pelo servico na sessao do usuario: mostra a janela e devolve a resposta no codigo de saida.
+        try:
+            seconds = max(5, min(300, int(args.consent_ui[1])))
+        except ValueError:
+            seconds = REMOTE_CONSENT_TIMEOUT_SECONDS
+        try:
+            return run_consent_window(decode_consent_arg(args.consent_ui[0]), seconds)
+        except Exception:  # noqa: BLE001 - qualquer falha: o servico cai na caixa simples
+            return CONSENT_UI_FAILED
     if args.install_package is not None:
         version_tuple(args.package_version)
         if not re.fullmatch(r"[a-fA-F0-9]{64}", args.package_sha256):
