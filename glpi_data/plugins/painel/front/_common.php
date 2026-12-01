@@ -541,22 +541,22 @@ if (!function_exists('painel_user_projects_data')) {
             }
         }
 
-        $taskOr = [['users_id' => $uid]];
+        // Tarefa so liga o projeto a quem esta na equipe dela. Quem apenas criou
+        // a tarefa (ou abriu o projeto e o sistema criou uma etapa) nao conta.
         if ($myTeamTaskIds !== []) {
-            $taskOr[] = ['id' => array_values($myTeamTaskIds)];
-        }
-        foreach ($DB->request([
-            'SELECT' => ['projects_id'],
-            'FROM'   => 'glpi_projecttasks',
-            'WHERE'  => [
-                'is_deleted'  => 0,
-                'is_template' => 0,
-                'OR'          => $taskOr,
-            ],
-        ]) as $r) {
-            $pid = (int) ($r['projects_id'] ?? 0);
-            if ($pid > 0) {
-                $linkedIds[$pid] = $pid;
+            foreach ($DB->request([
+                'SELECT' => ['projects_id'],
+                'FROM'   => 'glpi_projecttasks',
+                'WHERE'  => [
+                    'is_deleted'  => 0,
+                    'is_template' => 0,
+                    'id'          => array_values($myTeamTaskIds),
+                ],
+            ]) as $r) {
+                $pid = (int) ($r['projects_id'] ?? 0);
+                if ($pid > 0) {
+                    $linkedIds[$pid] = $pid;
+                }
             }
         }
 
@@ -631,7 +631,7 @@ if (!function_exists('painel_user_projects_data')) {
                 }
                 $finished = $node['kind'] === 'done';
 
-                $isMineTask = ((int) $t['users_id'] === $uid) || isset($myTaskIds[$tid]);
+                $isMineTask = isset($myTaskIds[$tid]); // so quem esta na equipe da tarefa
                 if ($isMineTask) {
                     $myTotalTasks++;
                     if (!$finished) {

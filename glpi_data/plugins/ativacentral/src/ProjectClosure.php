@@ -157,7 +157,8 @@ final class ProjectClosure
             'projects_id'  => $id,
             'entities_id'  => (int) $project->fields['entities_id'],
             'is_recursive' => (int) $project->fields['is_recursive'],
-            'users_id'     => (int) Session::getLoginUserID(),
+            // Criada pelo sistema: fica no nome do gerente, nao de quem abriu a tela.
+            'users_id'     => (int) $project->fields['users_id'],
             'percent_done' => 0,
             'is_milestone' => 0,
         ];
