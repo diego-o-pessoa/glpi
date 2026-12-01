@@ -4343,3 +4343,10 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-ptask-draghint { display: flex; align-items: center; gap: 6px; padding: 10px 18px; font-size: 12px; color: var(--ac-muted); border-top: 1px solid var(--ac-line); }
 .ac-ptask-row.drop-out { box-shadow: none; background-image: linear-gradient(var(--ac-blue), var(--ac-blue)); background-repeat: no-repeat; background-size: calc(100% - var(--out, 0px)) 3px; background-position: right bottom; }
 .ac-tv-impgrid > .is-wide, .ac-tv-impgrid.is-edit label.is-wide { grid-column: 1 / -1; }
+/* Melhoria: tudo numa tela (cabecalho com faixa de informacoes); conversa e lateral com a mesma altura */
+.ac-tv.is-imp .ac-tv-grid { height: calc(100vh - 262px); min-height: 420px; align-items: stretch; }
+.ac-tv.is-imp .ac-tv-chat { height: 100%; min-height: 0; }
+.ac-tv.is-imp .ac-tv-side { height: 100%; max-height: none; min-height: 0; position: static; }
+.ac-tv.is-imp .ac-tv-hcard { padding: 10px 16px 10px; gap: 8px 14px; }
+.ac-tv.is-imp .ac-tv-hfacts { padding-top: 8px; }
+.ac-tv.is-imp .ac-tv-tabs { margin-bottom: 6px; }
