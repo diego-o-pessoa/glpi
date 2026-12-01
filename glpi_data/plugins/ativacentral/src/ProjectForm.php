@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace GlpiPlugin\Ativacentral;
 
 use Group;
-use Group_User;
 use Html;
 use Project;
 use ProjectTeam;
@@ -15,7 +14,7 @@ use User;
 
 /**
  * Tela simplificada "Novo projeto": so os campos que o gestor precisa.
- * Gerente (usuario e grupo), estado inicial, data de criacao e percentual
+ * Gerente, estado inicial, data de criacao e percentual
  * sao preenchidos sozinhos.
  */
 final class ProjectForm
@@ -66,7 +65,6 @@ final class ProjectForm
     public static function viewData(array $old = [], string $error = ''): array
     {
         $me = (int) Session::getLoginUserID();
-        $group = self::managerGroup($me);
         $start = (string) ($old['plan_start_date'] ?? date('Y-m-d'));
 
         return [
@@ -83,7 +81,6 @@ final class ProjectForm
             'start'      => $start,
             'end'        => (string) ($old['plan_end_date'] ?? ''),
             'manager'    => TaskApproval::userName($me) ?: getUserName($me),
-            'group'      => $group > 0 ? Group::getFriendlyNameById($group) : '',
             'type_html'  => ProjectType::dropdown([
                 'name'    => 'projecttypes_id',
                 'value'   => (int) ($old['projecttypes_id'] ?? 0),
@@ -162,7 +159,8 @@ final class ProjectForm
             'projectstates_id' => self::initialState(),
             'content'          => (string) ($input['content'] ?? ''),
             'users_id'         => $me,
-            'groups_id'        => self::managerGroup($me),
+            // Grupo do projeto so se o gerente escolher depois (na tela do projeto).
+            'groups_id'        => 0,
             'entities_id'      => (int) ($_SESSION['glpiactive_entity'] ?? 0),
             'percent_done'     => 0,
         ];
@@ -219,17 +217,6 @@ final class ProjectForm
             \Toolbox::logInFile('ativacentral', sprintf("Novo projeto %d demorou %.1fs: %s\n", $id, $total, implode(', ', $steps)));
         }
         return (int) $id;
-    }
-
-    /** Grupo do gestor: o grupo padrao do usuario, senao o primeiro dele. */
-    private static function managerGroup(int $userId): int
-    {
-        $user = new User();
-        if ($user->getFromDB($userId) && (int) ($user->fields['groups_id'] ?? 0) > 0) {
-            return (int) $user->fields['groups_id'];
-        }
-        $groups = Group_User::getUserGroups($userId);
-        return $groups !== [] ? (int) $groups[0]['id'] : 0;
     }
 
     /** Estado inicial: "Backlog" (ou outro de planejamento), senao vazio. */
