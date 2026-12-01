@@ -530,7 +530,7 @@ final class Improvements
                 if (isset($counts[$status])) {
                     $counts[$status]++;
                 }
-                if ($status === $tab) {
+                if (isset($counts[$status])) {
                     $rows[(int) $r['tickets_id']] = $r;
                 }
             }
@@ -568,6 +568,7 @@ final class Improvements
             $sit = Statuses::situation((int) $r['ticket_status'], $reasons[$id] ?? '');
             $prio = (int) $r['priority'];
             $items[] = [
+                'status'      => (string) $r['status'],
                 'id'          => $id,
                 'number'      => (int) $r['number'],
                 'url'         => self::approveUrl($id),
@@ -593,8 +594,13 @@ final class Improvements
                 'start'       => self::date((string) ($r['takeintoaccountdate'] ?? '')),
                 'end'         => self::date((string) ($r['solvedate'] ?: $r['closedate'] ?? '')),
                 'comment'     => (string) $r['comment'],
+                'refuse_url'  => self::canDecide($id, $me) ? self::approveUrl($id) . '&refuse=1' : '',
             ];
         }
+        $by = static fn (string $status): array => array_values(array_filter($items, static fn (array $it): bool => $it['status'] === $status));
+        $pending = $by('pending');
+        $refused = $by('refused');
+        $items = $by('approved');
         $options = static function (string $key) use ($items): array {
             $values = [];
             foreach ($items as $it) {
@@ -613,6 +619,8 @@ final class Improvements
             'tab'         => $tab,
             'tabs'        => array_map(static fn (string $k, string $label): array => ['key' => $k, 'label' => $label, 'count' => $counts[$k], 'url' => self::url() . ($k !== 'approved' ? '?tab=' . $k : '')], array_keys($tabs), $tabs),
             'items'       => $items,
+            'pending'     => $pending,
+            'refused'     => $refused,
             'filters'     => [
                 'tool'      => $options('tool'),
                 'module'    => $options('module'),

@@ -159,6 +159,7 @@
         function toggle(show) { refuse.hidden = !show; approve.hidden = show; btns.hidden = show; if (show) { refuse.querySelector('textarea').focus(); } }
         open.addEventListener('click', function () { toggle(true); });
         document.getElementById('ac-impv-refuse-cancel').addEventListener('click', function () { toggle(false); });
+        {% if open_refuse %}toggle(true);{% endif %}
     })();
 </script>
 {% if not embedded %}

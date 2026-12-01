@@ -1,71 +1,112 @@
-{# Tela "Melhorias": chamados do tipo Melhoria (aprovadas, aguardando e reprovadas). #}
+{# Tela "Melhorias": pendentes de aprovacao em destaque, aprovadas (com filtros) e reprovadas. #}
+{% macro prio(it) %}
+    {% if it.priority %}<span class="ac-imp-prio is-p{{ it.priority }}"><i class="ti ti-flag-filled"></i> {{ it.priority_label }}</span>{% else %}<span class="ac-imp-dash">—</span>{% endif %}
+{% endmacro %}
+{% import _self as m %}
 <link rel="stylesheet" type="text/css" href="{{ css_url }}">
 <div class="ac-app ac-pnew ac-imp">
     <div class="ac-head">
         <div>
             <div class="ac-eyebrow">Ativa Central · Chamados</div>
             <h1 class="ac-title">Melhorias</h1>
-            <div class="ac-subtitle">Solicitações do tipo Melhoria, com numeração própria. Entram na lista depois da aprovação do gestor, que define horas, prioridade, ferramenta e módulo.</div>
+            <div class="ac-subtitle">Solicitações do tipo Melhoria, com numeração própria. O gestor aprova definindo horas, prioridade, ferramenta e módulo. Clique no número para ver a melhoria.</div>
         </div>
     </div>
 
-    <div class="ac-imp-tabs">
-        {% for t in tabs %}
-            <a href="{{ t.url }}" class="{{ t.key == tab ? 'is-active' : '' }}">{{ t.label }} <em>{{ t.count }}</em></a>
-        {% endfor %}
-    </div>
-
-    {% if tab == 'pending' and approvers_missing %}
+    {% if approvers_missing %}
         <div class="ac-imp-warn"><i class="ti ti-info-circle"></i> <span>As melhorias são aprovadas pelo gestor do setor de T.I., mas nenhum gestor está cadastrado nesse setor. Cadastre em <a href="{{ managers_url }}">Usuários e equipes › Gestores</a>.</span></div>
     {% endif %}
 
-    <div class="ac-panel ac-imp-panel">
+    {# --- Aprovacoes pendentes --- #}
+    {% if pending is not empty %}
+        <section class="ac-imp-box is-pending">
+            <div class="ac-imp-boxhead">
+                <span class="ac-imp-boxic"><i class="ti ti-exclamation-mark"></i></span>
+                <div><b>Aprovações pendentes</b><small>Estas solicitações são do tipo Melhoria e aguardam a aprovação do gestor.</small></div>
+                <span class="ac-imp-count">{{ pending|length }} {{ pending|length == 1 ? 'pendente' : 'pendentes' }}</span>
+            </div>
+            <div class="ac-imp-scroll">
+                <table class="ac-imp-table is-sortable">
+                    <thead><tr>
+                        <th data-sort="num"># Melhoria</th><th data-sort="text">Ferramenta</th><th data-sort="text">Módulo</th><th data-sort="num">Prioridade</th>
+                        <th>Assunto</th><th data-sort="text">Solicitante</th><th data-sort="date">Data inclusão</th><th class="act">Ações</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for it in pending %}
+                            <tr>
+                                <td data-v="{{ it.number }}"><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
+                                <td>{{ it.tool ?: '—' }}</td>
+                                <td>{{ it.module ?: '—' }}</td>
+                                <td data-v="{{ it.priority }}">{{ m.prio(it) }}</td>
+                                <td class="subject">{{ it.subject }}</td>
+                                <td>{{ it.requester ?: '—' }}</td>
+                                <td data-v="{{ it.created_raw }}">{{ it.created }}</td>
+                                <td class="act">
+                                    {% if it.approve_url %}
+                                        <a class="ac-imp-btn is-ok" href="{{ it.approve_url }}"><i class="ti ti-check"></i> Aprovar</a>
+                                        <a class="ac-imp-btn is-no" href="{{ it.refuse_url }}"><i class="ti ti-x"></i> Rejeitar</a>
+                                    {% else %}
+                                        <a class="ac-imp-btn" href="{{ it.url }}"><i class="ti ti-eye"></i> Ver</a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% endif %}
+
+    {# --- Aprovadas --- #}
+    <section class="ac-imp-box is-approved">
+        <div class="ac-imp-boxhead">
+            <span class="ac-imp-boxic"><i class="ti ti-bulb"></i></span>
+            <div><b>Melhorias aprovadas</b><small>Fila de melhorias do T.I., com horas, prazos e andamento.</small></div>
+            <span class="ac-imp-count" id="ac-imp-total">{{ items|length }}</span>
+        </div>
         <div class="ac-imp-filters">
             {% set labels = {'tool': 'Ferramenta', 'module': 'Módulo', 'requester': 'Solicitante', 'techs': 'Responsável', 'sit_label': 'Status'} %}
-            {% for key, label in {'tool': 'Ferramenta', 'module': 'Módulo'} %}
-                <label><span>{{ label }}</span><select data-filter="{{ key }}"><option value="">Todas</option>{% for v in filters[key] %}<option>{{ v }}</option>{% endfor %}</select></label>
+            {% for key in ['tool', 'module'] %}
+                <label><span>{{ labels[key] }}</span><select data-filter="{{ key }}"><option value="">Todas</option>{% for v in filters[key] %}<option>{{ v }}</option>{% endfor %}</select></label>
             {% endfor %}
             <label><span>Prioridade</span><select data-filter="priority"><option value="">Todas</option>{% for v, l in priorities %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
             {% for key in ['requester', 'techs', 'sit_label'] %}
                 <label><span>{{ labels[key] }}</span><select data-filter="{{ key }}"><option value="">Todos</option>{% for v in filters[key] %}<option>{{ v }}</option>{% endfor %}</select></label>
             {% endfor %}
             <label class="ac-imp-search"><span>Buscar</span><input type="search" id="ac-imp-q" placeholder="Assunto ou nº da melhoria"></label>
-            <button type="button" class="ac-btn is-small" id="ac-imp-clear"><i class="ti ti-filter-off"></i> Limpar</button>
+            <button type="button" class="ac-imp-btn" id="ac-imp-clear"><i class="ti ti-filter-off"></i> Limpar</button>
         </div>
-
         {% if items is empty %}
-            <div class="ac-ptasks-empty"><i class="ti ti-bulb"></i><b>{{ tab == 'approved' ? 'Nenhuma melhoria aprovada ainda' : (tab == 'pending' ? 'Nada aguardando aprovação' : 'Nenhuma melhoria reprovada') }}</b><span>Chamados abertos com o tipo "Melhoria" aparecem aqui.</span></div>
+            <div class="ac-ptasks-empty"><i class="ti ti-bulb"></i><b>Nenhuma melhoria aprovada ainda</b><span>Depois que o gestor aprova, ela aparece aqui.</span></div>
         {% else %}
             <div class="ac-imp-scroll">
-                <table class="ac-imp-table">
-                    <thead>
-                        <tr>
-                            <th>Ferramenta</th><th>Módulo</th><th>Prioridade</th><th>Assunto</th><th>Solicitante</th><th>Responsável</th><th>Status</th>
-                            <th class="num">Horas est.</th><th>Inclusão</th><th>Previsão T.I.</th><th>Início real</th><th>Fim real</th><th></th>
-                        </tr>
-                    </thead>
+                <table class="ac-imp-table is-sortable" id="ac-imp-approved">
+                    <thead><tr>
+                        <th data-sort="num"># Melhoria</th><th data-sort="text">Ferramenta</th><th data-sort="text">Módulo</th><th data-sort="num">Prioridade</th>
+                        <th>Assunto</th><th data-sort="text">Solicitante</th><th data-sort="text">Responsável</th><th data-sort="text">Status</th>
+                        <th data-sort="num" class="num">Horas est.</th><th data-sort="date">Inclusão</th><th data-sort="date">Previsão T.I.</th>
+                        <th data-sort="date">Início real</th><th data-sort="date">Fim real</th><th class="act"></th>
+                    </tr></thead>
                     <tbody>
                         {% for it in items %}
                             <tr data-tool="{{ it.tool }}" data-module="{{ it.module }}" data-priority="{{ it.priority }}" data-requester="{{ it.requester }}" data-techs="{{ it.techs }}" data-sit_label="{{ it.sit_label }}" data-hours="{{ it.hours_raw }}"
                                 data-q="{{ ('#' ~ it.number ~ ' ' ~ it.subject)|lower }}">
+                                <td data-v="{{ it.number }}"><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
                                 <td>{{ it.tool ?: '—' }}</td>
                                 <td>{{ it.module ?: '—' }}</td>
-                                <td>{% if it.priority %}<span class="ac-tk-prio is-p{{ it.priority }}">{{ it.priority_label }}</span>{% else %}—{% endif %}</td>
-                                <td class="subject"><a href="{{ it.url }}"><small>#{{ it.number }}</small> {{ it.subject }}</a>
-                                    {% if it.comment %}<i class="ti ti-message-2 ac-imp-note" title="{{ tab == 'refused' ? 'Motivo: ' : 'Observação do gestor: ' }}{{ it.comment }}"></i>{% endif %}</td>
+                                <td data-v="{{ it.priority }}">{{ m.prio(it) }}</td>
+                                <td class="subject">{{ it.subject }}{% if it.comment %} <i class="ti ti-message-2 ac-imp-note" title="Observação do gestor: {{ it.comment }}"></i>{% endif %}</td>
                                 <td>{{ it.requester ?: '—' }}</td>
                                 <td>{{ it.techs ?: '—' }}</td>
                                 <td><span class="ac-tk-sit is-{{ it.sit_tone }}">{{ it.sit_label }}</span></td>
-                                <td class="num">{{ it.hours ?: '—' }}</td>
-                                <td>{{ it.created }}</td>
-                                <td class="{{ it.late ? 'is-late' : '' }}">{{ it.it_due ?: '—' }}</td>
+                                <td class="num" data-v="{{ it.hours_raw ?: 0 }}">{{ it.hours ?: '—' }}</td>
+                                <td data-v="{{ it.created_raw }}">{{ it.created }}</td>
+                                <td data-v="{{ it.it_due_raw }}" class="{{ it.late ? 'is-late' : '' }}">{{ it.it_due ?: '—' }}</td>
                                 <td>{{ it.start ?: '—' }}</td>
                                 <td>{{ it.end ?: '—' }}</td>
                                 <td class="act">
-                                    {% if it.approve_url %}
-                                        <a class="ac-btn is-small is-primary" href="{{ it.approve_url }}"><i class="ti ti-thumb-up"></i> Aprovar</a>
-                                    {% elseif can_edit and tab == 'approved' %}
-                                        <button type="button" class="ac-btn is-small" data-edit='{{ {id: it.id, number: it.number, subject: it.subject, hours: it.hours_raw, priority: it.priority, tool: it.tool, module: it.module, due: it.it_due_raw}|json_encode }}' title="Editar"><i class="ti ti-pencil"></i></button>
+                                    {% if can_edit %}
+                                        <button type="button" class="ac-imp-btn is-icon" title="Editar" data-edit='{{ {id: it.id, number: it.number, subject: it.subject, hours: it.hours_raw, priority: it.priority, tool: it.tool, module: it.module, due: it.it_due_raw}|json_encode }}'><i class="ti ti-pencil"></i></button>
                                     {% endif %}
                                 </td>
                             </tr>
@@ -74,11 +115,39 @@
                 </table>
             </div>
             <div class="ac-ptasks-empty" id="ac-imp-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outro filtro.</span></div>
-            <div class="ac-imp-total" id="ac-imp-total"></div>
+            <div class="ac-imp-total" id="ac-imp-sum"></div>
         {% endif %}
-    </div>
+    </section>
 
-    {% if can_edit and tab == 'approved' %}
+    {# --- Reprovadas --- #}
+    {% if refused is not empty %}
+        <details class="ac-imp-box is-refused">
+            <summary class="ac-imp-boxhead">
+                <span class="ac-imp-boxic"><i class="ti ti-circle-x"></i></span>
+                <div><b>Reprovadas</b><small>Melhorias que o gestor não aprovou, com o motivo.</small></div>
+                <span class="ac-imp-count">{{ refused|length }}</span>
+            </summary>
+            <div class="ac-imp-scroll">
+                <table class="ac-imp-table">
+                    <thead><tr><th># Melhoria</th><th>Assunto</th><th>Solicitante</th><th>Reprovada por</th><th>Motivo</th><th>Data inclusão</th></tr></thead>
+                    <tbody>
+                        {% for it in refused %}
+                            <tr>
+                                <td><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
+                                <td class="subject">{{ it.subject }}</td>
+                                <td>{{ it.requester ?: '—' }}</td>
+                                <td>{{ it.approver ?: '—' }}</td>
+                                <td class="subject">{{ it.comment ?: '—' }}</td>
+                                <td>{{ it.created }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    {% endif %}
+
+    {% if can_edit %}
         <dialog class="ac-imp-dialog" id="ac-imp-dialog">
             <form method="post" action="{{ action }}">
                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
@@ -94,10 +163,10 @@
                     <label><span>Módulo *</span><input type="text" name="module" list="ac-imp-modules" maxlength="100" required id="ac-imp-module"></label>
                 </div>
                 <datalist id="ac-imp-tools">{% for t in known_tools %}<option value="{{ t }}">{% endfor %}</datalist>
-                <datalist id="ac-imp-modules">{% for m in known_modules %}<option value="{{ m }}">{% endfor %}</datalist>
+                <datalist id="ac-imp-modules">{% for mo in known_modules %}<option value="{{ mo }}">{% endfor %}</datalist>
                 <div class="ac-imp-dialog-actions">
-                    <button type="button" class="ac-btn" id="ac-imp-cancel">Cancelar</button>
-                    <button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> Salvar</button>
+                    <button type="button" class="ac-imp-btn" id="ac-imp-cancel">Cancelar</button>
+                    <button type="submit" class="ac-imp-btn is-primary"><i class="ti ti-check"></i> Salvar</button>
                 </div>
             </form>
         </dialog>
@@ -105,15 +174,42 @@
 </div>
 <script>
     (function () {
-        var rows = Array.prototype.slice.call(document.querySelectorAll('.ac-imp-table tbody tr'));
+        // Ordenar ao clicar no titulo da coluna.
+        document.querySelectorAll('.ac-imp-table.is-sortable').forEach(function (table) {
+            table.querySelectorAll('th[data-sort]').forEach(function (th) {
+                th.addEventListener('click', function () {
+                    var idx = Array.prototype.indexOf.call(th.parentNode.children, th);
+                    var type = th.getAttribute('data-sort');
+                    var asc = th.getAttribute('data-dir') !== 'asc';
+                    table.querySelectorAll('th[data-sort]').forEach(function (o) { o.removeAttribute('data-dir'); });
+                    th.setAttribute('data-dir', asc ? 'asc' : 'desc');
+                    var body = table.tBodies[0];
+                    var rows = Array.prototype.slice.call(body.rows);
+                    rows.sort(function (a, b) {
+                        var ca = a.cells[idx], cb = b.cells[idx];
+                        var va = ca.getAttribute('data-v') !== null ? ca.getAttribute('data-v') : ca.textContent.trim();
+                        var vb = cb.getAttribute('data-v') !== null ? cb.getAttribute('data-v') : cb.textContent.trim();
+                        if (type === 'num') { va = Number(va) || 0; vb = Number(vb) || 0; }
+                        var r = va < vb ? -1 : (va > vb ? 1 : 0);
+                        if (type === 'text') { r = String(va).localeCompare(String(vb), 'pt-BR'); }
+                        return asc ? r : -r;
+                    });
+                    rows.forEach(function (r) { body.appendChild(r); });
+                });
+            });
+        });
+
+        // Filtros das aprovadas.
+        var table = document.getElementById('ac-imp-approved');
+        var rows = table ? Array.prototype.slice.call(table.tBodies[0].rows) : [];
         var selects = Array.prototype.slice.call(document.querySelectorAll('.ac-imp-filters select'));
         var q = document.getElementById('ac-imp-q');
         var none = document.getElementById('ac-imp-none');
+        var sum = document.getElementById('ac-imp-sum');
         var total = document.getElementById('ac-imp-total');
         function hit(row, key, value) {
             if (!value) { return true; }
             var v = row.getAttribute('data-' + key) || '';
-            // Solicitante/Responsavel podem ter varios nomes.
             return key === 'requester' || key === 'techs' ? v.split(', ').indexOf(value) !== -1 : v === value;
         }
         function apply() {
@@ -123,13 +219,11 @@
                 var ok = selects.every(function (s) { return hit(r, s.getAttribute('data-filter'), s.value); })
                     && (!term || r.getAttribute('data-q').indexOf(term) !== -1);
                 r.hidden = !ok;
-                if (ok) {
-                    shown++;
-                    hours += Number(r.getAttribute('data-hours') || 0);
-                }
+                if (ok) { shown++; hours += Number(r.getAttribute('data-hours') || 0); }
             });
             if (none) { none.hidden = shown > 0; }
-            if (total) { total.textContent = shown + (shown === 1 ? ' melhoria' : ' melhorias') + (hours > 0 ? ' · ' + String(Math.round(hours * 100) / 100).replace('.', ',') + ' h estimadas' : ''); }
+            if (total && table) { total.textContent = shown + (shown === 1 ? ' melhoria' : ' melhorias'); }
+            if (sum) { sum.textContent = shown + (shown === 1 ? ' melhoria' : ' melhorias') + (hours > 0 ? ' · ' + String(Math.round(hours * 100) / 100).replace('.', ',') + ' h estimadas' : ''); }
         }
         selects.forEach(function (s) { s.addEventListener('change', apply); });
         if (q) { q.addEventListener('input', apply); }

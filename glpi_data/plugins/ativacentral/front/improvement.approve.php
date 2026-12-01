@@ -86,6 +86,7 @@ $data = [
     'csrf'        => Session::getNewCSRFToken(),
     'action'      => Shell::url('/front/improvement.approve.php'),
     'embedded'    => $central,
+    'open_refuse' => !empty($_GET['refuse']) && $done === '',
     'back'        => $central ? Improvements::url() : Shell::glpiUrl('/'),
     'ticket_url'  => $central ? TicketView::url($id) : '',
     'css_url'     => Shell::assetUrl('css/app.css'),
