@@ -31,6 +31,14 @@
                     <button class="ac-btn" name="ticket_action" value="reopen"><i class="ti ti-rotate"></i> Reabrir</button>
                 </form>
             {% endif %}
+            {% if can_delete %}
+                <form method="post" action="{{ delete_url }}" onsubmit="return confirm('Excluir {{ improvement ? 'a melhoria #' ~ improvement.number : 'o chamado #' ~ id }}? Ele vai para a lixeira do GLPI.');">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <input type="hidden" name="ids[]" value="{{ id }}">
+                    <input type="hidden" name="back" value="{{ back }}">
+                    <button class="ac-btn ac-btn-del" title="Excluir"><i class="ti ti-trash"></i> Excluir</button>
+                </form>
+            {% endif %}
         </div>
     </div>
 

@@ -17,6 +17,16 @@
         <div class="ac-imp-warn"><i class="ti ti-info-circle"></i> <span>As melhorias são aprovadas pelo gestor do setor de T.I., mas nenhum gestor está cadastrado nesse setor. Cadastre em <a href="{{ managers_url }}">Usuários e equipes › Gestores</a>.</span></div>
     {% endif %}
 
+
+    {% if can_delete and (pending is not empty or items is not empty or refused is not empty) %}
+        <form method="post" action="{{ delete_url }}" class="ac-bulk is-float" id="ac-bulk" hidden>
+            <input type="hidden" name="_glpi_csrf_token" value="{{ del_csrf }}">
+            <input type="hidden" name="back" value="{{ action }}">
+            <span class="ac-bulk-count" id="ac-bulk-count"></span>
+            <button type="button" class="ac-btn is-small" id="ac-bulk-clear">Limpar</button>
+            <button class="ac-btn is-small ac-btn-del"><i class="ti ti-trash"></i> Excluir selecionadas</button>
+        </form>
+    {% endif %}
     {# --- Aprovacoes pendentes --- #}
     {% if pending is not empty %}
         <section class="ac-imp-box is-pending">
@@ -27,14 +37,14 @@
             </div>
             <div class="ac-imp-scroll">
                 <table class="ac-imp-table is-sortable">
-                    <thead><tr>
+                    <thead><tr>{% if can_delete %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}
                         <th data-sort="num"># Melhoria</th><th data-sort="text">Ferramenta</th><th data-sort="text">Módulo</th><th data-sort="num">Prioridade</th>
                         <th>Assunto</th><th data-sort="text">Solicitante</th><th data-sort="date">Data inclusão</th><th class="act">Ações</th>
                     </tr></thead>
                     <tbody>
                         {% for it in pending %}
                             <tr>
-                                <td data-v="{{ it.number }}"><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
+                                {% if can_delete %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"></label></td>{% endif %}<td data-v="{{ it.number }}"><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
                                 <td>{{ it.tool ?: '—' }}</td>
                                 <td>{{ it.module ?: '—' }}</td>
                                 <td data-v="{{ it.priority }}">{{ m.prio(it) }}</td>
@@ -80,7 +90,7 @@
         {% else %}
             <div class="ac-imp-scroll">
                 <table class="ac-imp-table is-sortable is-compact" id="ac-imp-approved">
-                    <thead><tr>
+                    <thead><tr>{% if can_delete %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}
                         <th data-sort="num"># Melhoria</th><th data-sort="text">Ferramenta</th><th data-sort="text">Módulo</th><th data-sort="num">Prioridade</th>
                         <th>Assunto</th><th data-sort="text">Solicitante</th><th data-sort="text">Responsável</th><th data-sort="text">Status</th>
                         <th data-sort="num" class="num">Horas est.</th><th data-sort="date">Inclusão</th><th data-sort="date">Previsão T.I.</th>
@@ -90,7 +100,7 @@
                         {% for it in items %}
                             <tr data-tool="{{ it.tool }}" data-module="{{ it.module }}" data-priority="{{ it.priority }}" data-requester="{{ it.requester }}" data-techs="{{ it.techs }}" data-sit_label="{{ it.sit_label }}" data-hours="{{ it.hours_raw }}"
                                 data-q="{{ ('#' ~ it.number ~ ' ' ~ it.subject)|lower }}">
-                                <td data-v="{{ it.number }}"><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
+                                {% if can_delete %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"></label></td>{% endif %}<td data-v="{{ it.number }}"><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
                                 <td>{{ it.tool ?: '—' }}</td>
                                 <td>{{ it.module ?: '—' }}</td>
                                 <td data-v="{{ it.priority }}">{{ m.prio(it) }}</td>
@@ -129,11 +139,11 @@
             </summary>
             <div class="ac-imp-scroll">
                 <table class="ac-imp-table">
-                    <thead><tr><th># Melhoria</th><th>Assunto</th><th>Solicitante</th><th>Reprovada por</th><th>Motivo</th><th>Data inclusão</th><th class="act"></th></tr></thead>
+                    <thead><tr>{% if can_delete %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}<th># Melhoria</th><th>Assunto</th><th>Solicitante</th><th>Reprovada por</th><th>Motivo</th><th>Data inclusão</th><th class="act"></th></tr></thead>
                     <tbody>
                         {% for it in refused %}
                             <tr>
-                                <td><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
+                                {% if can_delete %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"></label></td>{% endif %}<td><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
                                 <td class="subject">{{ it.subject }}</td>
                                 <td>{{ it.requester ?: '—' }}</td>
                                 <td>{{ it.approver ?: '—' }}</td>
@@ -232,6 +242,7 @@
                 if (ok) { shown++; hours += Number(r.getAttribute('data-hours') || 0); }
             });
             if (none) { none.hidden = shown > 0; }
+            if (window.acBulkSync) { window.acBulkSync(); }
             if (total && table) { total.textContent = shown + (shown === 1 ? ' melhoria' : ' melhorias'); }
             if (sum) { sum.textContent = shown + (shown === 1 ? ' melhoria' : ' melhorias') + (hours > 0 ? ' · ' + String(Math.round(hours * 100) / 100).replace('.', ',') + ' h estimadas' : ''); }
         }
@@ -260,3 +271,4 @@
         }
     })();
 </script>
+{% if can_delete %}{% include '@ativacentral/_bulk_delete.html.twig' %}{% endif %}

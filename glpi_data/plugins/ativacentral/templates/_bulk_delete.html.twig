@@ -1,0 +1,56 @@
+{# Selecao em massa para excluir: checkboxes .ac-bulk-one, "todos" .ac-bulk-all (por tabela/lista) e barra #ac-bulk. #}
+<script>
+    function acBulk(root) {
+        var bar = document.getElementById('ac-bulk');
+        var alls = Array.prototype.slice.call(root.querySelectorAll('.ac-bulk-all'));
+        var count = document.getElementById('ac-bulk-count');
+        if (!bar) { return; }
+        function boxes(scope) { return Array.prototype.slice.call((scope || root).querySelectorAll('.ac-bulk-one')); }
+        function scopeOf(all) { return all.closest('table, .ac-tk-list') || root; }
+        function visible(b) { var row = b.closest('tr, .ac-list-row'); return !row || !row.hidden; }
+        function sync() {
+            // Linhas escondidas pelo filtro nao ficam selecionadas
+            boxes().forEach(function (b) { if (!visible(b)) { b.checked = false; } });
+            var on = boxes().filter(function (b) { return b.checked; });
+            bar.hidden = on.length === 0;
+            count.textContent = on.length + (on.length === 1 ? ' selecionado' : ' selecionados');
+            alls.forEach(function (all) {
+                var vis = boxes(scopeOf(all)).filter(visible);
+                var sel = vis.filter(function (b) { return b.checked; });
+                all.checked = vis.length > 0 && sel.length === vis.length;
+                all.indeterminate = sel.length > 0 && sel.length < vis.length;
+            });
+            boxes().forEach(function (b) { var row = b.closest('tr, .ac-list-row'); if (row) { row.classList.toggle('is-checked', b.checked); } });
+        }
+        window.acBulkSync = sync;
+        // Checkbox dentro de link: marca sem abrir o chamado
+        root.querySelectorAll('.ac-chk').forEach(function (l) {
+            l.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                if (l.closest('a')) {
+                    ev.preventDefault();
+                    var input = l.querySelector('input');
+                    input.checked = !input.checked;
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+        });
+        boxes().forEach(function (b) { b.addEventListener('change', sync); });
+        alls.forEach(function (all) {
+            all.addEventListener('change', function () {
+                var v = all.checked;
+                boxes(scopeOf(all)).filter(visible).forEach(function (b) { b.checked = v; });
+                sync();
+            });
+        });
+        document.getElementById('ac-bulk-clear').addEventListener('click', function () { boxes().forEach(function (b) { b.checked = false; }); sync(); });
+        bar.addEventListener('submit', function (ev) {
+            var on = boxes().filter(function (b) { return b.checked; });
+            if (!on.length || !confirm('Excluir ' + on.length + (on.length === 1 ? ' item' : ' itens') + '? Eles vão para a lixeira do GLPI.')) { ev.preventDefault(); return; }
+            bar.querySelectorAll('input[name="ids[]"]').forEach(function (x) { x.remove(); });
+            on.forEach(function (b) { var h = document.createElement('input'); h.type = 'hidden'; h.name = 'ids[]'; h.value = b.value; bar.appendChild(h); });
+        });
+        sync();
+    }
+    acBulk(document);
+</script>
