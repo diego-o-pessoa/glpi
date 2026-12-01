@@ -1,6 +1,6 @@
 {# Tela do chamado para os atendentes. #}
 <link rel="stylesheet" type="text/css" href="{{ css_url }}">
-<div class="ac-app ac-tv">
+<div class="ac-app ac-tv {{ improvement ? 'is-imp' : '' }}">
     <div class="ac-tv-head">
         <a class="ac-tv-back" href="{{ back }}" title="Voltar para os chamados"><i class="ti ti-arrow-left"></i></a>
         <div class="ac-tv-headmain">
@@ -60,17 +60,18 @@
                     {% if m.type == 'Event' %}
                         <div class="ac-tv-note"><i class="ti ti-info-circle"></i> <span><b>{{ m.author }}</b> · {{ m.html|raw }}</span><small>{{ m.date }}</small></div>
                     {% elseif m.type == 'ValidationAsk' or m.type == 'ValidationAnswer' %}
-                        <div class="ac-tv-event">
-                            <i class="ti {{ m.type == 'ValidationAsk' ? 'ti-user-question' : (m.approved ? 'ti-thumb-up' : 'ti-thumb-down') }}"></i>
-                            <div>
+                        {% set tone = m.type == 'ValidationAsk' ? 'is-ask' : (m.approved ? 'is-ok' : 'is-no') %}
+                        <div class="ac-tv-note {{ tone }}">
+                            <i class="ti {{ m.type == 'ValidationAsk' ? 'ti-user-question' : (m.approved ? 'ti-circle-check' : 'ti-circle-x') }}"></i>
+                            <span>
                                 {% if m.type == 'ValidationAsk' %}
-                                    <b>{{ m.author }}</b> pediu aprovação para <b>{{ m.who }}</b>
+                                    <b>{{ m.author }}</b> pediu aprovação{% if m.who and m.who != m.author %} para <b>{{ m.who }}</b>{% endif %}
                                 {% else %}
-                                    <b>{{ m.author }}</b> {{ m.approved ? 'aprovou' : 'recusou' }} o chamado
+                                    <b>{{ m.author }}</b> {{ m.approved ? 'aprovou' : 'recusou' }}
                                 {% endif %}
-                                <small>{{ m.date }}</small>
-                                {% if m.html %}<div class="ac-tv-event-text">{{ m.html|raw }}</div>{% endif %}
-                            </div>
+                                {% if m.html %}<em>· {{ m.html|striptags|trim }}</em>{% endif %}
+                            </span>
+                            <small>{{ m.date }}</small>
                         </div>
                     {% else %}
                         <div class="ac-tv-msg is-{{ m.side }} {{ m.private|default(false) ? 'is-private' : '' }} {{ m.type == 'ITILSolution' ? 'is-solution' : '' }} {{ m.type == 'TicketTask' ? 'is-task' : '' }}">
@@ -102,10 +103,14 @@
                 <form method="post" action="{{ action }}" class="ac-tv-composer" id="ac-tv-composer">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="ticket_action" value="reply">
+                    {% if improvement %}
+                        <input type="hidden" name="is_private" value="0">
+                    {% else %}
                     <div class="ac-tv-mode">
                         <label><input type="radio" name="is_private" value="0" checked><span><i class="ti ti-message"></i> Responder ao usuário</span></label>
                         <label><input type="radio" name="is_private" value="1"><span><i class="ti ti-lock"></i> Nota interna</span></label>
                     </div>
+                    {% endif %}
                     <div class="ac-pnew-glpi ac-pnew-editor">{{ editor_html|raw }}</div>
                     <div class="ac-tv-composer-foot">
                         <small id="ac-tv-mode-hint">O usuário recebe esta resposta por e-mail e no portal.</small>
@@ -121,18 +126,16 @@
                 <section class="ac-panel ac-tv-card">
                     <h3><i class="ti ti-bulb"></i> Melhoria #{{ imp.number }}</h3>
                     {% if imp.status == 'approved' %}
-                        <small class="ac-tv-hint"><b style="color:#15803d">Aprovada</b>{{ imp.approver ? ' por ' ~ imp.approver : '' }}</small>
-                        <div class="ac-tv-imp">
-                            <span>Ferramenta</span><b>{{ imp.tool }}</b>
-                            <span>Módulo</span><b>{{ imp.module }}</b>
-                            <span>Prioridade</span><b>{{ imp.priority }}</b>
-                            <span>Horas estimadas</span><b>{{ imp.hours }}</b>
-                            <span>Previsão T.I.</span><b>{{ imp.it_due ?: '—' }}</b>
-                            <span>Responsável</span><b>{{ imp.techs ?: '—' }}</b>
-                            <span>Solicitante</span><b>{{ imp.requester ?: '—' }}</b>
+                        <div class="ac-tv-impok"><i class="ti ti-circle-check-filled"></i> Aprovada{{ imp.approver ? ' por ' ~ imp.approver : '' }}</div>
+                        <div class="ac-tv-impgrid">
+                            <div><small>Ferramenta</small><b>{{ imp.tool }}</b></div>
+                            <div><small>Módulo</small><b>{{ imp.module }}</b></div>
+                            <div><small>Horas estimadas</small><b>{{ imp.hours }}</b></div>
+                            <div><small>Previsão T.I.</small><b>{{ imp.it_due ?: '—' }}</b></div>
+                            <div><small>Responsável</small><b>{{ imp.techs ?: '—' }}</b></div>
+                            <div><small>Solicitante</small><b>{{ imp.requester ?: '—' }}</b></div>
                         </div>
-                        {% if imp.comment %}<small class="ac-tv-hint">"{{ imp.comment }}"</small>{% endif %}
-                        <a class="ac-btn is-small" href="{{ imp.list_url }}"><i class="ti ti-list"></i> Ver em Melhorias</a>
+                        {% if imp.comment %}<div class="ac-tv-impnote"><i class="ti ti-message-2"></i> {{ imp.comment }}</div>{% endif %}
                     {% elseif imp.status == 'refused' %}
                         <small class="ac-tv-hint"><b style="color:#b91c1c">Reprovada</b>{{ imp.approver ? ' por ' ~ imp.approver : '' }}{{ imp.comment ? ': ' ~ imp.comment : '' }}</small>
                     {% else %}
@@ -233,7 +236,7 @@
                 </form>
             </section>
 
-            {% if requester %}
+            {% if requester and not improvement %}
                 <section class="ac-panel ac-tv-card">
                     <h3><i class="ti ti-user"></i> Requerente</h3>
                     <div class="ac-tv-person">
@@ -250,6 +253,7 @@
             {% endif %}
 
 
+            {% if not improvement %}
             <section class="ac-panel ac-tv-card">
                 <h3><i class="ti ti-thumb-up"></i> Aprovação</h3>
                 {% for v in validations %}
@@ -279,6 +283,7 @@
                     <small class="ac-tv-hint">Nenhuma aprovação pedida.</small>
                 {% endif %}
             </section>
+            {% endif %}
 
         </aside>
     </div>

@@ -145,15 +145,19 @@ final class TicketView
             : null;
         $kind = (string) ($kindRow['kind'] ?? ((int) $f['type'] === 1 ? 'incident' : 'service'));
 
+        $improvement = Improvements::summary($id, (int) Session::getLoginUserID());
         $tabs = [];
         foreach (self::TABS as $key => [$label, $icon]) {
+            // Melhoria: so Conversa e Documentos (tela mais limpa).
+            if ($improvement !== null && !in_array($key, ['chat', 'documents'], true)) {
+                continue;
+            }
             $tabs[] = ['key' => $key, 'label' => $label, 'icon' => $icon, 'url' => self::url($id, $key), 'active' => $key === $tab];
         }
 
         $techs = self::technicians();
         $assignedIds = array_column($actors[2], 'id');
         $validations = self::validations($id);
-        $improvement = Improvements::summary($id, (int) Session::getLoginUserID());
 
         $data = [
             'id'            => $id,
@@ -217,7 +221,7 @@ final class TicketView
             'enable_richtext'   => true,
             'enable_fileupload' => true,
             'enable_images'     => true,
-            'rows'              => 5,
+            'rows'              => $improvement !== null ? 3 : 5,
             'display'           => false,
         ]);
         $data['solution_html'] = Html::textarea([
