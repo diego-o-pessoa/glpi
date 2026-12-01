@@ -349,17 +349,8 @@ final class Projects
         foreach ($rows as $row) {
             $pid = (int) $row['id'];
             $projectIds[] = $pid;
+            // So a equipe de verdade: gerente e grupo do gerente nao aparecem como membros.
             $rawMembers[$pid] = [];
-            if ((int) $row['users_id'] > 0) {
-                $uid = (int) $row['users_id'];
-                $userIds[$uid] = $uid;
-                $rawMembers[$pid]['U:' . $uid] = ['type' => 'User', 'id' => $uid];
-            }
-            if ((int) $row['groups_id'] > 0) {
-                $gid = (int) $row['groups_id'];
-                $groupIds[$gid] = $gid;
-                $rawMembers[$pid]['G:' . $gid] = ['type' => 'Group', 'id' => $gid];
-            }
         }
 
         $iterator = $DB->request([
