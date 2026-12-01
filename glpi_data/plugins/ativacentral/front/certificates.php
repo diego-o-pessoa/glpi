@@ -16,7 +16,13 @@ if (!Certificate::canView()) {
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     try {
-        if (isset($_POST['set_approver'])) {
+        if (isset($_POST['resync'])) {
+            if (!Certificate::canUpdate()) {
+                throw new AccessDeniedHttpException();
+            }
+            $n = Certificates::resyncAll();
+            Session::addMessageAfterRedirect(htmlescape($n > 0 ? 'Certificados lidos de ' . $n . ' inventário(s).' : 'Nenhum inventário com certificados ainda (o agente novo precisa enviar o próximo).'));
+        } elseif (isset($_POST['set_approver'])) {
             if (!Session::haveRight('config', UPDATE)) {
                 throw new AccessDeniedHttpException();
             }

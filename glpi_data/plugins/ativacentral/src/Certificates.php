@@ -201,6 +201,55 @@ final class Certificates
         }
     }
 
+    /**
+     * Diagnostico do agente: quantas maquinas mandaram inventario, quantas ja
+     * com certificados (agente novo) e erros de leitura reportados.
+     *
+     * @return array{machines: int, with_certs: int, found: int, errors: list<string>}
+     */
+    public static function agentStatus(): array
+    {
+        global $DB;
+        $out = ['machines' => 0, 'with_certs' => 0, 'found' => 0, 'errors' => []];
+        $table = 'glpi_plugin_ativaworkspace_inventory';
+        if (!$DB->tableExists($table)) {
+            return $out;
+        }
+        foreach ($DB->request(['SELECT' => ['hostname', 'data'], 'FROM' => $table]) as $row) {
+            $out['machines']++;
+            $data = json_decode((string) $row['data'], true);
+            if (!is_array($data) || !array_key_exists('certificates', $data)) {
+                continue;
+            }
+            $out['with_certs']++;
+            $out['found'] += is_array($data['certificates']) ? count($data['certificates']) : 0;
+            foreach ((array) ($data['certificates_errors'] ?? []) as $err) {
+                $out['errors'][] = $row['hostname'] . ': ' . mb_substr((string) $err, 0, 160);
+            }
+        }
+        $out['errors'] = array_slice($out['errors'], 0, 8);
+        return $out;
+    }
+
+    /** Le de novo os inventarios ja recebidos (sem esperar o proximo envio do agente). */
+    public static function resyncAll(): int
+    {
+        global $DB;
+        $table = 'glpi_plugin_ativaworkspace_inventory';
+        if (!$DB->tableExists($table)) {
+            return 0;
+        }
+        $done = 0;
+        foreach ($DB->request(['SELECT' => ['computers_id', 'data'], 'FROM' => $table]) as $row) {
+            $data = json_decode((string) $row['data'], true);
+            if (is_array($data) && is_array($data['certificates'] ?? null)) {
+                self::syncFromInventory((int) $row['computers_id'], $data['certificates']);
+                $done++;
+            }
+        }
+        return $done;
+    }
+
     private static function upsert(string $thumb, array $cert, Computer $computer, string $now): int
     {
         global $DB;
@@ -554,6 +603,7 @@ final class Certificates
             'can_decide'    => self::canDecide($me),
             'approver_name' => $approver > 0 ? TaskApproval::userName($approver) : '',
             'can_config'    => Session::haveRight('config', UPDATE),
+            'agent'         => self::agentStatus(),
             'approver_html' => Session::haveRight('config', UPDATE) ? User::dropdown(['name' => 'approver', 'value' => $approver, 'right' => 'all', 'display' => false, 'width' => '100%']) : '',
             'action'        => self::listUrl(),
             'csrf'          => Session::getNewCSRFToken(),

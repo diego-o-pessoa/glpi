@@ -83,6 +83,7 @@
         </div>
         {% if items is empty %}
             <div class="ac-ptasks-empty"><i class="ti ti-certificate"></i><b>Nenhum certificado ainda</b><span>Quando o agente Ativa Workspace enviar o inventário das máquinas, os certificados aparecem aqui.</span></div>
+
         {% else %}
             <div class="ac-imp-scroll">
                 <table class="ac-imp-table is-compact" id="ac-cert-table">
@@ -113,6 +114,15 @@
             </div>
             <div class="ac-ptasks-empty" id="ac-cert-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outro filtro.</span></div>
         {% endif %}
+        {# Diagnostico do agente: ajuda a saber por que nao apareceu nada #}
+        <div class="ac-cert-agent">
+            <span><i class="ti ti-device-desktop-analytics"></i> <b>{{ agent.machines }}</b> máquinas com inventário · <b>{{ agent.with_certs }}</b> já com o agente novo · <b>{{ agent.found }}</b> certificados lidos (antes do filtro)</span>
+            <form method="post" action="{{ action }}">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <button class="ac-imp-btn is-sm" name="resync" value="1" title="Lê de novo os inventários já recebidos"><i class="ti ti-refresh"></i> Ler os inventários de novo</button>
+            </form>
+            {% for e in agent.errors %}<small class="ac-cert-err"><i class="ti ti-alert-circle"></i> {{ e }}</small>{% endfor %}
+        </div>
     </section>
 
     {% if can_config %}

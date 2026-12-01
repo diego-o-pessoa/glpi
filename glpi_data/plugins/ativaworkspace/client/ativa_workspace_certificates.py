@@ -159,6 +159,13 @@ def parse_store_blob(blob: bytes) -> tuple[bytes, bool]:
 
 def _account_name(sid: str) -> str:
     """SID -> DOMINIO\\usuario (vazio se nao resolver)."""
+    try:
+        return _lookup_sid(sid)
+    except Exception:  # noqa: BLE001 - sem nome, fica o SID
+        return ""
+
+
+def _lookup_sid(sid: str) -> str:
     import ctypes
     from ctypes import wintypes
 
@@ -212,12 +219,19 @@ def _read_store(root: Any, path: str, owner: str, scope: str, out: dict[str, dic
                 entry["users"].append(owner)
 
 
+ERRORS: list[str] = []
+
+
 def collect() -> list[dict[str, Any]]:
     """Certificados pessoais da maquina e dos usuarios logados (sem repetir)."""
     import winreg  # type: ignore
 
+    ERRORS.clear()
     found: dict[str, dict] = {}
-    _read_store(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\SystemCertificates\My\Certificates", "", "machine", found)
+    try:
+        _read_store(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\SystemCertificates\My\Certificates", "", "machine", found)
+    except Exception as exc:  # noqa: BLE001 - um repositorio com erro nao derruba os outros
+        ERRORS.append(f"maquina: {exc}"[:200])
     try:
         with winreg.OpenKey(winreg.HKEY_USERS, "") as users:
             index = 0
@@ -230,7 +244,10 @@ def collect() -> list[dict[str, Any]]:
                 # So contas de pessoas (S-1-5-21 local/AD, S-1-12-1 Entra); pula _Classes e servicos.
                 if sid.endswith("_Classes") or not (sid.startswith("S-1-5-21-") or sid.startswith("S-1-12-1-")):
                     continue
-                _read_store(winreg.HKEY_USERS, sid + "\\" + MY_STORE, _account_name(sid) or sid, "user", found)
-    except OSError:
-        pass
+                try:
+                    _read_store(winreg.HKEY_USERS, sid + "\\" + MY_STORE, _account_name(sid) or sid, "user", found)
+                except Exception as exc:  # noqa: BLE001
+                    ERRORS.append(f"{sid}: {exc}"[:200])
+    except OSError as exc:
+        ERRORS.append(f"usuarios: {exc}"[:200])
     return list(found.values())[:MAX_CERTS]

@@ -212,4 +212,6 @@ def collect(agent_version: str, server_url: str = "", vpn_profiles=None) -> dict
         "processes": safe(_processes, []),
         "network": safe(lambda: network.collect(server_url, vpn_profiles), {}),
         "certificates": safe(certificates.collect, []),
+        # Diagnostico: o que deu errado ao ler os certificados (aparece na tela de Certificados).
+        "certificates_errors": list(certificates.ERRORS)[:10],
     }

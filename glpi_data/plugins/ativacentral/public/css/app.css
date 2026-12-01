@@ -4392,3 +4392,10 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-cert-uname { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .ac-cert-urow a { color: var(--ac-ink); text-decoration: none; } .ac-cert-urow a:hover { color: var(--ac-blue); }
 @media (max-width: 1000px) { .ac-cert-grid { grid-template-columns: 1fr; } .ac-cert-urow { grid-template-columns: 1fr 1fr; } .ac-cert-urow.is-head { display: none; } .ac-cert-three { grid-template-columns: 1fr !important; } }
+/* Cards do topo com o numero alinhado a esquerda */
+.ac-cert-kpis .ac-sup-kpi { text-align: left; justify-content: flex-start; }
+.ac-cert-kpis .ac-sup-kpi > div { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+.ac-cert-agent { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 10px 18px; border-top: 1px solid var(--ac-line); font-size: 12px; color: var(--ac-muted); }
+.ac-cert-agent b { color: var(--ac-ink); }
+.ac-cert-agent form { margin: 0; }
+.ac-cert-err { flex-basis: 100%; color: #b91c1c; }
