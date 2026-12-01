@@ -519,6 +519,16 @@ if (!function_exists('painel_user_projects_data')) {
             }
         }
 
+        // Solicitante do projeto (Ativa Central): ve o projeto para acompanhar e avaliar.
+        if ($DB->tableExists('glpi_plugin_ativacentral_projectclosures')) {
+            foreach ($DB->request(['SELECT' => ['projects_id'], 'FROM' => 'glpi_plugin_ativacentral_projectclosures', 'WHERE' => ['requester_id' => $uid]]) as $r) {
+                $pid = (int) ($r['projects_id'] ?? 0);
+                if ($pid > 0) {
+                    $linkedIds[$pid] = $pid;
+                }
+            }
+        }
+
         $myTeamTaskIds = [];
         foreach ($DB->request([
             'SELECT' => ['projecttasks_id'],
@@ -849,6 +859,24 @@ if (!function_exists('painel_project_detail')) {
             }
             $tasksRaw[$tid] = $t;
         }
+        // Etapa de encerramento (Finalizacao > Aceite e encerramento) sempre por ultimo.
+        $closure = null;
+        if (class_exists(\GlpiPlugin\Ativacentral\ProjectClosure::class)) {
+            foreach (\GlpiPlugin\Ativacentral\ProjectClosure::stageIds($projectId) as $stageId) {
+                if (isset($tasksRaw[$stageId])) {
+                    $stage = $tasksRaw[$stageId];
+                    unset($tasksRaw[$stageId]);
+                    $tasksRaw[$stageId] = $stage;
+                }
+            }
+            $projObjC = new Project();
+            if ($projObjC->getFromDB($projectId)) {
+                $closure = \GlpiPlugin\Ativacentral\ProjectClosure::view($projObjC, (int) Session::getLoginUserID());
+                $closure['rate_url'] = \GlpiPlugin\Ativacentral\Shell::url('/front/project.rate.php?id=' . $projectId);
+                $closure['closing_task'] = (int) (\GlpiPlugin\Ativacentral\ProjectClosure::row($projectId)['task_id'] ?? 0);
+            }
+        }
+        $project['closure'] = $closure;
 
         $taskTeams = [];
         $notesRaw = [];

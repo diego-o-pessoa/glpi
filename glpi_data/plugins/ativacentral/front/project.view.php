@@ -54,6 +54,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['blueprint_
     );
     Html::redirect(ProjectPage::url($id, 'tasks'));
 }
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['closure_action'])) {
+    // Encerramento: pedir a avaliacao ao solicitante ou encerrar o projeto (gerente).
+    $me = (int) Session::getLoginUserID();
+    try {
+        if (!GlpiPlugin\Ativacentral\TaskApproval::canApprove($project, $me)) {
+            throw new InvalidArgumentException('Só o gerente do projeto pode fazer isso.');
+        }
+        if ($_POST['closure_action'] === 'close') {
+            GlpiPlugin\Ativacentral\ProjectClosure::close($project, $me);
+            Session::addMessageAfterRedirect('Projeto encerrado.');
+        } else {
+            GlpiPlugin\Ativacentral\ProjectClosure::request($project, $me);
+            Session::addMessageAfterRedirect('Pedido de avaliação enviado ao solicitante.');
+        }
+    } catch (InvalidArgumentException $exception) {
+        Session::addMessageAfterRedirect($exception->getMessage(), false, ERROR);
+    }
+    Html::redirect(ProjectPage::url($id));
+}
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['team_action'])) {
     // Aba Equipe: adicionar/remover membros.
     try {

@@ -26,7 +26,7 @@
             <div class="ac-bpm-modes" id="ac-bpm">
                 <button type="button" class="ac-bpm-mode" data-mode="none"><span class="ac-bpm-check"><i class="ti ti-check"></i></span>
                     <span class="ac-bpm-ic"><i class="ti ti-file-plus"></i></span>
-                    <span><b>Em branco</b><small>Projeto sem tarefas. Você cria do zero.</small></span></button>
+                    <span><b>Em branco</b><small>Só a etapa de encerramento (obrigatória). Você cria o resto.</small></span></button>
                 <button type="button" class="ac-bpm-mode" data-mode="full"><span class="ac-bpm-check"><i class="ti ti-check"></i></span>
                     <span class="ac-bpm-ic"><i class="ti ti-layout-list"></i></span>
                     <span><b>Projeto padrão</b><small>As {{ blueprint_phases|length }} fases com as {{ blueprint_phases|reduce((n, p) => n + p.tasks|length, 0) }} tarefas já preenchidas.</small></span></button>
@@ -41,8 +41,9 @@
                         <div class="ac-bpm-head"><span><b>Quais fases entram no projeto?</b> Cada uma vem com as tarefas, o tipo e a descrição.</span><span id="ac-bpm-count"></span></div>
                         <div class="ac-bpm-phases">
                             {% for ph in blueprint_phases %}
-                                <button type="button" class="ac-bpm-phase {{ blueprint != 'custom' or ph.key in blueprint_selected ? 'is-on' : '' }}" data-phase="{{ ph.key }}" data-tasks="{{ ph.tasks|length }}" title="{{ ph.tasks|join('\n') }}">
-                                    <span class="ac-bpm-top"><span class="ac-bpm-num">{{ loop.index }}</span><b>{{ ph.name }}</b><small class="ac-bpm-n">{{ ph.tasks|length }} tarefas</small><span class="ac-bpm-box-check"><i class="ti ti-check"></i></span></span>
+                                {% set locked = ph.key == 'finalizacao' %}
+                                <button type="button" class="ac-bpm-phase {{ locked or blueprint != 'custom' or ph.key in blueprint_selected ? 'is-on' : '' }} {{ locked ? 'is-locked' : '' }}" data-phase="{{ ph.key }}" data-tasks="{{ ph.tasks|length }}" title="{{ locked ? 'Obrigatória em todos os projetos: é onde o solicitante avalia a entrega.' : ph.tasks|join('\n') }}">
+                                    <span class="ac-bpm-top"><span class="ac-bpm-num">{{ loop.index }}</span><b>{{ ph.name }}</b><small class="ac-bpm-n">{{ locked ? 'Obrigatória' : ph.tasks|length ~ ' tarefas' }}</small><span class="ac-bpm-box-check"><i class="ti {{ locked ? 'ti-lock' : 'ti-check' }}"></i></span></span>
                                     <ul>{% for t in ph.tasks %}<li><i class="ti ti-point"></i>{{ t }}</li>{% endfor %}</ul>
                                 </button>
                             {% endfor %}
@@ -78,7 +79,7 @@
                     });
                     document.getElementById('ac-bpm-count').textContent = on + ' de ' + phases.length + ' fases';
                     var summary = document.getElementById('ac-bpm-summary');
-                    summary.innerHTML = m === 'none' ? 'Será criado: <b>projeto sem tarefas</b>.'
+                    summary.innerHTML = m === 'none' ? 'Será criado: <b>projeto só com a etapa de encerramento</b> ({{ closing_phase|e('js') }} › {{ closing_task|e('js') }}, obrigatória em todos os projetos).'
                         : (on === 0 ? 'Marque pelo menos uma fase (ou escolha <b>Em branco</b>).' : 'Será criado: <b>' + on + (on === 1 ? ' fase' : ' fases') + ' e ' + tasks + (tasks === 1 ? ' tarefa' : ' tarefas') + '</b>');
                     if (picked.length) {
                         // Icone "i": ao passar o mouse, lista as fases e tarefas que serao criadas.
@@ -106,7 +107,7 @@
                     }
                 }
                 modes.forEach(function (b) { b.addEventListener('click', function () { mode.value = b.getAttribute('data-mode'); update(); }); });
-                phases.forEach(function (p) { p.addEventListener('click', function () { p.classList.toggle('is-on'); update(); }); });
+                phases.forEach(function (p) { p.addEventListener('click', function () { if (p.classList.contains('is-locked')) { return; } p.classList.toggle('is-on'); update(); }); });
                 update();
             })();
         </script>
@@ -170,6 +171,11 @@
                         <div class="ac-pnew-manager-name">{{ manager }}</div>
                         <div class="ac-pnew-manager-sub">Responsável pelo projeto{{ group ? ' · ' ~ group : '' }}</div>
                     </div>
+                </div>
+                <div class="ac-pnew-field">
+                    <span class="ac-pnew-label">Solicitante <b>*</b></span>
+                    <div class="ac-pnew-glpi">{{ requester_html|raw }}</div>
+                    <div class="ac-pnew-hint">Uma pessoa: quem pediu o projeto. No encerramento ela avalia a entrega (nota de 1 a 5).</div>
                 </div>
                 <div class="ac-pnew-field">
                     <span class="ac-pnew-label">Pessoas</span>

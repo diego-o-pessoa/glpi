@@ -1,0 +1,662 @@
+<?php
+
+declare(strict_types=1);
+
+namespace GlpiPlugin\Ativacentral;
+
+use Config;
+use CronTask;
+use Project;
+use ProjectTask;
+use Session;
+use Toolbox;
+
+/**
+ * Encerramento do projeto com aceite do solicitante.
+ *
+ * - Cada projeto tem um solicitante (so um).
+ * - Todo projeto tem a etapa obrigatoria "Finalizacao > Aceite e encerramento",
+ *   sempre a ultima e sem poder ser excluida.
+ * - Quando as outras tarefas terminam (ou o gerente pede antes), o solicitante
+ *   recebe o pedido de aceite: nota de 1 a 5 e comentario (obrigatorio com
+ *   nota 3 ou menor).
+ * - Avaliado, o gerente e avisado para encerrar o projeto (botao na tela).
+ * - Sem resposta: lembrete 1x por dia por 2 semanas; depois o solicitante e
+ *   avisado que o projeto sera encerrado e o gerente pode encerrar.
+ */
+final class ProjectClosure
+{
+    public const TABLE = 'glpi_plugin_ativacentral_projectclosures';
+    public const PHASE_NAME = 'Finalização';
+    public const TASK_NAME = 'Aceite e encerramento';
+    public const REMIND_DAYS = 14;
+    private const CRON_KEY = 'closure_cron';
+
+    /** nota => [rotulo, cor, fundo] */
+    public const RATINGS = [
+        1 => ['Ruim', '#dc2626', '#fee2e2'],
+        2 => ['Regular', '#ea580c', '#ffedd5'],
+        3 => ['Bom', '#ca8a04', '#fef9c3'],
+        4 => ['Muito bom', '#65a30d', '#ecfccb'],
+        5 => ['Excelente', '#15803d', '#dcfce7'],
+    ];
+
+    /** Liga a conclusao da tarefa de aceite (so pelo fluxo daqui). */
+    private static bool $finishing = false;
+    /** Projeto sendo apagado de vez: as tarefas dele podem sair. */
+    private static int $purgingProject = 0;
+
+    // ------------------------------------------------------------------
+    // Dados
+    // ------------------------------------------------------------------
+
+    /** @return array<string, mixed> linha do projeto (vazia se ainda nao existe) */
+    public static function row(int $projectId): array
+    {
+        global $DB;
+        $empty = ['id' => 0, 'projects_id' => $projectId, 'requester_id' => 0, 'phase_id' => 0, 'task_id' => 0,
+            'status' => '', 'rating' => 0, 'comment' => '', 'requested_at' => null, 'reminders' => 0,
+            'last_reminder_at' => null, 'rated_at' => null, 'closed_at' => null, 'closed_by' => 0, 'requested_by' => 0];
+        if ($projectId <= 0 || !self::ensureTable()) {
+            return $empty;
+        }
+        $row = $DB->request(['FROM' => self::TABLE, 'WHERE' => ['projects_id' => $projectId], 'LIMIT' => 1])->current();
+        return $row ? $row + $empty : $empty;
+    }
+
+    private static function save(int $projectId, array $fields): void
+    {
+        global $DB;
+        if (!self::ensureTable()) {
+            return;
+        }
+        if ((int) self::row($projectId)['id'] > 0) {
+            $DB->update(self::TABLE, $fields, ['projects_id' => $projectId]);
+        } else {
+            $DB->insert(self::TABLE, $fields + ['projects_id' => $projectId]);
+        }
+    }
+
+    public static function requester(int $projectId): int
+    {
+        return (int) self::row($projectId)['requester_id'];
+    }
+
+    /** Troca o solicitante. Se o pedido ja estava aberto, vai para o novo. */
+    public static function setRequester(Project $project, int $userId): void
+    {
+        $id = (int) $project->getID();
+        $row = self::row($id);
+        if ((int) $row['requester_id'] === $userId) {
+            return;
+        }
+        self::save($id, ['requester_id' => max(0, $userId)]);
+        if ($userId > 0 && in_array($row['status'], ['pending', 'expired'], true)) {
+            self::request($project, (int) Session::getLoginUserID(), true);
+        }
+    }
+
+    public static function isStageTask(int $taskId): bool
+    {
+        global $DB;
+        if ($taskId <= 0 || !self::ensureTable()) {
+            return false;
+        }
+        return countElementsInTable(self::TABLE, ['OR' => [['phase_id' => $taskId], ['task_id' => $taskId]]]) > 0;
+    }
+
+    /** So a tarefa "Aceite e encerramento" (nao a fase). */
+    public static function isClosingTask(int $taskId): bool
+    {
+        return $taskId > 0 && self::ensureTable() && countElementsInTable(self::TABLE, ['task_id' => $taskId]) > 0;
+    }
+
+    /** @return list<int> ids da etapa (fase e tarefa) do projeto, para ordenar por ultimo */
+    public static function stageIds(int $projectId): array
+    {
+        $row = self::row($projectId);
+        return array_values(array_filter([(int) $row['phase_id'], (int) $row['task_id']]));
+    }
+
+    // ------------------------------------------------------------------
+    // Etapa obrigatoria
+    // ------------------------------------------------------------------
+
+    /**
+     * Garante a fase "Finalizacao" com a tarefa "Aceite e encerramento".
+     * Projeto ja concluido ou cancelado nao ganha a etapa (nao reabre nada).
+     */
+    public static function ensureStage(Project $project): void
+    {
+        global $DB;
+        $id = (int) $project->getID();
+        if ($id <= 0 || !empty($project->fields['is_template']) || !empty($project->fields['is_deleted']) || !self::ensureTable()) {
+            return;
+        }
+        $row = self::row($id);
+        $alive = static fn (int $taskId): bool => $taskId > 0
+            && countElementsInTable('glpi_projecttasks', ['id' => $taskId, 'projects_id' => $id, 'is_deleted' => 0]) > 0;
+        if ($alive((int) $row['phase_id']) && $alive((int) $row['task_id'])) {
+            return;
+        }
+        if ($row['status'] === 'closed' || self::projectFinished($project)) {
+            return;
+        }
+
+        // Procura pelo nome (projeto criado com o modelo padrao).
+        $phaseId = $alive((int) $row['phase_id']) ? (int) $row['phase_id'] : 0;
+        if ($phaseId === 0) {
+            foreach ($DB->request(['SELECT' => ['id', 'name'], 'FROM' => 'glpi_projecttasks', 'WHERE' => ['projects_id' => $id, 'projecttasks_id' => 0, 'is_deleted' => 0], 'ORDER' => 'id ASC']) as $t) {
+                if (self::same((string) $t['name'], self::PHASE_NAME)) {
+                    $phaseId = (int) $t['id'];
+                    break;
+                }
+            }
+        }
+        $base = [
+            'projects_id'  => $id,
+            'entities_id'  => (int) $project->fields['entities_id'],
+            'is_recursive' => (int) $project->fields['is_recursive'],
+            'users_id'     => (int) Session::getLoginUserID(),
+            'percent_done' => 0,
+            'is_milestone' => 0,
+        ];
+        if ($phaseId === 0) {
+            $phaseId = (int) (new ProjectTask())->add($base + [
+                'name'                => self::PHASE_NAME,
+                'projecttasks_id'     => 0,
+                'projecttasktypes_id' => TaskTemplates::phaseTypeId(true),
+            ]);
+        }
+        if ($phaseId <= 0) {
+            return;
+        }
+        $taskId = $alive((int) $row['task_id']) ? (int) $row['task_id'] : 0;
+        if ($taskId === 0) {
+            foreach ($DB->request(['SELECT' => ['id', 'name'], 'FROM' => 'glpi_projecttasks', 'WHERE' => ['projects_id' => $id, 'projecttasks_id' => $phaseId, 'is_deleted' => 0], 'ORDER' => 'id ASC']) as $t) {
+                if (self::same((string) $t['name'], self::TASK_NAME)) {
+                    $taskId = (int) $t['id'];
+                    break;
+                }
+            }
+        }
+        if ($taskId === 0) {
+            $items = ['Receber a avaliação do solicitante (nota de 1 a 5)', 'Registrar as lições aprendidas', 'Encerrar o projeto'];
+            $taskId = (int) (new ProjectTask())->add($base + [
+                'name'            => self::TASK_NAME,
+                'projecttasks_id' => $phaseId,
+                'content'         => '<ul><li>' . implode('</li><li>', array_map(static fn (string $i): string => htmlspecialchars($i, ENT_QUOTES, 'UTF-8'), $items)) . '</li></ul>',
+            ]);
+        }
+        if ($taskId > 0) {
+            self::save($id, ['phase_id' => $phaseId, 'task_id' => $taskId]);
+        }
+    }
+
+    private static function same(string $a, string $b): bool
+    {
+        $norm = static fn (string $s): string => mb_strtolower(trim((string) iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s)));
+        return $norm($a) === $norm($b);
+    }
+
+    private static function projectFinished(Project $project): bool
+    {
+        global $DB;
+        // Projeto ja em 100% nao ganha tarefa nova (o andamento voltaria a cair).
+        if ((int) ($project->fields['percent_done'] ?? 0) >= 100) {
+            return true;
+        }
+        $state = (int) $project->fields['projectstates_id'];
+        if ($state <= 0) {
+            return false;
+        }
+        $row = $DB->request(['SELECT' => ['name', 'is_finished'], 'FROM' => 'glpi_projectstates', 'WHERE' => ['id' => $state]])->current();
+        return $row && ((int) $row['is_finished'] === 1 || str_contains(mb_strtolower((string) $row['name']), 'cancel'));
+    }
+
+    // ------------------------------------------------------------------
+    // Ganchos
+    // ------------------------------------------------------------------
+
+    /** Projeto sendo apagado de vez: libera a exclusao das tarefas dele. */
+    public static function beforeProjectPurge(Project $project): void
+    {
+        self::$purgingProject = (int) $project->getID();
+    }
+
+    /** A etapa de encerramento nao pode ser excluida (nem ir para a lixeira). */
+    public static function beforeTaskDelete(ProjectTask $task): void
+    {
+        $id = (int) $task->getID();
+        if ((int) ($task->fields['projects_id'] ?? 0) === self::$purgingProject || !self::isStageTask($id)) {
+            return;
+        }
+        $task->input = false;
+        Session::addMessageAfterRedirect('A etapa de encerramento (' . self::PHASE_NAME . ' › ' . self::TASK_NAME . ') é obrigatória em todos os projetos e não pode ser excluída.', false, ERROR);
+    }
+
+    /** Nao deixa tirar a etapa do lugar nem concluir o aceite por fora do fluxo. */
+    public static function beforeTaskUpdate(ProjectTask $task): void
+    {
+        if (!is_array($task->input)) {
+            return;
+        }
+        $id = (int) $task->getID();
+        if (!self::isStageTask($id)) {
+            return;
+        }
+        $row = self::row((int) $task->fields['projects_id']);
+        if (isset($task->input['projecttasks_id'])) {
+            $expected = $id === (int) $row['phase_id'] ? 0 : (int) $row['phase_id'];
+            if ((int) $task->input['projecttasks_id'] !== $expected) {
+                $task->input['projecttasks_id'] = $expected;
+            }
+        }
+        if ($id === (int) $row['task_id'] && !self::$finishing && self::finishes($task->input)) {
+            unset($task->input['percent_done'], $task->input['projectstates_id'], $task->input['real_end_date']);
+            Session::addMessageAfterRedirect('A tarefa "' . self::TASK_NAME . '" é concluída pelo botão "Encerrar projeto", depois da avaliação do solicitante.', false, WARNING);
+        }
+    }
+
+    private static function finishes(array $input): bool
+    {
+        global $DB;
+        if (isset($input['percent_done']) && (int) $input['percent_done'] >= 100) {
+            return true;
+        }
+        $state = (int) ($input['projectstates_id'] ?? 0);
+        if ($state <= 0) {
+            return false;
+        }
+        $row = $DB->request(['SELECT' => 'is_finished', 'FROM' => 'glpi_projectstates', 'WHERE' => ['id' => $state]])->current();
+        return $row && (int) $row['is_finished'] === 1;
+    }
+
+    /** @throws \InvalidArgumentException ao tentar encerrar a tarefa de aceite como tarefa comum */
+    public static function guardFinish(ProjectTask $task): void
+    {
+        if (self::isClosingTask((int) $task->getID())) {
+            throw new \InvalidArgumentException('A tarefa "' . self::TASK_NAME . '" é concluída pela avaliação do solicitante e pelo botão "Encerrar projeto" do gerente.');
+        }
+    }
+
+    /** Tarefa mudou: se as outras ja terminaram, pede o aceite ao solicitante. */
+    public static function onTaskChange(ProjectTask $task): void
+    {
+        try {
+            $projectId = (int) ($task->fields['projects_id'] ?? 0);
+            if ($projectId > 0) {
+                self::check($projectId);
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Falha no aceite do projeto: ' . $e->getMessage() . "\n");
+        }
+    }
+
+    public static function check(int $projectId): void
+    {
+        $row = self::row($projectId);
+        if ($row['status'] !== '' || (int) $row['requester_id'] <= 0 || (int) $row['task_id'] <= 0) {
+            return;
+        }
+        if (!self::othersDone($projectId, (int) $row['task_id'], (int) $row['phase_id'])) {
+            return;
+        }
+        $project = new Project();
+        if ($project->getFromDB($projectId) && empty($project->fields['is_deleted'])) {
+            self::request($project, (int) Session::getLoginUserID());
+        }
+    }
+
+    /** Todas as tarefas finais (sem filhas), menos a de aceite, concluidas ou canceladas. */
+    public static function othersDone(int $projectId, int $taskId, int $phaseId): bool
+    {
+        global $DB;
+        $states = [];
+        foreach ($DB->request(['SELECT' => ['id', 'name', 'is_finished'], 'FROM' => 'glpi_projectstates']) as $s) {
+            $states[(int) $s['id']] = (int) $s['is_finished'] === 1 || str_contains(mb_strtolower((string) $s['name']), 'cancel');
+        }
+        $tasks = [];
+        $parents = [];
+        foreach ($DB->request(['SELECT' => ['id', 'projecttasks_id', 'projectstates_id', 'percent_done'], 'FROM' => 'glpi_projecttasks', 'WHERE' => ['projects_id' => $projectId, 'is_deleted' => 0, 'is_template' => 0]]) as $t) {
+            $tasks[(int) $t['id']] = $t;
+            $parents[(int) $t['projecttasks_id']] = true;
+        }
+        $others = 0;
+        foreach ($tasks as $id => $t) {
+            if ($id === $taskId || $id === $phaseId || isset($parents[$id])) {
+                continue;
+            }
+            $others++;
+            if ((int) $t['percent_done'] < 100 && empty($states[(int) $t['projectstates_id']])) {
+                return false;
+            }
+        }
+        return $others > 0;
+    }
+
+    // ------------------------------------------------------------------
+    // Fluxo
+    // ------------------------------------------------------------------
+
+    /** Pede o aceite ao solicitante (ou reenvia ao novo solicitante). */
+    public static function request(Project $project, int $byUser, bool $resend = false): void
+    {
+        $id = (int) $project->getID();
+        $row = self::row($id);
+        $requester = (int) $row['requester_id'];
+        if ($requester <= 0) {
+            throw new \InvalidArgumentException('Escolha o solicitante do projeto antes de pedir a avaliação.');
+        }
+        if ($row['status'] === 'closed') {
+            throw new \InvalidArgumentException('Este projeto já foi encerrado.');
+        }
+        if ($row['status'] === 'rated' && !$resend) {
+            throw new \InvalidArgumentException('O solicitante já avaliou o projeto: agora é só encerrar.');
+        }
+        $now = date('Y-m-d H:i:s');
+        self::save($id, [
+            'status' => 'pending', 'requested_at' => $now, 'requested_by' => $byUser,
+            'reminders' => 0, 'last_reminder_at' => $now, 'rating' => 0, 'comment' => '', 'rated_at' => null,
+        ]);
+        // Tarefa de aceite: em andamento enquanto espera o solicitante.
+        $task = new ProjectTask();
+        if ((int) $row['task_id'] > 0 && $task->getFromDB((int) $row['task_id']) && (int) $task->fields['percent_done'] < 100) {
+            $running = TaskApproval::stateFor('running');
+            $fields = ['id' => (int) $row['task_id']];
+            if ($running > 0) {
+                $fields['projectstates_id'] = $running;
+            }
+            if (empty($task->fields['real_start_date'])) {
+                $fields['real_start_date'] = $now;
+            }
+            if (count($fields) > 1) {
+                $task->update($fields);
+            }
+        }
+        self::mailRequester($project, $requester, 'request');
+    }
+
+    /** @throws \InvalidArgumentException */
+    public static function rate(Project $project, int $userId, int $rating, string $comment): void
+    {
+        $id = (int) $project->getID();
+        $row = self::row($id);
+        if ((int) $row['requester_id'] !== $userId) {
+            throw new \InvalidArgumentException('Só o solicitante do projeto pode avaliá-lo.');
+        }
+        if (!in_array($row['status'], ['pending', 'expired'], true)) {
+            throw new \InvalidArgumentException($row['status'] === 'closed' ? 'Este projeto já foi encerrado.' : 'Este projeto não está aguardando a sua avaliação.');
+        }
+        if (!isset(self::RATINGS[$rating])) {
+            throw new \InvalidArgumentException('Escolha uma nota de 1 a 5.');
+        }
+        $comment = trim(strip_tags($comment));
+        if ($rating <= 3 && mb_strlen($comment) < 5) {
+            throw new \InvalidArgumentException('Com nota ' . $rating . ' (' . self::RATINGS[$rating][0] . '), conte o que pode melhorar no comentário.');
+        }
+        self::save($id, ['status' => 'rated', 'rating' => $rating, 'comment' => mb_substr($comment, 0, 2000), 'rated_at' => date('Y-m-d H:i:s')]);
+        $label = $rating . ' - ' . self::RATINGS[$rating][0];
+        foreach (TaskApproval::approvers($project) as $manager) {
+            self::mail($project, $manager, 'Projeto avaliado: ' . $project->fields['name'] . ' (nota ' . $label . ')',
+                'Projeto avaliado pelo solicitante',
+                '<b>' . self::e(TaskApproval::userName($userId)) . '</b> avaliou o projeto. Agora é só encerrá-lo pelo botão <b>Encerrar projeto</b>.',
+                ['Nota' => self::badge($rating), 'Comentário' => $comment !== '' ? nl2br(self::e($comment)) : '—'],
+                'Encerrar projeto', self::absolute('/front/project.view.php?id=' . $id), 'ativa_project_rated');
+        }
+    }
+
+    /** Gerente encerra: tarefa de aceite e projeto concluidos. @throws \InvalidArgumentException */
+    public static function close(Project $project, int $userId): void
+    {
+        $id = (int) $project->getID();
+        $row = self::row($id);
+        if (!TaskApproval::canApprove($project, $userId)) {
+            throw new \InvalidArgumentException('Só o gerente do projeto pode encerrá-lo.');
+        }
+        if (!in_array($row['status'], ['rated', 'expired'], true)) {
+            throw new \InvalidArgumentException('O projeto só pode ser encerrado depois da avaliação do solicitante (ou do prazo de ' . self::REMIND_DAYS . ' dias sem resposta).');
+        }
+        $now = date('Y-m-d H:i:s');
+        $done = TaskApproval::stateFor('done');
+        self::$finishing = true;
+        try {
+            $task = new ProjectTask();
+            if ((int) $row['task_id'] > 0 && $task->getFromDB((int) $row['task_id'])) {
+                $fields = ['id' => (int) $row['task_id'], 'percent_done' => 100, 'real_end_date' => $now];
+                if ($done > 0) {
+                    $fields['projectstates_id'] = $done;
+                }
+                if (empty($task->fields['real_start_date'])) {
+                    $fields['real_start_date'] = $now;
+                }
+                $task->update($fields);
+            }
+        } finally {
+            self::$finishing = false;
+        }
+        $fields = ['id' => $id, 'percent_done' => 100, 'real_end_date' => $now];
+        if ($done > 0) {
+            $fields['projectstates_id'] = $done;
+        }
+        $project->update($fields);
+        self::save($id, ['status' => 'closed', 'closed_at' => $now, 'closed_by' => $userId]);
+        $requester = (int) $row['requester_id'];
+        if ($requester > 0 && $requester !== $userId) {
+            self::mail($project, $requester, 'Projeto encerrado: ' . $project->fields['name'], 'Projeto encerrado',
+                'O projeto foi encerrado por <b>' . self::e(TaskApproval::userName($userId)) . '</b>. Obrigado pela participação!',
+                $row['status'] === 'rated' ? ['Sua nota' => self::badge((int) $row['rating'])] : [],
+                'Abrir projeto', self::absolute('/front/project.rate.php?id=' . $id), 'ativa_project_closed');
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Acao automatica: lembrete diario e prazo de 2 semanas
+    // ------------------------------------------------------------------
+
+    public static function ensureCron(): void
+    {
+        $config = Config::getConfigurationValues(Settings::CONTEXT, [self::CRON_KEY]);
+        if (!empty($config[self::CRON_KEY])) {
+            return;
+        }
+        try {
+            CronTask::register(self::class, 'ProjectClosure', HOUR_TIMESTAMP, [
+                'state'   => CronTask::STATE_WAITING,
+                'comment' => 'Ativa Central - lembrete diário do aceite do projeto e prazo de 2 semanas',
+            ]);
+            Config::setConfigurationValues(Settings::CONTEXT, [self::CRON_KEY => '1']);
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Falha ao registrar o aceite de projetos: ' . $e->getMessage() . "\n");
+        }
+    }
+
+    public static function cronInfo(string $name): array
+    {
+        return $name === 'ProjectClosure'
+            ? ['description' => 'Ativa Central: lembra o solicitante 1x por dia de avaliar o projeto e avisa o gerente após 2 semanas']
+            : [];
+    }
+
+    /** Roda de hora em hora; cada solicitante recebe no maximo 1 lembrete por dia. */
+    public static function cronProjectClosure(CronTask $task): int
+    {
+        global $DB;
+        if (!self::ensureTable()) {
+            return 0;
+        }
+        $sent = 0;
+        $now = time();
+        foreach ($DB->request(['FROM' => self::TABLE, 'WHERE' => ['status' => 'pending']]) as $row) {
+            $project = new Project();
+            if (!$project->getFromDB((int) $row['projects_id']) || !empty($project->fields['is_deleted'])) {
+                continue;
+            }
+            $requested = strtotime((string) $row['requested_at']) ?: $now;
+            $last = strtotime((string) $row['last_reminder_at']) ?: $requested;
+            $days = intdiv($now - $requested, 86400);
+            if ($days >= self::REMIND_DAYS) {
+                // Fim do prazo: avisa o solicitante e o gerente.
+                $DB->update(self::TABLE, ['status' => 'expired', 'last_reminder_at' => date('Y-m-d H:i:s')], ['id' => (int) $row['id']]);
+                self::mailRequester($project, (int) $row['requester_id'], 'expired');
+                $who = TaskApproval::userName((int) $row['requester_id']);
+                foreach (TaskApproval::approvers($project) as $manager) {
+                    self::mail($project, $manager, 'Sem avaliação: encerre o projeto ' . $project->fields['name'],
+                        'O solicitante não avaliou o projeto',
+                        '<b>' . self::e($who) . '</b> não respondeu ao pedido de avaliação em ' . self::REMIND_DAYS . ' dias. Ele foi avisado que o projeto será encerrado. Encerre pelo botão <b>Encerrar projeto</b>.',
+                        ['Pedido em' => date('d/m/Y', $requested), 'Lembretes' => (int) $row['reminders']],
+                        'Encerrar projeto', self::absolute('/front/project.view.php?id=' . (int) $row['projects_id']), 'ativa_project_expired');
+                }
+                $sent++;
+                continue;
+            }
+            if ($now - $last >= 20 * 3600) {
+                $DB->update(self::TABLE, ['reminders' => (int) $row['reminders'] + 1, 'last_reminder_at' => date('Y-m-d H:i:s')], ['id' => (int) $row['id']]);
+                self::mailRequester($project, (int) $row['requester_id'], 'reminder', self::REMIND_DAYS - $days);
+                $sent++;
+            }
+        }
+        // Pedido que ainda nao saiu (ex.: tarefas concluidas antes de existir o solicitante).
+        foreach ($DB->request(['SELECT' => 'projects_id', 'FROM' => self::TABLE, 'WHERE' => ['status' => '', 'requester_id' => ['>', 0]]]) as $row) {
+            self::check((int) $row['projects_id']);
+        }
+        if ($sent > 0) {
+            $task->addVolume($sent);
+        }
+        return $sent > 0 ? 1 : 0;
+    }
+
+    // ------------------------------------------------------------------
+    // E-mails
+    // ------------------------------------------------------------------
+
+    private static function mailRequester(Project $project, int $userId, string $kind, int $daysLeft = 0): void
+    {
+        $id = (int) $project->getID();
+        $manager = TaskApproval::userName((int) $project->fields['users_id']);
+        $url = self::absolute('/front/project.rate.php?id=' . $id);
+        $rows = ['Projeto' => self::e($project->fields['name'])];
+        if ($manager !== '') {
+            $rows['Gerente'] = self::e($manager);
+        }
+        $scale = '<p style="margin:14px 0 4px;color:#6b7280;font-size:13px">Notas: ' . implode(' ', array_map([self::class, 'badge'], array_keys(self::RATINGS))) . '</p>';
+        switch ($kind) {
+            case 'reminder':
+                $subject = 'Lembrete: avalie o projeto ' . $project->fields['name'];
+                $title = 'O projeto aguarda a sua avaliação';
+                $intro = 'O projeto foi entregue e ainda aguarda o seu aceite. Leva menos de um minuto: dê uma nota de 1 a 5 e, se quiser, um comentário.'
+                    . '<br><br>Faltam <b>' . max(1, $daysLeft) . ' ' . ($daysLeft === 1 ? 'dia' : 'dias') . '</b>; depois disso o projeto será encerrado.';
+                break;
+            case 'expired':
+                $subject = 'O projeto ' . $project->fields['name'] . ' será encerrado';
+                $title = 'O projeto será encerrado';
+                $intro = 'Não recebemos a sua avaliação em ' . self::REMIND_DAYS . ' dias. O gerente do projeto foi avisado e o projeto será encerrado. Se ainda quiser, você pode avaliar até o encerramento.';
+                $scale = '';
+                break;
+            default:
+                $subject = 'Avalie o projeto ' . $project->fields['name'];
+                $title = 'O projeto foi entregue: avalie';
+                $intro = 'As tarefas do projeto foram concluídas. Como solicitante, confirme o aceite dando uma nota de <b>1 a 5</b>. Com nota 3 ou menor, conte no comentário o que pode melhorar.';
+        }
+        self::mail($project, $userId, $subject, $title, $intro . $scale, $rows, $kind === 'expired' ? 'Avaliar mesmo assim' : 'Avaliar o projeto', $url, 'ativa_project_' . $kind);
+    }
+
+    private static function mail(Project $project, int $userId, string $subject, string $title, string $intro, array $rows, string $button, string $url, string $event): void
+    {
+        try {
+            Mail::projectNotice($project, $userId, $subject, $title, $intro, $rows, $button, $url, $event);
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Falha no e-mail de aceite do projeto: ' . $e->getMessage() . "\n");
+        }
+    }
+
+    public static function badge(int $rating): string
+    {
+        [$label, $color, $bg] = self::RATINGS[$rating] ?? ['—', '#6b7280', '#f3f4f6'];
+        return '<span style="display:inline-block;padding:2px 9px;border-radius:999px;background:' . $bg . ';color:' . $color . ';font-weight:600;font-size:13px;border:1px solid ' . $color . '33">' . $rating . ' · ' . $label . '</span>';
+    }
+
+    private static function absolute(string $path): string
+    {
+        global $CFG_GLPI;
+        return rtrim((string) ($CFG_GLPI['url_base'] ?? ''), '/') . '/plugins/ativacentral' . $path;
+    }
+
+    private static function e(mixed $v): string
+    {
+        return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+    }
+
+    // ------------------------------------------------------------------
+    // Telas
+    // ------------------------------------------------------------------
+
+    /** Situacao do encerramento para as telas. */
+    public static function view(Project $project, int $me): array
+    {
+        $id = (int) $project->getID();
+        $row = self::row($id);
+        $rating = (int) $row['rating'];
+        $date = static fn ($v): string => !empty($v) ? date('d/m/Y', strtotime((string) $v)) : '';
+        $requested = !empty($row['requested_at']) ? (int) strtotime((string) $row['requested_at']) : 0;
+        return [
+            'status'        => (string) $row['status'],
+            'requester_id'  => (int) $row['requester_id'],
+            'requester'     => (int) $row['requester_id'] > 0 ? TaskApproval::userName((int) $row['requester_id']) : '',
+            'is_requester'  => (int) $row['requester_id'] === $me,
+            'is_manager'    => TaskApproval::canApprove($project, $me),
+            'rating'        => $rating,
+            'rating_label'  => self::RATINGS[$rating][0] ?? '',
+            'rating_color'  => self::RATINGS[$rating][1] ?? '',
+            'rating_bg'     => self::RATINGS[$rating][2] ?? '',
+            'comment'       => (string) $row['comment'],
+            'requested_at'  => $date($row['requested_at']),
+            'rated_at'      => $date($row['rated_at']),
+            'closed_at'     => $date($row['closed_at']),
+            'closed_by'     => (int) $row['closed_by'] > 0 ? TaskApproval::userName((int) $row['closed_by']) : '',
+            'reminders'     => (int) $row['reminders'],
+            'days_left'     => $requested > 0 ? max(0, self::REMIND_DAYS - intdiv(time() - $requested, 86400)) : self::REMIND_DAYS,
+            'others_done'   => (int) $row['task_id'] > 0 && self::othersDone($id, (int) $row['task_id'], (int) $row['phase_id']),
+            'rate_url'      => Shell::url('/front/project.rate.php?id=' . $id),
+            'ratings'       => array_map(static fn (int $n, array $r): array => ['value' => $n, 'label' => $r[0], 'color' => $r[1], 'bg' => $r[2]], array_keys(self::RATINGS), self::RATINGS),
+        ];
+    }
+
+    private static function ensureTable(): bool
+    {
+        global $DB;
+        static $ok = null;
+        if ($ok !== null) {
+            return $ok;
+        }
+        try {
+            if (!$DB->tableExists(self::TABLE)) {
+                $DB->doQuery("CREATE TABLE IF NOT EXISTS `" . self::TABLE . "` (
+                    `id` int unsigned NOT NULL AUTO_INCREMENT,
+                    `projects_id` int unsigned NOT NULL,
+                    `requester_id` int unsigned NOT NULL DEFAULT 0,
+                    `phase_id` int unsigned NOT NULL DEFAULT 0,
+                    `task_id` int unsigned NOT NULL DEFAULT 0,
+                    `status` varchar(20) NOT NULL DEFAULT '',
+                    `rating` tinyint unsigned NOT NULL DEFAULT 0,
+                    `comment` text,
+                    `requested_by` int unsigned NOT NULL DEFAULT 0,
+                    `requested_at` timestamp NULL DEFAULT NULL,
+                    `reminders` int unsigned NOT NULL DEFAULT 0,
+                    `last_reminder_at` timestamp NULL DEFAULT NULL,
+                    `rated_at` timestamp NULL DEFAULT NULL,
+                    `closed_at` timestamp NULL DEFAULT NULL,
+                    `closed_by` int unsigned NOT NULL DEFAULT 0,
+                    PRIMARY KEY (`id`),
+                    UNIQUE KEY `projects_id` (`projects_id`),
+                    KEY `status` (`status`),
+                    KEY `requester_id` (`requester_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+            }
+            return $ok = true;
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Falha ao criar a tabela de aceite de projetos: ' . $e->getMessage() . "\n");
+            return $ok = false;
+        }
+    }
+}

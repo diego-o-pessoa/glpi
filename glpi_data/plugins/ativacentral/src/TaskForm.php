@@ -86,7 +86,9 @@ final class TaskForm
             'template_id'  => (int) $value('projecttasktemplates_id', $f['projecttasktemplates_id'] ?? 0),
             'templates'    => $task === null ? TaskTemplates::all() : [],
             'templates_url' => TaskTemplates::canManage() ? TaskTemplates::url() : '',
-            'can_delete'   => $task !== null && $task->can((int) $task->getID(), DELETE),
+            // Etapa de encerramento (Finalizacao > Aceite e encerramento) nao pode ser excluida.
+            'can_delete'   => $task !== null && $task->can((int) $task->getID(), DELETE) && !ProjectClosure::isStageTask((int) $task->getID()),
+            'closing_task' => $task !== null && ProjectClosure::isClosingTask((int) $task->getID()),
             'css_url'      => Shell::assetUrl('css/app.css'),
             'type_html'    => ProjectTaskType::dropdown([
                 'name' => 'projecttasktypes_id', 'value' => (int) $value('projecttasktypes_id', $f['projecttasktypes_id'] ?? 0),
@@ -151,6 +153,10 @@ final class TaskForm
         }
         // Encerrar tarefa comum passa pela aprovacao do gestor (TaskApproval).
         $needsApproval = $task !== null && $status === 'done' && $current !== 'done' && !self::hasChildren((int) $task->getID());
+        // Tarefa de aceite do projeto: so conclui pela avaliacao do solicitante.
+        if ($needsApproval) {
+            ProjectClosure::guardFinish($task);
+        }
         self::$notice = '';
 
         $fields = [

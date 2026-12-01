@@ -409,6 +409,30 @@ final class Mail
         }
     }
 
+    /**
+     * Aviso generico de projeto para uma pessoa (aceite do solicitante,
+     * encerramento). $intro e $rows ja vem em HTML escapado.
+     */
+    public static function projectNotice(Project $project, int $userId, string $subject, string $title, string $intro, array $rows, string $button, string $url, string $event): void
+    {
+        global $CFG_GLPI;
+        if (empty($CFG_GLPI['use_notifications']) || empty($CFG_GLPI['notifications_mailing'])) {
+            return;
+        }
+        $email = UserEmail::getDefaultForUser($userId);
+        $user = new User();
+        if ($email === '' || !$user->getFromDB($userId) || empty($user->fields['is_active'])) {
+            return;
+        }
+        $e = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+        $name = TaskApproval::userName($userId) ?: $user->getFriendlyName();
+        $html = self::layout($e($title), $e($project->fields['name']), '<p>Olá, ' . $e($name) . '.</p><p>' . $intro . '</p>' . ($rows !== [] ? self::table($rows) : ''), $e($button), $e($url), 'Equipe de T.I. — Ativa Locação.');
+        $text = "Olá, $name.\n\n" . trim(html_entity_decode(strip_tags(str_replace('<br>', "\n", $intro)), ENT_QUOTES, 'UTF-8'))
+            . ($rows !== [] ? "\n\n" . implode("\n", array_map(static fn ($k, $v) => $k . ': ' . html_entity_decode(strip_tags((string) $v), ENT_QUOTES, 'UTF-8'), array_keys($rows), $rows)) : '')
+            . "\n\n$button: $url";
+        self::queueProjectMail($project, $email, $name, $subject, $html, $text, $event);
+    }
+
     private static function queueProjectMail(Project $project, string $email, string $name, string $subject, string $html, string $text, string $event): void
     {
         $target = new NotificationTargetProject((int) $project->fields['entities_id'], 'update', $project);

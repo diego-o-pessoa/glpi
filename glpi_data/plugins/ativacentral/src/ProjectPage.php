@@ -42,6 +42,8 @@ final class ProjectPage
         global $CFG_GLPI;
 
         $id = (int) $project->getID();
+        // Etapa obrigatoria de encerramento (projetos antigos ganham ao abrir).
+        ProjectClosure::ensureStage($project);
         $f = $project->fields;
         $canUpdate = $project->can($id, UPDATE);
         $priority = (int) $f['priority'];
@@ -80,6 +82,9 @@ final class ProjectPage
             'created'        => !empty($f['date_creation']) ? date('d/m/Y H:i', strtotime((string) $f['date_creation'])) : '',
             'can_update'     => $canUpdate,
             'css_url'        => Shell::assetUrl('css/app.css'),
+            'closure'        => ProjectClosure::view($project, (int) Session::getLoginUserID()),
+            'closure_action' => self::url($id),
+            'closure_csrf'   => Session::getNewCSRFToken(),
         ];
 
         $glpiTab = self::TABS[$tab][2] ?? null;
@@ -135,6 +140,12 @@ final class ProjectPage
                 'used' => PeoplePicker::hidden([(int) $value('users_id', $f['users_id'])]),
                 'display' => false, 'width' => '100%',
             ]),
+            'requester_html' => User::dropdown([
+                'name' => 'requester_id', 'value' => (int) $value('requester_id', ProjectClosure::requester($id)),
+                'right' => 'all', 'entity' => (int) $f['entities_id'], 'entity_sons' => true,
+                'used' => PeoplePicker::hidden([(int) $value('requester_id', ProjectClosure::requester($id))]),
+                'display' => false, 'width' => '100%',
+            ]),
             'group_html'  => Group::dropdown([
                 'name' => 'groups_id', 'value' => (int) $value('groups_id', $f['groups_id']),
                 'entity' => (int) $f['entities_id'], 'condition' => ['is_manager' => 1],
@@ -185,6 +196,11 @@ final class ProjectPage
                 && $fields['real_end_date'] < $fields['real_start_date']) {
                 throw new \InvalidArgumentException('O fim real não pode ser antes do início real.');
             }
+        }
+
+        // Um solicitante por projeto (quem avalia a entrega no encerramento).
+        if (array_key_exists('requester_id', $input)) {
+            ProjectClosure::setRequester($project, max(0, (int) $input['requester_id']));
         }
 
         $ok = $project->update($fields + [

@@ -3918,3 +3918,27 @@ a.ac-mt-row:hover { background: rgba(var(--ac-blue-rgb), 0.04); color: var(--ac-
 .ac-mt-people { display: none; }
 .ac-mt-list.is-managed .ac-mt-people { display: inline; }
 .ac-tform-docs { margin-top: 18px; }
+
+/* Fase obrigatoria (Finalizacao) no Novo projeto */
+.ac-bpm-phase.is-locked { cursor: default; }
+.ac-bpm-phase.is-locked .ac-bpm-n { color: #7c3aed; font-weight: 600; }
+
+/* Encerramento do projeto (aceite do solicitante) */
+.ac-pclose { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; margin-bottom: 14px; border-left: 4px solid #94a3b8; }
+.ac-pclose.is-pending { border-left-color: #7c3aed; }
+.ac-pclose.is-expired { border-left-color: #ea580c; }
+.ac-pclose.is-rated { border-left-color: #16a34a; }
+.ac-pclose.is-closed { border-left-color: #0b5cad; }
+.ac-pclose-ic { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 10px; display: grid; place-items: center; background: #f1f5f9; color: #475569; font-size: 20px; }
+.ac-pclose.is-pending .ac-pclose-ic { background: #ede9fe; color: #6d28d9; }
+.ac-pclose.is-expired .ac-pclose-ic { background: #ffedd5; color: #c2410c; }
+.ac-pclose.is-rated .ac-pclose-ic { background: #dcfce7; color: #15803d; }
+.ac-pclose.is-closed .ac-pclose-ic { background: #dbeafe; color: #0b5cad; }
+.ac-pclose-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--ac-muted); }
+.ac-pclose-body > b { color: var(--ac-ink, #111827); font-size: 14.5px; }
+.ac-pclose-comment { margin: 6px 0 0; padding: 8px 12px; border-radius: 8px; background: #f8fafc; color: #334155; font-style: italic; white-space: pre-line; }
+.ac-pclose-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ac-pclose-actions form { margin: 0; }
+.ac-rate-badge { display: inline-block; padding: 1px 9px; border-radius: 999px; background: var(--rb); color: var(--rc); border: 1px solid color-mix(in srgb, var(--rc) 30%, transparent); font-weight: 600; font-size: 12.5px; }
+@media (max-width: 720px) { .ac-pclose { flex-wrap: wrap; } .ac-pclose-actions { width: 100%; } }
+.ac-ptask-type.is-stage { background: #ede9fe; color: #6d28d9; }

@@ -83,6 +83,8 @@ final class TaskApproval
      */
     public static function finish(ProjectTask $task, Project $project, int $userId): bool
     {
+        // Tarefa de aceite do projeto: so pelo fluxo do solicitante (ProjectClosure).
+        ProjectClosure::guardFinish($task);
         if (self::canApprove($project, $userId)) {
             self::markDone($task);
             self::record((int) $task->getID(), $userId, 'approved', $userId, 'Concluída pelo gestor.');
@@ -218,7 +220,7 @@ final class TaskApproval
     }
 
     /** Estado do GLPI para Concluida / Em andamento. */
-    private static function stateFor(string $kind): int
+    public static function stateFor(string $kind): int
     {
         global $DB;
         $fallback = 0;

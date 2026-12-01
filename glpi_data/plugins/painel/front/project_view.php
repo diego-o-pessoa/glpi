@@ -386,6 +386,10 @@ $client_payload = painel_project_client_payload($project);
         .my-banner { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 10px 14px; border-radius: 12px; background: rgba(139, 108, 246, 0.1); color: #5b3fd1; font-size: 13.5px; font-weight: 600; }
         .my-banner.is-late { background: rgba(239, 68, 68, 0.1); color: #b91c1c; }
         .my-banner.is-clear { background: rgba(47, 182, 124, 0.12); color: #167a4d; }
+        .my-banner.is-rate { background: rgba(234, 179, 8, 0.14); color: #854d0e; text-decoration: none; }
+        .my-banner.is-rate:hover { background: rgba(234, 179, 8, 0.22); }
+        .my-banner .rate-go { margin-left: auto; white-space: nowrap; font-weight: 700; }
+        .rate-badge { display: inline-block; padding: 1px 9px; border-radius: 999px; background: var(--rb); color: var(--rc); font-weight: 700; }
         .summary-desc.is-clamped { -webkit-line-clamp: 2; }
 
         /* Gaveta: status em 3 botoes grandes */
@@ -485,6 +489,21 @@ $client_payload = painel_project_client_payload($project);
                         <div class="my-banner is-approval" id="my-banner"><i class="fa-solid fa-hourglass-half"></i> Você entregou suas tarefas: <?= (int) $project['my_awaiting'] === 1 ? '1 aguardando' : (int) $project['my_awaiting'] . ' aguardando' ?> aprovação do gerente do projeto.</div>
                     <?php elseif ($has_mine): ?>
                         <div class="my-banner is-clear" id="my-banner"><i class="fa-solid fa-circle-check"></i> Você concluiu todas as suas tarefas neste projeto.</div>
+                    <?php endif; ?>
+                    <?php $closure = $project['closure'] ?? null; ?>
+                    <?php if ($closure && $closure['is_requester'] && in_array($closure['status'], ['pending', 'expired'], true)): ?>
+                        <a class="my-banner is-rate" href="<?= htmlspecialchars($closure['rate_url']) ?>">
+                            <i class="fa-solid fa-star"></i>
+                            <span>Você é o <b>solicitante</b>: o projeto foi entregue e aguarda a sua avaliação (nota de 1 a 5).</span>
+                            <span class="rate-go">Avaliar agora <i class="fa-solid fa-arrow-right"></i></span>
+                        </a>
+                    <?php elseif ($closure && $closure['rating'] > 0 && in_array($closure['status'], ['rated', 'closed'], true)): ?>
+                        <div class="my-banner is-clear">
+                            <i class="fa-solid fa-star"></i>
+                            <span><?= $closure['is_requester'] ? 'Você avaliou o projeto' : 'Avaliação do solicitante' ?>:
+                                <span class="rate-badge" style="--rc: <?= htmlspecialchars($closure['rating_color']) ?>; --rb: <?= htmlspecialchars($closure['rating_bg']) ?>"><?= (int) $closure['rating'] ?> · <?= htmlspecialchars($closure['rating_label']) ?></span>
+                                <?= $closure['status'] === 'closed' ? '· projeto encerrado' : '· aguardando o gerente encerrar' ?></span>
+                        </div>
                     <?php endif; ?>
                     <?php if ($needs_read_more): ?>
                         <div class="summary-more-row">

@@ -50,6 +50,15 @@ final class ProjectTasksView
         ]) as $row) {
             $rows[(int) $row['id']] = $row;
         }
+        // Etapa de encerramento (obrigatoria) sempre por ultimo.
+        $stage = array_flip(ProjectClosure::stageIds($projectId));
+        foreach (array_keys($stage) as $stageId) {
+            if (isset($rows[$stageId])) {
+                $moved = $rows[$stageId];
+                unset($rows[$stageId]);
+                $rows[$stageId] = $moved;
+            }
+        }
 
         // Equipe de cada tarefa (pessoas, grupos, fornecedores e contatos).
         $team = [];
@@ -93,6 +102,7 @@ final class ProjectTasksView
                 'finished'  => $done && !empty($row['real_end_date']) ? date('d/m/Y', strtotime((string) $row['real_end_date'])) : '',
                 'members'   => array_map(static fn (string $n): array => ['name' => $n, 'initials' => self::initials($n)], $members),
                 'children'  => [],
+                'stage'     => isset($stage[$id]),
                 'leaf_total' => 0,
                 'leaf_done' => 0,
             ];

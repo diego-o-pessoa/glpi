@@ -96,6 +96,12 @@ try {
             $respond(['ok' => false, 'message' => 'Status inválido.', 'csrf' => Session::getNewCSRFToken()], 400);
             return;
         }
+        // Tarefa de aceite do projeto: so conclui pela avaliacao do solicitante.
+        if ($status === 'done' && class_exists(\GlpiPlugin\Ativacentral\ProjectClosure::class)
+            && \GlpiPlugin\Ativacentral\ProjectClosure::isClosingTask($taskId)) {
+            $respond(['ok' => false, 'message' => 'Esta tarefa é concluída quando o solicitante avalia o projeto e o gerente o encerra.', 'csrf' => Session::getNewCSRFToken()], 400);
+            return;
+        }
         // Encerrar: vai para a aprovacao do gestor (ou conclui, se quem encerra e o gestor).
         $project = new Project();
         if ($status === 'done' && class_exists(\GlpiPlugin\Ativacentral\TaskApproval::class) && $project->getFromDB($projectId)) {

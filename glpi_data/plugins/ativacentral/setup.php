@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Glpi\Plugin\Hooks;
 use GlpiPlugin\Ativacentral\Mail;
 use GlpiPlugin\Ativacentral\NotificationsMenu;
+use GlpiPlugin\Ativacentral\ProjectClosure;
 use GlpiPlugin\Ativacentral\Shell;
 use GlpiPlugin\Ativacentral\Statuses;
 
@@ -39,11 +40,21 @@ function plugin_init_ativacentral(): void
         // E-mail + aviso no sino ("voce foi adicionado ao projeto/tarefa").
         'ProjectTeam'        => [NotificationsMenu::class, 'onProjectTeamAdd'],
         'ProjectTaskTeam'    => [NotificationsMenu::class, 'onTaskTeamAdd'],
+        // Aceite do projeto: pede a avaliacao ao solicitante quando as tarefas terminam.
+        'ProjectTask'        => [ProjectClosure::class, 'onTaskChange'],
         // Envia os e-mails na hora, sem esperar a acao automatica.
         'QueuedNotification' => [Mail::class, 'onQueued'],
     ];
     // Assunto: sem o prefixo "[GLPI #...]" e com "[Chamado #12]".
     $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['ativacentral'] = ['QueuedNotification' => [Mail::class, 'beforeQueued']];
+    // Etapa de encerramento obrigatoria: nao sai do lugar nem pode ser excluida.
+    $PLUGIN_HOOKS[Hooks::ITEM_UPDATE]['ativacentral'] = ['ProjectTask' => [ProjectClosure::class, 'onTaskChange']];
+    $PLUGIN_HOOKS[Hooks::PRE_ITEM_UPDATE]['ativacentral'] = ['ProjectTask' => [ProjectClosure::class, 'beforeTaskUpdate']];
+    $PLUGIN_HOOKS[Hooks::PRE_ITEM_DELETE]['ativacentral'] = ['ProjectTask' => [ProjectClosure::class, 'beforeTaskDelete']];
+    $PLUGIN_HOOKS[Hooks::PRE_ITEM_PURGE]['ativacentral'] = [
+        'ProjectTask' => [ProjectClosure::class, 'beforeTaskDelete'],
+        'Project'     => [ProjectClosure::class, 'beforeProjectPurge'],
+    ];
     // Modelos de e-mail dos chamados (instala uma vez por versao).
     if (Session::getLoginUserID() !== false) {
         try {
@@ -51,6 +62,8 @@ function plugin_init_ativacentral(): void
             Statuses::ensure();
             // Alerta do servidor por e-mail (acao automatica, registrada 1x).
             \GlpiPlugin\Ativacentral\ServerHealth::ensureCron();
+            // Lembrete diario do aceite do projeto (acao automatica, registrada 1x).
+            ProjectClosure::ensureCron();
         } catch (Throwable $exception) {
             Toolbox::logInFile('ativacentral', 'Falha nos modelos de e-mail: ' . $exception->getMessage() . "\n");
         }

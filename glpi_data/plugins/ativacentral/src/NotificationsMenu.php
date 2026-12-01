@@ -43,6 +43,8 @@ final class NotificationsMenu
         $groups = [];
         foreach ([
             static fn () => self::taskApprovals($me),
+            static fn () => self::projectsToRate($me),
+            static fn () => self::projectsToClose($me),
             static fn () => self::ticketApprovals($me),
             static fn () => self::lateTickets($me),
             static fn () => self::myTasksDue($me),
@@ -555,6 +557,50 @@ final class NotificationsMenu
             }
         }
         return ['key' => 'task_approvals', 'title' => 'Tarefas aguardando sua aprovação', 'icon' => 'ti-hourglass', 'tone' => 'purple', 'count' => $count, 'items' => $items, 'more' => MyTasks::url()];
+    }
+
+    /** Projetos esperando a minha avaliacao (sou o solicitante). */
+    private static function projectsToRate(int $me): ?array
+    {
+        global $DB;
+        if (!$DB->tableExists(ProjectClosure::TABLE)) {
+            return null;
+        }
+        $items = [];
+        foreach ($DB->request([
+            'SELECT'     => ['c.id AS cid', 'c.status', 'c.requested_at', 'p.id', 'p.name'],
+            'FROM'       => ProjectClosure::TABLE . ' AS c',
+            'INNER JOIN' => ['glpi_projects AS p' => ['ON' => ['c' => 'projects_id', 'p' => 'id']]],
+            'WHERE'      => ['c.requester_id' => $me, 'c.status' => ['pending', 'expired'], 'p.is_deleted' => 0],
+            'ORDER'      => 'c.requested_at ASC',
+        ]) as $r) {
+            $items[] = self::item('pr:' . $r['cid'] . ':' . $r['requested_at'], (string) $r['name'], ($r['status'] === 'expired' ? 'Prazo encerrado, ainda dá para avaliar' : 'Dê uma nota de 1 a 5') . ' · pedido ' . self::ago((string) $r['requested_at']), Shell::url('/front/project.rate.php?id=' . (int) $r['id']));
+        }
+        return ['key' => 'projects_rate', 'title' => 'Projetos para você avaliar', 'icon' => 'ti-star', 'tone' => 'orange', 'count' => count($items), 'items' => $items, 'more' => ''];
+    }
+
+    /** Projetos meus (sou o gerente) avaliados ou sem resposta: falta encerrar. */
+    private static function projectsToClose(int $me): ?array
+    {
+        global $DB;
+        if (!$DB->tableExists(ProjectClosure::TABLE)) {
+            return null;
+        }
+        $items = [];
+        foreach ($DB->request([
+            'SELECT'     => ['c.id AS cid', 'c.status', 'c.rating', 'c.rated_at', 'c.last_reminder_at', 'c.requester_id', 'p.id', 'p.name'],
+            'FROM'       => ProjectClosure::TABLE . ' AS c',
+            'INNER JOIN' => ['glpi_projects AS p' => ['ON' => ['c' => 'projects_id', 'p' => 'id']]],
+            'WHERE'      => ['p.users_id' => $me, 'c.status' => ['rated', 'expired'], 'p.is_deleted' => 0],
+            'ORDER'      => 'c.id DESC',
+        ]) as $r) {
+            $rated = $r['status'] === 'rated';
+            $sub = $rated
+                ? 'Nota ' . (int) $r['rating'] . ' (' . (ProjectClosure::RATINGS[(int) $r['rating']][0] ?? '') . ') de ' . TaskApproval::userName((int) $r['requester_id']) . ' ' . self::ago((string) $r['rated_at'])
+                : TaskApproval::userName((int) $r['requester_id']) . ' não avaliou em 2 semanas';
+            $items[] = self::item('pc:' . $r['cid'] . ':' . $r['status'], (string) $r['name'], $sub . ' · encerre o projeto', ProjectPage::url((int) $r['id']));
+        }
+        return ['key' => 'projects_close', 'title' => 'Projetos para encerrar', 'icon' => 'ti-flag-check', 'tone' => 'green', 'count' => count($items), 'items' => $items, 'more' => ''];
     }
 
     private static function item(string $key, string $title, string $sub, string $url): array

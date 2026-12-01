@@ -20,6 +20,15 @@
     {% if error %}
         <div class="ac-pnew-error"><i class="ti ti-alert-circle"></i> {{ error }}</div>
     {% endif %}
+    {% if closing_task %}
+        <div class="ac-panel ac-pclose is-pending" style="margin-top: 12px">
+            <div class="ac-pclose-ic"><i class="ti ti-lock"></i></div>
+            <div class="ac-pclose-body">
+                <b>Etapa obrigatória de encerramento</b>
+                <span>Esta tarefa é a última de todo projeto e não pode ser excluída. Ela fica concluída quando o solicitante avalia o projeto (nota de 1 a 5) e o gerente clica em <b>Encerrar projeto</b> na tela do projeto.</span>
+            </div>
+        </div>
+    {% endif %}
 
     <form method="post" action="{{ action }}" class="ac-tform-form" autocomplete="off" id="ac-tform">
         <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">

@@ -16,6 +16,7 @@
                         <span class="ac-ptask-label" title="{{ t.name }}">{{ t.name }}</span>
                         <span class="ac-ptask-sub">
                             {% if t.type %}<span class="ac-ptask-type">{{ t.type }}</span>{% endif %}
+                            {% if t.stage %}<span class="ac-ptask-type is-stage" title="Etapa obrigatória: não pode ser excluída"><i class="ti ti-lock"></i> Obrigatória</span>{% endif %}
                             {% if phase %}<span>{{ t.leaf_done }} de {{ t.leaf_total }} concluídas</span>{% endif %}
                         </span>
                     </div>
@@ -227,6 +228,49 @@
                 {% if error %}
                     <div class="ac-pnew-error"><i class="ti ti-alert-circle"></i> {{ error }}</div>
                 {% endif %}
+                {# Encerramento: avaliacao do solicitante e botao do gerente. #}
+                {% set c = closure %}
+                <div class="ac-panel ac-pclose is-{{ c.status ?: 'waiting' }}">
+                    <div class="ac-pclose-ic"><i class="ti {{ {'pending': 'ti-mail-forward', 'expired': 'ti-clock-exclamation', 'rated': 'ti-star', 'closed': 'ti-flag-check'}[c.status] ?? 'ti-flag' }}"></i></div>
+                    <div class="ac-pclose-body">
+                        <b>Encerramento do projeto</b>
+                        {% if c.requester_id == 0 %}
+                            <span>Defina o <b>solicitante</b> abaixo: é ele quem avalia a entrega (nota de 1 a 5) para o projeto poder ser encerrado.</span>
+                        {% elseif c.status == '' %}
+                            <span>Quando todas as tarefas estiverem concluídas, <b>{{ c.requester }}</b> recebe o pedido de avaliação por e-mail.{{ c.others_done ? ' As tarefas já estão concluídas.' : '' }}</span>
+                        {% elseif c.status == 'pending' %}
+                            <span>Aguardando a avaliação de <b>{{ c.requester }}</b> desde {{ c.requested_at }} · lembrete diário por e-mail ({{ c.reminders }} enviados, faltam {{ c.days_left }} {{ c.days_left == 1 ? 'dia' : 'dias' }}).</span>
+                        {% elseif c.status == 'expired' %}
+                            <span><b>{{ c.requester }}</b> não avaliou em 2 semanas e foi avisado de que o projeto será encerrado. O gerente já pode encerrar.</span>
+                        {% elseif c.status == 'rated' %}
+                            <span><b>{{ c.requester }}</b> avaliou em {{ c.rated_at }}: <span class="ac-rate-badge" style="--rc: {{ c.rating_color }}; --rb: {{ c.rating_bg }}">{{ c.rating }} · {{ c.rating_label }}</span></span>
+                        {% else %}
+                            <span>Encerrado em {{ c.closed_at }}{{ c.closed_by ? ' por ' ~ c.closed_by : '' }}{% if c.rating %} · nota <span class="ac-rate-badge" style="--rc: {{ c.rating_color }}; --rb: {{ c.rating_bg }}">{{ c.rating }} · {{ c.rating_label }}</span>{% endif %}</span>
+                        {% endif %}
+                        {% if c.comment and c.status in ['rated', 'closed'] %}
+                            <blockquote class="ac-pclose-comment">“{{ c.comment }}”</blockquote>
+                        {% endif %}
+                    </div>
+                    <div class="ac-pclose-actions">
+                        {% if c.is_requester and c.status in ['pending', 'expired'] %}
+                            <a class="ac-btn is-primary" href="{{ c.rate_url }}"><i class="ti ti-star"></i> Avaliar o projeto</a>
+                        {% endif %}
+                        {% if c.is_manager and c.requester_id and c.status in ['', 'pending'] %}
+                            <form method="post" action="{{ closure_action }}" onsubmit="return confirm('{{ c.status == 'pending' ? 'Reenviar o pedido de avaliação ao solicitante?' : (c.others_done ? 'Pedir agora a avaliação ao solicitante?' : 'Ainda há tarefas abertas. Pedir a avaliação ao solicitante mesmo assim?') }}');">
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ closure_csrf }}">
+                                <input type="hidden" name="id" value="{{ id }}">
+                                <button class="ac-btn" name="closure_action" value="request"><i class="ti ti-send"></i> {{ c.status == 'pending' ? 'Reenviar pedido' : 'Pedir avaliação' }}</button>
+                            </form>
+                        {% endif %}
+                        {% if c.is_manager and c.status in ['rated', 'expired'] %}
+                            <form method="post" action="{{ closure_action }}" onsubmit="return confirm('Encerrar o projeto? A tarefa de aceite e o projeto ficam concluídos.');">
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ closure_csrf }}">
+                                <input type="hidden" name="id" value="{{ id }}">
+                                <button class="ac-btn is-primary" name="closure_action" value="close"><i class="ti ti-flag-check"></i> Encerrar projeto</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
                 <form method="post" action="{{ action }}" class="ac-pnew-form" autocomplete="off">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="id" value="{{ id }}">
@@ -313,6 +357,15 @@
                                 <span class="ac-pnew-label">Grupo</span>
                                 <div class="ac-pnew-glpi">{{ group_html|raw }}</div>
                             </div>
+                        </section>
+
+                        <section class="ac-panel ac-pnew-card">
+                            <h2 class="ac-pnew-title"><i class="ti ti-user-check"></i> Solicitante</h2>
+                            <div class="ac-pnew-field">
+                                <span class="ac-pnew-label">Quem pediu o projeto</span>
+                                <div class="ac-pnew-glpi">{{ requester_html|raw }}</div>
+                            </div>
+                            <div class="ac-pnew-hint">Só uma pessoa. No fim, ela avalia a entrega (nota de 1 a 5) e o gerente encerra o projeto.</div>
                         </section>
 
                         {% if can_update %}

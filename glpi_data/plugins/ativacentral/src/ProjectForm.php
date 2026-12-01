@@ -90,6 +90,16 @@ final class ProjectForm
                 'display' => false,
                 'width'   => '100%',
             ]),
+            'requester_html' => User::dropdown([
+                'name'    => 'requester_id',
+                'value'   => (int) ($old['requester_id'] ?? 0),
+                'right'   => 'all',
+                'used'    => PeoplePicker::hidden([(int) ($old['requester_id'] ?? 0)]),
+                'display' => false,
+                'width'   => '100%',
+            ]),
+            'closing_phase' => ProjectClosure::PHASE_NAME,
+            'closing_task'  => ProjectClosure::TASK_NAME,
             'users_html' => User::dropdown([
                 'name'     => 'team_users[]',
                 'value'    => array_map('intval', (array) ($old['team_users'] ?? [])),
@@ -137,6 +147,11 @@ final class ProjectForm
         if ($start !== null && $end !== null && $end < $start) {
             throw new \InvalidArgumentException('A data de fim não pode ser antes da data de início.');
         }
+        // Um solicitante por projeto: e ele quem avalia a entrega no encerramento.
+        $requester = (int) ($input['requester_id'] ?? 0);
+        if ($requester <= 0) {
+            throw new \InvalidArgumentException('Escolha o solicitante do projeto (quem pediu e vai avaliar a entrega).');
+        }
 
         $me = (int) Session::getLoginUserID();
         $project = new Project();
@@ -183,6 +198,11 @@ final class ProjectForm
             $started = microtime(true);
             ProjectBlueprint::apply($project, $phases);
             $steps[] = sprintf('modelo %.1fs', microtime(true) - $started);
+        }
+        // Etapa obrigatoria de encerramento (Finalizacao > Aceite e encerramento), sempre a ultima.
+        if ($project->getFromDB((int) $id)) {
+            ProjectClosure::setRequester($project, $requester);
+            ProjectClosure::ensureStage($project);
         }
         $total = microtime(true) - $clock;
         if ($total >= 2.0) {
