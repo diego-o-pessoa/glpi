@@ -540,6 +540,22 @@ final class Improvements
         }
     }
 
+    /** Gancho ITEM_UPDATE de Ticket: prioridade alterada no chamado vai para a melhoria. */
+    public static function onTicketUpdate(Ticket $ticket): void
+    {
+        global $DB;
+        if (!in_array('priority', (array) ($ticket->updates ?? []), true)) {
+            return;
+        }
+        $ticketId = (int) $ticket->getID();
+        if (!self::ensureTable() || (int) self::row($ticketId)['id'] <= 0) {
+            return;
+        }
+        // Escala do GLPI (1 a 6) cabe nas prioridades da melhoria (2 a 5)
+        $prio = max(2, min(5, (int) $ticket->fields['priority']));
+        $DB->update(self::TABLE, ['priority' => $prio], ['tickets_id' => $ticketId]);
+    }
+
     /** @throws \InvalidArgumentException */
     private static function validFields(array $input): array
     {
@@ -600,6 +616,13 @@ final class Improvements
             return null;
         }
         $row = self::row($ticketId);
+        // A prioridade vale a do chamado (pode ter sido mudada na tela do chamado)
+        if ((int) $row['priority'] > 0) {
+            $t = new Ticket();
+            if ($t->getFromDB($ticketId)) {
+                $row['priority'] = max(2, min(5, (int) $t->fields['priority']));
+            }
+        }
         $approvers = self::approvers($ticketId);
         return [
             'number'      => (int) $row['number'],
@@ -637,7 +660,7 @@ final class Improvements
             foreach ($DB->request([
                 'SELECT'     => [
                     'i.*', 't.name', 't.status AS ticket_status', 't.date AS ticket_date',
-                    't.takeintoaccountdate', 't.solvedate', 't.closedate',
+                    't.takeintoaccountdate', 't.solvedate', 't.closedate', 't.priority AS ticket_priority',
                 ],
                 'FROM'       => self::TABLE . ' AS i',
                 'INNER JOIN' => [
@@ -687,7 +710,7 @@ final class Improvements
         $items = [];
         foreach ($rows as $id => $r) {
             $sit = Statuses::situation((int) $r['ticket_status'], $reasons[$id] ?? '');
-            $prio = (int) $r['priority'];
+            $prio = (int) $r['priority'] > 0 ? max(2, min(5, (int) $r['ticket_priority'])) : 0;
             $items[] = [
                 'status'      => (string) $r['status'],
                 'id'          => $id,

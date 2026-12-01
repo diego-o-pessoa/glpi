@@ -48,7 +48,11 @@ function plugin_init_ativacentral(): void
     // Assunto: sem o prefixo "[GLPI #...]" e com "[Chamado #12]".
     $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['ativacentral'] = ['QueuedNotification' => [Mail::class, 'beforeQueued']];
     // Etapa de encerramento obrigatoria: nao sai do lugar nem pode ser excluida.
-    $PLUGIN_HOOKS[Hooks::ITEM_UPDATE]['ativacentral'] = ['ProjectTask' => [ProjectClosure::class, 'onTaskChange']];
+    $PLUGIN_HOOKS[Hooks::ITEM_UPDATE]['ativacentral'] = [
+        'ProjectTask' => [ProjectClosure::class, 'onTaskChange'],
+        // Prioridade mudada no chamado acompanha a melhoria
+        'Ticket'      => [\GlpiPlugin\Ativacentral\Improvements::class, 'onTicketUpdate'],
+    ];
     $PLUGIN_HOOKS[Hooks::PRE_ITEM_UPDATE]['ativacentral'] = [
         'ProjectTask'      => [ProjectClosure::class, 'beforeTaskUpdate'],
         // Melhoria so e aprovada pela tela propria (horas, prioridade, ferramenta, modulo).
