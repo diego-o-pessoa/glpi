@@ -104,7 +104,7 @@ $data = [
     'refuse_reasons' => Improvements::REFUSE_REASONS,
     'techs'       => Improvements::techOptions($id),
     'kinds'       => array_map(static fn (array $k): string => $k[0], GlpiPlugin\Ativacentral\Statuses::KINDS),
-    'known_tools'   => $known['tools'],
+    'known_tools'   => Improvements::TOOLS,
     'known_modules' => $known['modules'],
     'csrf'        => Session::getNewCSRFToken(),
     'action'      => Shell::url('/front/improvement.approve.php'),

@@ -397,6 +397,9 @@ final class Improvements
 
     /** @throws \InvalidArgumentException */
     /** Motivos rapidos da rejeicao. */
+    /** Ferramentas que o gestor pode escolher (combo). */
+    public const TOOLS = ['Protheus'];
+
     public const REFUSE_REASONS = [
         'priority' => 'Não é prioridade agora',
         'exists'   => 'Já existe no sistema',
@@ -549,6 +552,9 @@ final class Improvements
         }
         if (!isset(TicketForm::PRIORITIES[$priority])) {
             throw new \InvalidArgumentException('Escolha a prioridade.');
+        }
+        if (!in_array($tool, self::TOOLS, true)) {
+            throw new \InvalidArgumentException('Escolha a ferramenta.');
         }
         if ($tool === '') {
             throw new \InvalidArgumentException('Informe a ferramenta.');
@@ -744,7 +750,7 @@ final class Improvements
                 'sit_label' => $options('sit_label'),
             ],
             'priorities'  => TicketForm::PRIORITIES,
-            'known_tools'   => $known['tools'],
+            'known_tools'   => self::TOOLS,
             'known_modules' => $known['modules'],
             'can_edit'    => Session::haveRight('ticket', UPDATE),
             'approvers_missing' => Managers::improvementApprovers() === [],

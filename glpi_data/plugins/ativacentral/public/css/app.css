@@ -4262,3 +4262,8 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-impv-btns-hint { flex: 1; text-align: center; font-size: 12px; color: var(--ac-muted); }
 .ac-impv-list b .ti { color: #7c3aed; }
 .ac-impv-btns { align-items: center; }
+/* Formulario de aprovar melhoria: campos arredondados */
+.ac-impv-form .ac-pnew-input { border-radius: 999px; padding-left: 16px; padding-right: 16px; }
+.ac-impv-form select.ac-pnew-input { padding-right: 36px; }
+.ac-impv-form textarea.ac-pnew-input { border-radius: 18px; }
+.ac-impv-prio label { border-radius: 999px; }

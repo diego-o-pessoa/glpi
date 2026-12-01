@@ -168,10 +168,9 @@
                     <label><span>Previsão T.I.</span><input type="date" name="it_due_date" id="ac-imp-due"></label>
                     <label><span>Prioridade *</span><select name="priority" id="ac-imp-prio" required>{% for v, l in priorities %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
                     <span></span>
-                    <label><span>Ferramenta *</span><input type="text" name="tool" list="ac-imp-tools" maxlength="100" required id="ac-imp-tool"></label>
+                    <label><span>Ferramenta *</span><select name="tool" required id="ac-imp-tool"><option value="">Escolha…</option>{% for t in known_tools %}<option value="{{ t }}">{{ t }}</option>{% endfor %}</select></label>
                     <label><span>Módulo *</span><input type="text" name="module" list="ac-imp-modules" maxlength="100" required id="ac-imp-module"></label>
                 </div>
-                <datalist id="ac-imp-tools">{% for t in known_tools %}<option value="{{ t }}">{% endfor %}</datalist>
                 <datalist id="ac-imp-modules">{% for mo in known_modules %}<option value="{{ mo }}">{% endfor %}</datalist>
                 <div class="ac-imp-dialog-actions">
                     <button type="button" class="ac-imp-btn" id="ac-imp-cancel">Cancelar</button>

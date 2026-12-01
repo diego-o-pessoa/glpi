@@ -91,7 +91,10 @@
                             <label class="ac-pnew-field"><span class="ac-pnew-label">Horas estimadas *</span>
                                 <input type="number" name="hours" min="0.5" step="0.5" value="{{ old.hours ?? '' }}" required placeholder="Ex.: 8" class="ac-pnew-input"></label>
                             <label class="ac-pnew-field"><span class="ac-pnew-label">Ferramenta *</span>
-                                <input type="text" name="tool" list="ac-impv-tools" maxlength="100" value="{{ old.tool ?? '' }}" required placeholder="Ex.: Protheus" class="ac-pnew-input"></label>
+                                <select name="tool" required class="ac-pnew-input">
+                                    <option value="">Escolha…</option>
+                                    {% for t in known_tools %}<option value="{{ t }}" {{ (old.tool ?? '') == t ? 'selected' : '' }}>{{ t }}</option>{% endfor %}
+                                </select></label>
                             <label class="ac-pnew-field"><span class="ac-pnew-label">Módulo *</span>
                                 <input type="text" name="module" list="ac-impv-modules" maxlength="100" value="{{ old.module ?? '' }}" required placeholder="Ex.: Financeiro" class="ac-pnew-input"></label>
                             <label class="ac-pnew-field"><span class="ac-pnew-label">Previsão do T.I.</span>
@@ -115,7 +118,6 @@
                         </div>
                         <label class="ac-pnew-field"><span class="ac-pnew-label">Observação</span>
                             <textarea name="comment" maxlength="2000" rows="2" placeholder="Algo que o T.I. precisa saber? (opcional)" class="ac-pnew-input">{{ old.comment ?? '' }}</textarea></label>
-                        <datalist id="ac-impv-tools">{% for t in known_tools %}<option value="{{ t }}">{% endfor %}</datalist>
                         <datalist id="ac-impv-modules">{% for m in known_modules %}<option value="{{ m }}">{% endfor %}</datalist>
                     </form>
                     <div class="ac-impv-btns" id="ac-impv-btns">
