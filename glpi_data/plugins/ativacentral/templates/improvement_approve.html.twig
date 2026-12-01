@@ -42,7 +42,7 @@
                 <button type="button" class="ac-btn ac-impv-blue" id="ac-impv-go-approve"><i class="ti ti-check"></i> Aprovar</button>
             {% endif %}
             {% if can_delete %}
-                <form method="post" action="{{ delete_url }}" style="margin:0" onsubmit="return confirm('Excluir a melhoria #{{ imp.number }}? Ela vai para a lixeira do GLPI.');">
+                <form method="post" action="{{ delete_url }}" style="margin:0" onsubmit="return confirm('Excluir a melhoria #{{ imp.number }}? Não dá para desfazer.');">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="ids[]" value="{{ id }}">
                     <input type="hidden" name="back" value="{{ back }}">

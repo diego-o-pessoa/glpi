@@ -751,7 +751,7 @@ final class Improvements
             'managers_url' => Managers::url(),
             'csrf'        => Session::getNewCSRFToken(),
             'action'      => self::url(),
-            'can_delete'  => Session::haveRight('ticket', DELETE),
+            'can_delete'  => Session::haveRight('ticket', PURGE),
             'delete_url'  => Shell::url('/front/tickets.delete.php'),
             'del_csrf'    => Session::getNewCSRFToken(),
             'css_url'     => Shell::assetUrl('css/app.css'),

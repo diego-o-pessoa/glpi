@@ -179,7 +179,7 @@ final class TicketView
             'is_open'       => (int) $f['status'] < 5,
             'is_solved'     => (int) $f['status'] === 5,
             'can_update'    => $canUpdate,
-            'can_delete'    => $ticket->canDeleteItem(),
+            'can_delete'    => $ticket->canPurgeItem(),
             'delete_url'    => Shell::url('/front/tickets.delete.php'),
             'can_reply'     => (int) $f['status'] < 6 && ITILFollowup::canCreate(),
             'category'      => str_replace(' > ', ' › ', (string) \Dropdown::getDropdownName('glpi_itilcategories', (int) $f['itilcategories_id'])),

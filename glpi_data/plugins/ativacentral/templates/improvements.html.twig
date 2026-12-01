@@ -22,9 +22,7 @@
         <form method="post" action="{{ delete_url }}" class="ac-bulk is-float" id="ac-bulk" hidden>
             <input type="hidden" name="_glpi_csrf_token" value="{{ del_csrf }}">
             <input type="hidden" name="back" value="{{ action }}">
-            <span class="ac-bulk-count" id="ac-bulk-count"></span>
-            <button type="button" class="ac-btn is-small" id="ac-bulk-clear">Limpar</button>
-            <button class="ac-btn is-small ac-btn-del"><i class="ti ti-trash"></i> Excluir selecionadas</button>
+                    <button class="ac-bulk-btn"><i class="ti ti-trash"></i> <span id="ac-bulk-count"></span></button>
         </form>
     {% endif %}
     {# --- Aprovacoes pendentes --- #}

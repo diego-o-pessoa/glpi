@@ -147,7 +147,7 @@ final class TicketsList
 
         return [
             'tickets'    => $tickets,
-            'can_delete' => Session::haveRight('ticket', DELETE),
+            'can_delete' => Session::haveRight('ticket', PURGE),
             'delete_url' => Shell::url('/front/tickets.delete.php'),
             'back_url'   => self::url(),
             'del_csrf'   => Session::getNewCSRFToken(),

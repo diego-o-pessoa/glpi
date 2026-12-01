@@ -112,7 +112,7 @@ $data = [
     'open_refuse' => !empty($_GET['refuse']) && $done === '',
     'back'        => $central ? Improvements::url() : Shell::glpiUrl('/'),
     'ticket_url'  => $central ? TicketView::url($id) : '',
-    'can_delete'  => $central && Session::haveRight('ticket', DELETE),
+    'can_delete'  => $central && Session::haveRight('ticket', PURGE),
     'delete_url'  => Shell::url('/front/tickets.delete.php'),
     'css_url'     => Shell::assetUrl('css/app.css'),
 ];

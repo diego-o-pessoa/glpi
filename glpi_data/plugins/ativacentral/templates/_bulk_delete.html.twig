@@ -13,7 +13,7 @@
             boxes().forEach(function (b) { if (!visible(b)) { b.checked = false; } });
             var on = boxes().filter(function (b) { return b.checked; });
             bar.hidden = on.length === 0;
-            count.textContent = on.length + (on.length === 1 ? ' selecionado' : ' selecionados');
+            count.textContent = 'Excluir ' + on.length;
             alls.forEach(function (all) {
                 var vis = boxes(scopeOf(all)).filter(visible);
                 var sel = vis.filter(function (b) { return b.checked; });
@@ -43,10 +43,9 @@
                 sync();
             });
         });
-        document.getElementById('ac-bulk-clear').addEventListener('click', function () { boxes().forEach(function (b) { b.checked = false; }); sync(); });
         bar.addEventListener('submit', function (ev) {
             var on = boxes().filter(function (b) { return b.checked; });
-            if (!on.length || !confirm('Excluir ' + on.length + (on.length === 1 ? ' item' : ' itens') + '? Eles vão para a lixeira do GLPI.')) { ev.preventDefault(); return; }
+            if (!on.length || !confirm('Excluir ' + on.length + (on.length === 1 ? ' item' : ' itens') + '? Não dá para desfazer.')) { ev.preventDefault(); return; }
             bar.querySelectorAll('input[name="ids[]"]').forEach(function (x) { x.remove(); });
             on.forEach(function (b) { var h = document.createElement('input'); h.type = 'hidden'; h.name = 'ids[]'; h.value = b.value; bar.appendChild(h); });
         });

@@ -4246,8 +4246,9 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-tk-row.has-check { grid-template-columns: 22px minmax(240px, 1fr) 170px 170px 170px 20px; }
 .ac-tk-row.is-checked, .ac-imp-table tr.is-checked td { background: rgba(var(--ac-blue-rgb), 0.07); }
 .ac-imp-table th.chk, .ac-imp-table td.chk { width: 30px; padding-left: 12px; padding-right: 0; }
-.ac-bulk { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 0 auto; padding: 4px 6px 4px 14px; border-radius: 999px; background: #fef2f2; border: 1px solid #fecaca; }
+.ac-bulk { display: inline-flex; margin: 0 0 0 auto; }
 .ac-bulk[hidden] { display: none; }
-.ac-bulk-count { font-size: 12.5px; font-weight: 700; color: #991b1b; }
-.ac-bulk.is-float { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 50; box-shadow: 0 16px 40px -14px rgba(15, 23, 42, 0.45); }
+.ac-bulk-btn { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 14px; border-radius: 999px; border: 0; background: #dc2626; color: #fff; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 16px -8px rgba(220, 38, 38, 0.7); }
+.ac-bulk-btn:hover { background: #b91c1c; }
+.ac-bulk.is-float { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 50; }
 @media (max-width: 900px) { .ac-tk-row.has-check { grid-template-columns: 22px minmax(0, 1fr) auto; } }

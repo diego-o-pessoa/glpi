@@ -32,7 +32,7 @@
                 </form>
             {% endif %}
             {% if can_delete %}
-                <form method="post" action="{{ delete_url }}" onsubmit="return confirm('Excluir {{ improvement ? 'a melhoria #' ~ improvement.number : 'o chamado #' ~ id }}? Ele vai para a lixeira do GLPI.');">
+                <form method="post" action="{{ delete_url }}" onsubmit="return confirm('Excluir {{ improvement ? 'a melhoria #' ~ improvement.number : 'o chamado #' ~ id }}? Não dá para desfazer.');">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="ids[]" value="{{ id }}">
                     <input type="hidden" name="back" value="{{ back }}">
