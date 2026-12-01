@@ -156,7 +156,7 @@
                                 <input type="hidden" name="task_order" value="1">
                                 <input type="hidden" name="task_id"><input type="hidden" name="parent_id">
                             </form>
-                            <div class="ac-ptask-draghint"><i class="ti ti-grip-vertical"></i> Segure pela alça para reordenar. Solte no meio de uma principal para colocar a tarefa dentro dela; para tirar de dentro, arraste para baixo da última filha puxando para a esquerda, ou solte na parte de cima de outra principal.</div>
+                            <div class="ac-ptask-draghint"><i class="ti ti-grip-vertical"></i> Segure pela alça para reordenar. Solte no meio de uma principal para colocar a tarefa dentro dela; para tirar de dentro, arraste a tarefa para a esquerda (sobre a própria linha ou abaixo da última filha).</div>
                         {% endif %}
                     {% endif %}
                 </div>
@@ -198,7 +198,21 @@
                                 var row = e.target.closest('.ac-ptask-row');
                                 var node = row && row.closest('[data-node]');
                                 clearMark();
-                                if (!node || node === dragging || dragging.contains(node)) { return; }
+                                if (!node) { return; }
+                                // Sobre a propria linha, puxando para a esquerda: sai da principal (fica logo depois dela)
+                                if (node === dragging) {
+                                    var own = row.getBoundingClientRect();
+                                    var ownDepth = parseInt(row.style.getPropertyValue('--depth'), 10) || 0;
+                                    var up0 = node.parentNode.closest('[data-node]');
+                                    if (up0 && ownDepth > 0 && e.clientX < own.left + 20 + (ownDepth - 1) * 34 + 17) {
+                                        e.preventDefault();
+                                        mode = 'after'; target = up0; mark = row;
+                                        row.style.setProperty('--out', ((ownDepth - 1) * 34 + 20) + 'px');
+                                        row.classList.add('drop-out');
+                                    }
+                                    return;
+                                }
+                                if (dragging.contains(node)) { return; }
                                 var inStage = node.closest('.ac-ptask-node.is-stage');
                                 var rect = row.getBoundingClientRect();
                                 var y = (e.clientY - rect.top) / rect.height;
@@ -220,7 +234,7 @@
                                     var depth = parseInt(row.style.getPropertyValue('--depth'), 10) || 0;
                                     var levels = depth - Math.min(depth, Math.max(0, Math.floor((e.clientX - rect.left - 20) / 34)));
                                     var t = node;
-                                    while (levels > 0 && !t.nextElementSibling && t.parentNode !== list) {
+                                    while (levels > 0 && (!t.nextElementSibling || (t.nextElementSibling === dragging && !dragging.nextElementSibling)) && t.parentNode !== list) {
                                         var up = t.parentNode.closest('[data-node]');
                                         if (!up || up.classList.contains('is-stage') || up === dragging) { break; }
                                         t = up; levels--;
