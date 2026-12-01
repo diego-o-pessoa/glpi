@@ -4350,3 +4350,45 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-tv.is-imp .ac-tv-hcard { padding: 10px 16px 10px; gap: 8px 14px; }
 .ac-tv.is-imp .ac-tv-hfacts { padding-top: 8px; }
 .ac-tv.is-imp .ac-tv-tabs { margin-bottom: 6px; }
+/* Certificados (Parceiros) */
+.ac-cert-kpis { margin-bottom: 16px; }
+.ac-sup-kpi-icon.is-red { background: #fee2e2; color: #dc2626; }
+.ac-cert-muted { color: var(--ac-muted); font-size: 12px; }
+.ac-cert-inline { display: inline; margin: 0; }
+.ac-cert-users em { font-style: normal; font-weight: 700; color: var(--ac-blue); }
+.ac-cert-config .ac-imp-boxhead { cursor: pointer; }
+.ac-cert-approver { display: flex; gap: 10px; align-items: center; padding: 0 18px 16px; max-width: 520px; }
+.ac-cert-approver .ac-pnew-glpi { flex: 1; }
+#ac-cert-table tbody tr { cursor: pointer; }
+.ac-cert-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.ac-cert-form { display: flex; flex-direction: column; gap: 12px; }
+.ac-cert-three { grid-template-columns: 1fr 1fr 1fr !important; }
+.ac-cert-status { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; background: var(--ac-track); font-weight: 700; font-size: 14px; }
+.ac-cert-status i { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; }
+.ac-cert-status.is-green { background: #dcfce7; color: #15803d; } .ac-cert-status.is-green i { background: #16a34a; }
+.ac-cert-status.is-orange { background: #ffedd5; color: #c2410c; } .ac-cert-status.is-orange i { background: #ea580c; }
+.ac-cert-status.is-red { background: #fee2e2; color: #b91c1c; } .ac-cert-status.is-red i { background: #dc2626; }
+.ac-cert-mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; letter-spacing: .02em; word-break: break-all; }
+.ac-cert-chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 44px; align-items: center; }
+.ac-cert-foot { display: flex; justify-content: flex-end; }
+.ac-cert-side { display: flex; flex-direction: column; gap: 16px; }
+.ac-cert-appr { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; background: var(--ac-track); font-size: 13px; }
+.ac-cert-appr small { color: var(--ac-muted); }
+.ac-cert-appr em { font-style: normal; color: #475069; }
+.ac-cert-appr.is-green { background: #f0fdf4; } .ac-cert-appr.is-green b { color: #15803d; }
+.ac-cert-appr.is-red { background: #fef2f2; } .ac-cert-appr.is-red b { color: #b91c1c; }
+.ac-cert-appr.is-purple { background: #f5f3ff; } .ac-cert-appr.is-purple b { color: #6d28d9; }
+.ac-cert-decide { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.ac-cert-decide textarea { height: auto; min-height: 56px; padding-top: 8px; resize: vertical; }
+.ac-cert-btns { display: flex; justify-content: space-between; gap: 8px; }
+.ac-btn.ac-cert-full { width: 100%; justify-content: center; }
+.ac-cert-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ac-cert-facts > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--ac-track); min-width: 0; }
+.ac-cert-facts > .is-wide { grid-column: 1 / -1; }
+.ac-cert-facts small { color: var(--ac-muted); font-size: 11px; font-weight: 700; }
+.ac-cert-facts b { font-size: 13px; }
+.ac-cert-urow { display: grid; grid-template-columns: minmax(200px, 1.4fr) 1fr 1fr 1fr 140px; gap: 14px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--ac-line); font-size: 13px; }
+.ac-cert-urow.is-head { padding-top: 10px; padding-bottom: 10px; font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--ac-muted); background: var(--ac-track); }
+.ac-cert-uname { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ac-cert-urow a { color: var(--ac-ink); text-decoration: none; } .ac-cert-urow a:hover { color: var(--ac-blue); }
+@media (max-width: 1000px) { .ac-cert-grid { grid-template-columns: 1fr; } .ac-cert-urow { grid-template-columns: 1fr 1fr; } .ac-cert-urow.is-head { display: none; } .ac-cert-three { grid-template-columns: 1fr !important; } }

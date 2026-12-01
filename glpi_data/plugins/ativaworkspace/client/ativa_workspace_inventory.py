@@ -15,6 +15,7 @@ import subprocess
 import time
 from ctypes import wintypes
 
+import ativa_workspace_certificates as certificates
 import ativa_workspace_network as network
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -210,4 +211,5 @@ def collect(agent_version: str, server_url: str = "", vpn_profiles=None) -> dict
         "programs": safe(_programs, []),
         "processes": safe(_processes, []),
         "network": safe(lambda: network.collect(server_url, vpn_profiles), {}),
+        "certificates": safe(certificates.collect, []),
     }

@@ -1,0 +1,170 @@
+{# Certificados digitais: pendentes de aprovacao em destaque e a lista de todos (sem repetir). #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew ac-imp ac-cert">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Ativa Central · Parceiros</div>
+            <h1 class="ac-title">Certificados</h1>
+            <div class="ac-subtitle">Certificados digitais encontrados nas máquinas pelo agente (sem os da Microsoft e do governo). Cada um aparece uma vez só, com quem tem instalado.</div>
+        </div>
+    </div>
+
+    <div class="ac-sup-kpis ac-cert-kpis">
+        <button type="button" class="ac-panel ac-sup-kpi" data-quick="">
+            <span class="ac-sup-kpi-icon is-blue"><i class="ti ti-certificate"></i></span>
+            <div><b>{{ kpis.total }}</b><small>certificados</small></div>
+        </button>
+        <button type="button" class="ac-panel ac-sup-kpi" data-quick="valid">
+            <span class="ac-sup-kpi-icon is-green"><i class="ti ti-circle-check"></i></span>
+            <div><b>{{ kpis.valid }}</b><small>vigentes</small></div>
+        </button>
+        <button type="button" class="ac-panel ac-sup-kpi" data-quick="soon">
+            <span class="ac-sup-kpi-icon is-orange"><i class="ti ti-clock-exclamation"></i></span>
+            <div><b>{{ kpis.soon }}</b><small>vencem em 30 dias</small></div>
+        </button>
+        <button type="button" class="ac-panel ac-sup-kpi" data-quick="expired">
+            <span class="ac-sup-kpi-icon is-red"><i class="ti ti-alert-triangle"></i></span>
+            <div><b>{{ kpis.expired }}</b><small>vencidos</small></div>
+        </button>
+    </div>
+
+    {# --- Aguardando aprovacao --- #}
+    {% if pending is not empty %}
+        <section class="ac-imp-box is-pending">
+            <div class="ac-imp-boxhead">
+                <span class="ac-imp-boxic"><i class="ti ti-exclamation-mark"></i></span>
+                <div><b>Aguardando aprovação</b><small>{{ can_decide ? 'Certificados que pediram a sua aprovação.' : 'Certificados aguardando a aprovação de ' ~ (approver_name ?: 'o aprovador') ~ '.' }}</small></div>
+                <span class="ac-imp-count">{{ pending|length }} {{ pending|length == 1 ? 'pendente' : 'pendentes' }}</span>
+            </div>
+            <div class="ac-imp-scroll">
+                <table class="ac-imp-table">
+                    <thead><tr><th>Emitido para</th><th>Emitido por</th><th>Tipo</th><th>Status</th><th>Válido até</th><th>Pedido por</th><th class="act">Ações</th></tr></thead>
+                    <tbody>
+                        {% for it in pending %}
+                            <tr>
+                                <td class="subject"><a class="ac-imp-id" href="{{ it.url }}">{{ it.name }}</a></td>
+                                <td>{{ it.issuer ?: '—' }}</td>
+                                <td>{{ it.type ?: '—' }}</td>
+                                <td><span class="ac-tk-sit is-{{ it.status.tone == 'red' ? 'pink' : it.status.tone }}">{{ it.status.label }}</span></td>
+                                <td>{{ it.valid_to }}</td>
+                                <td>{{ it.requested_by ?: '—' }}<br><small class="ac-cert-muted">{{ it.requested_at }}</small></td>
+                                <td class="act">
+                                    <a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver o certificado"><i class="ti ti-eye"></i> Ver</a>
+                                    {% if can_decide %}
+                                        <form method="post" action="{{ action }}" class="ac-cert-inline">
+                                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                            <input type="hidden" name="id" value="{{ it.id }}">
+                                            <button class="ac-imp-btn is-sm is-ok" name="cert_action" value="approve" title="Aprovar"><i class="ti ti-check"></i> Aprovar</button>
+                                        </form>
+                                        <a class="ac-imp-btn is-sm is-no" href="{{ it.url }}#reprovar" title="Reprovar (pede o motivo)"><i class="ti ti-x"></i> Reprovar</a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% endif %}
+
+    {# --- Todos os certificados --- #}
+    <section class="ac-imp-box">
+        <div class="ac-imp-boxhead">
+            <span class="ac-imp-boxic"><i class="ti ti-certificate"></i></span>
+            <div><b>Todos os certificados</b><small>Aprovador: <b>{{ approver_name ?: 'não definido' }}</b>. Clique na linha para ver os dados e quem tem instalado.</small></div>
+            <span class="ac-imp-count" id="ac-cert-total">{{ items|length }}</span>
+        </div>
+        <div class="ac-imp-filters">
+            <label><span>Status</span><select data-filter="status"><option value="">Todos</option><option value="valid">Vigente</option><option value="soon">Vence em breve</option><option value="expired">Vencido</option></select></label>
+            <label><span>Tipo</span><select data-filter="type"><option value="">Todos</option>{% for t in types %}<option>{{ t }}</option>{% endfor %}</select></label>
+            <label><span>Aprovação</span><select data-filter="approval"><option value="">Todas</option>{% for key, a in approvals %}<option value="{{ key ?: 'none' }}">{{ a[0] }}</option>{% endfor %}</select></label>
+            <label class="ac-imp-search"><span>Buscar</span><input type="search" id="ac-cert-q" placeholder="Nome, emissor, usuário ou nº de série"></label>
+            <button type="button" class="ac-imp-btn" id="ac-cert-clear"><i class="ti ti-filter-off"></i> Limpar</button>
+        </div>
+        {% if items is empty %}
+            <div class="ac-ptasks-empty"><i class="ti ti-certificate"></i><b>Nenhum certificado ainda</b><span>Quando o agente Ativa Workspace enviar o inventário das máquinas, os certificados aparecem aqui.</span></div>
+        {% else %}
+            <div class="ac-imp-scroll">
+                <table class="ac-imp-table is-compact" id="ac-cert-table">
+                    <thead><tr>
+                        <th>Emitido para</th><th>Emitido por</th><th>Tipo</th><th>Status</th><th>Válido a partir de</th><th>Válido até</th>
+                        <th>Usuários</th><th class="num">Máquinas</th><th>Aprovação</th><th class="act"></th>
+                    </tr></thead>
+                    <tbody>
+                        {% for it in items %}
+                            <tr data-status="{{ it.status.key }}" data-type="{{ it.type }}" data-approval="{{ it.approval ?: 'none' }}" data-url="{{ it.url }}"
+                                data-q="{{ (it.name ~ ' ' ~ it.issuer ~ ' ' ~ it.serial ~ ' ' ~ it.users|join(' '))|lower }}">
+                                <td class="subject"><a class="ac-imp-id" href="{{ it.url }}">{{ it.name }}</a></td>
+                                <td>{{ it.issuer ?: '—' }}</td>
+                                <td>{{ it.type ?: '—' }}</td>
+                                <td><span class="ac-tk-sit is-{{ it.status.tone == 'red' ? 'pink' : it.status.tone }}">{{ it.status.label }}</span></td>
+                                <td>{{ it.valid_from }}</td>
+                                <td>{{ it.valid_to }}</td>
+                                <td class="ac-cert-users" title="{{ it.users|join(', ') }}">
+                                    {% if it.users is empty %}—{% else %}{{ it.users|slice(0, 2)|join(', ') }}{% if it.users_count > 2 %} <em>+{{ it.users_count - 2 }}</em>{% endif %}{% endif %}
+                                </td>
+                                <td class="num">{{ it.computers }}</td>
+                                <td>{% if it.approval %}<span class="ac-tk-sit is-{{ it.approval_tone == 'red' ? 'pink' : it.approval_tone }}">{{ it.approval_label }}</span>{% else %}<span class="ac-cert-muted">—</span>{% endif %}</td>
+                                <td class="act"><a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver"><i class="ti ti-eye"></i></a></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="ac-ptasks-empty" id="ac-cert-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outro filtro.</span></div>
+        {% endif %}
+    </section>
+
+    {% if can_config %}
+        <details class="ac-imp-box ac-cert-config">
+            <summary class="ac-imp-boxhead">
+                <span class="ac-imp-boxic"><i class="ti ti-settings"></i></span>
+                <div><b>Quem aprova os certificados</b><small>Hoje: {{ approver_name ?: 'ninguém' }}. Só administradores mudam.</small></div>
+            </summary>
+            <form method="post" action="{{ action }}" class="ac-cert-approver">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <div class="ac-pnew-glpi">{{ approver_html|raw }}</div>
+                <button class="ac-btn is-small" name="set_approver" value="1"><i class="ti ti-device-floppy"></i> Salvar</button>
+            </form>
+        </details>
+    {% endif %}
+</div>
+<script>
+    (function () {
+        var rows = Array.prototype.slice.call(document.querySelectorAll('#ac-cert-table tbody tr'));
+        var selects = Array.prototype.slice.call(document.querySelectorAll('.ac-cert [data-filter]'));
+        var q = document.getElementById('ac-cert-q');
+        var none = document.getElementById('ac-cert-none');
+        var total = document.getElementById('ac-cert-total');
+        rows.forEach(function (tr) {
+            tr.addEventListener('click', function (ev) {
+                if (ev.target.closest('a, button, input, select')) { return; }
+                window.location.href = tr.getAttribute('data-url');
+            });
+        });
+        function apply() {
+            var term = (q && q.value || '').trim().toLowerCase();
+            var shown = 0;
+            rows.forEach(function (r) {
+                var ok = selects.every(function (s) { return !s.value || r.getAttribute('data-' + s.getAttribute('data-filter')) === s.value; })
+                    && (!term || r.getAttribute('data-q').indexOf(term) !== -1);
+                r.hidden = !ok;
+                shown += ok ? 1 : 0;
+            });
+            if (none) { none.hidden = shown > 0 || !rows.length; }
+            if (total) { total.textContent = shown; }
+        }
+        selects.forEach(function (s) { s.addEventListener('change', apply); });
+        if (q) { q.addEventListener('input', apply); }
+        var clear = document.getElementById('ac-cert-clear');
+        if (clear) { clear.addEventListener('click', function () { selects.forEach(function (s) { s.value = ''; }); if (q) { q.value = ''; } apply(); }); }
+        // Cards do topo filtram pelo status
+        document.querySelectorAll('[data-quick]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                var st = document.querySelector('.ac-cert [data-filter="status"]');
+                if (st) { st.value = b.getAttribute('data-quick'); apply(); }
+            });
+        });
+        apply();
+    })();
+</script>

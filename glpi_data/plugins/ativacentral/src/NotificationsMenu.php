@@ -47,6 +47,7 @@ final class NotificationsMenu
             static fn () => self::projectsToClose($me),
             static fn () => self::ticketApprovals($me),
             static fn () => self::improvementsWaiting($me),
+            static fn () => self::certificatesToApprove($me),
             static fn () => self::lateTickets($me),
             static fn () => self::myTasksDue($me),
             static fn () => self::approvedTasks($me),
@@ -548,6 +549,26 @@ final class NotificationsMenu
             $items[] = self::item('imp:' . $r['id'] . ':' . $r['requested_at'], '#' . $r['number'] . ' ' . $r['name'], 'Melhoria nova · aguardando o gestor · ' . self::ago((string) $r['requested_at']), Improvements::approveUrl((int) $r['id']));
         }
         return ['key' => 'improvements', 'title' => 'Melhorias aguardando o gestor', 'icon' => 'ti-bulb', 'tone' => 'purple', 'count' => count($items), 'items' => $items, 'more' => Improvements::url() . '?tab=pending'];
+    }
+
+    /** Certificados aguardando a minha aprovacao (aprovador de certificados). */
+    private static function certificatesToApprove(int $me): ?array
+    {
+        global $DB;
+        if (!Certificates::canDecide($me) || !$DB->tableExists(Certificates::INFO)) {
+            return null;
+        }
+        $items = [];
+        foreach ($DB->request([
+            'SELECT'     => ['c.id', 'c.name', 'i.approval_requested_at', 'i.approval_requested_by'],
+            'FROM'       => Certificates::INFO . ' AS i',
+            'INNER JOIN' => ['glpi_certificates AS c' => ['ON' => ['i' => 'certificates_id', 'c' => 'id']]],
+            'WHERE'      => ['i.approval' => 'pending', 'c.is_deleted' => 0],
+            'ORDER'      => 'i.approval_requested_at DESC',
+        ]) as $r) {
+            $items[] = self::item('cert:' . $r['id'] . ':' . $r['approval_requested_at'], (string) $r['name'], 'Certificado · pedido por ' . TaskApproval::userName((int) $r['approval_requested_by']) . ' ' . self::ago((string) $r['approval_requested_at']), Certificates::url((int) $r['id']));
+        }
+        return ['key' => 'certificates', 'title' => 'Certificados para aprovar', 'icon' => 'ti-certificate', 'tone' => 'purple', 'count' => count($items), 'items' => $items, 'more' => Certificates::listUrl()];
     }
 
     /** Aprovacoes de chamado pedidas para mim. */

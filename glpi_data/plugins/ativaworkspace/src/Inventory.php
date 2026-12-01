@@ -52,6 +52,14 @@ final class Inventory
         } else {
             $DB->insert(self::TABLE, $row);
         }
+        // Certificados digitais da maquina vao para Parceiros > Certificados (Ativa Central).
+        if (isset($data['certificates']) && is_array($data['certificates']) && class_exists(\GlpiPlugin\Ativacentral\Certificates::class)) {
+            try {
+                \GlpiPlugin\Ativacentral\Certificates::syncFromInventory($computersId, $data['certificates']);
+            } catch (\Throwable $e) {
+                \Toolbox::logInFile('ativaworkspace', 'Falha ao gravar os certificados: ' . $e->getMessage() . "\n");
+            }
+        }
         return true;
     }
 

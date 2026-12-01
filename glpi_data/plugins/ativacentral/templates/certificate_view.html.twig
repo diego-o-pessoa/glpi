@@ -1,0 +1,157 @@
+{# Ficha do certificado: dados editaveis, aprovacao e aba Usuarios (no estilo da tela do projeto). #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew ac-pview ac-cert">
+    <a class="ac-pview-back" href="{{ back }}"><i class="ti ti-arrow-left"></i> Voltar para Certificados</a>
+
+    <div class="ac-panel ac-pview-hero">
+        <div class="ac-pview-hero-main">
+            <div class="ac-pview-badges">
+                <span class="ac-pview-tag is-{{ status.tone == 'red' ? 'red' : status.tone }}">{{ status.label }}</span>
+                {% if f_type %}<span class="ac-pview-tag is-state">{{ f_type }}</span>{% endif %}
+                {% if approval %}<span class="ac-pview-tag is-{{ approval_tone }}">{{ approval_label }}</span>{% endif %}
+            </div>
+            <h1 class="ac-title">{{ title }}</h1>
+            <div class="ac-pview-meta">
+                {% if f_issuer %}<span><i class="ti ti-building-bank"></i> {{ f_issuer }}</span>{% endif %}
+                <span><i class="ti ti-calendar"></i> {{ f_from ? f_from|date('d/m/Y') : '—' }} → {{ f_to ? f_to|date('d/m/Y') : '—' }}</span>
+                <span><i class="ti ti-users"></i> {{ people|length }} {{ people|length == 1 ? 'usuário' : 'usuários' }}</span>
+                <span><i class="ti ti-device-desktop"></i> {{ computers|length }} {{ computers|length == 1 ? 'máquina' : 'máquinas' }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="ac-pview-layout">
+        <nav class="ac-panel ac-pview-nav">
+            {% for t in tabs %}
+                <a href="{{ t.url }}" class="ac-pview-nav-item {{ t.active ? 'is-active' : '' }}">
+                    <i class="ti {{ t.icon }}"></i><span>{{ t.label }}</span>
+                    {% if t.count > 0 %}<b>{{ t.count }}</b>{% endif %}
+                </a>
+            {% endfor %}
+            <a href="{{ native_url }}" class="ac-pview-nav-item" title="Abrir o certificado na tela do GLPI"><i class="ti ti-external-link"></i><span>Tela do GLPI</span></a>
+        </nav>
+
+        <div class="ac-pview-content">
+            {% if tab == 'users' %}
+                <section class="ac-panel ac-ptasks">
+                    <div class="ac-ptasks-head">
+                        <div><h2 class="ac-pnew-title"><i class="ti ti-users"></i> Usuários com o certificado</h2>
+                        <small class="ac-cert-muted">Quem tem este certificado instalado, em qual máquina, e o setor. Atualizado a cada inventário do agente.</small></div>
+                    </div>
+                    {% if installs is empty %}
+                        <div class="ac-ptasks-empty"><i class="ti ti-users"></i><b>Ninguém encontrado</b><span>O agente ainda não achou este certificado instalado em nenhuma máquina.</span></div>
+                    {% else %}
+                        <div class="ac-cert-urow is-head"><span>Usuário</span><span>Setor</span><span>Computador</span><span>Conta no Windows</span><span>Visto em</span></div>
+                        {% for u in installs %}
+                            <div class="ac-cert-urow">
+                                <div class="ac-cert-uname"><span class="ac-ptask-av">{{ u.initials }}</span><b>{{ u.name }}</b></div>
+                                <span>{% if u.sector %}<span class="ac-ptask-type">{{ u.sector }}</span>{% else %}<span class="ac-cert-muted">—</span>{% endif %}</span>
+                                <span>{% if u.computer %}<a href="{{ u.computer_url }}"><i class="ti ti-device-desktop"></i> {{ u.computer }}</a>{% else %}—{% endif %}</span>
+                                <span class="ac-cert-muted">{{ u.account ?: 'Repositório da máquina' }}</span>
+                                <span class="ac-cert-muted">{{ u.last_seen }}</span>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                </section>
+            {% else %}
+                <div class="ac-cert-grid">
+                    <form method="post" action="{{ action }}" class="ac-panel ac-pnew-card ac-cert-form" autocomplete="off">
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                        <input type="hidden" name="id" value="{{ id }}">
+                        <input type="hidden" name="cert_action" value="save">
+                        {% set ro = not can_update %}
+                        <h2 class="ac-pnew-title"><i class="ti ti-certificate"></i> Dados do certificado</h2>
+                        <label class="ac-pnew-field"><span class="ac-pnew-label">Nome (emitido para) <b>*</b></span>
+                            <input type="text" name="name" value="{{ f_name }}" class="ac-pnew-input" required maxlength="255" {{ ro ? 'readonly' : '' }}></label>
+                        <div class="ac-pnew-dates">
+                            <label class="ac-pnew-field"><span class="ac-pnew-label">Fabricante (emitido por)</span>
+                                <input type="text" name="issuer" value="{{ f_issuer }}" class="ac-pnew-input" maxlength="255" {{ ro ? 'readonly' : '' }}></label>
+                            <label class="ac-pnew-field"><span class="ac-pnew-label">Tipo</span>
+                                <input type="text" name="type" value="{{ f_type }}" list="ac-cert-types" class="ac-pnew-input" maxlength="255" {{ ro ? 'readonly' : '' }}>
+                                <datalist id="ac-cert-types">{% for t in known_types %}<option value="{{ t }}">{% endfor %}</datalist></label>
+                        </div>
+                        <div class="ac-pnew-dates ac-cert-three">
+                            <label class="ac-pnew-field"><span class="ac-pnew-label">Válido a partir de</span>
+                                <input type="date" name="valid_from" value="{{ f_from }}" class="ac-pnew-input" {{ ro ? 'readonly' : '' }}></label>
+                            <label class="ac-pnew-field"><span class="ac-pnew-label">Válido até</span>
+                                <input type="date" name="valid_to" value="{{ f_to }}" class="ac-pnew-input" id="ac-cert-to" {{ ro ? 'readonly' : '' }}></label>
+                            <div class="ac-pnew-field"><span class="ac-pnew-label">Status</span>
+                                <div class="ac-cert-status is-{{ status.tone }}" id="ac-cert-status" title="Calculado pela data de validade"><i></i> {{ status.label }}</div></div>
+                        </div>
+                        <label class="ac-pnew-field"><span class="ac-pnew-label">Número de série</span>
+                            <input type="text" name="serial" value="{{ f_serial }}" class="ac-pnew-input ac-cert-mono" maxlength="255" {{ ro ? 'readonly' : '' }}></label>
+                        <div class="ac-pnew-dates">
+                            <div class="ac-pnew-field"><span class="ac-pnew-label">Nomes dos usuários</span>
+                                <div class="ac-cert-chips">{% for p in people %}<span class="ac-ptask-type"><i class="ti ti-user"></i> {{ p }}</span>{% else %}<span class="ac-cert-muted">—</span>{% endfor %}</div></div>
+                            <div class="ac-pnew-field"><span class="ac-pnew-label">Nome do computador</span>
+                                <div class="ac-cert-chips">{% for c in computers %}<span class="ac-ptask-type"><i class="ti ti-device-desktop"></i> {{ c }}</span>{% else %}<span class="ac-cert-muted">—</span>{% endfor %}</div></div>
+                        </div>
+                        <label class="ac-pnew-field"><span class="ac-pnew-label">Observações</span>
+                            <textarea name="comment" rows="2" class="ac-pnew-input" {{ ro ? 'readonly' : '' }}>{{ f_comment }}</textarea></label>
+                        {% if can_update %}
+                            <div class="ac-cert-foot"><button class="ac-btn is-primary"><i class="ti ti-device-floppy"></i> Salvar</button></div>
+                        {% endif %}
+                    </form>
+
+                    <div class="ac-cert-side">
+                        <section class="ac-panel ac-pnew-card" id="reprovar">
+                            <h2 class="ac-pnew-title"><i class="ti ti-thumb-up"></i> Aprovação</h2>
+                            {% if approval %}
+                                <div class="ac-cert-appr is-{{ approval_tone }}"><b>{{ approval_label }}</b>
+                                    {% if approval == 'pending' %}<small>Pedida por {{ approval_requested_by }} em {{ approval_requested_at }} · aprovador: {{ approver_name ?: '—' }}</small>
+                                    {% else %}<small>{{ approval_by }} em {{ approval_at }}</small>{% endif %}
+                                    {% if approval_comment %}<em>"{{ approval_comment }}"</em>{% endif %}
+                                </div>
+                            {% else %}
+                                <small class="ac-cert-muted">Ainda não analisado. Peça a aprovação de {{ approver_name ?: 'o aprovador' }}.</small>
+                            {% endif %}
+                            {% if can_decide %}
+                                <form method="post" action="{{ action }}" class="ac-cert-decide">
+                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                    <input type="hidden" name="id" value="{{ id }}">
+                                    <textarea name="comment" rows="2" class="ac-pnew-input" placeholder="Observação (obrigatória para reprovar)"></textarea>
+                                    <div class="ac-cert-btns">
+                                        <button class="ac-btn ac-impv-danger" name="cert_action" value="refuse"><i class="ti ti-thumb-down"></i> Reprovar</button>
+                                        <button class="ac-btn ac-impv-ok" name="cert_action" value="approve"><i class="ti ti-check"></i> Aprovar</button>
+                                    </div>
+                                </form>
+                            {% elseif can_update and approval != 'pending' %}
+                                <form method="post" action="{{ action }}" class="ac-cert-decide">
+                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                    <input type="hidden" name="id" value="{{ id }}">
+                                    <textarea name="comment" rows="2" class="ac-pnew-input" placeholder="Observação para o aprovador (opcional)"></textarea>
+                                    <button class="ac-btn is-primary ac-cert-full" name="cert_action" value="request"><i class="ti ti-send"></i> Pedir aprovação{{ approver_name ? ' a ' ~ approver_name : '' }}</button>
+                                </form>
+                            {% endif %}
+                        </section>
+                        <section class="ac-panel ac-pnew-card">
+                            <h2 class="ac-pnew-title"><i class="ti ti-info-circle"></i> Detalhes</h2>
+                            <div class="ac-cert-facts">
+                                <div><small>Chave privada</small><b>{{ has_key ? 'Instalada (A1)' : 'Não encontrada' }}</b></div>
+                                {% if first_seen %}<div><small>Encontrado em</small><b>{{ first_seen }}</b></div>{% endif %}
+                                {% if last_seen %}<div><small>Visto por último</small><b>{{ last_seen }}</b></div>{% endif %}
+                                {% if thumbprint %}<div class="is-wide"><small>Impressão digital (SHA-1)</small><b class="ac-cert-mono">{{ thumbprint }}</b></div>{% endif %}
+                            </div>
+                        </section>
+                    </div>
+                </div>
+                <script>
+                    (function () {
+                        // Status acompanha a data "Valido ate" enquanto edita
+                        var to = document.getElementById('ac-cert-to');
+                        var box = document.getElementById('ac-cert-status');
+                        if (!to || !box) { return; }
+                        to.addEventListener('change', function () {
+                            var d = to.value ? new Date(to.value + 'T23:59:59') : null;
+                            var now = new Date();
+                            var soon = new Date(now.getTime() + 30 * 86400000);
+                            var st = !d ? ['gray', 'Sem validade'] : (d < now ? ['red', 'Vencido'] : (d < soon ? ['orange', 'Vence em breve'] : ['green', 'Vigente']));
+                            box.className = 'ac-cert-status is-' + st[0];
+                            box.innerHTML = '<i></i> ' + st[1];
+                        });
+                    })();
+                </script>
+            {% endif %}
+        </div>
+    </div>
+</div>

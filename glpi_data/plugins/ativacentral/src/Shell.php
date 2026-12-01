@@ -324,6 +324,15 @@ final class Shell
                 return PartnersLists::contactsUrl() . ($id > 0 ? '?edit=' . $id : '?new=1');
             }
         }
+        // Certificados: lista e ficha novas (com aprovacao e aba Usuarios).
+        if (\Certificate::canView()) {
+            if (preg_match('#/front/certificate\.php$#i', $path) === 1) {
+                return Certificates::listUrl();
+            }
+            if (preg_match('#/front/certificate\.form\.php$#i', $path) === 1 && (int) ($_GET['id'] ?? 0) > 0) {
+                return Certificates::url((int) $_GET['id']);
+            }
+        }
         // Contratos: lista e ficha completa com abas (como Fornecedores).
         if (\Contract::canView()) {
             if (preg_match('#/front/contract\.php$#i', $path) === 1) {

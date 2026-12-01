@@ -124,7 +124,7 @@ final class Nav
                 'content' => ['supplier' => $supplier],
             ];
         }
-        foreach (['contact' => ['ac_contact', 'Contatos', 'ti ti-address-book', PartnersLists::contactsUrl()], 'contract' => ['ac_contract', 'Contratos', 'ti ti-file-certificate', PartnersLists::contractsUrl()], 'document' => ['ac_document', 'Documentos', 'ti ti-files', DocumentsLibrary::url()]] as $item => [$key, $title, $icon, $url]) {
+        foreach (['contact' => ['ac_contact', 'Contatos', 'ti ti-address-book', PartnersLists::contactsUrl()], 'contract' => ['ac_contract', 'Contratos', 'ti ti-file-certificate', PartnersLists::contractsUrl()], 'certificate' => ['ac_certificate', 'Certificados', 'ti ti-certificate', Certificates::listUrl()], 'document' => ['ac_document', 'Documentos', 'ti ti-files', DocumentsLibrary::url()]] as $item => [$key, $title, $icon, $url]) {
             if (!isset($menu['management']['content'][$item]['page'])) {
                 continue;
             }
