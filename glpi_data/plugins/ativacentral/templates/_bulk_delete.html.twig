@@ -28,10 +28,16 @@
             l.addEventListener('click', function (ev) {
                 ev.stopPropagation();
                 if (l.closest('a')) {
+                    // Dentro do link: cancela a navegacao (e o clique nativo) e marca depois,
+                    // senao o navegador desfaz a marcacao ao cancelar o clique.
                     ev.preventDefault();
                     var input = l.querySelector('input');
-                    input.checked = !input.checked;
-                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                    // Clique direto na caixa ja inverteu o valor antes deste handler
+                    var next = ev.target === input ? input.checked : !input.checked;
+                    setTimeout(function () {
+                        input.checked = next;
+                        input.dispatchEvent(new Event('change', { bubbles: true }));
+                    }, 0);
                 }
             });
         });
