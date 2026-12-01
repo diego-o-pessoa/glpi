@@ -221,7 +221,7 @@ final class TicketView
             'enable_richtext'   => true,
             'enable_fileupload' => true,
             'enable_images'     => true,
-            'rows'              => $improvement !== null ? 3 : 5,
+            'rows'              => 2,
             'display'           => false,
         ]);
         $data['solution_html'] = Html::textarea([

@@ -313,6 +313,19 @@
     (function () {
         var thread = document.getElementById('ac-tv-thread');
         if (thread) { thread.scrollTop = thread.scrollHeight; }
+        // Editor da resposta: comeca baixo e cresce com o texto (autoresize) ate um limite
+        function acGrow(ed) {
+            if (!ed || !ed.getElement || !ed.getElement().closest('#ac-tv-composer')) { return; }
+            try {
+                ed.options.set('min_height', 90);
+                ed.options.set('max_height', 240);
+                ed.execCommand('mceAutoResize');
+            } catch (e) {}
+        }
+        if (window.tinymce) {
+            tinymce.get().forEach(function (ed) { ed.initialized ? acGrow(ed) : ed.on('init', function () { acGrow(ed); }); });
+            tinymce.on('AddEditor', function (e) { e.editor.on('init', function () { acGrow(e.editor); }); });
+        }
         var hint = document.getElementById('ac-tv-mode-hint');
         var composer = document.getElementById('ac-tv-composer');
         document.querySelectorAll('.ac-tv-mode input').forEach(function (r) {
