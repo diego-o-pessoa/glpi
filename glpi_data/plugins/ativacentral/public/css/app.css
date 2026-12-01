@@ -4130,3 +4130,14 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-rfz-result.is-red { background: #fef2f2; color: #991b1b; }
 .ac-rfz-foot { display: flex; justify-content: space-between; gap: 8px; padding: 14px 22px; border-top: 1px solid #e9ecf4; background: #fafbfd; }
 .ac-tv-impbtns { display: flex; gap: 8px; flex-wrap: wrap; } .ac-tv-impbtns .ac-btn { border-radius: 999px; } .ac-tv-impno { color: #dc2626 !important; border-color: #fca5a5 !important; }
+
+/* Melhorias: pendentes sem fundo amarelo, botoes menores e "Ver" */
+.ac-imp-box.is-pending { background: var(--ac-surface, #fff); border-color: var(--ac-line); box-shadow: inset 4px 0 0 #f59e0b, var(--ac-shadow); }
+.ac-imp-box.is-pending .ac-imp-table th { background: #f8fafc; }
+.is-pending .ac-imp-count { background: #fef3c7; color: #92400e; }
+.ac-imp-btn.is-sm { height: 28px; padding: 0 10px; font-size: 12px; gap: 4px; }
+.ac-imp-btn.is-sm i { font-size: 14px; }
+.ac-imp-btn.is-sm.is-icon { width: 28px; padding: 0; }
+.ac-imp-btn.is-view { color: #1d4ed8; border-color: #bfdbfe; background: #eff6ff; }
+.ac-imp-btn.is-view:hover { background: #dbeafe; border-color: #93c5fd; }
+.ac-imp-table tbody tr { cursor: pointer; }

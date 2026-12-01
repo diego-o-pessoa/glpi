@@ -42,11 +42,10 @@
                                 <td>{{ it.requester ?: '—' }}</td>
                                 <td data-v="{{ it.created_raw }}">{{ it.created }}</td>
                                 <td class="act">
+                                    <a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver a melhoria"><i class="ti ti-eye"></i> Ver</a>
                                     {% if it.approve_url %}
-                                        <a class="ac-imp-btn is-ok" href="{{ it.approve_url }}"><i class="ti ti-check"></i> Aprovar</a>
-                                        <a class="ac-imp-btn is-no" href="{{ it.refuse_url }}"><i class="ti ti-x"></i> Rejeitar</a>
-                                    {% else %}
-                                        <a class="ac-imp-btn" href="{{ it.url }}"><i class="ti ti-eye"></i> Ver</a>
+                                        <a class="ac-imp-btn is-sm is-ok" href="{{ it.approve_url }}" title="Aprovar"><i class="ti ti-check"></i> Aprovar</a>
+                                        <a class="ac-imp-btn is-sm is-no" href="{{ it.refuse_url }}" title="Rejeitar"><i class="ti ti-x"></i> Rejeitar</a>
                                     {% endif %}
                                 </td>
                             </tr>
@@ -105,8 +104,9 @@
                                 <td>{{ it.start ?: '—' }}</td>
                                 <td>{{ it.end ?: '—' }}</td>
                                 <td class="act">
+                                    <a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver a melhoria"><i class="ti ti-eye"></i> Ver</a>
                                     {% if can_edit %}
-                                        <button type="button" class="ac-imp-btn is-icon" title="Editar" data-edit='{{ {id: it.id, number: it.number, subject: it.subject, hours: it.hours_raw, priority: it.priority, tool: it.tool, module: it.module, due: it.it_due_raw}|json_encode }}'><i class="ti ti-pencil"></i></button>
+                                        <button type="button" class="ac-imp-btn is-sm is-icon" title="Editar" data-edit='{{ {id: it.id, number: it.number, subject: it.subject, hours: it.hours_raw, priority: it.priority, tool: it.tool, module: it.module, due: it.it_due_raw}|json_encode }}'><i class="ti ti-pencil"></i></button>
                                     {% endif %}
                                 </td>
                             </tr>
@@ -129,7 +129,7 @@
             </summary>
             <div class="ac-imp-scroll">
                 <table class="ac-imp-table">
-                    <thead><tr><th># Melhoria</th><th>Assunto</th><th>Solicitante</th><th>Reprovada por</th><th>Motivo</th><th>Data inclusão</th></tr></thead>
+                    <thead><tr><th># Melhoria</th><th>Assunto</th><th>Solicitante</th><th>Reprovada por</th><th>Motivo</th><th>Data inclusão</th><th class="act"></th></tr></thead>
                     <tbody>
                         {% for it in refused %}
                             <tr>
@@ -139,6 +139,7 @@
                                 <td>{{ it.approver ?: '—' }}</td>
                                 <td class="subject">{{ it.comment ?: '—' }}</td>
                                 <td>{{ it.created }}</td>
+                                <td class="act"><a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver a melhoria"><i class="ti ti-eye"></i> Ver</a></td>
                             </tr>
                         {% endfor %}
                     </tbody>
@@ -174,6 +175,15 @@
 </div>
 <script>
     (function () {
+        // Clique em qualquer parte da linha abre a melhoria (menos botoes e links).
+        document.querySelectorAll('.ac-imp-table tbody tr').forEach(function (tr) {
+            var link = tr.querySelector('.ac-imp-id');
+            if (!link) { return; }
+            tr.addEventListener('click', function (ev) {
+                if (ev.target.closest('a, button, input, select')) { return; }
+                window.location.href = link.href;
+            });
+        });
         // Ordenar ao clicar no titulo da coluna.
         document.querySelectorAll('.ac-imp-table.is-sortable').forEach(function (table) {
             table.querySelectorAll('th[data-sort]').forEach(function (th) {
