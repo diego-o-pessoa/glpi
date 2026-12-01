@@ -4,13 +4,23 @@
     <div class="ac-tv-head">
         <a class="ac-tv-back" href="{{ back }}" title="Voltar para os chamados"><i class="ti ti-arrow-left"></i></a>
         <div class="ac-tv-headmain">
-            <div class="ac-tv-meta">
-                {% if improvement %}<b class="ac-tv-impnum"><i class="ti ti-bulb"></i> Melhoria #{{ improvement.number }}</b><span>Chamado #{{ id }}</span>{% else %}<b>#{{ id }}</b>{% endif %}
-                <span class="ac-tk-sit is-{{ sit_tone }}" title="Situação">{{ sit_label }}</span>
-                {% if status_key %}<span class="ac-tk-sit is-{{ status_tone }} is-outline" title="Status">{{ status_label }}</span>{% endif %}
-                <span class="ac-tk-prio is-p{{ priority }}">{{ priority_label }}</span>
+            {# Linha 1: identificacao; linha 2: titulo com situacao, status e prioridade. #}
+            <div class="ac-tv-eyebrow">
+                {% if improvement %}
+                    <span class="ac-tv-kind"><i class="ti ti-bulb"></i> Melhoria #{{ improvement.number }}</span>
+                    <span class="ac-tv-sep">·</span><span>Chamado #{{ id }}</span>
+                {% else %}
+                    <span>Chamado #{{ id }}</span>
+                {% endif %}
             </div>
-            <h1 class="ac-tv-title">{{ title }}</h1>
+            <div class="ac-tv-titlerow">
+                <h1 class="ac-tv-title">{{ title }}</h1>
+                <div class="ac-tv-badges">
+                    <span class="ac-tk-sit is-{{ sit_tone }}" title="Situação">{{ sit_label }}</span>
+                    {% if status_key %}<span class="ac-tk-sit is-{{ status_tone }} is-outline" title="Status">{{ status_label }}</span>{% endif %}
+                    <span class="ac-tk-prio is-p{{ priority }}" title="Prioridade"><i class="ti ti-flag-filled"></i> {{ priority_label }}</span>
+                </div>
+            </div>
         </div>
         <div class="ac-actions">
             {% if is_open %}
