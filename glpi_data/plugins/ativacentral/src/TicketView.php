@@ -476,6 +476,10 @@ final class TicketView
                 self::assignIfNobody($ticket, $me);
                 return 'Chamado finalizado.';
 
+            case 'improvement_details':
+                Improvements::updateDetails($id, $me, $post);
+                return 'Dados da melhoria salvos.';
+
             case 'reopen':
                 self::requireUpdate($ticket);
                 $ticket->update(['id' => $id, 'status' => Ticket::ASSIGNED]);

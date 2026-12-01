@@ -540,6 +540,30 @@ final class Improvements
         }
     }
 
+    /** Gestor aprovador (ou quem aprovou) pode ajustar a melhoria aprovada. */
+    public static function canEditApproved(int $ticketId, int $userId): bool
+    {
+        $row = self::row($ticketId);
+        if ($row['status'] !== 'approved' || $userId <= 0) {
+            return false;
+        }
+        return (int) $row['approver_id'] === $userId || in_array($userId, self::approvers($ticketId), true);
+    }
+
+    /** Ajuste pela tela do chamado: so ferramenta, modulo, horas e previsao (prioridade fica a do chamado). */
+    public static function updateDetails(int $ticketId, int $userId, array $input): void
+    {
+        if (!self::canEditApproved($ticketId, $userId)) {
+            throw new \InvalidArgumentException('Só o gestor aprovador pode alterar os dados da melhoria.');
+        }
+        $row = self::row($ticketId);
+        $input['priority'] = max(2, min(5, (int) $row['priority'] ?: 3));
+        $fields = self::validFields($input);
+        unset($fields['priority']);
+        self::save($ticketId, $fields);
+        Statuses::logEvent($ticketId, 'Dados da melhoria alterados por ' . TaskApproval::userName($userId));
+    }
+
     /** Gancho ITEM_UPDATE de Ticket: prioridade alterada no chamado vai para a melhoria. */
     public static function onTicketUpdate(Ticket $ticket): void
     {
@@ -643,6 +667,11 @@ final class Improvements
             'it_due'      => self::date((string) ($row['it_due_date'] ?? '')),
             'comment'     => (string) $row['comment'],
             'can_decide'  => self::canDecide($ticketId, $me),
+            // Gestor aprovador ajusta os dados da melhoria aprovada na propria tela do chamado
+            'can_edit'    => self::canEditApproved($ticketId, $me),
+            'hours_raw'   => $row['hours'] !== null ? (float) $row['hours'] : '',
+            'it_due_raw'  => (string) ($row['it_due_date'] ?? ''),
+            'tools'       => self::TOOLS,
             'approve_url' => self::approveUrl($ticketId),
             'list_url'    => self::url(),
         ];
