@@ -4270,3 +4270,8 @@ details.ac-imp-box > summary { cursor: pointer; }
 /* Aprovar melhoria: todos os campos iguais ao combo (sem a borda vermelha de obrigatorio do GLPI) */
 .ac-impv-form input.ac-pnew-input, .ac-impv-form select.ac-pnew-input, .ac-impv-form textarea.ac-pnew-input { border: 1px solid var(--ac-line) !important; border-radius: 10px !important; box-shadow: none; background: var(--ac-surface, #fff); }
 .ac-impv-form .ac-pnew-input:focus { border-color: var(--ac-blue) !important; box-shadow: 0 0 0 3px rgba(var(--ac-blue-rgb), 0.14); }
+/* Atendimento: Assumir e Adicionar atendente com a mesma altura, botao discreto */
+.ac-tv-card .ac-btn.ac-tv-full { height: 36px; min-height: 36px; padding: 0 14px; font-size: 13px; border-radius: 10px; background: rgba(var(--ac-blue-rgb), 0.08) !important; color: var(--ac-blue) !important; border: 1px solid rgba(var(--ac-blue-rgb), 0.25) !important; box-shadow: none !important; background-image: none !important; }
+.ac-tv-card .ac-btn.ac-tv-full:hover { background: rgba(var(--ac-blue-rgb), 0.14) !important; }
+.ac-tv-inline .ac-pnew-input { height: 36px; font-size: 13px; border-radius: 10px; }
+.ac-tv-inline .ac-btn { height: 36px; min-height: 36px; width: 36px; padding: 0; justify-content: center; border-radius: 10px; }
