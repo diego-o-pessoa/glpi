@@ -374,6 +374,28 @@ final class Projects
             }
         }
 
+        // Quem esta em alguma tarefa (inclusive o gerente) tambem aparece.
+        foreach ($DB->request([
+            'SELECT'     => ['t.projects_id', 'tt.itemtype', 'tt.items_id'],
+            'FROM'       => 'glpi_projecttaskteams AS tt',
+            'INNER JOIN' => ['glpi_projecttasks AS t' => ['ON' => ['tt' => 'projecttasks_id', 't' => 'id']]],
+            'WHERE'      => ['t.projects_id' => $projectIds, 't.is_deleted' => 0],
+        ]) as $row) {
+            $pid = (int) $row['projects_id'];
+            $type = (string) ($row['itemtype'] ?? '');
+            $iid = (int) ($row['items_id'] ?? 0);
+            if ($iid <= 0) {
+                continue;
+            }
+            if ($type === 'User') {
+                $userIds[$iid] = $iid;
+                $rawMembers[$pid]['U:' . $iid] = ['type' => 'User', 'id' => $iid];
+            } elseif ($type === 'Group') {
+                $groupIds[$iid] = $iid;
+                $rawMembers[$pid]['G:' . $iid] = ['type' => 'Group', 'id' => $iid];
+            }
+        }
+
         $userNames = self::userNames(array_values($userIds));
         $groupNames = self::groupNames(array_values($groupIds));
         $me = (int) Session::getLoginUserID();
