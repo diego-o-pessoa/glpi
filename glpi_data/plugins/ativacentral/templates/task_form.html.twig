@@ -39,17 +39,18 @@
         {% if is_new %}
             <section class="ac-panel ac-pnew-card">
                 <h2 class="ac-pnew-title"><i class="ti ti-template"></i> Começar a partir de um modelo</h2>
-                <div class="ac-tpl-grid">
-                    <button type="button" class="ac-tpl-card {{ template_id == 0 ? 'is-active' : '' }}" data-tpl="0">
+                {# Mesmo estilo dos modos do Novo projeto, mais compacto. #}
+                <div class="ac-tpl-grid is-compact">
+                    <button type="button" class="ac-tpl-card {{ template_id == 0 ? 'is-active' : '' }}" data-tpl="0" title="Preencha tudo do zero.">
+                        <span class="ac-tpl-check"><i class="ti ti-check"></i></span>
                         <span class="ac-tpl-icon"><i class="ti ti-file-plus"></i></span>
-                        <b>Em branco</b>
-                        <small>Preencha tudo do zero.</small>
+                        <span class="ac-tpl-text"><b>Em branco</b><small>Preencha tudo do zero.</small></span>
                     </button>
                     {% for tpl in templates %}
-                        <button type="button" class="ac-tpl-card {{ template_id == tpl.id ? 'is-active' : '' }}" data-tpl="{{ tpl.id }}">
+                        <button type="button" class="ac-tpl-card {{ template_id == tpl.id ? 'is-active' : '' }}" data-tpl="{{ tpl.id }}" title="{{ tpl.summary }}">
+                            <span class="ac-tpl-check"><i class="ti ti-check"></i></span>
                             <span class="ac-tpl-icon {{ tpl.is_phase ? 'is-phase' : '' }}"><i class="ti {{ tpl.is_phase ? 'ti-star' : 'ti-checkbox' }}"></i></span>
-                            <b>{{ tpl.name }}</b>
-                            <small>{{ tpl.is_phase ? 'Principal' : (tpl.type ?: 'Tarefa') }}{{ tpl.summary ? ' · ' ~ tpl.summary : '' }}</small>
+                            <span class="ac-tpl-text"><b>{{ tpl.name }}</b><small>{{ tpl.is_phase ? 'Principal' : (tpl.type ?: 'Tarefa') }}{{ tpl.summary ? ' · ' ~ tpl.summary : '' }}</small></span>
                         </button>
                     {% endfor %}
                 </div>
@@ -85,14 +86,15 @@
                     </select>
                 </label>
 
-                <label class="ac-pnew-field">
-                    <span class="ac-pnew-label">Nome <b>*</b></span>
-                    <input type="text" name="name" id="ac-task-name" value="{{ name }}" class="ac-pnew-input" required maxlength="255" placeholder="Ex.: Liberar acesso ao banco de dados">
-                </label>
-
-                <div class="ac-pnew-field" id="ac-type-field">
-                    <span class="ac-pnew-label">Tipo</span>
-                    <div class="ac-pnew-glpi">{{ type_html|raw }}</div>
+                <div class="ac-tform-row">
+                    <label class="ac-pnew-field">
+                        <span class="ac-pnew-label">Nome <b>*</b></span>
+                        <input type="text" name="name" id="ac-task-name" value="{{ name }}" class="ac-pnew-input" required maxlength="255" placeholder="Ex.: Liberar acesso ao banco de dados">
+                    </label>
+                    <div class="ac-pnew-field" id="ac-type-field">
+                        <span class="ac-pnew-label">Tipo</span>
+                        <div class="ac-pnew-glpi">{{ type_html|raw }}</div>
+                    </div>
                 </div>
 
                 <div class="ac-pnew-field">

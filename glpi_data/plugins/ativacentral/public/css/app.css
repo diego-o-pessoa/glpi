@@ -4200,3 +4200,18 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-tv-impgrid small { color: var(--ac-muted); font-size: 11px; font-weight: 700; }
 .ac-tv-impgrid b { color: var(--ac-ink); font-size: 13px; overflow-wrap: anywhere; }
 .ac-tv-impnote { display: flex; gap: 6px; padding: 8px 10px; border-radius: 10px; background: #f5f3ff; color: #5b21b6; font-size: 12.5px; }
+
+/* Nova tarefa: modelos compactos (estilo Novo projeto) e campos lado a lado */
+.ac-tpl-grid.is-compact { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.ac-tpl-grid.is-compact .ac-tpl-card { flex-direction: row; align-items: center; gap: 10px; padding: 10px 34px 10px 12px; border-width: 1.5px; border-radius: 12px; min-height: 0; }
+.ac-tpl-grid.is-compact .ac-tpl-icon { width: 34px; height: 34px; flex: none; font-size: 17px; }
+.ac-tpl-grid.is-compact .ac-tpl-card.is-active .ac-tpl-icon { background: var(--ac-blue); color: #fff; }
+.ac-tpl-text { display: flex; flex-direction: column; min-width: 0; }
+.ac-tpl-grid.is-compact .ac-tpl-card b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-tpl-grid.is-compact .ac-tpl-card small { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-tpl-check { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--ac-line); display: grid; place-items: center; color: transparent; font-size: 12px; transition: all .2s; }
+.ac-tpl-card.is-active .ac-tpl-check { background: var(--ac-blue); border-color: var(--ac-blue); color: #fff; }
+.ac-tpl-grid:not(.is-compact) .ac-tpl-check { display: none; }
+.ac-tform .ac-pnew-card { padding-top: 16px; padding-bottom: 16px; }
+.ac-tform-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 760px) { .ac-tform-row { grid-template-columns: 1fr; } }

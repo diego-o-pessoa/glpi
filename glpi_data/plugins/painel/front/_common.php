@@ -872,6 +872,10 @@ if (!function_exists('painel_project_detail')) {
             }
             $tasksRaw[$tid] = $t;
         }
+        // Criadas a mao no topo da principal (as do modelo na ordem dele).
+        if (class_exists(\GlpiPlugin\Ativacentral\TaskOrder::class)) {
+            $tasksRaw = \GlpiPlugin\Ativacentral\TaskOrder::sort($tasksRaw);
+        }
         // Etapa de encerramento (Finalizacao > Aceite e encerramento) sempre por ultimo.
         $closure = null;
         if (class_exists(\GlpiPlugin\Ativacentral\ProjectClosure::class)) {

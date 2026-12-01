@@ -50,6 +50,8 @@ final class ProjectTasksView
         ]) as $row) {
             $rows[(int) $row['id']] = $row;
         }
+        // Criadas a mao no topo (as do modelo na ordem dele).
+        $rows = TaskOrder::sort($rows);
         // Etapa de encerramento (obrigatoria) sempre por ultimo.
         $stage = array_flip(ProjectClosure::stageIds($projectId));
         foreach (array_keys($stage) as $stageId) {

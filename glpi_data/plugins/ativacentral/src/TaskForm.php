@@ -105,7 +105,7 @@ final class TaskForm
             ]),
             'content_html' => Html::textarea([
                 'name' => 'content', 'value' => (string) $value('content', $f['content'] ?? ''),
-                'enable_richtext' => true, 'enable_images' => false, 'rows' => 9, 'display' => false,
+                'enable_richtext' => true, 'enable_images' => false, 'rows' => $task === null ? 5 : 9, 'display' => false,
                 'editor_id' => 'ac_task_content',
             ]),
         ];
@@ -206,6 +206,8 @@ final class TaskForm
             if ($id <= 0) {
                 throw new \InvalidArgumentException('Não foi possível criar a tarefa. Confira os campos e tente de novo.');
             }
+            // Criada a mao: aparece no topo da principal (as do modelo seguem a ordem dele).
+            TaskOrder::markNew($id);
             $task->getFromDB($id);
         } else {
             $id = (int) $task->getID();
