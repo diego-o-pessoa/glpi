@@ -138,11 +138,19 @@
                                 <input type="hidden" name="ticket_action" value="improvement_details">
                                 <label><small>Ferramenta</small>
                                     <select name="tool" required>{% for t in imp.tools %}<option value="{{ t }}" {{ t == imp.tool ? 'selected' : '' }}>{{ t }}</option>{% endfor %}</select></label>
-                                <label><small>Módulo</small><input type="text" name="module" value="{{ imp.module }}" maxlength="100" required></label>
+                                <label><small>Módulo</small>
+                                    <select name="module" required>{% if imp.module not in imp.modules %}<option value="">Escolha…</option>{% endif %}{% for mo in imp.modules %}<option value="{{ mo }}" {{ mo == imp.module ? 'selected' : '' }}>{{ mo }}</option>{% endfor %}</select></label>
                                 <label><small>Horas estimadas</small><input type="number" name="hours" value="{{ imp.hours_raw }}" min="0.5" step="0.5" required></label>
                                 <label><small>Previsão T.I.</small><input type="date" name="it_due_date" value="{{ imp.it_due_raw }}"></label>
-                                <div><small>Responsável</small><b>{{ imp.techs ?: '—' }}</b></div>
+                                <label><small>Responsável</small>
+                                    <select name="tech_id" required>{% if not imp.tech_id %}<option value="">Escolha…</option>{% endif %}{% for t in imp.tech_options %}<option value="{{ t.id }}" {{ t.id == imp.tech_id ? 'selected' : '' }}>{{ t.name }}</option>{% endfor %}</select></label>
                                 <div><small>Solicitante</small><b>{{ imp.requester ?: '—' }}</b></div>
+                                <label><small>Tipo</small>
+                                    <select name="kind">{% for key, label in kinds %}<option value="{{ key }}" {{ key == 'improvement' ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>
+                                <label><small>Prioridade</small>
+                                    <select name="priority">{% for value, label in priorities %}<option value="{{ value }}" {{ value == priority or (priority > 5 and value == 5) or (priority < 2 and value == 2) ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>
+                                <label class="is-wide"><small>Categoria</small>
+                                    <select name="itilcategories_id"><option value="0">—</option>{% for dept, items in category_tree %}<optgroup label="{{ dept }}">{% for c in items %}<option value="{{ c.id }}" {{ c.id == categories_id ? 'selected' : '' }}>{{ c.name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
                                 <button type="submit" class="ac-tv-impsave" hidden><i class="ti ti-device-floppy"></i> Salvar alterações</button>
                             </form>
                         {% else %}
@@ -153,6 +161,8 @@
                             <div><small>Previsão T.I.</small><b>{{ imp.it_due ?: '—' }}</b></div>
                             <div><small>Responsável</small><b>{{ imp.techs ?: '—' }}</b></div>
                             <div><small>Solicitante</small><b>{{ imp.requester ?: '—' }}</b></div>
+                            <div><small>Prioridade</small><b>{{ priority_label }}</b></div>
+                            <div><small>Categoria</small><b>{{ category ?: '—' }}</b></div>
                         </div>
                         {% endif %}
                         {% if imp.comment %}<div class="ac-tv-impnote"><i class="ti ti-message-2"></i> {{ imp.comment }}</div>{% endif %}
@@ -160,6 +170,11 @@
                         <small class="ac-tv-hint"><b style="color:#b91c1c">Reprovada</b>{{ imp.approver ? ' por ' ~ imp.approver : '' }}{{ imp.comment ? ': ' ~ imp.comment : '' }}</small>
                     {% else %}
                         <small class="ac-tv-hint">Aguardando a aprovação do gestor{{ imp.approver ? ' (' ~ imp.approver ~ ')' : '' }}, que define horas, prioridade, ferramenta e módulo.</small>
+                        <div class="ac-tv-impgrid">
+                            <div><small>Solicitante</small><b>{{ imp.requester ?: '—' }}</b></div>
+                            <div><small>Prioridade</small><b>{{ priority_label }}</b></div>
+                            <div class="is-wide"><small>Categoria</small><b>{{ category ?: '—' }}</b></div>
+                        </div>
                         <div class="ac-tv-impbtns">
                             <a class="ac-btn is-small {{ imp.can_decide ? 'is-primary' : '' }}" href="{{ imp.approve_url }}"><i class="ti {{ imp.can_decide ? 'ti-check' : 'ti-bulb' }}"></i> {{ imp.can_decide ? 'Aprovar' : 'Abrir melhoria' }}</a>
                             {% if imp.can_decide or imp.can_change_type %}
@@ -169,6 +184,8 @@
                     {% endif %}
                 </section>
             {% endif %}
+            {# Na melhoria o responsavel fica no card da melhoria #}
+            {% if not improvement %}
             <section class="ac-panel ac-tv-card">
                 <h3><i class="ti ti-headset"></i> Atendimento</h3>
                 <div class="ac-tv-sitbox is-{{ sit_tone }}">
@@ -207,6 +224,7 @@
                     {% endif %}
                 {% endif %}
             </section>
+            {% endif %}
 
             {% if can_update and is_open %}
                 <section class="ac-panel ac-tv-card">
@@ -224,6 +242,8 @@
                 </section>
             {% endif %}
 
+            {# Na melhoria tipo, prioridade e categoria ficam no card da melhoria #}
+            {% if not improvement %}
             <section class="ac-panel ac-tv-card">
                 <h3><i class="ti ti-file-description"></i> Informações do chamado</h3>
                 <form method="post" action="{{ action }}" class="ac-tv-details" id="ac-tv-details">
@@ -256,6 +276,7 @@
                     
                 </form>
             </section>
+            {% endif %}
 
             {% if requester and not improvement %}
                 <section class="ac-panel ac-tv-card">

@@ -249,6 +249,17 @@ final class Improvements
         }
     }
 
+    /** @return list<int> ids dos atores do chamado (1 solicitante, 2 atendente) */
+    private static function actorIds(int $ticketId, int $type): array
+    {
+        global $DB;
+        $out = [];
+        foreach ($DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ticketId, 'type' => $type]]) as $r) {
+            $out[] = (int) $r['users_id'];
+        }
+        return $out;
+    }
+
     /** @return list<string> nomes dos atores do chamado (1 solicitante, 2 atendente) */
     private static function actorNames(int $ticketId, int $type): array
     {
@@ -399,6 +410,9 @@ final class Improvements
     /** Motivos rapidos da rejeicao. */
     /** Ferramentas que o gestor pode escolher (combo). */
     public const TOOLS = ['Protheus'];
+
+    /** Modulos que o gestor pode escolher (combo). */
+    public const MODULES = ['94 - Financeiro'];
 
     public const REFUSE_REASONS = [
         'priority' => 'Não é prioridade agora',
@@ -557,11 +571,39 @@ final class Improvements
             throw new \InvalidArgumentException('Só o gestor aprovador pode alterar os dados da melhoria.');
         }
         $row = self::row($ticketId);
-        $input['priority'] = max(2, min(5, (int) $row['priority'] ?: 3));
+        if (!isset($input['priority'])) {
+            $input['priority'] = max(2, min(5, (int) $row['priority'] ?: 3));
+        }
         $fields = self::validFields($input);
-        unset($fields['priority']);
         self::save($ticketId, $fields);
+        // Prioridade e categoria valem no chamado
+        $ticket = new Ticket();
+        if ($ticket->getFromDB($ticketId)) {
+            $upd = ['id' => $ticketId];
+            if ((int) $ticket->fields['priority'] !== (int) $fields['priority']) {
+                $upd['priority'] = (int) $fields['priority'];
+            }
+            if (isset($input['itilcategories_id']) && (int) $input['itilcategories_id'] !== (int) $ticket->fields['itilcategories_id']) {
+                $upd['itilcategories_id'] = max(0, (int) $input['itilcategories_id']);
+            }
+            if (count($upd) > 1) {
+                $ticket->update($upd);
+            }
+        }
+        // Responsavel: unico atendente do chamado
+        $tech = (int) ($input['tech_id'] ?? 0);
+        if ($tech > 0 && !in_array($tech, self::actorIds($ticketId, 2), true)) {
+            if (!in_array($tech, array_column(self::techOptions($ticketId), 'id'), true)) {
+                throw new \InvalidArgumentException('Escolha um responsável do T.I.');
+            }
+            self::setTech($ticketId, $tech);
+        }
         Statuses::logEvent($ticketId, 'Dados da melhoria alterados por ' . TaskApproval::userName($userId));
+        // Outro tipo: sai de Melhorias e vira chamado normal
+        $kind = (string) ($input['kind'] ?? 'improvement');
+        if ($kind !== 'improvement' && $kind !== '') {
+            self::convertTo($ticketId, $userId, $kind);
+        }
     }
 
     /** Gancho ITEM_UPDATE de Ticket: prioridade alterada no chamado vai para a melhoria. */
@@ -599,8 +641,8 @@ final class Improvements
         if ($tool === '') {
             throw new \InvalidArgumentException('Informe a ferramenta.');
         }
-        if ($module === '') {
-            throw new \InvalidArgumentException('Informe o módulo.');
+        if (!in_array($module, self::MODULES, true)) {
+            throw new \InvalidArgumentException('Escolha o módulo.');
         }
         $due = trim((string) ($input['it_due_date'] ?? ''));
         return [
@@ -672,6 +714,9 @@ final class Improvements
             'hours_raw'   => $row['hours'] !== null ? (float) $row['hours'] : '',
             'it_due_raw'  => (string) ($row['it_due_date'] ?? ''),
             'tools'       => self::TOOLS,
+            'modules'     => self::MODULES,
+            'tech_id'     => (int) (self::actorIds($ticketId, 2)[0] ?? 0),
+            'tech_options' => $row['status'] === 'approved' ? self::techOptions($ticketId) : [],
             'approve_url' => self::approveUrl($ticketId),
             'list_url'    => self::url(),
         ];
@@ -803,7 +848,7 @@ final class Improvements
             ],
             'priorities'  => TicketForm::PRIORITIES,
             'known_tools'   => self::TOOLS,
-            'known_modules' => $known['modules'],
+            'known_modules' => self::MODULES,
             'can_edit'    => Session::haveRight('ticket', UPDATE),
             'approvers_missing' => Managers::improvementApprovers() === [],
             'managers_url' => Managers::url(),

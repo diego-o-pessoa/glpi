@@ -105,7 +105,7 @@ $data = [
     'techs'       => Improvements::techOptions($id),
     'kinds'       => array_map(static fn (array $k): string => $k[0], GlpiPlugin\Ativacentral\Statuses::KINDS),
     'known_tools'   => Improvements::TOOLS,
-    'known_modules' => $known['modules'],
+    'known_modules' => Improvements::MODULES,
     'csrf'        => Session::getNewCSRFToken(),
     'action'      => Shell::url('/front/improvement.approve.php'),
     'embedded'    => $central,
