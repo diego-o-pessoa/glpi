@@ -4155,3 +4155,15 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-tv-badges .ac-tk-sit, .ac-tv-badges .ac-tk-prio { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 700; }
 .ac-tv-badges .ac-tk-prio i { font-size: 12px; }
 .ac-tv-head { align-items: center; }
+
+/* Melhorias aprovadas: tabela cabe na tela, sem rolar para o lado */
+.ac-imp-table.is-compact { table-layout: auto; font-size: 12.5px; }
+.ac-imp-table.is-compact th { white-space: normal; padding: 9px 7px; font-size: 10.5px; line-height: 1.25; vertical-align: bottom; }
+.ac-imp-table.is-compact td { padding: 9px 7px; white-space: normal; }
+.ac-imp-table.is-compact td:first-child, .ac-imp-table.is-compact th:first-child { padding-left: 14px; }
+.ac-imp-table.is-compact td.act, .ac-imp-table.is-compact th.act { padding-right: 14px; white-space: nowrap; }
+.ac-imp-table.is-compact td.subject { min-width: 140px; }
+.ac-imp-table.is-compact td[data-v], .ac-imp-table.is-compact .ac-tk-sit, .ac-imp-table.is-compact .ac-imp-prio { white-space: nowrap; }
+.ac-imp-table.is-compact .ac-tk-sit, .ac-imp-table.is-compact .ac-imp-prio { font-size: 11px; padding: 2px 8px; }
+.ac-imp-table.is-compact th[data-sort]::after { margin-left: 2px; }
+.ac-imp-table.is-compact .ac-imp-btn + .ac-imp-btn { margin-left: 4px; }

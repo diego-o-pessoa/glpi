@@ -79,7 +79,7 @@
             <div class="ac-ptasks-empty"><i class="ti ti-bulb"></i><b>Nenhuma melhoria aprovada ainda</b><span>Depois que o gestor aprova, ela aparece aqui.</span></div>
         {% else %}
             <div class="ac-imp-scroll">
-                <table class="ac-imp-table is-sortable" id="ac-imp-approved">
+                <table class="ac-imp-table is-sortable is-compact" id="ac-imp-approved">
                     <thead><tr>
                         <th data-sort="num"># Melhoria</th><th data-sort="text">Ferramenta</th><th data-sort="text">Módulo</th><th data-sort="num">Prioridade</th>
                         <th>Assunto</th><th data-sort="text">Solicitante</th><th data-sort="text">Responsável</th><th data-sort="text">Status</th>
@@ -104,7 +104,7 @@
                                 <td>{{ it.start ?: '—' }}</td>
                                 <td>{{ it.end ?: '—' }}</td>
                                 <td class="act">
-                                    <a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver a melhoria"><i class="ti ti-eye"></i> Ver</a>
+                                    <a class="ac-imp-btn is-sm is-view is-icon" href="{{ it.url }}" title="Ver a melhoria"><i class="ti ti-eye"></i></a>
                                     {% if can_edit %}
                                         <button type="button" class="ac-imp-btn is-sm is-icon" title="Editar" data-edit='{{ {id: it.id, number: it.number, subject: it.subject, hours: it.hours_raw, priority: it.priority, tool: it.tool, module: it.module, due: it.it_due_raw}|json_encode }}'><i class="ti ti-pencil"></i></button>
                                     {% endif %}
