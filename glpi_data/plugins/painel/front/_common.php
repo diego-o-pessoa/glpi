@@ -649,17 +649,9 @@ if (!function_exists('painel_user_projects_data')) {
             $rawMembers = [];
             foreach ($rows as $r) {
                 $pid = (int) $r['id'];
+                // So a equipe de verdade: gerente e grupo do gerente nao entram
+                // (o gerente aparece em "Gerente e prazos").
                 $rawMembers[$pid] = [];
-                if ((int) $r['users_id'] > 0) {
-                    $u = (int) $r['users_id'];
-                    $userIds[$u] = $u;
-                    $rawMembers[$pid]['U:' . $u] = ['type' => 'User', 'id' => $u];
-                }
-                if ((int) $r['groups_id'] > 0) {
-                    $g = (int) $r['groups_id'];
-                    $groupIds[$g] = $g;
-                    $rawMembers[$pid]['G:' . $g] = ['type' => 'Group', 'id' => $g];
-                }
             }
             foreach ($DB->request([
                 'SELECT' => ['projects_id', 'itemtype', 'items_id'],
