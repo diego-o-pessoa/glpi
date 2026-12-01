@@ -103,9 +103,9 @@
                                 <input type="date" name="it_due_date" value="{{ old.it_due_date ?? '' }}" class="ac-pnew-input"></label>
                         </div>
                         <div class="ac-impv-row2">
-                        <label class="ac-pnew-field"><span class="ac-pnew-label">Responsável pela melhoria *</span>
-                            <select name="tech_id" class="ac-pnew-input" required>
-                                <option value="">Escolha quem do T.I. vai fazer…</option>
+                        <label class="ac-pnew-field"><span class="ac-pnew-label">Responsável pela melhoria</span>
+                            <select name="tech_id" class="ac-pnew-input">
+                                <option value="">Definir depois (opcional)</option>
                                 {% for t in techs %}<option value="{{ t.id }}" {{ (old.tech_id ?? 0) == t.id ? 'selected' : '' }}>{{ t.name }}</option>{% endfor %}
                             </select></label>
                         <div class="ac-pnew-field">

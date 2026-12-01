@@ -143,7 +143,7 @@
                                 <label><small>Horas estimadas</small><input type="number" name="hours" value="{{ imp.hours_raw }}" min="0.5" step="0.5" required></label>
                                 <label><small>Previsão T.I.</small><input type="date" name="it_due_date" value="{{ imp.it_due_raw }}"></label>
                                 <label><small>Responsável</small>
-                                    <select name="tech_id" required>{% if not imp.tech_id %}<option value="">Escolha…</option>{% endif %}{% for t in imp.tech_options %}<option value="{{ t.id }}" {{ t.id == imp.tech_id ? 'selected' : '' }}>{{ t.name }}</option>{% endfor %}</select></label>
+                                    <select name="tech_id">{% if not imp.tech_id %}<option value="">—</option>{% endif %}{% for t in imp.tech_options %}<option value="{{ t.id }}" {{ t.id == imp.tech_id ? 'selected' : '' }}>{{ t.name }}</option>{% endfor %}</select></label>
                                 <div><small>Solicitante</small><b>{{ imp.requester ?: '—' }}</b></div>
                                 <label><small>Tipo</small>
                                     <select name="kind">{% for key, label in kinds %}<option value="{{ key }}" {{ key == 'improvement' ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>

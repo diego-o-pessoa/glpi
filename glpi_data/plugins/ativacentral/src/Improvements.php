@@ -377,8 +377,9 @@ final class Improvements
         }
         $fields = self::validFields($input);
         $tech = (int) ($input['tech_id'] ?? 0);
-        if ($tech <= 0 || !in_array($tech, array_column(self::techOptions($ticketId), 'id'), true)) {
-            throw new \InvalidArgumentException('Escolha o responsável pela melhoria.');
+        // Responsavel e opcional: se escolhido, precisa ser do T.I.
+        if ($tech > 0 && !in_array($tech, array_column(self::techOptions($ticketId), 'id'), true)) {
+            throw new \InvalidArgumentException('Escolha um responsável do T.I.');
         }
         $ticket = new Ticket();
         $ticket->getFromDB($ticketId);
@@ -400,9 +401,11 @@ final class Improvements
         } catch (\Throwable $e) {
             // segue
         }
-        self::setTech($ticketId, $tech);
+        if ($tech > 0) {
+            self::setTech($ticketId, $tech);
+        }
         self::dropOtherValidations($ticketId);
-        Statuses::logEvent($ticketId, 'Melhoria aprovada por ' . TaskApproval::userName($userId) . '; responsável: ' . TaskApproval::userName($tech));
+        Statuses::logEvent($ticketId, 'Melhoria aprovada por ' . TaskApproval::userName($userId) . ($tech > 0 ? '; responsável: ' . TaskApproval::userName($tech) : ''));
         self::notify($ticketId, 'approved');
     }
 

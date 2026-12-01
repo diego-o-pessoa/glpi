@@ -84,6 +84,10 @@ class TimelineUpdates
             // A aprovacao ja aparece pela validacao; aqui fica o responsavel.
             return [self::make('tech', '<span class="ac-tl-what">Responsável:</span> <b>' . self::e($m[2]) . '</b>', $date)];
         }
+        if (preg_match('/^Melhoria aprovada por (.+)$/u', $text)) {
+            // Sem responsavel: para o atendente a aprovacao ja aparece pela validacao
+            return $forUser ? [self::make('ok', '<span class="ac-tl-what">Sua melhoria foi</span> <span class="ac-tl-pill is-green">Aprovada</span>', $date)] : [];
+        }
         if (preg_match('/^Melhoria rejeitada por (.+)$/u', $text, $m)) {
             return $forUser ? [self::make('no', '<span class="ac-tl-what">Sua melhoria</span> <span class="ac-tl-pill is-red">não foi aprovada</span>', $date)] : [];
         }
