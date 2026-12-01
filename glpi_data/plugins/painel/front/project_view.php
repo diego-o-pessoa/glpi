@@ -598,10 +598,10 @@ $client_payload = painel_project_client_payload($project);
             <?php endif; ?>
 
             <div class="ac-modal-section">
-                <div class="ac-modal-label">Responsáveis e prazos</div>
+                <div class="ac-modal-label">Gerente e prazos</div>
                 <div class="drawer-meta-chips" style="margin-top: 0;">
                     <?php if ($project['owner_name'] !== ''): ?>
-                        <span class="drawer-chip"><i class="fa-solid fa-user-tie"></i> Dono: <?= htmlspecialchars($project['owner_name']) ?></span>
+                        <span class="drawer-chip"><i class="fa-solid fa-user-tie"></i> Gerente do projeto: <?= htmlspecialchars($project['owner_name']) ?></span>
                     <?php endif; ?>
                     <span class="drawer-chip"><i class="fa-regular fa-calendar"></i> Prazo: <?= htmlspecialchars($date_text) ?></span>
                     <?php if ($project['real_start_date'] !== '' || $project['real_end_date'] !== ''): ?>

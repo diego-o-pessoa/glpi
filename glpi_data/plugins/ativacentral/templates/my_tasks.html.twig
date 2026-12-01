@@ -5,7 +5,7 @@
         <div>
             <div class="ac-eyebrow">Ativa Central · Projetos</div>
             <h1 class="ac-title">Minhas tarefas</h1>
-            <div class="ac-subtitle">Tarefas dos projetos em que você está na equipe ou é o responsável.</div>
+            <div class="ac-subtitle">Tarefas dos projetos em que você está na equipe ou é o gerente do projeto.</div>
         </div>
         <div class="ac-actions">
             <a class="ac-btn" href="{{ back }}"><i class="ti ti-arrow-left"></i> Projetos</a>
@@ -15,7 +15,7 @@
     <div class="ac-panel ac-sup-list">
         <div class="ac-sup-toolbar ac-mt-toolbar">
             {% if managed_count > 0 %}
-                {# Visao: minhas tarefas (estou na equipe) ou dos projetos que sou responsavel. #}
+                {# Visao: minhas tarefas (estou na equipe) ou dos projetos em que sou o gerente. #}
                 <div class="ac-mt-scope">
                     <button type="button" data-scope="mine" class="is-active"><i class="ti ti-user-check"></i> Minhas tarefas</button>
                     <button type="button" data-scope="managed"><i class="ti ti-user-star"></i> Sou gerente do projeto <em>{{ managed_count }}</em></button>

@@ -194,7 +194,7 @@
                                     <span class="ac-ptask-av {{ m.type != 'User' ? 'is-group' : '' }}">{% if m.type == 'User' %}{{ m.initials }}{% else %}<i class="ti {{ m.icon }}"></i>{% endif %}</span>
                                     <div class="ac-pteam-main">
                                         <b>{{ m.name }}</b>
-                                        <small>{{ m.type_label }}{% if m.is_owner %} · Gestor do projeto{% endif %} · {{ m.tasks }} {{ m.tasks == 1 ? 'tarefa' : 'tarefas' }}</small>
+                                        <small>{{ m.type_label }}{% if m.is_owner %} · Gerente do projeto{% endif %} · {{ m.tasks }} {{ m.tasks == 1 ? 'tarefa' : 'tarefas' }}</small>
                                     </div>
                                     {% if team_can_edit %}
                                         <form method="post" action="{{ team_action }}" onsubmit="return confirm('Remover {{ m.name|e('js') }} da equipe do projeto?{{ m.tasks ? ' Ele continua nas tarefas em que já está.' : '' }}');">
