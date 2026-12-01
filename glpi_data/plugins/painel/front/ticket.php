@@ -286,6 +286,17 @@ foreach ($timeline as &$item) {
 }
 unset($item);
 
+// Atualizacoes (status, aprovacao, atendente) em linha do tempo compacta, com frases para o usuario
+if (class_exists(\GlpiPlugin\Ativacentral\TimelineUpdates::class)) {
+    foreach ($timeline as &$item) {
+        if ($item['type'] === 'Event') {
+            $item['update'] = \GlpiPlugin\Ativacentral\TimelineUpdates::fromEvent((string) $item['content'], (string) $item['author'], (string) $item['date'], true);
+        }
+    }
+    unset($item);
+    $timeline = \GlpiPlugin\Ativacentral\TimelineUpdates::group($timeline);
+}
+
 $is_open = $ticket_data['status'] != 5 && $ticket_data['status'] != 6 && $ticket_data['is_deleted'] == 0;
 
 // Departamento: grupo de quem abriu o chamado
@@ -317,6 +328,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
     <title>Chamado #<?=$ticket_id?> - Ativa Locação</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/2.47.0/tabler-icons.min.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
         html, body { min-height: 100vh; background-color: #F5F6F8; color: #1F2937; }
@@ -378,6 +390,23 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
 
         /* Conversa */
         .conversation { padding: 0 22px; }
+        /* Linha do tempo das atualizacoes (mesmo visual do Ativa Central) */
+        .ac-tl { display: flex; flex-direction: column; gap: 9px; margin: 14px 0 14px 50px; padding: 2px 0 2px 18px; border-left: 2px solid #E5E7EB; }
+        .ac-tl-ev, .ac-tl-more { position: relative; display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: 13px; color: #111827; }
+        .ac-tl-dot { position: absolute; left: -30px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #FFF; border: 2px solid #E5E7EB; color: #9CA3AF; font-size: 12px; }
+        .ac-tl-text { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+        .ac-tl-what { color: #4B5563; } .ac-tl-by, .ac-tl-arrow { color: #9CA3AF; }
+        .ac-tl-ev time { margin-left: auto; padding-left: 10px; color: #9CA3AF; font-size: 11.5px; white-space: nowrap; }
+        .ac-tl-pill { display: inline-flex; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #F3F4F6; color: #4B5563; }
+        .ac-tl-pill.is-blue { background: #DBEAFE; color: #1D4ED8; } .ac-tl-pill.is-cyan { background: #CFFAFE; color: #0E7490; }
+        .ac-tl-pill.is-orange { background: #FFEDD5; color: #C2410C; } .ac-tl-pill.is-purple { background: #EDE9FE; color: #6D28D9; }
+        .ac-tl-pill.is-pink { background: #FCE7F3; color: #BE185D; } .ac-tl-pill.is-green { background: #DCFCE7; color: #15803D; }
+        .ac-tl-pill.is-red { background: #FEE2E2; color: #B91C1C; }
+        .ac-tl-ev.is-status .ac-tl-dot { border-color: #93C5FD; color: #2563EB; } .ac-tl-ev.is-ok .ac-tl-dot { border-color: #86EFAC; color: #16A34A; }
+        .ac-tl-ev.is-no .ac-tl-dot { border-color: #FCA5A5; color: #DC2626; } .ac-tl-ev.is-tech .ac-tl-dot { border-color: #FCD34D; color: #B45309; }
+        .ac-tl-more { display: none; border: 0; background: none; padding: 0; font: inherit; font-size: 12.5px; font-weight: 700; color: #2563EB; cursor: pointer; }
+        .ac-tl.is-folded .ac-tl-more { display: flex; } .ac-tl.is-folded .ac-tl-ev.is-old { display: none; }
+        @media (max-width: 700px) { .ac-tl { margin-left: 12px; } }
         .msg-event { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 12px 0; border-bottom: 1px solid #F1F2F4; color: #6B7280; font-size: 13px; }
         .msg-event i { color: #3B82F6; }
         .msg-event span { font-weight: 600; color: #374151; }
@@ -531,6 +560,23 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             <div class="card-title">Conversa</div>
             <div class="conversation">
             <?php foreach($timeline as $item):
+                if ($item['type'] === 'Updates'):
+                    $hidden = (int) $item['hidden'];
+            ?>
+                <div class="ac-tl<?= $hidden ? ' is-folded' : '' ?>">
+                    <?php if ($hidden): ?><button type="button" class="ac-tl-more" onclick="this.parentNode.classList.remove('is-folded')"><span class="ac-tl-dot"><i class="ti ti-dots"></i></span> + <?= $hidden ?> <?= $hidden === 1 ? 'atualização anterior' : 'atualizações anteriores' ?></button><?php endif; ?>
+                    <?php foreach ($item['updates'] as $k => $u):
+                        $uts = strtotime((string) $u['date_raw']);
+                        $uwhen = date('Y-m-d', $uts) === date('Y-m-d') ? date('H:i', $uts) : date('d/m/Y H:i', $uts);
+                    ?>
+                        <div class="ac-tl-ev is-<?= htmlspecialchars($u['kind']) ?><?= $k < $hidden ? ' is-old' : '' ?>">
+                            <span class="ac-tl-dot"><i class="ti <?= htmlspecialchars($u['icon']) ?>"></i></span>
+                            <span class="ac-tl-text"><?= $u['html'] ?></span>
+                            <time title="<?= date('d/m/Y H:i', $uts) ?>"><?= $uwhen ?></time>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php continue; endif;
                 $ts = strtotime($item['date']);
                 $when = date('Y-m-d', $ts) === date('Y-m-d') ? date('H:i', $ts) : date('d/m/Y H:i', $ts);
                 if ($item['type'] === 'Event'):

@@ -4275,3 +4275,30 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-tv-card .ac-btn.ac-tv-full:hover { background: rgba(var(--ac-blue-rgb), 0.14) !important; }
 .ac-tv-inline .ac-pnew-input { height: 36px; font-size: 13px; border-radius: 10px; }
 .ac-tv-inline .ac-btn { height: 36px; min-height: 36px; width: 36px; padding: 0; justify-content: center; border-radius: 10px; }
+/* Linha do tempo das atualizacoes do chamado (status, aprovacao, atendente) */
+.ac-tl { align-self: stretch; display: flex; flex-direction: column; gap: 8px; margin: 2px 0 6px 50px; padding: 2px 0 2px 18px; border-left: 2px solid var(--ac-line); }
+.ac-tl-ev, .ac-tl-more { position: relative; display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: 12.5px; color: var(--ac-ink); }
+.ac-tl-dot { position: absolute; left: -30px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--ac-surface, #fff); border: 2px solid var(--ac-line); color: var(--ac-muted); font-size: 12px; }
+.ac-tl-text { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.ac-tl-text b { font-weight: 700; }
+.ac-tl-what { color: #475069; }
+.ac-tl-by { color: var(--ac-muted); }
+.ac-tl-arrow { color: var(--ac-muted); }
+.ac-tl-ev time { margin-left: auto; padding-left: 10px; color: var(--ac-muted); font-size: 11px; white-space: nowrap; }
+.ac-tl-pill { display: inline-flex; align-items: center; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--ac-track); color: #475069; }
+.ac-tl-pill.is-blue { background: #dbeafe; color: #1d4ed8; } .ac-tl-pill.is-cyan { background: #cffafe; color: #0e7490; }
+.ac-tl-pill.is-orange { background: #ffedd5; color: #c2410c; } .ac-tl-pill.is-purple { background: #ede9fe; color: #6d28d9; }
+.ac-tl-pill.is-pink { background: #fce7f3; color: #be185d; } .ac-tl-pill.is-green { background: #dcfce7; color: #15803d; }
+.ac-tl-pill.is-red { background: #fee2e2; color: #b91c1c; }
+.ac-tl-ev.is-status .ac-tl-dot { border-color: #93c5fd; color: #2563eb; }
+.ac-tl-ev.is-ok .ac-tl-dot { border-color: #86efac; color: #16a34a; }
+.ac-tl-ev.is-no .ac-tl-dot { border-color: #fca5a5; color: #dc2626; }
+.ac-tl-ev.is-ask .ac-tl-dot { border-color: #c4b5fd; color: #7c3aed; }
+.ac-tl-ev.is-tech .ac-tl-dot { border-color: #fcd34d; color: #b45309; }
+.ac-tl-ev.is-type .ac-tl-dot { border-color: #a5b4fc; color: #4f46e5; }
+.ac-tl-more { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; font-weight: 700; color: var(--ac-blue); cursor: pointer; }
+.ac-tl-more:hover { text-decoration: underline; }
+.ac-tl-more:not(.is-x) { display: none; }
+.ac-tl.is-folded .ac-tl-more { display: flex; }
+.ac-tl.is-folded .ac-tl-ev.is-old { display: none; }
+@media (max-width: 700px) { .ac-tl { margin-left: 12px; } .ac-tl-ev time { display: none; } }

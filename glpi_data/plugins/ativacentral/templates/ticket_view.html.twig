@@ -64,21 +64,17 @@
         <section class="ac-panel ac-tv-chat">
             <div class="ac-tv-thread" id="ac-tv-thread">
                 {% for m in timeline %}
-                    {% if m.type == 'Event' %}
-                        <div class="ac-tv-note"><i class="ti ti-info-circle"></i> <span><b>{{ m.author }}</b> · {{ m.html|raw }}</span><small>{{ m.date }}</small></div>
-                    {% elseif m.type == 'ValidationAsk' or m.type == 'ValidationAnswer' %}
-                        {% set tone = m.type == 'ValidationAsk' ? 'is-ask' : (m.approved ? 'is-ok' : 'is-no') %}
-                        <div class="ac-tv-note {{ tone }}">
-                            <i class="ti {{ m.type == 'ValidationAsk' ? 'ti-user-question' : (m.approved ? 'ti-circle-check' : 'ti-circle-x') }}"></i>
-                            <span>
-                                {% if m.type == 'ValidationAsk' %}
-                                    <b>{{ m.author }}</b> pediu aprovação{% if m.who and m.who != m.author %} para <b>{{ m.who }}</b>{% endif %}
-                                {% else %}
-                                    <b>{{ m.author }}</b> {{ m.approved ? 'aprovou' : 'recusou' }}
-                                {% endif %}
-                                {% if m.html %}<em>· {{ m.html|striptags|trim }}</em>{% endif %}
-                            </span>
-                            <small>{{ m.date }}</small>
+                    {% if m.type == 'Updates' %}
+                        {# Atualizacoes seguidas: linha do tempo fina; com muitas, so as ultimas aparecem #}
+                        <div class="ac-tl {{ m.hidden ? 'is-folded' : '' }}">
+                            {% if m.hidden %}<button type="button" class="ac-tl-more" onclick="this.parentNode.classList.remove('is-folded')"><span class="ac-tl-dot"><i class="ti ti-dots"></i></span> + {{ m.hidden }} {{ m.hidden == 1 ? 'atualização anterior' : 'atualizações anteriores' }}</button>{% endif %}
+                            {% for u in m.updates %}
+                                <div class="ac-tl-ev is-{{ u.kind }} {{ loop.index0 < m.hidden ? 'is-old' : '' }}" {% if u.title|default('') %}title="{{ u.title }}"{% endif %}>
+                                    <span class="ac-tl-dot"><i class="ti {{ u.icon }}"></i></span>
+                                    <span class="ac-tl-text">{{ u.html|raw }}</span>
+                                    <time>{{ u.date }}</time>
+                                </div>
+                            {% endfor %}
                         </div>
                     {% else %}
                         <div class="ac-tv-msg is-{{ m.side }} {{ m.private|default(false) ? 'is-private' : '' }} {{ m.type == 'ITILSolution' ? 'is-solution' : '' }} {{ m.type == 'TicketTask' ? 'is-task' : '' }}">

@@ -342,6 +342,7 @@ final class TicketView
 
         $names = [];
         $out = [];
+        $isImprovement = Improvements::isImprovement($id);
         foreach ($items as $it) {
             $uid = (int) $it['users_id'];
             $names[$uid] ??= $uid > 0 ? self::cleanName((string) getUserName($uid)) : 'Sistema';
@@ -359,8 +360,17 @@ final class TicketView
                 'date'      => Html::convDateTime($it['date_raw']),
                 'docs'      => $it['type'] === 'Ticket' ? ($docs['Ticket#' . $id] ?? []) : ($docs[$it['type'] . '#' . $it['item_id']] ?? []),
             ];
+            // Atualizacoes (status, aprovacao, atendente) viram linha do tempo compacta
+            $last = array_key_last($out);
+            if ($it['type'] === 'Event') {
+                $out[$last]['update'] = TimelineUpdates::fromEvent($content, $names[$uid], (string) $it['date_raw']);
+            } elseif ($it['type'] === 'ValidationAsk') {
+                $out[$last]['update'] = [TimelineUpdates::fromAsk($names[$uid], (string) $it['who'], (string) $it['date_raw'], trim(strip_tags($content)))];
+            } elseif ($it['type'] === 'ValidationAnswer') {
+                $out[$last]['update'] = [TimelineUpdates::fromAnswer($names[$uid], (bool) $it['approved'], (string) $it['date_raw'], trim(strip_tags($content)), $isImprovement)];
+            }
         }
-        return $out;
+        return TimelineUpdates::group($out);
     }
 
     /**
