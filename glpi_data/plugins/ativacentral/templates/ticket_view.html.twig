@@ -233,7 +233,7 @@
                             {% endfor %}
                         </select>
                     </label>
-                    {% if can_update %}<small class="ac-tv-autosave" id="ac-tv-autosave"><i class="ti ti-cloud-check"></i> Salva sozinho ao mudar</small>{% endif %}
+                    
                 </form>
             </section>
 
@@ -317,10 +317,10 @@
         // Informacoes do chamado: salva ao mudar qualquer campo
         var details = document.getElementById('ac-tv-details');
         var saved = document.getElementById('ac-tv-autosave');
-        if (details && saved) {
+        if (details) {
             details.querySelectorAll('select').forEach(function (sel) {
                 sel.addEventListener('change', function () {
-                    saved.innerHTML = '<i class="ti ti-loader-2"></i> Salvando...';
+                    details.style.opacity = '.6';
                     details.querySelectorAll('select').forEach(function (x) { x.style.pointerEvents = 'none'; });
                     details.submit();
                 });
