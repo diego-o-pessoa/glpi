@@ -433,7 +433,24 @@ if ((Test-Path -LiteralPath $UnifiedInstaller) -and -not $AllowOverwrite) {
 }
 $Bootstrap.client_version = $ClientVersion
 
+# Versao escrita no codigo-fonte (constante *_VERSION) para conferir o exe compilado.
+function Get-SourceVersion([string]$SourceFile, [string]$Constant) {
+    $Match = Select-String -LiteralPath $SourceFile -Pattern ('^' + $Constant + ' = "(\d+\.\d+\.\d+)"') | Select-Object -First 1
+    if (-not $Match) { throw "Versao ($Constant) nao encontrada em $SourceFile." }
+    return $Match.Matches[0].Groups[1].Value
+}
+
+# Exe compilado diferente do codigo = pacote com componente velho (visto em campo:
+# Workspace 1.8.17 dentro do 1.9.13). Para o build em vez de distribuir.
+function Assert-CompiledVersion([string]$Name, [string]$Compiled, [string]$SourceFile, [string]$Constant) {
+    $Expected = Get-SourceVersion $SourceFile $Constant
+    if ($Compiled -ne $Expected) {
+        throw "$Name compilado e $Compiled, mas o codigo em $SourceFile e $Expected. Rode 'git pull origin main' em C:\Github\glpi, apague a pasta client\dist do componente e gere de novo."
+    }
+}
+
 Write-Host "Compilando o servico AtivaUnifiedUpdater.exe..."
+Remove-Item -LiteralPath $UnifiedUpdaterExe -Force -ErrorAction SilentlyContinue
 & $UnifiedUpdaterBuildScript -Python $PythonExecutable
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $UnifiedUpdaterExe)) {
     throw "Falha ao compilar o servico Ativa Unified Updater."
@@ -443,8 +460,10 @@ $UnifiedUpdaterVersion = if ($UnifiedUpdaterVersion) { $UnifiedUpdaterVersion.To
 if ($UnifiedUpdaterVersion -notmatch '^\d+\.\d+\.\d+$') {
     throw "Nao foi possivel identificar a versao do servico Ativa Unified Updater compilado."
 }
+Assert-CompiledVersion "Ativa Unified Updater" $UnifiedUpdaterVersion (Join-Path $UpdaterPluginRoot "client\unified_updater_service.py") "UPDATER_VERSION"
 
 Write-Host "Compilando o servico AtivaGuardian.exe..."
+Remove-Item -LiteralPath $GuardianExe -Force -ErrorAction SilentlyContinue
 & $GuardianBuildScript -Python $PythonExecutable
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $GuardianExe)) {
     throw "Falha ao compilar o servico Ativa Guardian."
@@ -454,9 +473,11 @@ $GuardianVersion = if ($GuardianVersion) { $GuardianVersion.ToString().Trim() } 
 if ($GuardianVersion -notmatch '^\d+\.\d+\.\d+$') {
     throw "Nao foi possivel identificar a versao do servico Ativa Guardian compilado."
 }
+Assert-CompiledVersion "Ativa Guardian" $GuardianVersion (Join-Path $GuardianPluginRoot "client\ativa_guardian_service.py") "GUARDIAN_VERSION"
 
 # Ativa Workspace e parte obrigatoria do instalador unificado.
 Write-Host "Compilando o servico AtivaWorkspace.exe..."
+Remove-Item -LiteralPath $WorkspaceExe -Force -ErrorAction SilentlyContinue
 & $WorkspaceBuildScript -Python $PythonExecutable
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $WorkspaceExe)) {
     throw "Falha ao compilar o servico Ativa Workspace."
@@ -466,6 +487,7 @@ $WorkspaceVersion = if ($WorkspaceVersion) { $WorkspaceVersion.ToString().Trim()
 if ($WorkspaceVersion -notmatch '^\d+\.\d+\.\d+$') {
     throw "Nao foi possivel identificar a versao do servico Ativa Workspace compilado."
 }
+Assert-CompiledVersion "Ativa Workspace" $WorkspaceVersion (Join-Path $WorkspacePluginRoot "client\ativa_workspace_service.py") "WORKSPACE_AGENT_VERSION"
 
 # Assinatura dos executaveis que vao dentro do instalador (antes de empacotar).
 if ($script:SigningEnabled) {
