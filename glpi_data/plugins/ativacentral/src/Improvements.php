@@ -173,7 +173,7 @@ final class Improvements
      */
     private static function notify(int $ticketId, string $kind): void
     {
-        global $CFG_GLPI;
+        global $CFG_GLPI, $DB;
         try {
             if (empty($CFG_GLPI['use_notifications']) || empty($CFG_GLPI['notifications_mailing'])) {
                 return;
@@ -221,6 +221,16 @@ final class Improvements
                             'Foi aberta uma nova melhoria. Ela aguarda a aprovação de <b>' . $e($gestor ?: 'um gestor (nenhum cadastrado em Gestores)') . '</b>. Se ele não vir, use o botão <b>Lembrar o gestor</b> na tela da melhoria.',
                             'Abrir melhoria', ['Gestor' => $e($gestor ?: '—')]);
                     }
+                    break;
+                case 'refused_requester':
+                    $req = [];
+                    foreach ($DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ticketId, 'type' => 1]]) as $r) {
+                        $req[] = (int) $r['users_id'];
+                    }
+                    $req = array_values(array_diff($req, [(int) $row['approver_id']]));
+                    $send($req, 'Sua solicitação de melhoria não foi aprovada: ' . $subject, 'Melhoria não aprovada',
+                        '<b>' . $e(TaskApproval::userName((int) $row['approver_id'])) . '</b> analisou a sua solicitação de melhoria e ela não foi aprovada. O chamado foi encerrado.',
+                        'Ver o chamado', ['Motivo' => nl2br($e($row['comment']))]);
                     break;
                 case 'approved':
                 case 'refused':
@@ -381,7 +391,22 @@ final class Improvements
     }
 
     /** @throws \InvalidArgumentException */
-    public static function refuse(int $ticketId, int $userId, string $reason): void
+    /** Motivos rapidos da rejeicao. */
+    public const REFUSE_REASONS = [
+        'priority' => 'Não é prioridade agora',
+        'exists'   => 'Já existe no sistema',
+        'scope'    => 'Fora do escopo do T.I.',
+        'cost'     => 'Custo alto',
+        'other'    => 'Outro',
+    ];
+
+    /**
+     * Gestor rejeita: fica em "Reprovadas" com o motivo, o chamado e encerrado
+     * (com a explicacao visivel ao solicitante) e o T.I. e avisado.
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function refuse(int $ticketId, int $userId, string $reason, string $code = 'other', bool $notifyRequester = true): void
     {
         $validationId = self::validationFor($ticketId, $userId);
         if ($validationId === null) {
@@ -389,13 +414,50 @@ final class Improvements
         }
         $reason = trim(strip_tags($reason));
         if (mb_strlen($reason) < 3) {
-            throw new \InvalidArgumentException('Diga o motivo da reprovação.');
+            throw new \InvalidArgumentException('Explique ao solicitante por que a melhoria foi rejeitada.');
         }
-        (new TicketValidation())->update(['id' => $validationId, 'status' => TicketValidation::REFUSED, 'comment_validation' => $reason]);
-        self::save($ticketId, ['status' => 'refused', 'approver_id' => $userId, 'decided_at' => date('Y-m-d H:i:s'), 'comment' => mb_substr($reason, 0, 2000)]);
+        $label = self::REFUSE_REASONS[$code] ?? self::REFUSE_REASONS['other'];
+        $full = ($code !== 'other' ? $label . ': ' : '') . $reason;
+        (new TicketValidation())->update(['id' => $validationId, 'status' => TicketValidation::REFUSED, 'comment_validation' => $full]);
+        self::save($ticketId, ['status' => 'refused', 'approver_id' => $userId, 'decided_at' => date('Y-m-d H:i:s'), 'comment' => mb_substr($full, 0, 2000)]);
         self::dropOtherValidations($ticketId);
-        Statuses::logEvent($ticketId, 'Melhoria reprovada por ' . TaskApproval::userName($userId));
+        Statuses::logEvent($ticketId, 'Melhoria rejeitada por ' . TaskApproval::userName($userId));
+        // Explicacao na conversa (o solicitante ve) e chamado encerrado.
+        try {
+            (new \ITILFollowup())->add([
+                'itemtype' => 'Ticket', 'items_id' => $ticketId, 'is_private' => 0,
+                'content'  => '<p><b>Melhoria não aprovada</b> (' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . ').</p><p>' . nl2br(htmlspecialchars($reason, ENT_QUOTES, 'UTF-8')) . '</p>',
+                '_disablenotif' => true,
+            ]);
+            $ticket = new Ticket();
+            if ($ticket->getFromDB($ticketId)) {
+                \PendingReason_Item::deleteForItem($ticket);
+                $ticket->update(['id' => $ticketId, 'status' => Ticket::CLOSED, '_disablenotif' => true]);
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Falha ao encerrar a melhoria rejeitada #' . $ticketId . ': ' . $e->getMessage() . "\n");
+        }
         self::notify($ticketId, 'refused');
+        if ($notifyRequester) {
+            self::notify($ticketId, 'refused_requester');
+        }
+    }
+
+    /** Observacao interna (so o T.I. ve) ao mudar o tipo. */
+    public static function privateNote(int $ticketId, string $note): void
+    {
+        $note = trim(strip_tags($note));
+        if ($note === '') {
+            return;
+        }
+        try {
+            (new \ITILFollowup())->add([
+                'itemtype' => 'Ticket', 'items_id' => $ticketId, 'is_private' => 1,
+                'content'  => '<p>' . nl2br(htmlspecialchars($note, ENT_QUOTES, 'UTF-8')) . '</p>', '_disablenotif' => true,
+            ]);
+        } catch (\Throwable $e) {
+            // a mudanca de tipo ja foi feita
+        }
     }
 
     /** Decidida por um gestor: os pedidos dos outros gestores saem. */

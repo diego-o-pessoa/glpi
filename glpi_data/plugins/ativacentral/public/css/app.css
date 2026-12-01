@@ -4083,3 +4083,50 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-imp-btn.is-no:hover { background: #fef2f2; }
 .ac-imp-btn.is-icon { width: 32px; padding: 0; justify-content: center; }
 .ac-imp-btn + .ac-imp-btn { margin-left: 6px; }
+
+/* Janela "Reprovar melhoria" */
+.ac-impv-blue { background: #1d4ed8 !important; border-color: #1d4ed8 !important; color: #fff !important; }
+.ac-impv-blue:hover { background: #1e40af !important; }
+.ac-impv-red { background: #dc2626 !important; border-color: #dc2626 !important; color: #fff !important; }
+.ac-impv-red:hover { background: #b91c1c !important; }
+.ac-rfz { border: 0; padding: 0; width: min(620px, 94vw); border-radius: 20px; box-shadow: 0 30px 70px -25px rgba(15, 23, 42, .5); font-family: inherit; color: #1a2340; }
+.ac-rfz::backdrop { background: rgba(15, 23, 42, .4); }
+.ac-rfz form { margin: 0; }
+.ac-rfz .ac-btn { border-radius: 999px; }
+.ac-rfz [hidden] { display: none !important; }
+.ac-rfz-head { display: flex; align-items: center; gap: 12px; padding: 18px 22px; border-bottom: 1px solid #e9ecf4; }
+.ac-rfz-head > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ac-rfz-head b { font-size: 16px; }
+.ac-rfz-head small { color: #7a85a3; font-size: 12.5px; }
+.ac-rfz-ic { width: 36px; height: 36px; border-radius: 50%; background: #fee2e2; color: #dc2626; display: grid; place-items: center; font-size: 18px; flex: none; }
+.ac-rfz-x { border: 0; background: none; color: #7a85a3; font-size: 20px; cursor: pointer; }
+.ac-rfz-body { padding: 18px 22px; display: flex; flex-direction: column; gap: 12px; max-height: 70vh; overflow: auto; }
+.ac-rfz-q { font-size: 13.5px; font-weight: 700; }
+.ac-rfz-opt { display: flex; gap: 12px; padding: 14px; border-radius: 14px; border: 1.5px solid #e9ecf4; cursor: pointer; transition: border-color .15s, background .15s; }
+.ac-rfz-opt > input { position: absolute; opacity: 0; pointer-events: none; }
+.ac-rfz-opt > div { flex: 1; min-width: 0; }
+.ac-rfz-opt b { display: block; font-size: 14px; }
+.ac-rfz-opt small { color: #7a85a3; font-size: 12.5px; }
+.ac-rfz-r { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #cbd5e1; flex: none; margin-top: 2px; transition: border .15s; }
+.ac-rfz-opt.is-on { border-color: #93c5fd; background: #eff6ff; }
+.ac-rfz-opt.is-on .ac-rfz-r { border: 6px solid #1d4ed8; }
+.ac-rfz-opt.is-red.is-on { border-color: #fca5a5; background: #fef2f2; }
+.ac-rfz-opt.is-red.is-on .ac-rfz-r { border-color: #dc2626; }
+.ac-rfz-sub { display: none; margin-top: 10px; flex-direction: column; gap: 8px; cursor: default; }
+.ac-rfz-opt.is-on .ac-rfz-sub { display: flex; }
+.ac-rfz-lbl { font-size: 12px; font-weight: 700; }
+.ac-rfz-lbl em { font-style: normal; color: #b91c1c; }
+.ac-rfz-lbl i { font-style: normal; font-weight: 500; color: #7a85a3; }
+.ac-rfz-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.ac-rfz-chips input { position: absolute; opacity: 0; pointer-events: none; }
+.ac-rfz-chips label { padding: 6px 14px; border-radius: 999px; border: 1.5px solid #e9ecf4; background: #fff; font-size: 12.5px; font-weight: 700; color: #7a85a3; cursor: pointer; margin: 0; }
+.ac-rfz-chips input:checked + label { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.ac-rfz-chips.is-red input:checked + label { background: #dc2626; border-color: #dc2626; }
+.ac-rfz-chips input:focus-visible + label { outline: 2px solid #2563eb; outline-offset: 2px; }
+.ac-rfz textarea.ac-pnew-input { border-radius: 12px; min-height: 0; resize: vertical; background: #fff; }
+.ac-rfz-check { display: flex; gap: 8px; align-items: center; font-size: 13px; cursor: pointer; margin: 0; }
+.ac-rfz-result { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; }
+.ac-rfz-result.is-blue { background: #eff6ff; color: #1e40af; }
+.ac-rfz-result.is-red { background: #fef2f2; color: #991b1b; }
+.ac-rfz-foot { display: flex; justify-content: space-between; gap: 8px; padding: 14px 22px; border-top: 1px solid #e9ecf4; background: #fafbfd; }
+.ac-tv-impbtns { display: flex; gap: 8px; flex-wrap: wrap; } .ac-tv-impbtns .ac-btn { border-radius: 999px; } .ac-tv-impno { color: #dc2626 !important; border-color: #fca5a5 !important; }

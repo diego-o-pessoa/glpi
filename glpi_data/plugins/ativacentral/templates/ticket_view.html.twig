@@ -228,7 +228,12 @@
                         <small class="ac-tv-hint"><b style="color:#b91c1c">Reprovada</b>{{ imp.approver ? ' por ' ~ imp.approver : '' }}{{ imp.comment ? ': ' ~ imp.comment : '' }}</small>
                     {% else %}
                         <small class="ac-tv-hint">Aguardando a aprovação do gestor{{ imp.approver ? ' (' ~ imp.approver ~ ')' : '' }}, que define horas, prioridade, ferramenta e módulo.</small>
-                        <a class="ac-btn is-small {{ imp.can_decide ? 'is-primary' : '' }}" href="{{ imp.approve_url }}"><i class="ti {{ imp.can_decide ? 'ti-thumb-up' : 'ti-bulb' }}"></i> {{ imp.can_decide ? 'Aprovar melhoria' : 'Abrir melhoria' }}</a>
+                        <div class="ac-tv-impbtns">
+                            <a class="ac-btn is-small {{ imp.can_decide ? 'is-primary' : '' }}" href="{{ imp.approve_url }}"><i class="ti {{ imp.can_decide ? 'ti-check' : 'ti-bulb' }}"></i> {{ imp.can_decide ? 'Aprovar' : 'Abrir melhoria' }}</a>
+                            {% if imp.can_decide or imp.can_change_type %}
+                                <a class="ac-btn is-small ac-tv-impno" href="{{ imp.approve_url }}&refuse=1"><i class="ti ti-thumb-down"></i> Reprovar</a>
+                            {% endif %}
+                        </div>
                     {% endif %}
                 </section>
             {% endif %}

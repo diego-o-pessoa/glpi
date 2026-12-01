@@ -35,6 +35,12 @@
                 </form>
             {% endif %}
             {% if ticket_url %}<a class="ac-btn" href="{{ ticket_url }}"><i class="ti ti-messages"></i> Conversa</a>{% endif %}
+            {% if imp.status == 'pending' and (can_decide or imp.can_change_type) %}
+                <button type="button" class="ac-btn ac-impv-danger" data-refuse-open><i class="ti ti-thumb-down"></i> Reprovar</button>
+            {% endif %}
+            {% if can_decide and imp.status == 'pending' %}
+                <button type="button" class="ac-btn ac-impv-blue" id="ac-impv-go-approve"><i class="ti ti-check"></i> Aprovar</button>
+            {% endif %}
         </div>
     </div>
 
@@ -99,18 +105,8 @@
                         <datalist id="ac-impv-tools">{% for t in known_tools %}<option value="{{ t }}">{% endfor %}</datalist>
                         <datalist id="ac-impv-modules">{% for m in known_modules %}<option value="{{ m }}">{% endfor %}</datalist>
                     </form>
-                    <form method="post" action="{{ action }}" class="ac-impv-refuse" id="ac-impv-refuse" hidden>
-                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                        <input type="hidden" name="id" value="{{ id }}">
-                        <label class="ac-pnew-field"><span class="ac-pnew-label">Motivo da reprovação *</span>
-                            <textarea name="reason" minlength="3" rows="2" required placeholder="Por que esta melhoria não será feita?" class="ac-pnew-input"></textarea></label>
-                        <div class="ac-impv-btns">
-                            <button type="button" class="ac-btn" id="ac-impv-refuse-cancel">Cancelar</button>
-                            <button class="ac-btn ac-impv-danger" name="decision" value="refuse"><i class="ti ti-x"></i> Confirmar reprovação</button>
-                        </div>
-                    </form>
                     <div class="ac-impv-btns" id="ac-impv-btns">
-                        <button type="button" class="ac-btn ac-impv-danger" id="ac-impv-refuse-open"><i class="ti ti-thumb-down"></i> Reprovar</button>
+                        <button type="button" class="ac-btn ac-impv-danger" data-refuse-open><i class="ti ti-thumb-down"></i> Reprovar</button>
                         <button type="submit" form="ac-impv-approve" class="ac-btn ac-impv-ok" name="decision" value="approve"><i class="ti ti-check"></i> Aprovar melhoria</button>
                     </div>
                 </section>
@@ -149,17 +145,101 @@
         </aside>
     </div>
 </div>
+{% if imp.status == 'pending' and (can_decide or imp.can_change_type) %}
+    {# Janela "Reprovar": tipo errado (vira chamado) ou rejeitar a melhoria. #}
+    <dialog class="ac-rfz" id="ac-rfz">
+        <form method="post" action="{{ action }}" id="ac-rfz-form">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="id" value="{{ id }}">
+            <input type="hidden" name="decision" value="refuse">
+            <div class="ac-rfz-head">
+                <span class="ac-rfz-ic"><i class="ti ti-thumb-down"></i></span>
+                <div><b>Reprovar a melhoria #{{ imp.number }}</b><small>{{ subject }} · solicitante {{ imp.requester ?: '—' }}</small></div>
+                <button type="button" class="ac-rfz-x" data-refuse-close title="Fechar"><i class="ti ti-x"></i></button>
+            </div>
+            <div class="ac-rfz-body">
+                <div class="ac-rfz-q">Por que não aprovar?</div>
+                {% if imp.can_change_type %}
+                    <div class="ac-rfz-opt" data-mode="type">
+                        <input type="radio" name="refuse_mode" value="type" {{ can_decide ? '' : 'checked' }}>
+                        <span class="ac-rfz-r"></span>
+                        <div>
+                            <b>O tipo está errado — não é uma melhoria</b>
+                            <small>Vira um chamado normal, com os mesmos dados, e vai para Chamados.</small>
+                            <div class="ac-rfz-sub">
+                                <span class="ac-rfz-lbl">Qual é o tipo certo? <em>*</em></span>
+                                <div class="ac-rfz-chips">
+                                    {% for key, label in kinds %}{% if key != 'improvement' %}
+                                        <input type="radio" name="kind" id="ac-rfz-k-{{ key }}" value="{{ key }}" {{ key == 'service' ? 'checked' : '' }}><label for="ac-rfz-k-{{ key }}">{{ label }}</label>
+                                    {% endif %}{% endfor %}
+                                </div>
+                                <span class="ac-rfz-lbl">Observação para o T.I. <i>(opcional)</i></span>
+                                <textarea name="type_note" rows="2" class="ac-pnew-input" placeholder="Ex.: é só ajustar um relatório que já existe…"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+                {% if can_decide %}
+                    <div class="ac-rfz-opt is-red" data-mode="reject">
+                        <input type="radio" name="refuse_mode" value="reject" checked>
+                        <span class="ac-rfz-r"></span>
+                        <div>
+                            <b>Rejeitar a melhoria</b>
+                            <small>Não será feita. Fica em "Reprovadas" com o motivo.</small>
+                            <div class="ac-rfz-sub">
+                                <span class="ac-rfz-lbl">Motivo <em>*</em></span>
+                                <div class="ac-rfz-chips is-red">
+                                    {% for key, label in refuse_reasons %}
+                                        <input type="radio" name="reason_code" id="ac-rfz-r-{{ key }}" value="{{ key }}" {{ loop.first ? 'checked' : '' }}><label for="ac-rfz-r-{{ key }}">{{ label }}</label>
+                                    {% endfor %}
+                                </div>
+                                <span class="ac-rfz-lbl">Explique para o solicitante <em>*</em></span>
+                                <textarea name="reason" rows="2" class="ac-pnew-input" placeholder="Ex.: vamos rever no próximo trimestre…"></textarea>
+                                <label class="ac-rfz-check"><input type="checkbox" name="notify_requester" value="1" checked> Avisar o solicitante por e-mail</label>
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+                <div class="ac-rfz-result is-blue" data-for="type"><i class="ti ti-arrow-right"></i> <span>Sai de Melhorias e vira o <b>chamado #{{ id }}</b> (<span data-kind-label>Serviço</span>). Para o usuário nada muda.</span></div>
+                <div class="ac-rfz-result is-red" data-for="reject"><i class="ti ti-circle-x"></i> <span>A melhoria vai para "Reprovadas", o chamado é encerrado e o T.I. é avisado.</span></div>
+            </div>
+            <div class="ac-rfz-foot">
+                <button type="button" class="ac-btn" data-refuse-close>Cancelar</button>
+                <button type="submit" class="ac-btn ac-impv-blue" data-for="type"><i class="ti ti-transfer"></i> Mudar para <span data-kind-label>Serviço</span></button>
+                <button type="submit" class="ac-btn ac-impv-red" data-for="reject"><i class="ti ti-x"></i> Rejeitar melhoria</button>
+            </div>
+        </form>
+    </dialog>
+{% endif %}
 <script>
     (function () {
-        var open = document.getElementById('ac-impv-refuse-open');
-        if (!open) { return; }
-        var refuse = document.getElementById('ac-impv-refuse');
-        var approve = document.getElementById('ac-impv-approve');
-        var btns = document.getElementById('ac-impv-btns');
-        function toggle(show) { refuse.hidden = !show; approve.hidden = show; btns.hidden = show; if (show) { refuse.querySelector('textarea').focus(); } }
-        open.addEventListener('click', function () { toggle(true); });
-        document.getElementById('ac-impv-refuse-cancel').addEventListener('click', function () { toggle(false); });
-        {% if open_refuse %}toggle(true);{% endif %}
+        var go = document.getElementById('ac-impv-go-approve');
+        if (go) {
+            go.addEventListener('click', function () {
+                var f = document.getElementById('ac-impv-approve');
+                if (f) { f.scrollIntoView({behavior: 'smooth', block: 'center'}); var h = f.querySelector('input[name=hours]'); if (h) { h.focus(); } }
+            });
+        }
+        var dlg = document.getElementById('ac-rfz');
+        if (!dlg) { return; }
+        var form = document.getElementById('ac-rfz-form');
+        function sync() {
+            var mode = (form.querySelector('input[name=refuse_mode]:checked') || {}).value || 'reject';
+            form.querySelectorAll('.ac-rfz-opt').forEach(function (o) { o.classList.toggle('is-on', o.getAttribute('data-mode') === mode); });
+            form.querySelectorAll('[data-for]').forEach(function (el) { el.hidden = el.getAttribute('data-for') !== mode; });
+            var reason = form.querySelector('textarea[name=reason]');
+            if (reason) { reason.required = mode === 'reject'; reason.minLength = mode === 'reject' ? 3 : 0; }
+            var k = form.querySelector('input[name=kind]:checked');
+            if (k) { form.querySelectorAll('[data-kind-label]').forEach(function (s) { s.textContent = form.querySelector('label[for="' + k.id + '"]').textContent; }); }
+        }
+        form.addEventListener('change', sync);
+        form.querySelectorAll('.ac-rfz-opt').forEach(function (o) {
+            o.addEventListener('click', function () { var r = o.querySelector('input[name=refuse_mode]'); if (r && !r.checked) { r.checked = true; sync(); } });
+        });
+        document.querySelectorAll('[data-refuse-open]').forEach(function (b) { b.addEventListener('click', function () { sync(); dlg.showModal(); }); });
+        dlg.querySelectorAll('[data-refuse-close]').forEach(function (b) { b.addEventListener('click', function () { dlg.close(); }); });
+        sync();
+        {% if open_refuse %}dlg.showModal();{% endif %}
     })();
 </script>
 {% if not embedded %}
