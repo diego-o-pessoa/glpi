@@ -73,6 +73,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['closure_ac
     }
     Html::redirect(ProjectPage::url($id));
 }
+// Arrastar e soltar na aba Tarefas: nova principal e ordem dos irmaos.
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['task_order'])) {
+    try {
+        GlpiPlugin\Ativacentral\TaskOrder::move($project, (int) ($_POST['task_id'] ?? 0), (int) ($_POST['parent_id'] ?? 0), (array) ($_POST['order'] ?? []));
+    } catch (InvalidArgumentException $exception) {
+        Session::addMessageAfterRedirect(htmlescape($exception->getMessage()), false, ERROR);
+    }
+    Html::redirect(ProjectPage::url($id, 'tasks'));
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['team_action'])) {
     // Aba Equipe: adicionar/remover membros.
     try {

@@ -207,7 +207,6 @@ final class TaskForm
                 throw new \InvalidArgumentException('Não foi possível criar a tarefa. Confira os campos e tente de novo.');
             }
             // Criada a mao: aparece no topo da principal (as do modelo seguem a ordem dele).
-            TaskOrder::markNew($id);
             $task->getFromDB($id);
         } else {
             $id = (int) $task->getID();

@@ -50,7 +50,7 @@ final class ProjectTasksView
         ]) as $row) {
             $rows[(int) $row['id']] = $row;
         }
-        // Criadas a mao no topo (as do modelo na ordem dele).
+        // Ordem de criacao, ou a ordem que o gestor arrastou.
         $rows = TaskOrder::sort($rows);
         // Etapa de encerramento (obrigatoria) sempre por ultimo.
         $stage = array_flip(ProjectClosure::stageIds($projectId));
@@ -141,6 +141,7 @@ final class ProjectTasksView
             'tasks_total'    => $total,
             'tasks_done'     => $doneCount,
             'add_task_url'   => $canAdd ? TaskForm::newUrl($projectId) : '',
+            'can_reorder'    => $project->can($projectId, UPDATE),
         ];
     }
 

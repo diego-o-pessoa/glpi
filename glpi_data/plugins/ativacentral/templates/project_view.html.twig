@@ -1,11 +1,15 @@
 {# Tela do projeto no estilo do Ativa Central. #}
-{% macro task_rows(nodes, depth) %}
+{% macro task_rows(nodes, depth, reorder) %}
     {% import _self as m %}
     {% for t in nodes %}
         {% set phase = t.children is not empty %}
-        <div class="ac-ptask-node" data-node>
+        <div class="ac-ptask-node {{ t.stage ? 'is-stage' : '' }}" data-node data-id="{{ t.id }}">
             <a href="{{ t.url }}" class="ac-ptask-row {{ phase ? 'is-phase' : '' }} kind-{{ t.kind }}" style="--depth: {{ depth }}">
                 <div class="ac-ptask-name">
+                    {% if reorder %}
+                        {% if t.stage %}<span class="ac-ptask-grip is-off" title="Etapa obrigatória: fica sempre por último"><i class="ti ti-lock"></i></span>
+                        {% else %}<span class="ac-ptask-grip" data-grip title="Segure e arraste para reordenar ou mudar de principal"><i class="ti ti-grip-vertical"></i></span>{% endif %}
+                    {% endif %}
                     {% if phase %}
                         <button type="button" class="ac-ptask-toggle" data-toggle title="Recolher/expandir"><i class="ti ti-chevron-down"></i></button>
                         <i class="ti {{ t.leaf_total > 0 and t.leaf_done == t.leaf_total ? 'ti-circle-check-filled is-done' : 'ti-folder' }} ac-ptask-icon"></i>
@@ -51,7 +55,7 @@
                 </div>
             </a>
             {% if phase %}
-                <div class="ac-ptask-children">{{ m.task_rows(t.children, depth + 1) }}</div>
+                <div class="ac-ptask-children">{{ m.task_rows(t.children, depth + 1, reorder) }}</div>
             {% endif %}
         </div>
     {% endfor %}
@@ -144,7 +148,16 @@
                         <div class="ac-ptask-headrow">
                             <span>Tarefa</span><span>Status</span><span>Andamento</span><span>Prazo planejado</span><span>Concluída em</span><span>Equipe</span>
                         </div>
-                        <div class="ac-ptask-list">{{ macros.task_rows(tasks, 0) }}</div>
+                        <div class="ac-ptask-list" id="ac-ptask-list">{{ macros.task_rows(tasks, 0, can_reorder) }}</div>
+                        {% if can_reorder %}
+                            <form method="post" action="{{ order_action }}" id="ac-ptask-orderform" hidden>
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ order_csrf }}">
+                                <input type="hidden" name="id" value="{{ id }}">
+                                <input type="hidden" name="task_order" value="1">
+                                <input type="hidden" name="task_id"><input type="hidden" name="parent_id">
+                            </form>
+                            <div class="ac-ptask-draghint"><i class="ti ti-grip-vertical"></i> Segure pela alça para reordenar. Solte no meio de uma tarefa principal para colocar dentro dela.</div>
+                        {% endif %}
                     {% endif %}
                 </div>
                 <script>
@@ -156,6 +169,76 @@
                                 btn.closest('[data-node]').classList.toggle('is-collapsed');
                             });
                         });
+                        // Arrastar e soltar pela alca: reordena irmaos, leva a principal com as filhas
+                        // e, soltando no meio de uma principal, coloca a tarefa dentro dela.
+                        var list = document.getElementById('ac-ptask-list');
+                        var form = document.getElementById('ac-ptask-orderform');
+                        if (list && form) {
+                            var dragging = null, mark = null, mode = '';
+                            function clearMark() { if (mark) { mark.classList.remove('drop-before', 'drop-after', 'drop-inside'); } mark = null; mode = ''; }
+                            list.querySelectorAll('[data-grip]').forEach(function (g) {
+                                g.addEventListener('mousedown', function () { g.closest('[data-node]').draggable = true; });
+                                g.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); });
+                            });
+                            document.addEventListener('mouseup', function () { if (!dragging) { list.querySelectorAll('[data-node][draggable=true]').forEach(function (n) { n.draggable = false; }); } });
+                            list.addEventListener('dragstart', function (e) {
+                                var node = e.target.closest && e.target.closest('[data-node]');
+                                if (!node || !node.draggable) { return; }
+                                dragging = node;
+                                e.dataTransfer.effectAllowed = 'move';
+                                try { e.dataTransfer.setData('text/plain', node.getAttribute('data-id')); } catch (x) {}
+                                setTimeout(function () { node.classList.add('is-dragging'); }, 0);
+                            });
+                            list.addEventListener('dragend', function () {
+                                if (dragging) { dragging.classList.remove('is-dragging'); dragging.draggable = false; }
+                                dragging = null; clearMark();
+                            });
+                            list.addEventListener('dragover', function (e) {
+                                if (!dragging) { return; }
+                                var row = e.target.closest('.ac-ptask-row');
+                                var node = row && row.closest('[data-node]');
+                                clearMark();
+                                if (!node || node === dragging || dragging.contains(node)) { return; }
+                                var inStage = node.closest('.ac-ptask-node.is-stage');
+                                var rect = row.getBoundingClientRect();
+                                var y = (e.clientY - rect.top) / rect.height;
+                                var phase = !!node.querySelector(':scope > .ac-ptask-children');
+                                if (inStage) {
+                                    // Etapa de encerramento: so da para soltar antes dela (na raiz)
+                                    if (inStage !== node || node.parentNode !== list) { return; }
+                                    mode = 'before';
+                                } else if (phase && y > 0.3 && y < 0.7) {
+                                    mode = 'inside';
+                                } else {
+                                    mode = y < 0.5 ? 'before' : 'after';
+                                }
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = 'move';
+                                mark = row;
+                                row.classList.add('drop-' + mode);
+                            });
+                            list.addEventListener('drop', function (e) {
+                                if (!dragging || !mark || !mode) { return; }
+                                e.preventDefault();
+                                var node = mark.closest('[data-node]');
+                                if (mode === 'before') { node.parentNode.insertBefore(dragging, node); }
+                                else if (mode === 'after') { node.parentNode.insertBefore(dragging, node.nextSibling); }
+                                else { node.querySelector(':scope > .ac-ptask-children').appendChild(dragging); node.classList.remove('is-collapsed'); }
+                                var parent = dragging.parentNode.closest('[data-node]');
+                                form.querySelectorAll('input[name="order[]"]').forEach(function (x) { x.remove(); });
+                                form.elements['task_id'].value = dragging.getAttribute('data-id');
+                                form.elements['parent_id'].value = parent ? parent.getAttribute('data-id') : 0;
+                                Array.prototype.forEach.call(dragging.parentNode.children, function (sib) {
+                                    if (!sib.matches('[data-node]') || sib.classList.contains('is-stage')) { return; }
+                                    var h = document.createElement('input');
+                                    h.type = 'hidden'; h.name = 'order[]'; h.value = sib.getAttribute('data-id');
+                                    form.appendChild(h);
+                                });
+                                clearMark();
+                                list.classList.add('is-saving');
+                                form.submit();
+                            });
+                        }
                         var all = document.getElementById('ac-ptask-collapse');
                         if (all) {
                             all.addEventListener('click', function () {

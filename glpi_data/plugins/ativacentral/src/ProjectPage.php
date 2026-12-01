@@ -104,6 +104,8 @@ final class ProjectPage
                 'blueprint_phases' => ProjectBlueprint::phases($project),
                 'blueprint_action' => self::url($id, 'tasks'),
                 'blueprint_csrf'   => Session::getNewCSRFToken(),
+                'order_action'     => self::url($id, 'tasks'),
+                'order_csrf'       => Session::getNewCSRFToken(),
             ];
         }
         if ($tab === 'team') {

@@ -872,7 +872,7 @@ if (!function_exists('painel_project_detail')) {
             }
             $tasksRaw[$tid] = $t;
         }
-        // Criadas a mao no topo da principal (as do modelo na ordem dele).
+        // Ordem de criacao, ou a ordem que o gestor arrastou no Super-Admin.
         if (class_exists(\GlpiPlugin\Ativacentral\TaskOrder::class)) {
             $tasksRaw = \GlpiPlugin\Ativacentral\TaskOrder::sort($tasksRaw);
         }

@@ -4330,3 +4330,14 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-tv-fprio.is-p4 { color: #d97706 !important; } .ac-tv-fprio.is-p5, .ac-tv-fprio.is-p6 { color: #dc2626 !important; } .ac-tv-fprio.is-p1, .ac-tv-fprio.is-p2 { color: #64748b !important; }
 .ac-tv.is-imp .ac-tv-head.ac-tv-hcard { margin-bottom: 10px; }
 @media (max-width: 700px) { .ac-tv-hfact { padding: 0 12px; } }
+/* Aba Tarefas: arrastar e soltar */
+.ac-ptask-grip { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 26px; margin-left: -6px; flex: none; color: #b4bcd3; cursor: grab; border-radius: 6px; font-size: 16px; }
+.ac-ptask-grip:hover { color: var(--ac-blue); background: rgba(var(--ac-blue-rgb), 0.08); }
+.ac-ptask-grip.is-off { cursor: default; font-size: 13px; color: #cbd2e3; }
+.ac-ptask-grip.is-off:hover { background: none; color: #cbd2e3; }
+.ac-ptask-node.is-dragging { opacity: 0.4; }
+.ac-ptask-row.drop-before { box-shadow: inset 0 3px 0 var(--ac-blue); }
+.ac-ptask-row.drop-after { box-shadow: inset 0 -3px 0 var(--ac-blue); }
+.ac-ptask-row.drop-inside { background: rgba(var(--ac-blue-rgb), 0.1) !important; box-shadow: inset 0 0 0 2px var(--ac-blue); }
+.ac-ptask-list.is-saving { opacity: 0.6; pointer-events: none; }
+.ac-ptask-draghint { display: flex; align-items: center; gap: 6px; padding: 10px 18px; font-size: 12px; color: var(--ac-muted); border-top: 1px solid var(--ac-line); }
