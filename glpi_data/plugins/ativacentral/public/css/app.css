@@ -3942,3 +3942,5 @@ a.ac-mt-row:hover { background: rgba(var(--ac-blue-rgb), 0.04); color: var(--ac-
 .ac-rate-badge { display: inline-block; padding: 1px 9px; border-radius: 999px; background: var(--rb); color: var(--rc); border: 1px solid color-mix(in srgb, var(--rc) 30%, transparent); font-weight: 600; font-size: 12.5px; }
 @media (max-width: 720px) { .ac-pclose { flex-wrap: wrap; } .ac-pclose-actions { width: 100%; } }
 .ac-ptask-type.is-stage { background: #ede9fe; color: #6d28d9; }
+.ac-approved { color: #15803d; }
+.ac-pteam-alltasks { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ac-muted); cursor: pointer; }

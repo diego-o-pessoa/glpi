@@ -136,7 +136,7 @@ final class MyTasks
                 'project'     => (string) ($row['project'] ?: 'Projeto #' . $row['projects_id']),
                 'url'         => TaskForm::editUrl($id),
                 'kind'        => $kind,
-                'state'       => self::KIND_LABELS[$kind],
+                'state'       => $kind === 'done' && $state !== null && mb_strtolower(trim($state['name'])) === 'aprovado' ? 'Aprovado' : self::KIND_LABELS[$kind],
                 'open'        => $open,
                 'percent'     => max(0, min(100, (int) $row['percent_done'])),
                 'start'       => self::date((string) ($row['plan_start_date'] ?? '')),

@@ -204,6 +204,16 @@ final class ProjectForm
             ProjectClosure::setRequester($project, $requester);
             ProjectClosure::ensureStage($project);
         }
+        // Projeto padrao: quem esta na equipe ja entra em todas as tarefas.
+        if ($phases !== []) {
+            $started = microtime(true);
+            foreach (['User' => 'team_users', 'Group' => 'team_groups'] as $itemtype => $field) {
+                foreach (array_unique(array_map('intval', (array) ($input[$field] ?? []))) as $itemId) {
+                    ProjectTeamView::addToTasks((int) $id, $itemtype, $itemId, false);
+                }
+            }
+            $steps[] = sprintf('equipe nas tarefas %.1fs', microtime(true) - $started);
+        }
         $total = microtime(true) - $clock;
         if ($total >= 2.0) {
             \Toolbox::logInFile('ativacentral', sprintf("Novo projeto %d demorou %.1fs: %s\n", $id, $total, implode(', ', $steps)));

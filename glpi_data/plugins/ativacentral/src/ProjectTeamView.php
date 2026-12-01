@@ -99,6 +99,7 @@ final class ProjectTeamView
         }
         if ($action === 'add') {
             $added = 0;
+            $tasks = 0;
             foreach (['User' => (int) ($post['team_user'] ?? 0), 'Group' => (int) ($post['team_group'] ?? 0)] as $type => $itemId) {
                 if ($itemId <= 0) {
                     continue;
@@ -106,14 +107,70 @@ final class ProjectTeamView
                 $exists = countElementsInTable('glpi_projectteams', ['projects_id' => $id, 'itemtype' => $type, 'items_id' => $itemId]) > 0;
                 if (!$exists && (new ProjectTeam())->add(['projects_id' => $id, 'itemtype' => $type, 'items_id' => $itemId])) {
                     $added++;
+                    if (!empty($post['team_all_tasks'])) {
+                        $tasks += self::addToTasks($id, $type, $itemId, true);
+                    }
                 }
             }
             if ($added === 0) {
                 throw new \InvalidArgumentException('Escolha uma pessoa ou um grupo que ainda não esteja na equipe.');
             }
-            return $added === 1 ? 'Adicionado à equipe.' : 'Adicionados à equipe.';
+            return ($added === 1 ? 'Adicionado à equipe' : 'Adicionados à equipe')
+                . ($tasks > 0 ? ' e colocado em ' . $tasks . ($tasks === 1 ? ' tarefa.' : ' tarefas.') : '.');
         }
         throw new \InvalidArgumentException('Ação inválida.');
+    }
+
+    /**
+     * Coloca a pessoa/grupo na equipe de todas as tarefas do projeto (so as
+     * tarefas finais: fases sao agrupadoras). $openOnly pula as concluidas e
+     * canceladas. Sem e-mail por tarefa: um unico aviso no sino.
+     *
+     * @return int em quantas tarefas entrou
+     */
+    public static function addToTasks(int $projectId, string $type, int $itemId, bool $openOnly): int
+    {
+        global $DB;
+        if ($itemId <= 0 || !in_array($type, ['User', 'Group'], true)) {
+            return 0;
+        }
+        $closed = [];
+        foreach ($DB->request(['SELECT' => ['id', 'name', 'is_finished'], 'FROM' => 'glpi_projectstates']) as $s) {
+            $closed[(int) $s['id']] = (int) $s['is_finished'] === 1 || str_contains(mb_strtolower((string) $s['name']), 'cancel');
+        }
+        $tasks = [];
+        $parents = [];
+        foreach ($DB->request(['SELECT' => ['id', 'projecttasks_id', 'projectstates_id', 'percent_done'], 'FROM' => 'glpi_projecttasks', 'WHERE' => ['projects_id' => $projectId, 'is_deleted' => 0, 'is_template' => 0]]) as $t) {
+            $tasks[(int) $t['id']] = $t;
+            $parents[(int) $t['projecttasks_id']] = true;
+        }
+        $already = [];
+        if ($tasks !== []) {
+            foreach ($DB->request(['SELECT' => 'projecttasks_id', 'FROM' => 'glpi_projecttaskteams', 'WHERE' => ['projecttasks_id' => array_keys($tasks), 'itemtype' => $type, 'items_id' => $itemId]]) as $r) {
+                $already[(int) $r['projecttasks_id']] = true;
+            }
+        }
+        $count = 0;
+        NotificationsMenu::$quiet = true;
+        try {
+            foreach ($tasks as $taskId => $t) {
+                if (isset($parents[$taskId]) || isset($already[$taskId])) {
+                    continue;
+                }
+                if ($openOnly && ((int) $t['percent_done'] >= 100 || !empty($closed[(int) $t['projectstates_id']]))) {
+                    continue;
+                }
+                if ((new \ProjectTaskTeam())->add(['projecttasks_id' => $taskId, 'itemtype' => $type, 'items_id' => $itemId, '_disablenotif' => true])) {
+                    $count++;
+                }
+            }
+        } finally {
+            NotificationsMenu::$quiet = false;
+        }
+        if ($count > 0) {
+            NotificationsMenu::tasksAdded($projectId, $type, $itemId, $count);
+        }
+        return $count;
     }
 
     private static function taskCount(int $projectId, string $type, int $itemId): int

@@ -1039,7 +1039,7 @@ if (!function_exists('painel_project_detail')) {
                 'type'         => $taskTypes[(int) $t['projecttasktypes_id']] ?? '',
                 'state_id'     => $sid,
                 'kind'         => $kind,
-                'kind_label'   => $kindLabels[$kind] ?? $st['name'],
+                'kind_label'   => $kind === 'done' && mb_strtolower(trim((string) $st['name'])) === 'aprovado' ? 'Aprovado' : ($kindLabels[$kind] ?? $st['name']),
                 'leaf_total'   => (int) ($prog['leaf_total'] ?? 0),
                 'leaf_done'    => (int) ($prog['leaf_done'] ?? 0),
                 'due_tone'     => $dueTone,

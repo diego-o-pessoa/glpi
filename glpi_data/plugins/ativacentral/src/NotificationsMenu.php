@@ -181,8 +181,31 @@ final class NotificationsMenu
         }
     }
 
+    /** Ligado ao colocar alguem em varias tarefas de uma vez (um aviso so). */
+    public static bool $quiet = false;
+
+    /** Um aviso no sino: "voce entrou em N tarefas do projeto". */
+    public static function tasksAdded(int $projectId, string $itemtype, int $itemId, int $count): void
+    {
+        try {
+            $project = new Project();
+            if (!$project->getFromDB($projectId)) {
+                return;
+            }
+            $by = TaskApproval::userName((int) Session::getLoginUserID());
+            foreach (self::usersOf($itemtype, $itemId) as $uid) {
+                self::push($uid, 'task', 'Projeto: ' . $project->fields['name'], 'Você entrou em ' . $count . ($count === 1 ? ' tarefa' : ' tarefas') . ($by !== '' ? ' · por ' . $by : ''), MyTasks::url());
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Falha no aviso de tarefas: ' . $e->getMessage() . "\n");
+        }
+    }
+
     public static function onTaskTeamAdd(ProjectTaskTeam $team): void
     {
+        if (self::$quiet) {
+            return;
+        }
         try {
             $task = new ProjectTask();
             if (!$task->getFromDB((int) $team->fields['projecttasks_id'])) {
@@ -574,9 +597,9 @@ final class NotificationsMenu
             'WHERE'      => ['c.requester_id' => $me, 'c.status' => ['pending', 'expired'], 'p.is_deleted' => 0],
             'ORDER'      => 'c.requested_at ASC',
         ]) as $r) {
-            $items[] = self::item('pr:' . $r['cid'] . ':' . $r['requested_at'], (string) $r['name'], ($r['status'] === 'expired' ? 'Prazo encerrado, ainda dá para avaliar' : 'Dê uma nota de 1 a 5') . ' · pedido ' . self::ago((string) $r['requested_at']), Shell::url('/front/project.rate.php?id=' . (int) $r['id']));
+            $items[] = self::item('pr:' . $r['cid'] . ':' . $r['requested_at'], (string) $r['name'], ($r['status'] === 'expired' ? 'Prazo encerrado, ainda dá para aprovar' : 'Aprove com uma nota de 1 a 5') . ' · pedido ' . self::ago((string) $r['requested_at']), Shell::url('/front/project.rate.php?id=' . (int) $r['id']));
         }
-        return ['key' => 'projects_rate', 'title' => 'Projetos para você avaliar', 'icon' => 'ti-star', 'tone' => 'orange', 'count' => count($items), 'items' => $items, 'more' => ''];
+        return ['key' => 'projects_rate', 'title' => 'Projetos para você aprovar', 'icon' => 'ti-circle-check', 'tone' => 'orange', 'count' => count($items), 'items' => $items, 'more' => ''];
     }
 
     /** Projetos meus (sou o gerente) avaliados ou sem resposta: falta encerrar. */
@@ -596,8 +619,8 @@ final class NotificationsMenu
         ]) as $r) {
             $rated = $r['status'] === 'rated';
             $sub = $rated
-                ? 'Nota ' . (int) $r['rating'] . ' (' . (ProjectClosure::RATINGS[(int) $r['rating']][0] ?? '') . ') de ' . TaskApproval::userName((int) $r['requester_id']) . ' ' . self::ago((string) $r['rated_at'])
-                : TaskApproval::userName((int) $r['requester_id']) . ' não avaliou em 2 semanas';
+                ? 'Aprovado · nota ' . (int) $r['rating'] . ' (' . (ProjectClosure::RATINGS[(int) $r['rating']][0] ?? '') . ') de ' . TaskApproval::userName((int) $r['requester_id']) . ' ' . self::ago((string) $r['rated_at'])
+                : TaskApproval::userName((int) $r['requester_id']) . ' não aprovou em 2 semanas';
             $items[] = self::item('pc:' . $r['cid'] . ':' . $r['status'], (string) $r['name'], $sub . ' · encerre o projeto', ProjectPage::url((int) $r['id']));
         }
         return ['key' => 'projects_close', 'title' => 'Projetos para encerrar', 'icon' => 'ti-flag-check', 'tone' => 'green', 'count' => count($items), 'items' => $items, 'more' => ''];

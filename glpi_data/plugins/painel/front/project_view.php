@@ -494,13 +494,13 @@ $client_payload = painel_project_client_payload($project);
                     <?php if ($closure && $closure['is_requester'] && in_array($closure['status'], ['pending', 'expired'], true)): ?>
                         <a class="my-banner is-rate" href="<?= htmlspecialchars($closure['rate_url']) ?>">
                             <i class="fa-solid fa-star"></i>
-                            <span>Você é o <b>solicitante</b>: o projeto foi entregue e aguarda a sua avaliação (nota de 1 a 5).</span>
-                            <span class="rate-go">Avaliar agora <i class="fa-solid fa-arrow-right"></i></span>
+                            <span>Você é o <b>solicitante</b>: o projeto está na etapa de aceite e aguarda a sua aprovação (nota de 1 a 5).</span>
+                            <span class="rate-go">Aprovar agora <i class="fa-solid fa-arrow-right"></i></span>
                         </a>
                     <?php elseif ($closure && $closure['rating'] > 0 && in_array($closure['status'], ['rated', 'closed'], true)): ?>
                         <div class="my-banner is-clear">
                             <i class="fa-solid fa-star"></i>
-                            <span><?= $closure['is_requester'] ? 'Você avaliou o projeto' : 'Avaliação do solicitante' ?>:
+                            <span><b>Aprovado</b> <?= $closure['is_requester'] ? 'por você' : 'pelo solicitante' ?> · nota
                                 <span class="rate-badge" style="--rc: <?= htmlspecialchars($closure['rating_color']) ?>; --rb: <?= htmlspecialchars($closure['rating_bg']) ?>"><?= (int) $closure['rating'] ?> · <?= htmlspecialchars($closure['rating_label']) ?></span>
                                 <?= $closure['status'] === 'closed' ? '· projeto encerrado' : '· aguardando o gerente encerrar' ?></span>
                         </div>

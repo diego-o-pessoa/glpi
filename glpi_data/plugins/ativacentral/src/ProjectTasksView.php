@@ -92,7 +92,8 @@ final class ProjectTasksView
                 'url'       => TaskForm::editUrl($id),
                 'type'      => $types[(int) $row['projecttasktypes_id']] ?? '',
                 'kind'      => $kind,
-                'state'     => $state !== null ? (self::KIND_LABELS[$kind] ?? $state['name']) : 'Não iniciada',
+                // Status "Aprovado" (aceite do solicitante) aparece com o proprio nome.
+                'state'     => $state !== null ? ($kind === 'done' && mb_strtolower(trim($state['name'])) === 'aprovado' ? 'Aprovado' : (self::KIND_LABELS[$kind] ?? $state['name'])) : 'Não iniciada',
                 'percent'   => max(0, min(100, (int) $row['percent_done'])),
                 'start'     => self::date((string) ($row['plan_start_date'] ?? '')),
                 'end'       => self::date((string) ($row['plan_end_date'] ?? '')),
