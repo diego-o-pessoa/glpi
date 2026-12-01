@@ -1,0 +1,158 @@
+{# Tela "Melhorias": chamados do tipo Melhoria (aprovadas, aguardando e reprovadas). #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew ac-imp">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Ativa Central · Chamados</div>
+            <h1 class="ac-title">Melhorias</h1>
+            <div class="ac-subtitle">Chamados do tipo Melhoria. Só entram na lista depois da aprovação do gestor, que define horas, prioridade, ferramenta e módulo.</div>
+        </div>
+    </div>
+
+    <div class="ac-imp-tabs">
+        {% for t in tabs %}
+            <a href="{{ t.url }}" class="{{ t.key == tab ? 'is-active' : '' }}">{{ t.label }} <em>{{ t.count }}</em></a>
+        {% endfor %}
+    </div>
+
+    {% if tab == 'pending' and approvers_missing %}
+        <div class="ac-imp-warn"><i class="ti ti-info-circle"></i> A aprovação vai para o gestor do solicitante (campo "Responsável" no cadastro do usuário). Quem não tem gestor cai nos aprovadores de Configurar › Plugins › Ativa Central, que ainda estão vazios.</div>
+    {% endif %}
+
+    <div class="ac-panel ac-imp-panel">
+        <div class="ac-imp-filters">
+            {% set labels = {'tool': 'Ferramenta', 'module': 'Módulo', 'requester': 'Solicitante', 'techs': 'Responsável', 'sit_label': 'Status'} %}
+            {% for key, label in {'tool': 'Ferramenta', 'module': 'Módulo'} %}
+                <label><span>{{ label }}</span><select data-filter="{{ key }}"><option value="">Todas</option>{% for v in filters[key] %}<option>{{ v }}</option>{% endfor %}</select></label>
+            {% endfor %}
+            <label><span>Prioridade</span><select data-filter="priority"><option value="">Todas</option>{% for v, l in priorities %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+            {% for key in ['requester', 'techs', 'sit_label'] %}
+                <label><span>{{ labels[key] }}</span><select data-filter="{{ key }}"><option value="">Todos</option>{% for v in filters[key] %}<option>{{ v }}</option>{% endfor %}</select></label>
+            {% endfor %}
+            <label class="ac-imp-search"><span>Buscar</span><input type="search" id="ac-imp-q" placeholder="Assunto ou nº do chamado"></label>
+            <button type="button" class="ac-btn is-small" id="ac-imp-clear"><i class="ti ti-filter-off"></i> Limpar</button>
+        </div>
+
+        {% if items is empty %}
+            <div class="ac-ptasks-empty"><i class="ti ti-bulb"></i><b>{{ tab == 'approved' ? 'Nenhuma melhoria aprovada ainda' : (tab == 'pending' ? 'Nada aguardando aprovação' : 'Nenhuma melhoria reprovada') }}</b><span>Chamados abertos com o tipo "Melhoria" aparecem aqui.</span></div>
+        {% else %}
+            <div class="ac-imp-scroll">
+                <table class="ac-imp-table">
+                    <thead>
+                        <tr>
+                            <th>Ferramenta</th><th>Módulo</th><th>Prioridade</th><th>Assunto</th><th>Solicitante</th><th>Responsável</th><th>Status</th>
+                            <th class="num">Horas est.</th><th>Inclusão</th><th>Previsão T.I.</th><th>Início real</th><th>Fim real</th><th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for it in items %}
+                            <tr data-tool="{{ it.tool }}" data-module="{{ it.module }}" data-priority="{{ it.priority }}" data-requester="{{ it.requester }}" data-techs="{{ it.techs }}" data-sit_label="{{ it.sit_label }}" data-hours="{{ it.hours_raw }}"
+                                data-q="{{ ('#' ~ it.id ~ ' ' ~ it.subject)|lower }}">
+                                <td>{{ it.tool ?: '—' }}</td>
+                                <td>{{ it.module ?: '—' }}</td>
+                                <td>{% if it.priority %}<span class="ac-tk-prio is-p{{ it.priority }}">{{ it.priority_label }}</span>{% else %}—{% endif %}</td>
+                                <td class="subject"><a href="{{ it.url }}"><small>#{{ it.id }}</small> {{ it.subject }}</a>
+                                    {% if it.comment %}<i class="ti ti-message-2 ac-imp-note" title="{{ tab == 'refused' ? 'Motivo: ' : 'Observação do gestor: ' }}{{ it.comment }}"></i>{% endif %}</td>
+                                <td>{{ it.requester ?: '—' }}</td>
+                                <td>{{ it.techs ?: '—' }}</td>
+                                <td><span class="ac-tk-sit is-{{ it.sit_tone }}">{{ it.sit_label }}</span></td>
+                                <td class="num">{{ it.hours ?: '—' }}</td>
+                                <td>{{ it.created }}</td>
+                                <td class="{{ it.late ? 'is-late' : '' }}">{{ it.it_due ?: '—' }}</td>
+                                <td>{{ it.start ?: '—' }}</td>
+                                <td>{{ it.end ?: '—' }}</td>
+                                <td class="act">
+                                    {% if it.approve_url %}
+                                        <a class="ac-btn is-small is-primary" href="{{ it.approve_url }}"><i class="ti ti-thumb-up"></i> Aprovar</a>
+                                    {% elseif can_edit and tab == 'approved' %}
+                                        <button type="button" class="ac-btn is-small" data-edit='{{ {id: it.id, subject: it.subject, hours: it.hours_raw, priority: it.priority, tool: it.tool, module: it.module, due: it.it_due_raw}|json_encode }}' title="Editar"><i class="ti ti-pencil"></i></button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="ac-ptasks-empty" id="ac-imp-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outro filtro.</span></div>
+            <div class="ac-imp-total" id="ac-imp-total"></div>
+        {% endif %}
+    </div>
+
+    {% if can_edit and tab == 'approved' %}
+        <dialog class="ac-imp-dialog" id="ac-imp-dialog">
+            <form method="post" action="{{ action }}">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="improvement_save" value="1">
+                <input type="hidden" name="tickets_id" id="ac-imp-id">
+                <h3 id="ac-imp-title">Editar melhoria</h3>
+                <div class="ac-imp-grid">
+                    <label><span>Horas estimadas *</span><input type="number" name="hours" min="0.5" step="0.5" required id="ac-imp-hours"></label>
+                    <label><span>Previsão T.I.</span><input type="date" name="it_due_date" id="ac-imp-due"></label>
+                    <label><span>Prioridade *</span><select name="priority" id="ac-imp-prio" required>{% for v, l in priorities %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+                    <span></span>
+                    <label><span>Ferramenta *</span><input type="text" name="tool" list="ac-imp-tools" maxlength="100" required id="ac-imp-tool"></label>
+                    <label><span>Módulo *</span><input type="text" name="module" list="ac-imp-modules" maxlength="100" required id="ac-imp-module"></label>
+                </div>
+                <datalist id="ac-imp-tools">{% for t in known_tools %}<option value="{{ t }}">{% endfor %}</datalist>
+                <datalist id="ac-imp-modules">{% for m in known_modules %}<option value="{{ m }}">{% endfor %}</datalist>
+                <div class="ac-imp-dialog-actions">
+                    <button type="button" class="ac-btn" id="ac-imp-cancel">Cancelar</button>
+                    <button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> Salvar</button>
+                </div>
+            </form>
+        </dialog>
+    {% endif %}
+</div>
+<script>
+    (function () {
+        var rows = Array.prototype.slice.call(document.querySelectorAll('.ac-imp-table tbody tr'));
+        var selects = Array.prototype.slice.call(document.querySelectorAll('.ac-imp-filters select'));
+        var q = document.getElementById('ac-imp-q');
+        var none = document.getElementById('ac-imp-none');
+        var total = document.getElementById('ac-imp-total');
+        function hit(row, key, value) {
+            if (!value) { return true; }
+            var v = row.getAttribute('data-' + key) || '';
+            // Solicitante/Responsavel podem ter varios nomes.
+            return key === 'requester' || key === 'techs' ? v.split(', ').indexOf(value) !== -1 : v === value;
+        }
+        function apply() {
+            var term = (q && q.value || '').trim().toLowerCase();
+            var shown = 0, hours = 0;
+            rows.forEach(function (r) {
+                var ok = selects.every(function (s) { return hit(r, s.getAttribute('data-filter'), s.value); })
+                    && (!term || r.getAttribute('data-q').indexOf(term) !== -1);
+                r.hidden = !ok;
+                if (ok) {
+                    shown++;
+                    hours += Number(r.getAttribute('data-hours') || 0);
+                }
+            });
+            if (none) { none.hidden = shown > 0; }
+            if (total) { total.textContent = shown + (shown === 1 ? ' melhoria' : ' melhorias') + (hours > 0 ? ' · ' + String(Math.round(hours * 100) / 100).replace('.', ',') + ' h estimadas' : ''); }
+        }
+        selects.forEach(function (s) { s.addEventListener('change', apply); });
+        if (q) { q.addEventListener('input', apply); }
+        var clear = document.getElementById('ac-imp-clear');
+        if (clear) { clear.addEventListener('click', function () { selects.forEach(function (s) { s.value = ''; }); if (q) { q.value = ''; } apply(); }); }
+        apply();
+
+        var dialog = document.getElementById('ac-imp-dialog');
+        if (dialog) {
+            document.querySelectorAll('[data-edit]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var d = JSON.parse(b.getAttribute('data-edit'));
+                    document.getElementById('ac-imp-id').value = d.id;
+                    document.getElementById('ac-imp-title').textContent = '#' + d.id + ' ' + d.subject;
+                    document.getElementById('ac-imp-hours').value = d.hours;
+                    document.getElementById('ac-imp-prio').value = d.priority || 3;
+                    document.getElementById('ac-imp-tool').value = d.tool;
+                    document.getElementById('ac-imp-module').value = d.module;
+                    document.getElementById('ac-imp-due').value = d.due;
+                    dialog.showModal();
+                });
+            });
+            document.getElementById('ac-imp-cancel').addEventListener('click', function () { dialog.close(); });
+        }
+    })();
+</script>

@@ -1,0 +1,129 @@
+{# Aprovacao da melhoria pelo gestor: horas, prioridade, ferramenta e modulo obrigatorios. #}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Aprovar melhoria · #{{ id }}</title>
+    <style>
+        :root { --ink: #111827; --muted: #6b7280; --line: #e5e7eb; --brand: #0b5cad; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #eef1f5; font-family: "Segoe UI", Inter, Arial, sans-serif; color: var(--ink); }
+        .wrap { max-width: 680px; margin: 36px auto; padding: 0 16px; }
+        .card { background: #fff; border-radius: 16px; box-shadow: 0 10px 30px -18px rgba(15, 23, 42, .35); overflow: hidden; }
+        .head { background: linear-gradient(120deg, #0b5cad, #2563eb); color: #fff; padding: 20px 24px; }
+        .head small { opacity: .85; font-size: 13px; }
+        .head h1 { margin: 6px 0 4px; font-size: 20px; line-height: 1.3; }
+        .head div { font-size: 13.5px; opacity: .9; }
+        .body { padding: 20px 24px 24px; }
+        .desc { white-space: pre-line; background: #f8fafc; border-radius: 10px; padding: 12px 14px; font-size: 14px; color: #374151; max-height: 220px; overflow: auto; margin-bottom: 18px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        .field { display: flex; flex-direction: column; gap: 6px; }
+        .field.full { grid-column: 1 / -1; }
+        .field span { font-size: 13px; font-weight: 600; }
+        .field span b { color: #b91c1c; }
+        .field span em { font-style: normal; font-weight: 500; color: var(--muted); }
+        input, select, textarea { width: 100%; padding: 9px 11px; border: 1.5px solid var(--line); border-radius: 9px; font: inherit; font-size: 14.5px; background: #fff; }
+        input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand); }
+        textarea { min-height: 80px; resize: vertical; }
+        .prio { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+        .prio input { position: absolute; opacity: 0; pointer-events: none; }
+        .prio label { display: block; text-align: center; padding: 8px 4px; border: 1.5px solid var(--line); border-radius: 9px; cursor: pointer; font-size: 13px; font-weight: 600; color: #374151; }
+        .prio input:checked + label { border-color: var(--pc); background: var(--pb); color: var(--pc); }
+        .actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+        .btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; border-radius: 10px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); text-decoration: none; font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+        .btn.primary { background: #15803d; border-color: #15803d; color: #fff; }
+        .btn.danger { color: #b91c1c; border-color: #fecaca; }
+        .error { margin-bottom: 14px; padding: 10px 12px; border-radius: 10px; background: #fee2e2; color: #991b1b; font-size: 14px; }
+        .note { padding: 16px; border-radius: 12px; background: #f8fafc; font-size: 15px; line-height: 1.6; }
+        .refuse { display: none; margin-top: 16px; padding: 14px; border: 1.5px solid #fecaca; border-radius: 12px; background: #fff7f7; }
+        .refuse.is-open { display: block; }
+        dl { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; margin: 10px 0 0; font-size: 14px; }
+        dt { color: var(--muted); }
+        dd { margin: 0; font-weight: 600; }
+        @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } .wrap { margin: 14px auto; } dl { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <div class="card">
+        <div class="head">
+            <small>Ativa Locação · Aprovação de melhoria · Chamado #{{ id }}</small>
+            <h1>{{ subject }}</h1>
+            <div>Solicitante: {{ requester ?: '—' }} · aberto em {{ created }}</div>
+        </div>
+        <div class="body">
+            {% if content %}<div class="desc">{{ content }}</div>{% endif %}
+
+            {% if done == 'approved' or (not can_decide and imp.status == 'approved') %}
+                <div class="note">
+                    <b style="color:#15803d">Melhoria aprovada{{ imp.approver ? ' por ' ~ imp.approver : '' }}.</b> Ela já aparece na lista de Melhorias do T.I.
+                    <dl>
+                        <dt>Horas estimadas</dt><dd>{{ imp.hours }}</dd>
+                        <dt>Prioridade</dt><dd>{{ imp.priority }}</dd>
+                        <dt>Ferramenta</dt><dd>{{ imp.tool }}</dd>
+                        <dt>Módulo</dt><dd>{{ imp.module }}</dd>
+                        {% if imp.it_due %}<dt>Previsão T.I.</dt><dd>{{ imp.it_due }}</dd>{% endif %}
+                        {% if imp.comment %}<dt>Observação</dt><dd>{{ imp.comment }}</dd>{% endif %}
+                    </dl>
+                </div>
+            {% elseif done == 'refused' or (not can_decide and imp.status == 'refused') %}
+                <div class="note"><b style="color:#b91c1c">Melhoria reprovada{{ imp.approver ? ' por ' ~ imp.approver : '' }}.</b>{% if imp.comment %}<br>Motivo: {{ imp.comment }}{% endif %}</div>
+            {% elseif not can_decide %}
+                <div class="note">Esta melhoria está aguardando a aprovação do gestor{{ imp.approver ? ' (' ~ imp.approver ~ ')' : '' }}.</div>
+            {% else %}
+                {% if error %}<div class="error">{{ error }}</div>{% endif %}
+                <form method="post" action="{{ action }}" id="approve-form">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <input type="hidden" name="id" value="{{ id }}">
+                    <div class="grid">
+                        <label class="field"><span>Horas estimadas <b>*</b></span>
+                            <input type="number" name="hours" min="0.5" step="0.5" value="{{ old.hours ?? '' }}" required placeholder="Ex.: 8"></label>
+                        <label class="field"><span>Previsão do T.I. <em>(opcional)</em></span>
+                            <input type="date" name="it_due_date" value="{{ old.it_due_date ?? '' }}"></label>
+                        <div class="field full"><span>Prioridade <b>*</b></span>
+                            <div class="prio">
+                                {% set tones = {2: ['#2563eb', '#dbeafe'], 3: ['#475569', '#f1f5f9'], 4: ['#ea580c', '#ffedd5'], 5: ['#dc2626', '#fee2e2']} %}
+                                {% for value, label in priorities %}
+                                    <span style="--pc: {{ tones[value][0] }}; --pb: {{ tones[value][1] }}">
+                                        <input type="radio" name="priority" id="p{{ value }}" value="{{ value }}" {{ (old.priority ?? 3) == value ? 'checked' : '' }} required>
+                                        <label for="p{{ value }}">{{ label }}</label>
+                                    </span>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <label class="field"><span>Ferramenta <b>*</b></span>
+                            <input type="text" name="tool" list="tools" maxlength="100" value="{{ old.tool ?? '' }}" required placeholder="Ex.: Protheus"></label>
+                        <label class="field"><span>Módulo <b>*</b></span>
+                            <input type="text" name="module" list="modules" maxlength="100" value="{{ old.module ?? '' }}" required placeholder="Ex.: Financeiro"></label>
+                        <label class="field full"><span>Observação <em>(opcional)</em></span>
+                            <textarea name="comment" maxlength="2000" placeholder="Algo que o T.I. precisa saber?">{{ old.comment ?? '' }}</textarea></label>
+                    </div>
+                    <datalist id="tools">{% for t in known_tools %}<option value="{{ t }}">{% endfor %}</datalist>
+                    <datalist id="modules">{% for m in known_modules %}<option value="{{ m }}">{% endfor %}</datalist>
+                    <div class="actions">
+                        <button type="button" class="btn danger" id="refuse-open">Reprovar</button>
+                        <button type="submit" class="btn primary" name="decision" value="approve">Aprovar melhoria</button>
+                    </div>
+                </form>
+                <form method="post" action="{{ action }}" class="refuse" id="refuse-form">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <input type="hidden" name="id" value="{{ id }}">
+                    <label class="field"><span>Motivo da reprovação <b>*</b></span>
+                        <textarea name="reason" minlength="3" required placeholder="Por que esta melhoria não será feita?"></textarea></label>
+                    <div class="actions"><span></span><button type="submit" class="btn danger" name="decision" value="refuse">Confirmar reprovação</button></div>
+                </form>
+                <script>
+                    document.getElementById('refuse-open').addEventListener('click', function () {
+                        var f = document.getElementById('refuse-form');
+                        f.classList.toggle('is-open');
+                        if (f.classList.contains('is-open')) { f.querySelector('textarea').focus(); }
+                    });
+                </script>
+            {% endif %}
+            <div class="actions"><a class="btn" href="{{ back }}">Voltar</a></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

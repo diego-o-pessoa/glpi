@@ -30,6 +30,8 @@ final class Settings
             'alert_cpu'            => '90',
             'alert_mem'            => '90',
             'alert_disk'           => '90',
+            // Melhorias: quem aprova quando o solicitante nao tem gestor (logins ou e-mails).
+            'improvement_approvers' => '',
         ];
     }
 
@@ -91,6 +93,7 @@ final class Settings
             'alert_cpu'            => (string) max(50, min(100, (int) ($input['alert_cpu'] ?? 90))),
             'alert_mem'            => (string) max(50, min(100, (int) ($input['alert_mem'] ?? 90))),
             'alert_disk'           => (string) max(50, min(100, (int) ($input['alert_disk'] ?? 90))),
+            'improvement_approvers' => implode(', ', array_filter(array_map('trim', preg_split('/[\s,;]+/', (string) ($input['improvement_approvers'] ?? '')) ?: []))),
         ]);
     }
 }

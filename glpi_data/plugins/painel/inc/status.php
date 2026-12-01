@@ -58,6 +58,10 @@ if (!function_exists('painel_ticket_kinds')) {
         global $DB;
         if ($ticketId > 0 && isset(painel_ticket_kinds()[$kind]) && $DB->tableExists('glpi_plugin_ativacentral_ticketkinds')) {
             $DB->updateOrInsert('glpi_plugin_ativacentral_ticketkinds', ['kind' => $kind], ['tickets_id' => $ticketId]);
+            // Melhoria: pede a aprovacao do gestor (Ativa Central).
+            if (class_exists(\GlpiPlugin\Ativacentral\Improvements::class)) {
+                \GlpiPlugin\Ativacentral\Improvements::onKind($ticketId, $kind);
+            }
         }
     }
 

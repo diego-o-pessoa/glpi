@@ -69,6 +69,8 @@ final class Nav
             $menu['helpdesk']['title'] = 'Chamados';
             $menu['helpdesk']['default'] = '/plugins/ativacentral/front/tickets.php';
             $workspace['ac_helpdesk'] = self::link('Chamados', 'ti ti-ticket', '/plugins/ativacentral/front/tickets.php');
+            // Melhorias: chamados do tipo Melhoria aprovados pelo gestor.
+            $workspace['ac_improvements'] = self::link('Melhorias', 'ti ti-bulb', '/plugins/ativacentral/front/improvements.php');
         }
 
         if (self::hasOwnPages($menu['assets'] ?? null)) {

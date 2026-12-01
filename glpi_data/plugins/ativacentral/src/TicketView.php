@@ -191,6 +191,7 @@ final class TicketView
             'techs'         => array_diff_key($techs, array_flip($assignedIds)),
             'validators'    => $techs + self::managers(),
             'validations'   => $validations,
+            'improvement'   => Improvements::summary($id, (int) Session::getLoginUserID()),
             'can_validate'  => TicketValidation::canCreate(),
             'category_tree' => TicketForm::tree(),
         ];
@@ -485,7 +486,7 @@ final class TicketView
     }
 
     /** Define o status (status do GLPI + motivo de pendencia); vazio volta para so "Em atendimento". */
-    private static function setStatus(Ticket $ticket, string $status): string
+    public static function setStatus(Ticket $ticket, string $status): string
     {
         global $DB;
         if ($status !== '' && !in_array($status, self::STATUSES, true)) {

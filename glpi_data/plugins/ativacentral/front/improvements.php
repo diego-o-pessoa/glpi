@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+use Glpi\Application\View\TemplateRenderer;
+use GlpiPlugin\Ativacentral\Improvements;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+
+include '../../../inc/includes.php';
+
+// Tela "Melhorias" (abaixo de Chamados): chamados do tipo Melhoria aprovados
+// pelo gestor, com ferramenta, modulo, horas e datas; abas para aguardando e reprovadas.
+Session::checkCentralAccess();
+if (!Session::haveRightsOr('ticket', [Ticket::READALL, Ticket::READMY, Ticket::READGROUP, Ticket::READASSIGN])) {
+    throw new AccessDeniedHttpException();
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['improvement_save'])) {
+    // Edicao pelo T.I.: horas, prioridade, ferramenta, modulo e previsao.
+    if (!Session::haveRight('ticket', UPDATE)) {
+        throw new AccessDeniedHttpException();
+    }
+    try {
+        Improvements::update((int) ($_POST['tickets_id'] ?? 0), $_POST);
+        Session::addMessageAfterRedirect('Melhoria atualizada.');
+    } catch (InvalidArgumentException $exception) {
+        Session::addMessageAfterRedirect($exception->getMessage(), false, ERROR);
+    }
+    Html::redirect(Improvements::url());
+}
+
+$GLOBALS['ATIVACENTRAL_SECTION'] = 'improvements';
+Html::header('Melhorias', '', 'ac_improvements');
+TemplateRenderer::getInstance()->display('@ativacentral/improvements.html.twig', Improvements::listData((string) ($_GET['tab'] ?? 'approved')));
+Html::footer();

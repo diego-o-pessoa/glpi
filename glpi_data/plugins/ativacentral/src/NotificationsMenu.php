@@ -544,7 +544,9 @@ final class NotificationsMenu
         ]) as $r) {
             $count++;
             {
-                $items[] = self::item('tv:' . $r['vid'], '#' . $r['id'] . ' ' . $r['name'], 'Pedida por ' . TaskApproval::userName((int) $r['users_id']) . ' ' . self::ago((string) $r['submission_date']), TicketView::url((int) $r['id']));
+                // Melhoria abre a tela de aprovacao (com horas, prioridade, ferramenta e modulo).
+                $isImp = Improvements::isImprovement((int) $r['id']);
+                $items[] = self::item('tv:' . $r['vid'], '#' . $r['id'] . ' ' . $r['name'], ($isImp ? 'Melhoria · ' : '') . 'Pedida por ' . TaskApproval::userName((int) $r['users_id']) . ' ' . self::ago((string) $r['submission_date']), $isImp ? Improvements::approveUrl((int) $r['id']) : TicketView::url((int) $r['id']));
             }
         }
         return ['key' => 'ticket_approvals', 'title' => 'Chamados aguardando sua aprovação', 'icon' => 'ti-thumb-up', 'tone' => 'orange', 'count' => $count, 'items' => $items, 'more' => ''];

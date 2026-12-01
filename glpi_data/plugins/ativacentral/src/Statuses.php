@@ -57,6 +57,8 @@ final class Statuses
             return;
         }
         $DB->updateOrInsert('glpi_plugin_ativacentral_ticketkinds', ['kind' => $kind], ['tickets_id' => $ticketId]);
+        // Melhoria: pede a aprovacao do gestor.
+        Improvements::onKind($ticketId, $kind);
     }
 
     /** Grava um evento do chamado (aparece na conversa do atendente e do usuario). */

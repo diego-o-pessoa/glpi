@@ -49,7 +49,11 @@ function plugin_init_ativacentral(): void
     $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['ativacentral'] = ['QueuedNotification' => [Mail::class, 'beforeQueued']];
     // Etapa de encerramento obrigatoria: nao sai do lugar nem pode ser excluida.
     $PLUGIN_HOOKS[Hooks::ITEM_UPDATE]['ativacentral'] = ['ProjectTask' => [ProjectClosure::class, 'onTaskChange']];
-    $PLUGIN_HOOKS[Hooks::PRE_ITEM_UPDATE]['ativacentral'] = ['ProjectTask' => [ProjectClosure::class, 'beforeTaskUpdate']];
+    $PLUGIN_HOOKS[Hooks::PRE_ITEM_UPDATE]['ativacentral'] = [
+        'ProjectTask'      => [ProjectClosure::class, 'beforeTaskUpdate'],
+        // Melhoria so e aprovada pela tela propria (horas, prioridade, ferramenta, modulo).
+        'TicketValidation' => [\GlpiPlugin\Ativacentral\Improvements::class, 'beforeValidationUpdate'],
+    ];
     $PLUGIN_HOOKS[Hooks::PRE_ITEM_DELETE]['ativacentral'] = ['ProjectTask' => [ProjectClosure::class, 'beforeTaskDelete']];
     $PLUGIN_HOOKS[Hooks::PRE_ITEM_PURGE]['ativacentral'] = [
         'ProjectTask' => [ProjectClosure::class, 'beforeTaskDelete'],
