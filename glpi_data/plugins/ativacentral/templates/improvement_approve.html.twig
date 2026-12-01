@@ -192,7 +192,7 @@
                         <span class="ac-rfz-r"></span>
                         <div>
                             <b>Rejeitar a melhoria</b>
-                            <small>Não será feita. Fica em "Reprovadas" com o motivo.</small>
+                            <small>Não será feita como melhoria. Vira um chamado normal em Chamados.</small>
                             <div class="ac-rfz-sub">
                                 <span class="ac-rfz-lbl">Motivo <em>*</em></span>
                                 <div class="ac-rfz-chips is-red">
@@ -208,7 +208,7 @@
                     </div>
                 {% endif %}
                 <div class="ac-rfz-result is-blue" data-for="type"><i class="ti ti-arrow-right"></i> <span>Sai de Melhorias e vira o <b>chamado #{{ id }}</b> (<span data-kind-label>Serviço</span>). Para o usuário nada muda.</span></div>
-                <div class="ac-rfz-result is-red" data-for="reject"><i class="ti ti-circle-x"></i> <span>A melhoria vai para "Reprovadas", o chamado é encerrado e o T.I. é avisado.</span></div>
+                <div class="ac-rfz-result is-red" data-for="reject"><i class="ti ti-circle-x"></i> <span>Sai de Melhorias e vira um chamado normal (Serviço) em Chamados. O motivo fica registrado e o T.I. é avisado.</span></div>
             </div>
             <div class="ac-rfz-foot">
                 <button type="button" class="ac-btn" data-refuse-close>Cancelar</button>

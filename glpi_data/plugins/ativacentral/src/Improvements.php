@@ -229,7 +229,7 @@ final class Improvements
                     }
                     $req = array_values(array_diff($req, [(int) $row['approver_id']]));
                     $send($req, 'Sua solicitação de melhoria não foi aprovada: ' . $subject, 'Melhoria não aprovada',
-                        '<b>' . $e(TaskApproval::userName((int) $row['approver_id'])) . '</b> analisou a sua solicitação de melhoria e ela não foi aprovada. O chamado foi encerrado.',
+                        '<b>' . $e(TaskApproval::userName((int) $row['approver_id'])) . '</b> analisou a sua solicitação de melhoria e ela não foi aprovada como melhoria. O chamado segue como um chamado normal.',
                         'Ver o chamado', ['Motivo' => nl2br($e($row['comment']))]);
                     break;
                 case 'approved':
@@ -406,13 +406,14 @@ final class Improvements
     ];
 
     /**
-     * Gestor rejeita: fica em "Reprovadas" com o motivo, o chamado e encerrado
+     * Gestor rejeita: fica no historico de "Reprovadas" com o motivo e vira chamado normal (Servico)
      * (com a explicacao visivel ao solicitante) e o T.I. e avisado.
      *
      * @throws \InvalidArgumentException
      */
     public static function refuse(int $ticketId, int $userId, string $reason, string $code = 'other', bool $notifyRequester = true): void
     {
+        global $DB;
         $validationId = self::validationFor($ticketId, $userId);
         if ($validationId === null) {
             throw new \InvalidArgumentException('Esta melhoria não está aguardando a sua aprovação.');
@@ -434,13 +435,20 @@ final class Improvements
                 'content'  => '<p><b>Melhoria não aprovada</b> (' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . ').</p><p>' . nl2br(htmlspecialchars($reason, ENT_QUOTES, 'UTF-8')) . '</p>',
                 '_disablenotif' => true,
             ]);
+            // Rejeitada vira chamado normal (Servico) e vai para Chamados.
+            $DB->updateOrInsert('glpi_plugin_ativacentral_ticketkinds', ['kind' => 'service'], ['tickets_id' => $ticketId]);
             $ticket = new Ticket();
             if ($ticket->getFromDB($ticketId)) {
                 \PendingReason_Item::deleteForItem($ticket);
-                $ticket->update(['id' => $ticketId, 'status' => Ticket::CLOSED, '_disablenotif' => true]);
+                $ticket->update(['id' => $ticketId, 'type' => (int) Statuses::KINDS['service'][1], '_disablenotif' => true]);
+                $ticket->getFromDB($ticketId);
+                if ((int) $ticket->fields['status'] === Ticket::WAITING) {
+                    TicketView::setStatus($ticket, '');
+                }
             }
+            Statuses::logEvent($ticketId, 'Tipo alterado de Melhoria para Serviço (melhoria rejeitada)');
         } catch (\Throwable $e) {
-            Toolbox::logInFile('ativacentral', 'Falha ao encerrar a melhoria rejeitada #' . $ticketId . ': ' . $e->getMessage() . "\n");
+            Toolbox::logInFile('ativacentral', 'Falha ao converter a melhoria rejeitada #' . $ticketId . ': ' . $e->getMessage() . "\n");
         }
         self::notify($ticketId, 'refused');
         if ($notifyRequester) {
@@ -630,7 +638,7 @@ final class Improvements
                     'glpi_tickets AS t' => ['ON' => ['i' => 'tickets_id', 't' => 'id']],
                     'glpi_plugin_ativacentral_ticketkinds AS k' => ['ON' => ['k' => 'tickets_id', 't' => 'id']],
                 ],
-                'WHERE'      => ['t.is_deleted' => 0, 'k.kind' => 'improvement'],
+                'WHERE'      => ['t.is_deleted' => 0, 'OR' => ['k.kind' => 'improvement', 'i.status' => 'refused']],
                 'ORDER'      => 't.date DESC',
             ]) as $r) {
                 $status = (string) $r['status'];
