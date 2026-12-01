@@ -156,7 +156,7 @@
                                 <input type="hidden" name="task_order" value="1">
                                 <input type="hidden" name="task_id"><input type="hidden" name="parent_id">
                             </form>
-                            <div class="ac-ptask-draghint"><i class="ti ti-grip-vertical"></i> Segure pela alça para reordenar. Solte no meio de uma tarefa principal para colocar dentro dela.</div>
+                            <div class="ac-ptask-draghint"><i class="ti ti-grip-vertical"></i> Segure pela alça para reordenar. Solte no meio de uma principal para colocar a tarefa dentro dela; para tirar de dentro, arraste para baixo da última filha puxando para a esquerda, ou solte na parte de cima de outra principal.</div>
                         {% endif %}
                     {% endif %}
                 </div>
@@ -174,8 +174,8 @@
                         var list = document.getElementById('ac-ptask-list');
                         var form = document.getElementById('ac-ptask-orderform');
                         if (list && form) {
-                            var dragging = null, mark = null, mode = '';
-                            function clearMark() { if (mark) { mark.classList.remove('drop-before', 'drop-after', 'drop-inside'); } mark = null; mode = ''; }
+                            var dragging = null, mark = null, mode = '', target = null;
+                            function clearMark() { if (mark) { mark.classList.remove('drop-before', 'drop-after', 'drop-inside', 'drop-out'); mark.style.removeProperty('--out'); } mark = null; mode = ''; target = null; }
                             list.querySelectorAll('[data-grip]').forEach(function (g) {
                                 g.addEventListener('mousedown', function () { g.closest('[data-node]').draggable = true; });
                                 g.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); });
@@ -207,20 +207,39 @@
                                     // Etapa de encerramento: so da para soltar antes dela (na raiz)
                                     if (inStage !== node || node.parentNode !== list) { return; }
                                     mode = 'before';
-                                } else if (phase && y > 0.3 && y < 0.7) {
+                                } else if (phase && !dragging.querySelector(':scope > .ac-ptask-children') && y > 0.3 && y < 0.7) {
+                                    // So tarefa sem filhas entra dentro de outra principal
                                     mode = 'inside';
                                 } else {
                                     mode = y < 0.5 ? 'before' : 'after';
                                 }
+                                target = node;
+                                var cls = 'drop-' + mode;
+                                // Abaixo da ultima filha, puxando para a esquerda: sai da principal
+                                if (mode === 'after' && !phase) {
+                                    var depth = parseInt(row.style.getPropertyValue('--depth'), 10) || 0;
+                                    var levels = depth - Math.min(depth, Math.max(0, Math.floor((e.clientX - rect.left - 20) / 34)));
+                                    var t = node;
+                                    while (levels > 0 && !t.nextElementSibling && t.parentNode !== list) {
+                                        var up = t.parentNode.closest('[data-node]');
+                                        if (!up || up.classList.contains('is-stage') || up === dragging) { break; }
+                                        t = up; levels--;
+                                    }
+                                    if (t !== node) {
+                                        target = t;
+                                        cls = 'drop-out';
+                                        row.style.setProperty('--out', ((parseInt(t.querySelector('.ac-ptask-row').style.getPropertyValue('--depth'), 10) || 0) * 34 + 20) + 'px');
+                                    }
+                                }
                                 e.preventDefault();
                                 e.dataTransfer.dropEffect = 'move';
                                 mark = row;
-                                row.classList.add('drop-' + mode);
+                                row.classList.add(cls);
                             });
                             list.addEventListener('drop', function (e) {
                                 if (!dragging || !mark || !mode) { return; }
                                 e.preventDefault();
-                                var node = mark.closest('[data-node]');
+                                var node = target || mark.closest('[data-node]');
                                 if (mode === 'before') { node.parentNode.insertBefore(dragging, node); }
                                 else if (mode === 'after') { node.parentNode.insertBefore(dragging, node.nextSibling); }
                                 else { node.querySelector(':scope > .ac-ptask-children').appendChild(dragging); node.classList.remove('is-collapsed'); }
