@@ -4267,3 +4267,6 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-impv-form select.ac-pnew-input { padding-right: 32px; }
 .ac-impv-form textarea.ac-pnew-input { height: auto; min-height: 56px; }
 .ac-impv-prio label { padding-top: 6px; padding-bottom: 6px; font-size: 12.5px; }
+/* Aprovar melhoria: todos os campos iguais ao combo (sem a borda vermelha de obrigatorio do GLPI) */
+.ac-impv-form input.ac-pnew-input, .ac-impv-form select.ac-pnew-input, .ac-impv-form textarea.ac-pnew-input { border: 1px solid var(--ac-line) !important; border-radius: 10px !important; box-shadow: none; background: var(--ac-surface, #fff); }
+.ac-impv-form .ac-pnew-input:focus { border-color: var(--ac-blue) !important; box-shadow: 0 0 0 3px rgba(var(--ac-blue-rgb), 0.14); }
