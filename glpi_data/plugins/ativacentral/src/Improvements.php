@@ -365,6 +365,10 @@ final class Improvements
             throw new \InvalidArgumentException('Esta melhoria não está aguardando a sua aprovação.');
         }
         $fields = self::validFields($input);
+        $tech = (int) ($input['tech_id'] ?? 0);
+        if ($tech <= 0 || !in_array($tech, array_column(self::techOptions($ticketId), 'id'), true)) {
+            throw new \InvalidArgumentException('Escolha o responsável pela melhoria.');
+        }
         $ticket = new Ticket();
         $ticket->getFromDB($ticketId);
         $now = date('Y-m-d H:i:s');
@@ -385,8 +389,9 @@ final class Improvements
         } catch (\Throwable $e) {
             // segue
         }
+        self::setTech($ticketId, $tech);
         self::dropOtherValidations($ticketId);
-        Statuses::logEvent($ticketId, 'Melhoria aprovada por ' . TaskApproval::userName($userId));
+        Statuses::logEvent($ticketId, 'Melhoria aprovada por ' . TaskApproval::userName($userId) . '; responsável: ' . TaskApproval::userName($tech));
         self::notify($ticketId, 'approved');
     }
 
@@ -457,6 +462,46 @@ final class Improvements
             ]);
         } catch (\Throwable $e) {
             // a mudanca de tipo ja foi feita
+        }
+    }
+
+    /** @return list<array{id: int, name: string}> quem pode ser o responsavel: o setor de T.I. (e quem ja atende) */
+    public static function techOptions(int $ticketId): array
+    {
+        global $DB;
+        $ids = Managers::improvementTeam();
+        foreach ($DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ticketId, 'type' => 2]]) as $r) {
+            $ids[] = (int) $r['users_id'];
+        }
+        $out = [];
+        foreach (array_unique(array_filter($ids)) as $id) {
+            $name = TaskApproval::userName($id);
+            if ($name !== '') {
+                $out[] = ['id' => $id, 'name' => $name];
+            }
+        }
+        usort($out, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+        return $out;
+    }
+
+    /** Responsavel escolhido pelo gestor passa a ser o unico atendente do chamado. */
+    private static function setTech(int $ticketId, int $userId): void
+    {
+        global $DB;
+        try {
+            $has = false;
+            foreach ($DB->request(['SELECT' => ['id', 'users_id'], 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ticketId, 'type' => 2]]) as $r) {
+                if ((int) $r['users_id'] === $userId) {
+                    $has = true;
+                    continue;
+                }
+                (new \Ticket_User())->delete(['id' => (int) $r['id']], true);
+            }
+            if (!$has) {
+                (new \Ticket_User())->add(['tickets_id' => $ticketId, 'users_id' => $userId, 'type' => \CommonITILActor::ASSIGN]);
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Falha ao definir o responsavel da melhoria #' . $ticketId . ': ' . $e->getMessage() . "\n");
         }
     }
 

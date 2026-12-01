@@ -91,6 +91,12 @@
                             <label class="ac-pnew-field"><span class="ac-pnew-label">Previsão do T.I.</span>
                                 <input type="date" name="it_due_date" value="{{ old.it_due_date ?? '' }}" class="ac-pnew-input"></label>
                         </div>
+                        <div class="ac-impv-row2">
+                        <label class="ac-pnew-field"><span class="ac-pnew-label">Responsável pela melhoria *</span>
+                            <select name="tech_id" class="ac-pnew-input" required>
+                                <option value="">Escolha quem do T.I. vai fazer…</option>
+                                {% for t in techs %}<option value="{{ t.id }}" {{ (old.tech_id ?? 0) == t.id ? 'selected' : '' }}>{{ t.name }}</option>{% endfor %}
+                            </select></label>
                         <div class="ac-pnew-field">
                             <span class="ac-pnew-label">Prioridade *</span>
                             <div class="ac-impv-prio">
@@ -99,6 +105,7 @@
                                     <label for="ac-p{{ value }}" class="is-p{{ value }}">{{ label }}</label>
                                 {% endfor %}
                             </div>
+                        </div>
                         </div>
                         <label class="ac-pnew-field"><span class="ac-pnew-label">Observação</span>
                             <textarea name="comment" maxlength="2000" rows="2" placeholder="Algo que o T.I. precisa saber? (opcional)" class="ac-pnew-input">{{ old.comment ?? '' }}</textarea></label>

@@ -27,6 +27,12 @@ if (!Improvements::isImprovement($id)) {
     Html::redirect(Session::getCurrentInterface() === 'central' ? TicketView::url($id) : Shell::glpiUrl('/'));
 }
 $me = (int) Session::getLoginUserID();
+// Aprovada ou reprovada: no Super-Admin segue na tela do chamado (conversa,
+// resposta ao usuario, documentos) com os dados da melhoria ao lado.
+if (Session::getCurrentInterface() === 'central' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
+    && in_array(Improvements::row($id)['status'], ['approved', 'refused'], true)) {
+    Html::redirect(TicketView::url($id));
+}
 $canDecide = Improvements::canDecide($id, $me);
 $isApprover = in_array($me, Improvements::approvers($id), true);
 if (!$canDecide && !$isApprover && !$ticket->can($id, READ)) {
@@ -70,6 +76,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             default:
                 Improvements::approve($id, $me, $_POST);
                 $done = 'approved';
+                if (Session::getCurrentInterface() === 'central') {
+                    Session::addMessageAfterRedirect('Melhoria aprovada. Agora é só acompanhar e responder ao usuário por aqui.');
+                    Html::redirect(TicketView::url($id));
+                }
         }
         $canDecide = Improvements::canDecide($id, $me);
         $old = [];
@@ -92,6 +102,7 @@ $data = [
     'old'         => $old,
     'priorities'  => TicketForm::PRIORITIES,
     'refuse_reasons' => Improvements::REFUSE_REASONS,
+    'techs'       => Improvements::techOptions($id),
     'kinds'       => array_map(static fn (array $k): string => $k[0], GlpiPlugin\Ativacentral\Statuses::KINDS),
     'known_tools'   => $known['tools'],
     'known_modules' => $known['modules'],

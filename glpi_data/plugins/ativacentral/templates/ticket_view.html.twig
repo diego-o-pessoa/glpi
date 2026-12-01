@@ -5,7 +5,7 @@
         <a class="ac-tv-back" href="{{ back }}" title="Voltar para os chamados"><i class="ti ti-arrow-left"></i></a>
         <div class="ac-tv-headmain">
             <div class="ac-tv-meta">
-                <b>#{{ id }}</b>
+                {% if improvement %}<b class="ac-tv-impnum"><i class="ti ti-bulb"></i> Melhoria #{{ improvement.number }}</b><span>Chamado #{{ id }}</span>{% else %}<b>#{{ id }}</b>{% endif %}
                 <span class="ac-tk-sit is-{{ sit_tone }}" title="Situação">{{ sit_label }}</span>
                 {% if status_key %}<span class="ac-tk-sit is-{{ status_tone }} is-outline" title="Status">{{ status_label }}</span>{% endif %}
                 <span class="ac-tk-prio is-p{{ priority }}">{{ priority_label }}</span>
@@ -106,6 +106,36 @@
         </section>
 
         <aside class="ac-tv-side">
+            {% if improvement %}
+                {% set imp = improvement %}
+                <section class="ac-panel ac-tv-card">
+                    <h3><i class="ti ti-bulb"></i> Melhoria #{{ imp.number }}</h3>
+                    {% if imp.status == 'approved' %}
+                        <small class="ac-tv-hint"><b style="color:#15803d">Aprovada</b>{{ imp.approver ? ' por ' ~ imp.approver : '' }}</small>
+                        <div class="ac-tv-imp">
+                            <span>Ferramenta</span><b>{{ imp.tool }}</b>
+                            <span>Módulo</span><b>{{ imp.module }}</b>
+                            <span>Prioridade</span><b>{{ imp.priority }}</b>
+                            <span>Horas estimadas</span><b>{{ imp.hours }}</b>
+                            <span>Previsão T.I.</span><b>{{ imp.it_due ?: '—' }}</b>
+                            <span>Responsável</span><b>{{ imp.techs ?: '—' }}</b>
+                            <span>Solicitante</span><b>{{ imp.requester ?: '—' }}</b>
+                        </div>
+                        {% if imp.comment %}<small class="ac-tv-hint">"{{ imp.comment }}"</small>{% endif %}
+                        <a class="ac-btn is-small" href="{{ imp.list_url }}"><i class="ti ti-list"></i> Ver em Melhorias</a>
+                    {% elseif imp.status == 'refused' %}
+                        <small class="ac-tv-hint"><b style="color:#b91c1c">Reprovada</b>{{ imp.approver ? ' por ' ~ imp.approver : '' }}{{ imp.comment ? ': ' ~ imp.comment : '' }}</small>
+                    {% else %}
+                        <small class="ac-tv-hint">Aguardando a aprovação do gestor{{ imp.approver ? ' (' ~ imp.approver ~ ')' : '' }}, que define horas, prioridade, ferramenta e módulo.</small>
+                        <div class="ac-tv-impbtns">
+                            <a class="ac-btn is-small {{ imp.can_decide ? 'is-primary' : '' }}" href="{{ imp.approve_url }}"><i class="ti {{ imp.can_decide ? 'ti-check' : 'ti-bulb' }}"></i> {{ imp.can_decide ? 'Aprovar' : 'Abrir melhoria' }}</a>
+                            {% if imp.can_decide or imp.can_change_type %}
+                                <a class="ac-btn is-small ac-tv-impno" href="{{ imp.approve_url }}&refuse=1"><i class="ti ti-thumb-down"></i> Reprovar</a>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                </section>
+            {% endif %}
             <section class="ac-panel ac-tv-card">
                 <h3><i class="ti ti-headset"></i> Atendimento</h3>
                 <div class="ac-tv-sitbox is-{{ sit_tone }}">
@@ -209,34 +239,6 @@
                 </section>
             {% endif %}
 
-            {% if improvement %}
-                {% set imp = improvement %}
-                <section class="ac-panel ac-tv-card">
-                    <h3><i class="ti ti-bulb"></i> Melhoria #{{ imp.number }}</h3>
-                    {% if imp.status == 'approved' %}
-                        <small class="ac-tv-hint"><b style="color:#15803d">Aprovada</b>{{ imp.approver ? ' por ' ~ imp.approver : '' }}</small>
-                        <div class="ac-tv-imp">
-                            <span>Ferramenta</span><b>{{ imp.tool }}</b>
-                            <span>Módulo</span><b>{{ imp.module }}</b>
-                            <span>Prioridade</span><b>{{ imp.priority }}</b>
-                            <span>Horas estimadas</span><b>{{ imp.hours }}</b>
-                            <span>Previsão T.I.</span><b>{{ imp.it_due ?: '—' }}</b>
-                        </div>
-                        {% if imp.comment %}<small class="ac-tv-hint">"{{ imp.comment }}"</small>{% endif %}
-                        <a class="ac-btn is-small" href="{{ imp.list_url }}"><i class="ti ti-list"></i> Ver em Melhorias</a>
-                    {% elseif imp.status == 'refused' %}
-                        <small class="ac-tv-hint"><b style="color:#b91c1c">Reprovada</b>{{ imp.approver ? ' por ' ~ imp.approver : '' }}{{ imp.comment ? ': ' ~ imp.comment : '' }}</small>
-                    {% else %}
-                        <small class="ac-tv-hint">Aguardando a aprovação do gestor{{ imp.approver ? ' (' ~ imp.approver ~ ')' : '' }}, que define horas, prioridade, ferramenta e módulo.</small>
-                        <div class="ac-tv-impbtns">
-                            <a class="ac-btn is-small {{ imp.can_decide ? 'is-primary' : '' }}" href="{{ imp.approve_url }}"><i class="ti {{ imp.can_decide ? 'ti-check' : 'ti-bulb' }}"></i> {{ imp.can_decide ? 'Aprovar' : 'Abrir melhoria' }}</a>
-                            {% if imp.can_decide or imp.can_change_type %}
-                                <a class="ac-btn is-small ac-tv-impno" href="{{ imp.approve_url }}&refuse=1"><i class="ti ti-thumb-down"></i> Reprovar</a>
-                            {% endif %}
-                        </div>
-                    {% endif %}
-                </section>
-            {% endif %}
 
             <section class="ac-panel ac-tv-card">
                 <h3><i class="ti ti-thumb-up"></i> Aprovação</h3>

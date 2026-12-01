@@ -153,13 +153,15 @@ final class TicketView
         $techs = self::technicians();
         $assignedIds = array_column($actors[2], 'id');
         $validations = self::validations($id);
+        $improvement = Improvements::summary($id, (int) Session::getLoginUserID());
 
         $data = [
             'id'            => $id,
             'title'         => (string) $f['name'],
             'tab'           => $tab,
             'tabs'          => $tabs,
-            'back'          => TicketsList::url(),
+            // Melhoria volta para a lista de Melhorias.
+            'back'          => $improvement !== null ? Improvements::url() : TicketsList::url(),
             'action'        => self::url($id, $tab),
             'csrf'          => Session::getNewCSRFToken(),
             'css_url'       => Shell::assetUrl('css/app.css'),
@@ -191,7 +193,7 @@ final class TicketView
             'techs'         => array_diff_key($techs, array_flip($assignedIds)),
             'validators'    => $techs + self::managers(),
             'validations'   => $validations,
-            'improvement'   => Improvements::summary($id, (int) Session::getLoginUserID()),
+            'improvement'   => $improvement,
             'can_validate'  => TicketValidation::canCreate(),
             'category_tree' => TicketForm::tree(),
         ];

@@ -34,7 +34,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     Html::redirect(TicketView::url($id, $tab));
 }
 
-$GLOBALS['ATIVACENTRAL_SECTION'] = 'tickets';
-Html::header('Chamado #' . $id, '', 'helpdesk', 'ticket');
+// Melhoria: mesma tela (conversa, resposta, documentos), mas no menu Melhorias.
+$improvementNumber = GlpiPlugin\Ativacentral\Improvements::number($id);
+if ($improvementNumber > 0) {
+    $GLOBALS['ATIVACENTRAL_SECTION'] = 'improvements';
+    Html::header('Melhoria #' . $improvementNumber, '', 'ac_improvements');
+} else {
+    $GLOBALS['ATIVACENTRAL_SECTION'] = 'tickets';
+    Html::header('Chamado #' . $id, '', 'helpdesk', 'ticket');
+}
 TemplateRenderer::getInstance()->display('@ativacentral/ticket_view.html.twig', TicketView::viewData($ticket, $tab));
 Html::footer();
