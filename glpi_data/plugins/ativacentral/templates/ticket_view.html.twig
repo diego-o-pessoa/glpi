@@ -212,7 +212,7 @@
             {% if improvement %}
                 {% set imp = improvement %}
                 <section class="ac-panel ac-tv-card">
-                    <h3><i class="ti ti-bulb"></i> Melhoria</h3>
+                    <h3><i class="ti ti-bulb"></i> Melhoria #{{ imp.number }}</h3>
                     {% if imp.status == 'approved' %}
                         <small class="ac-tv-hint"><b style="color:#15803d">Aprovada</b>{{ imp.approver ? ' por ' ~ imp.approver : '' }}</small>
                         <div class="ac-tv-imp">
@@ -228,9 +228,7 @@
                         <small class="ac-tv-hint"><b style="color:#b91c1c">Reprovada</b>{{ imp.approver ? ' por ' ~ imp.approver : '' }}{{ imp.comment ? ': ' ~ imp.comment : '' }}</small>
                     {% else %}
                         <small class="ac-tv-hint">Aguardando a aprovação do gestor{{ imp.approver ? ' (' ~ imp.approver ~ ')' : '' }}, que define horas, prioridade, ferramenta e módulo.</small>
-                        {% if imp.can_decide %}
-                            <a class="ac-btn is-small is-primary" href="{{ imp.approve_url }}"><i class="ti ti-thumb-up"></i> Aprovar melhoria</a>
-                        {% endif %}
+                        <a class="ac-btn is-small {{ imp.can_decide ? 'is-primary' : '' }}" href="{{ imp.approve_url }}"><i class="ti {{ imp.can_decide ? 'ti-thumb-up' : 'ti-bulb' }}"></i> {{ imp.can_decide ? 'Aprovar melhoria' : 'Abrir melhoria' }}</a>
                     {% endif %}
                 </section>
             {% endif %}

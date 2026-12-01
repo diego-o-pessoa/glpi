@@ -64,7 +64,7 @@ final class Hubs
         'admin' => [
             'subtitle' => 'Usuários, grupos, entidades, perfis, regras e registros do sistema.',
             'groups'   => [
-                'Pessoas e acesso'   => ['user', 'group', 'entity', 'profile'],
+                'Pessoas e acesso'   => ['user', 'group', 'managers', 'entity', 'profile'],
                 'Regras e automação' => ['rule', 'form'],
                 'Sistema'            => ['queuednotification', 'logviewer', 'inventory'],
             ],
@@ -258,6 +258,20 @@ final class Hubs
         }
         if ($cards === []) {
             return null;
+        }
+        // Gestores (Ativa Central): ao lado de Grupos.
+        if ($key === 'admin' && Session::haveRightsOr('group', [READ, UPDATE])) {
+            $cards['ac_managers'] = [
+                'key'   => 'managers',
+                'title' => 'Gestores',
+                'desc'  => 'Gestor de cada setor da matriz e de cada unidade.',
+                'icon'  => 'ti ti-user-star',
+                'url'   => Managers::url(),
+                'count' => Managers::count(),
+                'unit'  => '',
+                'add'   => '',
+                'cta'   => 'Abrir',
+            ];
         }
 
         $definition = self::SECTORS[$key] ?? ['subtitle' => '', 'groups' => []];

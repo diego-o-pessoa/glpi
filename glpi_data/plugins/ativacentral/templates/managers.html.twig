@@ -1,0 +1,66 @@
+{# Gestores: gestor de cada setor da matriz e de cada unidade. #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew ac-mgr">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Ativa Central · Usuários e equipes</div>
+            <h1 class="ac-title">Gestores</h1>
+            <div class="ac-subtitle">Na matriz, um gestor por setor. Nas outras unidades, o gestor da unidade (sem setor).</div>
+        </div>
+    </div>
+
+    <div class="ac-panel ac-mgr-imp">
+        <div>
+            <b><i class="ti ti-bulb"></i> Aprovação das melhorias</b>
+            <span>Chamados do tipo Melhoria são aprovados pelo gestor do setor <b>{{ group_name ?: '(nenhum escolhido)' }}</b>{% if approvers %}: <b>{{ approvers }}</b>{% else %} — <span class="is-warn">nenhum gestor cadastrado nesse setor ainda</span>{% endif %}. Os membros desse setor também são avisados de cada melhoria nova.</span>
+        </div>
+        {% if can_edit %}
+            <form method="post" action="{{ action }}" class="ac-mgr-impform">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="manager_action" value="improvement_group">
+                <div class="ac-pnew-glpi">{{ imp_group_html|raw }}</div>
+                <button class="ac-btn is-small">Salvar setor</button>
+            </form>
+        {% endif %}
+    </div>
+
+    <div class="ac-panel ac-mgr-panel">
+        {% if can_edit %}
+            <form method="post" action="{{ action }}" class="ac-mgr-add">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="manager_action" value="add">
+                <div class="ac-pnew-field"><span class="ac-pnew-label">Gestor *</span><div class="ac-pnew-glpi">{{ user_html|raw }}</div></div>
+                <div class="ac-pnew-field"><span class="ac-pnew-label">Unidade *</span><div class="ac-pnew-glpi">{{ entity_html|raw }}</div></div>
+                <div class="ac-pnew-field"><span class="ac-pnew-label">Setor (só na matriz)</span><div class="ac-pnew-glpi">{{ group_html|raw }}</div></div>
+                <button class="ac-btn is-primary"><i class="ti ti-user-plus"></i> Adicionar</button>
+            </form>
+        {% endif %}
+
+        {% if units is empty %}
+            <div class="ac-ptasks-empty"><i class="ti ti-user-star"></i><b>Nenhum gestor cadastrado</b><span>Adicione o gestor de cada setor da matriz e de cada unidade.</span></div>
+        {% else %}
+            {% for unit, list in units %}
+                <div class="ac-mgr-unit">
+                    <h3><i class="ti ti-building"></i> {{ unit }} <em>{{ list|length }}</em></h3>
+                    {% for m in list %}
+                        <div class="ac-mgr-row">
+                            <span class="ac-mgr-av">{{ m.name|split(' ')|map(p => p|first)|slice(0, 2)|join|upper }}</span>
+                            <div class="ac-mgr-info">
+                                <b>{{ m.name }}</b>
+                                <small>{{ m.sector ? 'Gestor do setor ' ~ m.sector : 'Gestor da unidade' }}{% if m.approves %} · <span class="ac-mgr-tag">Aprova melhorias</span>{% endif %}</small>
+                            </div>
+                            {% if can_edit %}
+                                <form method="post" action="{{ action }}" onsubmit="return confirm('Remover {{ m.name|e('js') }} dos gestores?');">
+                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                    <input type="hidden" name="manager_action" value="remove">
+                                    <input type="hidden" name="id" value="{{ m.id }}">
+                                    <button class="ac-btn is-small" title="Remover"><i class="ti ti-trash"></i></button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endfor %}
+        {% endif %}
+    </div>
+</div>

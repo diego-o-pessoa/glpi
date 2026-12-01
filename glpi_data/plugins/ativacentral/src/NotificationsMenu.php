@@ -46,6 +46,7 @@ final class NotificationsMenu
             static fn () => self::projectsToRate($me),
             static fn () => self::projectsToClose($me),
             static fn () => self::ticketApprovals($me),
+            static fn () => self::improvementsWaiting($me),
             static fn () => self::lateTickets($me),
             static fn () => self::myTasksDue($me),
             static fn () => self::approvedTasks($me),
@@ -484,6 +485,10 @@ final class NotificationsMenu
             return null;
         }
         $where = ['t.status' => Ticket::INCOMING, 't.is_deleted' => 0] + getEntitiesRestrictCriteria('t', '', '', true);
+        $noImprovements = Improvements::excludeCriteria('t');
+        if ($noImprovements !== []) {
+            $where[] = $noImprovements;
+        }
         $count = (int) ($DB->request(['COUNT' => 'c', 'FROM' => 'glpi_tickets AS t', 'WHERE' => $where])->current()['c'] ?? 0);
         $items = [];
         foreach ($DB->request(['SELECT' => ['t.id', 't.name', 't.date'], 'FROM' => 'glpi_tickets AS t', 'WHERE' => $where, 'ORDER' => 't.date DESC', 'LIMIT' => 200]) as $r) {
@@ -525,6 +530,26 @@ final class NotificationsMenu
         return ['key' => 'replies', 'title' => 'Respostas novas nos seus chamados', 'icon' => 'ti-message-dots', 'tone' => 'violet', 'count' => count($items), 'items' => $items, 'more' => ''];
     }
 
+    /** Melhorias novas aguardando o gestor (para quem e do setor de T.I., menos o proprio gestor). */
+    private static function improvementsWaiting(int $me): ?array
+    {
+        global $DB;
+        if (!$DB->tableExists(Improvements::TABLE) || !in_array($me, Managers::improvementTeam(), true) || in_array($me, Improvements::approvers(), true)) {
+            return null;
+        }
+        $items = [];
+        foreach ($DB->request([
+            'SELECT'     => ['i.number', 'i.requested_at', 't.id', 't.name'],
+            'FROM'       => Improvements::TABLE . ' AS i',
+            'INNER JOIN' => ['glpi_tickets AS t' => ['ON' => ['i' => 'tickets_id', 't' => 'id']]],
+            'WHERE'      => ['i.status' => 'pending', 't.is_deleted' => 0],
+            'ORDER'      => 'i.requested_at DESC',
+        ]) as $r) {
+            $items[] = self::item('imp:' . $r['id'] . ':' . $r['requested_at'], '#' . $r['number'] . ' ' . $r['name'], 'Melhoria nova · aguardando o gestor · ' . self::ago((string) $r['requested_at']), Improvements::approveUrl((int) $r['id']));
+        }
+        return ['key' => 'improvements', 'title' => 'Melhorias aguardando o gestor', 'icon' => 'ti-bulb', 'tone' => 'purple', 'count' => count($items), 'items' => $items, 'more' => Improvements::url() . '?tab=pending'];
+    }
+
     /** Aprovacoes de chamado pedidas para mim. */
     private static function ticketApprovals(int $me): ?array
     {
@@ -546,7 +571,7 @@ final class NotificationsMenu
             {
                 // Melhoria abre a tela de aprovacao (com horas, prioridade, ferramenta e modulo).
                 $isImp = Improvements::isImprovement((int) $r['id']);
-                $items[] = self::item('tv:' . $r['vid'], '#' . $r['id'] . ' ' . $r['name'], ($isImp ? 'Melhoria · ' : '') . 'Pedida por ' . TaskApproval::userName((int) $r['users_id']) . ' ' . self::ago((string) $r['submission_date']), $isImp ? Improvements::approveUrl((int) $r['id']) : TicketView::url((int) $r['id']));
+                $items[] = self::item('tv:' . $r['vid'], ($isImp ? 'Melhoria #' . Improvements::number((int) $r['id']) : '#' . $r['id']) . ' ' . $r['name'], ($isImp ? 'Melhoria · ' : '') . 'Pedida por ' . TaskApproval::userName((int) $r['users_id']) . ' ' . self::ago((string) $r['submission_date']), $isImp ? Improvements::approveUrl((int) $r['id']) : TicketView::url((int) $r['id']));
             }
         }
         return ['key' => 'ticket_approvals', 'title' => 'Chamados aguardando sua aprovação', 'icon' => 'ti-thumb-up', 'tone' => 'orange', 'count' => $count, 'items' => $items, 'more' => ''];

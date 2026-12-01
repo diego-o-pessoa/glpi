@@ -5,7 +5,7 @@
         <div>
             <div class="ac-eyebrow">Ativa Central · Chamados</div>
             <h1 class="ac-title">Melhorias</h1>
-            <div class="ac-subtitle">Chamados do tipo Melhoria. Só entram na lista depois da aprovação do gestor, que define horas, prioridade, ferramenta e módulo.</div>
+            <div class="ac-subtitle">Solicitações do tipo Melhoria, com numeração própria. Entram na lista depois da aprovação do gestor, que define horas, prioridade, ferramenta e módulo.</div>
         </div>
     </div>
 
@@ -16,7 +16,7 @@
     </div>
 
     {% if tab == 'pending' and approvers_missing %}
-        <div class="ac-imp-warn"><i class="ti ti-info-circle"></i> A aprovação vai para o gestor do solicitante (campo "Responsável" no cadastro do usuário). Quem não tem gestor cai nos aprovadores de Configurar › Plugins › Ativa Central, que ainda estão vazios.</div>
+        <div class="ac-imp-warn"><i class="ti ti-info-circle"></i> <span>As melhorias são aprovadas pelo gestor do setor de T.I., mas nenhum gestor está cadastrado nesse setor. Cadastre em <a href="{{ managers_url }}">Usuários e equipes › Gestores</a>.</span></div>
     {% endif %}
 
     <div class="ac-panel ac-imp-panel">
@@ -29,7 +29,7 @@
             {% for key in ['requester', 'techs', 'sit_label'] %}
                 <label><span>{{ labels[key] }}</span><select data-filter="{{ key }}"><option value="">Todos</option>{% for v in filters[key] %}<option>{{ v }}</option>{% endfor %}</select></label>
             {% endfor %}
-            <label class="ac-imp-search"><span>Buscar</span><input type="search" id="ac-imp-q" placeholder="Assunto ou nº do chamado"></label>
+            <label class="ac-imp-search"><span>Buscar</span><input type="search" id="ac-imp-q" placeholder="Assunto ou nº da melhoria"></label>
             <button type="button" class="ac-btn is-small" id="ac-imp-clear"><i class="ti ti-filter-off"></i> Limpar</button>
         </div>
 
@@ -47,11 +47,11 @@
                     <tbody>
                         {% for it in items %}
                             <tr data-tool="{{ it.tool }}" data-module="{{ it.module }}" data-priority="{{ it.priority }}" data-requester="{{ it.requester }}" data-techs="{{ it.techs }}" data-sit_label="{{ it.sit_label }}" data-hours="{{ it.hours_raw }}"
-                                data-q="{{ ('#' ~ it.id ~ ' ' ~ it.subject)|lower }}">
+                                data-q="{{ ('#' ~ it.number ~ ' ' ~ it.subject)|lower }}">
                                 <td>{{ it.tool ?: '—' }}</td>
                                 <td>{{ it.module ?: '—' }}</td>
                                 <td>{% if it.priority %}<span class="ac-tk-prio is-p{{ it.priority }}">{{ it.priority_label }}</span>{% else %}—{% endif %}</td>
-                                <td class="subject"><a href="{{ it.url }}"><small>#{{ it.id }}</small> {{ it.subject }}</a>
+                                <td class="subject"><a href="{{ it.url }}"><small>#{{ it.number }}</small> {{ it.subject }}</a>
                                     {% if it.comment %}<i class="ti ti-message-2 ac-imp-note" title="{{ tab == 'refused' ? 'Motivo: ' : 'Observação do gestor: ' }}{{ it.comment }}"></i>{% endif %}</td>
                                 <td>{{ it.requester ?: '—' }}</td>
                                 <td>{{ it.techs ?: '—' }}</td>
@@ -65,7 +65,7 @@
                                     {% if it.approve_url %}
                                         <a class="ac-btn is-small is-primary" href="{{ it.approve_url }}"><i class="ti ti-thumb-up"></i> Aprovar</a>
                                     {% elseif can_edit and tab == 'approved' %}
-                                        <button type="button" class="ac-btn is-small" data-edit='{{ {id: it.id, subject: it.subject, hours: it.hours_raw, priority: it.priority, tool: it.tool, module: it.module, due: it.it_due_raw}|json_encode }}' title="Editar"><i class="ti ti-pencil"></i></button>
+                                        <button type="button" class="ac-btn is-small" data-edit='{{ {id: it.id, number: it.number, subject: it.subject, hours: it.hours_raw, priority: it.priority, tool: it.tool, module: it.module, due: it.it_due_raw}|json_encode }}' title="Editar"><i class="ti ti-pencil"></i></button>
                                     {% endif %}
                                 </td>
                             </tr>
@@ -143,7 +143,7 @@
                 b.addEventListener('click', function () {
                     var d = JSON.parse(b.getAttribute('data-edit'));
                     document.getElementById('ac-imp-id').value = d.id;
-                    document.getElementById('ac-imp-title').textContent = '#' + d.id + ' ' + d.subject;
+                    document.getElementById('ac-imp-title').textContent = '#' + d.number + ' ' + d.subject;
                     document.getElementById('ac-imp-hours').value = d.hours;
                     document.getElementById('ac-imp-prio').value = d.priority || 3;
                     document.getElementById('ac-imp-tool').value = d.tool;

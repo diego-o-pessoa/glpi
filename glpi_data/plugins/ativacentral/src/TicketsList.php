@@ -26,6 +26,11 @@ final class TicketsList
         global $DB;
         $me = (int) Session::getLoginUserID();
         $where = ['t.is_deleted' => 0];
+        // Melhorias ficam na tela propria (Melhorias), fora de Chamados.
+        $noImprovements = Improvements::excludeCriteria('t');
+        if ($noImprovements !== []) {
+            $where[] = $noImprovements;
+        }
         $entities = getEntitiesRestrictCriteria('t', '', '', true);
         if ($entities !== []) {
             $where[] = $entities;

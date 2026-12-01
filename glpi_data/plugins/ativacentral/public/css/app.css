@@ -3981,3 +3981,25 @@ a.ac-mt-row:hover { background: rgba(var(--ac-blue-rgb), 0.04); color: var(--ac-
 .ac-imp-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 @media (max-width: 560px) { .ac-imp-grid { grid-template-columns: 1fr; } }
 .ac-tv-imp { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 8px 0; font-size: 13px; } .ac-tv-imp span { color: var(--ac-muted); }
+
+/* Gestores */
+.ac-mgr-imp { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; margin-bottom: 14px; border-left: 4px solid #7c3aed; flex-wrap: wrap; }
+.ac-mgr-imp > div { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--ac-muted); flex: 1 1 380px; }
+.ac-mgr-imp > div > b { color: var(--ac-ink, #111827); font-size: 14.5px; }
+.ac-mgr-imp .is-warn { color: #c2410c; font-weight: 600; }
+.ac-mgr-impform { display: flex; gap: 8px; align-items: center; min-width: 280px; }
+.ac-mgr-impform .ac-pnew-glpi { flex: 1; }
+.ac-mgr-panel { padding: 0; overflow: hidden; }
+.ac-mgr-add { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 12px; align-items: end; padding: 14px 18px; border-bottom: 1px solid var(--ac-line); margin: 0; }
+.ac-mgr-add .select2-container { width: 100% !important; }
+.ac-mgr-unit { padding: 12px 18px; border-bottom: 1px solid var(--ac-line); }
+.ac-mgr-unit h3 { margin: 0 0 8px; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.ac-mgr-unit h3 em { font-style: normal; font-size: 12px; padding: 0 7px; border-radius: 999px; background: #f1f5f9; color: var(--ac-muted); }
+.ac-mgr-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.ac-mgr-row form { margin: 0 0 0 auto; }
+.ac-mgr-av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #ede9fe; color: #6d28d9; font-weight: 700; font-size: 12.5px; flex: 0 0 34px; }
+.ac-mgr-info { display: flex; flex-direction: column; }
+.ac-mgr-info small { color: var(--ac-muted); font-size: 12.5px; }
+.ac-mgr-tag { color: #6d28d9; font-weight: 600; }
+@media (max-width: 860px) { .ac-mgr-add { grid-template-columns: 1fr; } }
+.ac-imp-warn a { color: inherit; font-weight: 700; text-decoration: underline; }

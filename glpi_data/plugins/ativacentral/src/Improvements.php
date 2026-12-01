@@ -9,15 +9,19 @@ use Ticket;
 use TicketValidation;
 use Toolbox;
 use User;
+use UserEmail;
 
 /**
  * Melhorias: chamados do tipo "Melhoria" (Ativa Central).
  *
- * - Ao abrir (ou mudar para) Melhoria, pede a aprovacao do gestor (aprovacao
- *   do GLPI, TicketValidation): o gestor do solicitante (campo "Responsavel"
- *   do usuario) ou, sem ele, os aprovadores da configuracao do plugin.
- * - O gestor aprova na tela propria (front/improvement.approve.php), onde e
- *   obrigatorio definir horas estimadas, prioridade, ferramenta e modulo.
+ * - Continua sendo um chamado do GLPI (o usuario ve igual), mas fica fora da
+ *   lista de Chamados e tem numeracao propria (#1, #2...).
+ * - Ao abrir (ou mudar para) Melhoria, pede a aprovacao do gestor do setor de
+ *   melhorias (Gestores, normalmente o T.I.) por e-mail e no sino; os membros
+ *   desse setor recebem outro aviso ("melhoria nova").
+ * - O gestor aprova na tela da melhoria (front/improvement.approve.php),
+ *   definindo horas estimadas, prioridade, ferramenta e modulo; ou muda o tipo
+ *   para Servico, e ela vira um chamado normal (volta para Chamados).
  * - Aprovadas aparecem na lista "Melhorias" (front/improvements.php).
  */
 final class Improvements
@@ -37,6 +41,16 @@ final class Improvements
         return Shell::url('/front/improvement.approve.php?id=' . $ticketId);
     }
 
+    /** Criterio para tirar as melhorias das listas de chamados (alias da tabela de chamados). */
+    public static function excludeCriteria(string $alias = 't'): array
+    {
+        global $DB;
+        if (!$DB->tableExists('glpi_plugin_ativacentral_ticketkinds')) {
+            return [];
+        }
+        return ['NOT' => [$alias . '.id' => new \Glpi\DBAL\QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => 'glpi_plugin_ativacentral_ticketkinds', 'WHERE' => ['kind' => 'improvement']])]];
+    }
+
     public static function isImprovement(int $ticketId): bool
     {
         global $DB;
@@ -50,7 +64,7 @@ final class Improvements
     public static function row(int $ticketId): array
     {
         global $DB;
-        $empty = ['id' => 0, 'tickets_id' => $ticketId, 'status' => '', 'approver_id' => 0, 'hours' => null, 'priority' => 0,
+        $empty = ['id' => 0, 'tickets_id' => $ticketId, 'number' => 0, 'status' => '', 'approver_id' => 0, 'hours' => null, 'priority' => 0,
             'tool' => '', 'module' => '', 'it_due_date' => null, 'comment' => '', 'requested_at' => null, 'decided_at' => null];
         if ($ticketId <= 0 || !self::ensureTable()) {
             return $empty;
@@ -68,7 +82,7 @@ final class Improvements
         if ((int) self::row($ticketId)['id'] > 0) {
             $DB->update(self::TABLE, $fields, ['tickets_id' => $ticketId]);
         } else {
-            $DB->insert(self::TABLE, $fields + ['tickets_id' => $ticketId]);
+            $DB->insert(self::TABLE, $fields + ['tickets_id' => $ticketId, 'number' => self::nextNumber()]);
         }
     }
 
@@ -84,7 +98,8 @@ final class Improvements
         }
         try {
             $row = self::row($ticketId);
-            if ($row['status'] === '') {
+            // Nova, ou voltou a ser melhoria depois de virar servico.
+            if (in_array($row['status'], ['', 'converted'], true)) {
                 self::requestApproval($ticketId);
             }
         } catch (\Throwable $e) {
@@ -92,57 +107,37 @@ final class Improvements
         }
     }
 
-    /** @return list<int> gestores que aprovam a melhoria do chamado */
-    public static function approvers(int $ticketId): array
+    /** @return list<int> gestores que aprovam melhorias (Gestores > setor das melhorias) */
+    public static function approvers(int $ticketId = 0): array
     {
-        global $DB;
-        $out = [];
-        foreach ($DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ticketId, 'type' => 1]]) as $r) {
-            $user = new User();
-            if ($user->getFromDB((int) $r['users_id']) && (int) ($user->fields['users_id_supervisor'] ?? 0) > 0) {
-                $out[] = (int) $user->fields['users_id_supervisor'];
-            }
-        }
-        if ($out === []) {
-            $out = self::configuredApprovers();
-        }
-        return array_values(array_unique(array_filter($out)));
-    }
-
-    /** Aprovadores da configuracao (logins ou e-mails separados por virgula). @return list<int> */
-    public static function configuredApprovers(): array
-    {
-        global $DB;
-        $out = [];
-        foreach (preg_split('/[\s,;]+/', (string) (Settings::all()['improvement_approvers'] ?? '')) ?: [] as $key) {
-            $key = trim($key);
-            if ($key === '') {
-                continue;
-            }
-            $row = str_contains($key, '@')
-                ? $DB->request(['SELECT' => 'users_id AS id', 'FROM' => 'glpi_useremails', 'WHERE' => ['email' => $key], 'LIMIT' => 1])->current()
-                : $DB->request(['SELECT' => 'id', 'FROM' => 'glpi_users', 'WHERE' => ['name' => $key, 'is_deleted' => 0], 'LIMIT' => 1])->current();
-            if ($row) {
-                $out[] = (int) $row['id'];
-            }
-        }
-        return array_values(array_unique($out));
+        return Managers::improvementApprovers();
     }
 
     public static function requestApproval(int $ticketId): void
     {
+        global $DB;
         $ticket = new Ticket();
         if (!$ticket->getFromDB($ticketId)) {
             return;
         }
         $approvers = self::approvers($ticketId);
-        self::save($ticketId, ['status' => 'pending', 'requested_at' => date('Y-m-d H:i:s'), 'approver_id' => $approvers[0] ?? 0]);
+        self::save($ticketId, ['status' => 'pending', 'requested_at' => date('Y-m-d H:i:s'), 'approver_id' => $approvers[0] ?? 0, 'decided_at' => null]);
+        // Pedido antigo ainda aberto (ex.: voltou a ser melhoria) nao duplica.
+        $waiting = [];
+        foreach ($DB->request(['SELECT' => 'items_id_target', 'FROM' => 'glpi_ticketvalidations', 'WHERE' => ['tickets_id' => $ticketId, 'itemtype_target' => 'User', 'status' => TicketValidation::WAITING]]) as $v) {
+            $waiting[(int) $v['items_id_target']] = true;
+        }
         foreach ($approvers as $uid) {
+            if (isset($waiting[$uid])) {
+                continue;
+            }
+            // Sem o e-mail nativo: o nosso (abaixo) ja leva o link da aprovacao.
             (new TicketValidation())->add([
                 'tickets_id'         => $ticketId,
                 'itemtype_target'    => 'User',
                 'items_id_target'    => $uid,
                 'comment_submission' => 'Melhoria: aprove definindo horas estimadas, prioridade, ferramenta e módulo.',
+                '_disablenotif'      => true,
             ]);
         }
         if ($approvers !== []) {
@@ -153,6 +148,142 @@ final class Improvements
                 // O pedido ja foi feito; o status e so informativo.
             }
         }
+        self::notify($ticketId, 'request');
+    }
+
+    /** T.I. lembra o gestor que ha uma melhoria esperando. @throws \InvalidArgumentException */
+    public static function remind(int $ticketId): void
+    {
+        if (self::row($ticketId)['status'] !== 'pending') {
+            throw new \InvalidArgumentException('Esta melhoria não está aguardando aprovação.');
+        }
+        if (self::approvers($ticketId) === []) {
+            throw new \InvalidArgumentException('Nenhum gestor cadastrado para aprovar melhorias (Usuários e equipes › Gestores).');
+        }
+        self::notify($ticketId, 'remind');
+    }
+
+    /**
+     * E-mails: 'request' (gestor: aprovar; T.I.: melhoria nova), 'remind'
+     * (gestor), 'approved'/'refused' (T.I.).
+     */
+    private static function notify(int $ticketId, string $kind): void
+    {
+        global $CFG_GLPI;
+        try {
+            if (empty($CFG_GLPI['use_notifications']) || empty($CFG_GLPI['notifications_mailing'])) {
+                return;
+            }
+            $ticket = new Ticket();
+            if (!$ticket->getFromDB($ticketId)) {
+                return;
+            }
+            $row = self::row($ticketId);
+            $e = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+            $num = '#' . (int) $row['number'];
+            $subject = (string) $ticket->fields['name'];
+            $requesters = implode(', ', self::actorNames($ticketId, 1));
+            $base = rtrim((string) ($CFG_GLPI['url_base'] ?? ''), '/') . '/plugins/ativacentral/front/improvement.approve.php?id=' . $ticketId;
+            $rows = ['Melhoria' => $e($num . ' ' . $subject), 'Solicitante' => $e($requesters ?: '—'), 'Aberta em' => $e(date('d/m/Y H:i', strtotime((string) $ticket->fields['date'])))];
+            $desc = trim(html_entity_decode(strip_tags(html_entity_decode((string) $ticket->fields['content'], ENT_QUOTES, 'UTF-8')), ENT_QUOTES, 'UTF-8'));
+            if ($desc !== '') {
+                $rows['Descrição'] = nl2br($e(mb_strimwidth($desc, 0, 600, '…')));
+            }
+            $approvers = self::approvers($ticketId);
+            $send = static function (array $users, string $subj, string $title, string $intro, string $button, array $extra = []) use ($rows, $base, $e): void {
+                foreach (array_unique($users) as $uid) {
+                    $email = UserEmail::getDefaultForUser($uid);
+                    if ($email === '') {
+                        continue;
+                    }
+                    $name = TaskApproval::userName($uid);
+                    $html = Mail::layoutPublic($e($title), $e($subj), '<p>Olá, ' . $e($name) . '.</p><p>' . $intro . '</p>' . Mail::tablePublic($rows + $extra), $e($button), $e($base), 'Equipe de T.I. — Ativa Locação.');
+                    $text = "Olá, $name.\n\n" . html_entity_decode(strip_tags(str_replace('<br>', "\n", $intro)), ENT_QUOTES, 'UTF-8') . "\n\n$button: $base";
+                    Mail::queueSystemMail($email, $subj, $html, $text, 'ativa_improvement');
+                }
+            };
+            $gestor = implode(', ', array_map([TaskApproval::class, 'userName'], $approvers));
+            switch ($kind) {
+                case 'request':
+                case 'remind':
+                    $send($approvers, ($kind === 'remind' ? 'Lembrete: ' : '') . 'Melhoria ' . $num . ' aguardando sua aprovação',
+                        $kind === 'remind' ? 'Lembrete: melhoria aguardando sua aprovação' : 'Melhoria aguardando sua aprovação',
+                        'Foi aberta uma solicitação de <b>melhoria</b> e ela precisa da sua aprovação. Ao aprovar, defina as <b>horas estimadas</b>, a <b>prioridade</b>, a <b>ferramenta</b> e o <b>módulo</b>. Se não for uma melhoria, mude o tipo para <b>Serviço</b> e ela vira um chamado normal.',
+                        'Ver e aprovar');
+                    if ($kind === 'request') {
+                        // Aviso diferente para o T.I.: so informa (quem aprova e o gestor).
+                        $team = array_diff(Managers::improvementTeam(), $approvers);
+                        $send($team, 'Nova melhoria ' . $num . ': ' . $subject, 'Nova melhoria aberta',
+                            'Foi aberta uma nova melhoria. Ela aguarda a aprovação de <b>' . $e($gestor ?: 'um gestor (nenhum cadastrado em Gestores)') . '</b>. Se ele não vir, use o botão <b>Lembrar o gestor</b> na tela da melhoria.',
+                            'Abrir melhoria', ['Gestor' => $e($gestor ?: '—')]);
+                    }
+                    break;
+                case 'approved':
+                case 'refused':
+                    $team = Managers::improvementTeam();
+                    $ok = $kind === 'approved';
+                    $extra = $ok
+                        ? ['Horas estimadas' => $e(self::hours((float) $row['hours'])), 'Prioridade' => $e(TicketForm::PRIORITIES[(int) $row['priority']] ?? ''), 'Ferramenta' => $e($row['tool']), 'Módulo' => $e($row['module'])]
+                        : ['Motivo' => $e($row['comment'])];
+                    $send($team, 'Melhoria ' . $num . ($ok ? ' aprovada' : ' reprovada') . ': ' . $subject, $ok ? 'Melhoria aprovada' : 'Melhoria reprovada',
+                        '<b>' . $e(TaskApproval::userName((int) $row['approver_id'])) . '</b> ' . ($ok ? 'aprovou a melhoria. Ela já está na lista de Melhorias.' : 'reprovou a melhoria.'),
+                        'Abrir melhoria', $extra);
+                    break;
+            }
+        } catch (\Throwable $ex) {
+            Toolbox::logInFile('ativacentral', 'Falha no e-mail da melhoria #' . $ticketId . ': ' . $ex->getMessage() . "\n");
+        }
+    }
+
+    /** @return list<string> nomes dos atores do chamado (1 solicitante, 2 atendente) */
+    private static function actorNames(int $ticketId, int $type): array
+    {
+        global $DB;
+        $out = [];
+        foreach ($DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ticketId, 'type' => $type]]) as $r) {
+            $out[] = TaskApproval::userName((int) $r['users_id']);
+        }
+        return array_values(array_filter($out));
+    }
+
+    /**
+     * Gestor (ou T.I.) muda o tipo: Servico vira chamado normal (sai de
+     * Melhorias, volta para Chamados com o numero do chamado).
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function convertToService(int $ticketId, int $userId): void
+    {
+        global $DB;
+        if (!self::canChangeType($ticketId, $userId)) {
+            throw new \InvalidArgumentException('Só o gestor ou o T.I. pode mudar o tipo.');
+        }
+        $DB->updateOrInsert('glpi_plugin_ativacentral_ticketkinds', ['kind' => 'service'], ['tickets_id' => $ticketId]);
+        $ticket = new Ticket();
+        if ($ticket->getFromDB($ticketId) && (int) $ticket->fields['type'] !== Ticket::DEMAND_TYPE) {
+            $ticket->update(['id' => $ticketId, 'type' => Ticket::DEMAND_TYPE]);
+        }
+        // Pedidos de aprovacao da melhoria que ainda estavam abertos saem.
+        foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_ticketvalidations', 'WHERE' => ['tickets_id' => $ticketId, 'status' => TicketValidation::WAITING]]) as $v) {
+            (new TicketValidation())->delete(['id' => (int) $v['id']], true);
+        }
+        self::save($ticketId, ['status' => 'converted', 'decided_at' => date('Y-m-d H:i:s')]);
+        try {
+            if ($ticket->getFromDB($ticketId) && (int) $ticket->fields['status'] === Ticket::WAITING) {
+                TicketView::setStatus($ticket, '');
+            }
+        } catch (\Throwable $e) {
+            // segue
+        }
+        Statuses::logEvent($ticketId, 'Tipo alterado de Melhoria para Serviço por ' . TaskApproval::userName($userId));
+    }
+
+    public static function canChangeType(int $ticketId, int $userId): bool
+    {
+        if (!in_array(self::row($ticketId)['status'], ['pending', 'approved', 'refused'], true)) {
+            return false;
+        }
+        return in_array($userId, self::approvers($ticketId), true) || Session::haveRight('ticket', UPDATE);
     }
 
     // ------------------------------------------------------------------
@@ -177,13 +308,31 @@ final class Improvements
 
     public static function canDecide(int $ticketId, int $userId): bool
     {
-        return in_array(self::row($ticketId)['status'], ['pending', ''], true) && self::pendingValidation($ticketId, $userId) !== null;
+        if (!in_array(self::row($ticketId)['status'], ['pending', ''], true)) {
+            return false;
+        }
+        // Pedido feito a ele, ou ele e gestor das melhorias (ex.: cadastrado depois do pedido).
+        return self::pendingValidation($ticketId, $userId) !== null || in_array($userId, self::approvers($ticketId), true);
+    }
+
+    /** Pedido de aprovacao do gestor (cria se ele foi cadastrado depois do pedido). */
+    private static function validationFor(int $ticketId, int $userId): ?int
+    {
+        $id = self::pendingValidation($ticketId, $userId);
+        if ($id !== null || !self::canDecide($ticketId, $userId)) {
+            return $id;
+        }
+        $new = (int) (new TicketValidation())->add([
+            'tickets_id' => $ticketId, 'itemtype_target' => 'User', 'items_id_target' => $userId,
+            'comment_submission' => 'Melhoria', '_disablenotif' => true,
+        ]);
+        return $new > 0 ? $new : null;
     }
 
     /** @throws \InvalidArgumentException */
     public static function approve(int $ticketId, int $userId, array $input): void
     {
-        $validationId = self::pendingValidation($ticketId, $userId);
+        $validationId = self::validationFor($ticketId, $userId);
         if ($validationId === null) {
             throw new \InvalidArgumentException('Esta melhoria não está aguardando a sua aprovação.');
         }
@@ -208,13 +357,15 @@ final class Improvements
         } catch (\Throwable $e) {
             // segue
         }
+        self::dropOtherValidations($ticketId);
         Statuses::logEvent($ticketId, 'Melhoria aprovada por ' . TaskApproval::userName($userId));
+        self::notify($ticketId, 'approved');
     }
 
     /** @throws \InvalidArgumentException */
     public static function refuse(int $ticketId, int $userId, string $reason): void
     {
-        $validationId = self::pendingValidation($ticketId, $userId);
+        $validationId = self::validationFor($ticketId, $userId);
         if ($validationId === null) {
             throw new \InvalidArgumentException('Esta melhoria não está aguardando a sua aprovação.');
         }
@@ -224,7 +375,18 @@ final class Improvements
         }
         (new TicketValidation())->update(['id' => $validationId, 'status' => TicketValidation::REFUSED, 'comment_validation' => $reason]);
         self::save($ticketId, ['status' => 'refused', 'approver_id' => $userId, 'decided_at' => date('Y-m-d H:i:s'), 'comment' => mb_substr($reason, 0, 2000)]);
+        self::dropOtherValidations($ticketId);
         Statuses::logEvent($ticketId, 'Melhoria reprovada por ' . TaskApproval::userName($userId));
+        self::notify($ticketId, 'refused');
+    }
+
+    /** Decidida por um gestor: os pedidos dos outros gestores saem. */
+    private static function dropOtherValidations(int $ticketId): void
+    {
+        global $DB;
+        foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_ticketvalidations', 'WHERE' => ['tickets_id' => $ticketId, 'status' => TicketValidation::WAITING]]) as $v) {
+            (new TicketValidation())->delete(['id' => (int) $v['id']], true);
+        }
     }
 
     /** Edicao pelo T.I. na lista (mesmos campos + previsao). @throws \InvalidArgumentException */
@@ -299,9 +461,17 @@ final class Improvements
             return null;
         }
         $row = self::row($ticketId);
+        $approvers = self::approvers($ticketId);
         return [
+            'number'      => (int) $row['number'],
             'status'      => (string) $row['status'],
-            'approver'    => (int) $row['approver_id'] > 0 ? TaskApproval::userName((int) $row['approver_id']) : '',
+            'approver'    => (int) $row['approver_id'] > 0 ? TaskApproval::userName((int) $row['approver_id']) : implode(', ', array_map([TaskApproval::class, 'userName'], $approvers)),
+            'approvers_missing' => $approvers === [],
+            'can_change_type' => self::canChangeType($ticketId, $me),
+            'can_remind'  => $row['status'] === 'pending' && Session::getCurrentInterface() === 'central' && Session::haveRight('ticket', UPDATE) && $approvers !== [],
+            'requested_at' => !empty($row['requested_at']) ? date('d/m/Y H:i', strtotime((string) $row['requested_at'])) : '',
+            'requester'   => implode(', ', self::actorNames($ticketId, 1)),
+            'techs'       => implode(', ', self::actorNames($ticketId, 2)),
             'hours'       => $row['hours'] !== null ? self::hours((float) $row['hours']) : '',
             'priority'    => TicketForm::PRIORITIES[(int) $row['priority']] ?? '',
             'tool'        => (string) $row['tool'],
@@ -345,6 +515,13 @@ final class Improvements
                 }
             }
         }
+        // Melhorias antigas sem numero ganham o proximo.
+        foreach ($rows as $tid => $r) {
+            if ((int) ($r['number'] ?? 0) <= 0) {
+                $rows[$tid]['number'] = self::nextNumber();
+                $DB->update(self::TABLE, ['number' => $rows[$tid]['number']], ['tickets_id' => $tid]);
+            }
+        }
         $ids = array_keys($rows);
         $actors = [];
         $reasons = [];
@@ -372,7 +549,8 @@ final class Improvements
             $prio = (int) $r['priority'];
             $items[] = [
                 'id'          => $id,
-                'url'         => TicketView::url($id),
+                'number'      => (int) $r['number'],
+                'url'         => self::approveUrl($id),
                 'approve_url' => self::canDecide($id, $me) ? self::approveUrl($id) : '',
                 'tool'        => (string) $r['tool'],
                 'module'      => (string) $r['module'],
@@ -426,7 +604,8 @@ final class Improvements
             'known_tools'   => $known['tools'],
             'known_modules' => $known['modules'],
             'can_edit'    => Session::haveRight('ticket', UPDATE),
-            'approvers_missing' => self::configuredApprovers() === [],
+            'approvers_missing' => Managers::improvementApprovers() === [],
+            'managers_url' => Managers::url(),
             'csrf'        => Session::getNewCSRFToken(),
             'action'      => self::url(),
             'css_url'     => Shell::assetUrl('css/app.css'),
@@ -452,6 +631,19 @@ final class Improvements
         return ['tools' => array_keys($tools), 'modules' => array_keys($modules)];
     }
 
+    private static function nextNumber(): int
+    {
+        global $DB;
+        $row = $DB->request(['SELECT' => ['MAX' => 'number AS n'], 'FROM' => self::TABLE])->current();
+        return (int) ($row['n'] ?? 0) + 1;
+    }
+
+    /** Numero da melhoria (#N), ou 0 se o chamado nao e melhoria. */
+    public static function number(int $ticketId): int
+    {
+        return self::isImprovement($ticketId) ? (int) self::row($ticketId)['number'] : 0;
+    }
+
     private static function hours(float $h): string
     {
         return rtrim(rtrim(number_format($h, 2, ',', ''), '0'), ',') . ' h';
@@ -474,6 +666,7 @@ final class Improvements
                 $DB->doQuery("CREATE TABLE IF NOT EXISTS `" . self::TABLE . "` (
                     `id` int unsigned NOT NULL AUTO_INCREMENT,
                     `tickets_id` int unsigned NOT NULL,
+                    `number` int unsigned NOT NULL DEFAULT 0,
                     `status` varchar(20) NOT NULL DEFAULT '',
                     `approver_id` int unsigned NOT NULL DEFAULT 0,
                     `hours` decimal(8,2) DEFAULT NULL,
@@ -488,6 +681,10 @@ final class Improvements
                     UNIQUE KEY `tickets_id` (`tickets_id`),
                     KEY `status` (`status`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+            }
+            // Numeracao propria (#1, #2...): coluna nova em tabelas ja criadas.
+            if (!$DB->fieldExists(self::TABLE, 'number')) {
+                $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `number` int unsigned NOT NULL DEFAULT 0 AFTER `tickets_id`, ADD KEY `number` (`number`)");
             }
             return $ok = true;
         } catch (\Throwable $e) {
