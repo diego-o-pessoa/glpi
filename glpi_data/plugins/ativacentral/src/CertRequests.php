@@ -76,7 +76,7 @@ class CertRequests
                 Certificates::INFO . ' AS i' => ['ON' => ['i' => 'certificates_id', 'c' => 'id']],
                 'glpi_certificatetypes AS ct' => ['ON' => ['ct' => 'id', 'c' => 'certificatetypes_id']],
             ],
-            'WHERE'     => ['c.is_deleted' => 0, 'c.is_template' => 0],
+            'WHERE'     => ['c.is_deleted' => 0, 'c.is_template' => 0, 'i.registered' => 1],
             'ORDER'     => ['c.name'],
         ]) as $r) {
             if (Certificates::excluded(['subject' => $r['name'], 'issuer' => $r['issuer'], 'issuer_org' => $r['issuer_org'], 'subject_org' => $r['subject_org']])) {

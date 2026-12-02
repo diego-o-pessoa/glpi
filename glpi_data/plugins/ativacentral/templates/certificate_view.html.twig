@@ -54,7 +54,7 @@
                 </section>
             {% else %}
                 <div class="ac-cert-grid">
-                    <form method="post" action="{{ action }}" class="ac-panel ac-pnew-card ac-cert-form" autocomplete="off">
+                    <form method="post" action="{{ action }}" class="ac-panel ac-pnew-card ac-cert-form" autocomplete="off" enctype="multipart/form-data">
                         <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                         <input type="hidden" name="id" value="{{ id }}">
                         <input type="hidden" name="cert_action" value="save">
@@ -84,6 +84,26 @@
                                 <div class="ac-cert-chips">{% for p in people %}<span class="ac-ptask-type"><i class="ti ti-user"></i> {{ p }}</span>{% else %}<span class="ac-cert-muted">—</span>{% endfor %}</div></div>
                             <div class="ac-pnew-field"><span class="ac-pnew-label">Nome do computador</span>
                                 <div class="ac-cert-chips">{% for c in computers %}<span class="ac-ptask-type"><i class="ti ti-device-desktop"></i> {{ c }}</span>{% else %}<span class="ac-cert-muted">—</span>{% endfor %}</div></div>
+                        </div>
+                        {# Arquivo e acesso: criptografados; ver/baixar so quem pode alterar #}
+                        <div class="ac-cert-secret">
+                            <div class="ac-pnew-field"><span class="ac-pnew-label"><i class="ti ti-file-certificate"></i> Arquivo do certificado</span>
+                                {% if file_name %}
+                                    <div class="ac-cert-file"><b>{{ file_name }}</b> <small class="ac-cert-muted">{{ file_size }}</small>
+                                        {% if can_update %}<a class="ac-imp-btn is-sm" href="{{ secret_url }}&what=file"><i class="ti ti-download"></i> Baixar</a>{% endif %}</div>
+                                {% else %}<small class="ac-cert-muted">Nenhum arquivo anexado.</small>{% endif %}
+                                {% if can_update %}<input type="file" name="cert_file" accept=".pfx,.p12,.cer,.crt,.pem,.der" class="ac-pnew-input">{% endif %}
+                            </div>
+                            <div class="ac-pnew-dates">
+                                <label class="ac-pnew-field"><span class="ac-pnew-label">Usuário</span>
+                                    <input type="text" name="cert_username" value="{{ cert_username }}" class="ac-pnew-input" maxlength="255" autocomplete="off" {{ ro ? 'readonly' : '' }}></label>
+                                <div class="ac-pnew-field"><span class="ac-pnew-label">Senha</span>
+                                    <div class="ac-cert-pass">
+                                        <input type="password" name="cert_password" id="ac-cert-pass" class="ac-pnew-input" autocomplete="new-password" placeholder="{{ has_password ? '•••••••• (em branco mantém)' : 'Sem senha' }}" {{ ro ? 'readonly' : '' }}>
+                                        {% if has_password and can_update %}<button type="button" class="ac-imp-btn is-sm" id="ac-cert-show" data-url="{{ secret_url }}&what=password" title="Mostrar a senha"><i class="ti ti-eye"></i></button>{% endif %}
+                                    </div></div>
+                            </div>
+                            <small class="ac-cert-muted"><i class="ti ti-lock"></i> Arquivo, usuário e senha ficam criptografados.</small>
                         </div>
                         <label class="ac-pnew-field"><span class="ac-pnew-label">Observações</span>
                             <textarea name="comment" rows="2" class="ac-pnew-input" {{ ro ? 'readonly' : '' }}>{{ f_comment }}</textarea></label>
@@ -135,6 +155,19 @@
                     </div>
                 </div>
                 <script>
+                    (function () {
+                        // Mostrar a senha guardada (busca na hora, nao vem na pagina)
+                        var show = document.getElementById('ac-cert-show');
+                        var pass = document.getElementById('ac-cert-pass');
+                        if (show && pass) {
+                            show.addEventListener('click', function () {
+                                if (pass.type === 'text') { pass.type = 'password'; pass.value = ''; return; }
+                                fetch(show.getAttribute('data-url'), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+                                    pass.type = 'text'; pass.value = d.password || '';
+                                });
+                            });
+                        }
+                    })();
                     (function () {
                         // Status acompanha a data "Valido ate" enquanto edita
                         var to = document.getElementById('ac-cert-to');

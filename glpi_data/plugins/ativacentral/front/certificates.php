@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Glpi\Application\View\TemplateRenderer;
+use GlpiPlugin\Ativacentral\CertRegistry;
 use GlpiPlugin\Ativacentral\CertRequests;
 use GlpiPlugin\Ativacentral\Certificates;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -29,6 +30,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             }
             Certificates::setApprover((int) ($_POST['approver'] ?? 0));
             Session::addMessageAfterRedirect(htmlescape('Aprovador de certificados salvo.'));
+        } elseif (isset($_POST['register'])) {
+            // Cadastro de certificado (so os cadastrados sao puxados das maquinas).
+            if (!Certificate::canCreate()) {
+                throw new AccessDeniedHttpException();
+            }
+            $newId = CertRegistry::register($_POST, $_FILES);
+            Session::addMessageAfterRedirect(htmlescape('Certificado cadastrado. Ele aparece nas máquinas no próximo inventário (ou em "Ler os inventários de novo").'));
+            Html::redirect(Certificates::url($newId));
         } elseif (isset($_POST['cert_action'], $_POST['request_id'])) {
             // Aprovar/reprovar um pedido de instalacao direto da caixa de pendentes.
             Session::addMessageAfterRedirect(htmlescape(CertRequests::decide((int) $_POST['request_id'], $_POST['cert_action'] === 'approve', (string) ($_POST['comment'] ?? ''), (int) Session::getLoginUserID())));

@@ -27,7 +27,7 @@ if (!isset(Certificates::TABS[$tab])) {
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     try {
-        Session::addMessageAfterRedirect(htmlescape(Certificates::handle($cert, $_POST)));
+        Session::addMessageAfterRedirect(htmlescape(Certificates::handle($cert, $_POST, $_FILES)));
     } catch (InvalidArgumentException $exception) {
         Session::addMessageAfterRedirect(htmlescape($exception->getMessage()), false, ERROR);
     }

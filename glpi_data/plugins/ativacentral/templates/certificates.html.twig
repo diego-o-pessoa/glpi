@@ -5,9 +5,46 @@
         <div>
             <div class="ac-eyebrow">Ativa Central · Parceiros</div>
             <h1 class="ac-title">Certificados</h1>
-            <div class="ac-subtitle">Certificados digitais encontrados nas máquinas pelo agente (sem os da Microsoft e do governo). Cada um aparece uma vez só, com quem tem instalado.</div>
+            <div class="ac-subtitle">Certificados cadastrados aqui. O agente procura só esses nas máquinas e mostra quem tem instalado.</div>
         </div>
+        {% if can_register %}<button type="button" class="ac-btn is-primary" id="ac-cert-newbtn"><i class="ti ti-plus"></i> Cadastrar certificado</button>{% endif %}
     </div>
+
+    {% if can_register %}
+        <section class="ac-panel ac-pnew-card ac-cert-new" id="ac-cert-new" {{ items is empty ? '' : 'hidden' }}>
+            <h2 class="ac-pnew-title"><i class="ti ti-certificate"></i> Cadastrar certificado</h2>
+            <form method="post" action="{{ action }}" enctype="multipart/form-data" autocomplete="off">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="register" value="1">
+                <div class="ac-cert-newgrid">
+                    <label class="ac-pnew-field is-wide"><span class="ac-pnew-label">Arquivo do certificado (.pfx, .p12, .cer)</span>
+                        <input type="file" name="cert_file" accept=".pfx,.p12,.cer,.crt,.pem,.der" class="ac-pnew-input"></label>
+                    <label class="ac-pnew-field"><span class="ac-pnew-label">Usuário</span>
+                        <input type="text" name="cert_username" class="ac-pnew-input" maxlength="255" autocomplete="off"></label>
+                    <label class="ac-pnew-field"><span class="ac-pnew-label">Senha</span>
+                        <input type="password" name="cert_password" class="ac-pnew-input" autocomplete="new-password"></label>
+                    <label class="ac-pnew-field is-wide"><span class="ac-pnew-label">Nome (emitido para) <small>— em branco, lê do arquivo</small></span>
+                        <input type="text" name="name" class="ac-pnew-input" maxlength="255" placeholder="Ex.: ATIVA LOCACAO LTDA:02580316000125"></label>
+                    <label class="ac-pnew-field"><span class="ac-pnew-label">Emitido por</span>
+                        <input type="text" name="issuer" class="ac-pnew-input" maxlength="255"></label>
+                    <label class="ac-pnew-field"><span class="ac-pnew-label">Tipo</span>
+                        <input type="text" name="type" list="ac-cert-newtypes" class="ac-pnew-input" maxlength="255">
+                        <datalist id="ac-cert-newtypes">{% for t in known_types %}<option value="{{ t }}">{% endfor %}</datalist></label>
+                    <label class="ac-pnew-field"><span class="ac-pnew-label">Válido a partir de</span>
+                        <input type="date" name="valid_from" class="ac-pnew-input"></label>
+                    <label class="ac-pnew-field"><span class="ac-pnew-label">Válido até</span>
+                        <input type="date" name="valid_to" class="ac-pnew-input"></label>
+                    <label class="ac-pnew-field is-wide"><span class="ac-pnew-label">Número de série</span>
+                        <input type="text" name="serial" class="ac-pnew-input ac-cert-mono" maxlength="255"></label>
+                </div>
+                <small class="ac-cert-muted"><i class="ti ti-lock"></i> Arquivo, usuário e senha ficam criptografados. Com o arquivo e a senha, os dados em branco são lidos do próprio certificado.</small>
+                <div class="ac-cert-foot">
+                    <button type="button" class="ac-btn" id="ac-cert-newcancel">Cancelar</button>
+                    <button class="ac-btn is-primary"><i class="ti ti-device-floppy"></i> Cadastrar</button>
+                </div>
+            </form>
+        </section>
+    {% endif %}
 
     <div class="ac-sup-kpis ac-cert-kpis">
         <button type="button" class="ac-panel ac-sup-kpi" data-quick="">
@@ -78,7 +115,7 @@
             <button type="button" class="ac-imp-btn" id="ac-cert-clear"><i class="ti ti-filter-off"></i> Limpar</button>
         </div>
         {% if items is empty %}
-            <div class="ac-ptasks-empty"><i class="ti ti-certificate"></i><b>Nenhum certificado ainda</b><span>Quando o agente Ativa Workspace enviar o inventário das máquinas, os certificados aparecem aqui.</span></div>
+            <div class="ac-ptasks-empty"><i class="ti ti-certificate"></i><b>Nenhum certificado cadastrado</b><span>Cadastre um certificado; o agente Ativa Workspace mostra em quais máquinas ele está instalado.</span></div>
 
         {% else %}
             <div class="ac-imp-scroll">
@@ -172,5 +209,11 @@
             });
         });
         apply();
+        // Abre/fecha o cadastro
+        var nb = document.getElementById('ac-cert-newbtn');
+        var nf = document.getElementById('ac-cert-new');
+        var nc = document.getElementById('ac-cert-newcancel');
+        if (nb && nf) { nb.addEventListener('click', function () { nf.hidden = false; nf.scrollIntoView({behavior: 'smooth', block: 'start'}); }); }
+        if (nc && nf) { nc.addEventListener('click', function () { nf.hidden = true; }); }
     })();
 </script>

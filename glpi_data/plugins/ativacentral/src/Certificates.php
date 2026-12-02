@@ -100,7 +100,9 @@ final class Certificates
                     KEY `computers_id` (`computers_id`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
             }
-            return $ok = true;
+            $ok = true;
+            CertRegistry::ensureColumns();
+            return true;
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Falha ao criar as tabelas de certificados: ' . $e->getMessage() . "\n");
             return $ok = false;
@@ -308,48 +310,30 @@ final class Certificates
         global $DB;
         $validFrom = self::dt((string) ($cert['valid_from'] ?? ''));
         $validTo = self::dt((string) ($cert['valid_to'] ?? ''));
-        $info = $DB->request(['FROM' => self::INFO, 'WHERE' => ['thumbprint' => $thumb], 'LIMIT' => 1])->current();
-        $subject = mb_substr(trim((string) ($cert['subject'] ?? '')) ?: 'Certificado ' . substr($thumb, 0, 8), 0, 255);
-        $issuer = mb_substr(trim((string) ($cert['issuer'] ?? '')), 0, 255);
-
-        $native = new Certificate();
-        if ($info && $native->getFromDB((int) $info['certificates_id']) && !$native->fields['is_deleted']) {
-            $certId = (int) $info['certificates_id'];
-            $DB->update(self::INFO, ['last_seen' => $now, 'has_key' => max((int) $info['has_key'], !empty($cert['has_key']) ? 1 : 0)], ['certificates_id' => $certId]);
-            return $certId;
-        }
-        $certId = (int) $native->add([
-            'name'                => $subject,
-            'serial'              => mb_substr((string) ($cert['serial'] ?? ''), 0, 255),
-            'entities_id'         => (int) $computer->fields['entities_id'],
-            'is_recursive'        => 1,
-            'manufacturers_id'    => self::dropdownId(Manufacturer::class, $issuer),
-            'certificatetypes_id' => self::dropdownId(CertificateType::class, self::guessType($cert)),
-            'date_expiration'     => $validTo !== null ? substr($validTo, 0, 10) : null,
-            'is_autosign'         => $subject === $issuer ? 1 : 0,
-            'comment'             => 'Encontrado pelo agente Ativa Workspace.',
-        ]);
+        // So os certificados cadastrados sao puxados das maquinas.
+        $certId = CertRegistry::match($thumb, $cert);
         if ($certId <= 0) {
             return 0;
         }
-        $row = [
-            'certificates_id' => $certId,
-            'thumbprint'      => $thumb,
-            'issuer'          => $issuer,
-            'issuer_org'      => mb_substr((string) ($cert['issuer_org'] ?? ''), 0, 255),
-            'subject_org'     => mb_substr((string) ($cert['subject_org'] ?? ''), 0, 255),
-            'valid_from'      => $validFrom,
-            'valid_to'        => $validTo,
-            'has_key'         => !empty($cert['has_key']) ? 1 : 0,
-            'first_seen'      => $now,
-            'last_seen'       => $now,
-        ];
-        if ($info) {
-            // Certificado nativo foi apagado: recria e religa a mesma impressao digital.
-            $DB->update(self::INFO, $row + ['edited' => 0], ['thumbprint' => $thumb]);
-        } else {
-            $DB->insert(self::INFO, $row);
+        $info = self::info($certId);
+        $upd = ['last_seen' => $now, 'has_key' => max((int) $info['has_key'], !empty($cert['has_key']) ? 1 : 0)];
+        if ($info['first_seen'] === null) {
+            $upd['first_seen'] = $now;
         }
+        // Cadastro sem impressao digital: grava a da maquina (se nenhum outro usa).
+        if (str_starts_with((string) $info['thumbprint'], 'MANUAL-') && countElementsInTable(self::INFO, ['thumbprint' => $thumb]) === 0) {
+            $upd['thumbprint'] = $thumb;
+        }
+        foreach (['issuer' => 'issuer', 'issuer_org' => 'issuer_org', 'subject_org' => 'subject_org'] as $col => $key) {
+            if ((string) $info[$col] === '' && (string) ($cert[$key] ?? '') !== '') {
+                $upd[$col] = mb_substr((string) $cert[$key], 0, 255);
+            }
+        }
+        if ($info['valid_to'] === null && $validTo !== null) {
+            $upd['valid_from'] = $validFrom;
+            $upd['valid_to'] = $validTo;
+        }
+        $DB->update(self::INFO, $upd, ['certificates_id' => $certId]);
         return $certId;
     }
 
@@ -359,7 +343,7 @@ final class Certificates
     }
 
     /** Id do item de lista (fabricante, tipo) pelo nome; cria se nao existe. */
-    private static function dropdownId(string $class, string $name): int
+    public static function dropdownId(string $class, string $name): int
     {
         global $DB;
         $name = trim($name);
@@ -444,7 +428,7 @@ final class Certificates
      *
      * @throws \InvalidArgumentException
      */
-    public static function handle(Certificate $cert, array $post): string
+    public static function handle(Certificate $cert, array $post, array $files = []): string
     {
         $id = (int) $cert->getID();
         $me = (int) Session::getLoginUserID();
@@ -475,6 +459,7 @@ final class Certificates
                     'valid_to'   => $to !== null ? $to . ' 23:59:59' : null,
                     'edited'     => 1,
                 ]);
+                CertRegistry::saveSecrets($id, (string) ($post['cert_username'] ?? ''), (string) ($post['cert_password'] ?? ''), CertRegistry::upload($files));
                 return 'Certificado salvo.';
 
             case 'approve':
@@ -537,7 +522,8 @@ final class Certificates
                 'glpi_manufacturers AS m' => ['ON' => ['m' => 'id', 'c' => 'manufacturers_id']],
                 'glpi_certificatetypes AS ct' => ['ON' => ['ct' => 'id', 'c' => 'certificatetypes_id']],
             ],
-            'WHERE'     => ['c.is_deleted' => 0, 'c.is_template' => 0] + getEntitiesRestrictCriteria('c', '', '', true),
+            // So os cadastrados (os achados nas maquinas so entram se baterem com um cadastro).
+            'WHERE'     => ['c.is_deleted' => 0, 'c.is_template' => 0, 'i.registered' => 1] + getEntitiesRestrictCriteria('c', '', '', true),
             'ORDER'     => ['c.date_expiration ASC', 'c.name ASC'],
         ]) as $r) {
             // Os que o filtro exclui nao aparecem nem contam (mesmo antes de limpar).
@@ -615,6 +601,8 @@ final class Certificates
             'can_decide'    => self::canDecide($me),
             'approver_name' => $approver > 0 ? TaskApproval::userName($approver) : '',
             'can_config'    => Session::haveRight('config', UPDATE),
+            'can_register'  => Certificate::canCreate(),
+            'known_types'   => ['e-CNPJ A1', 'e-CPF A1', 'e-CNPJ', 'e-CPF', 'ICP-Brasil', 'Outro'],
             'agent'         => self::agentStatus(),
             'approver_html' => Session::haveRight('config', UPDATE) ? User::dropdown(['name' => 'approver', 'value' => $approver, 'right' => 'all', 'display' => false, 'width' => '100%']) : '',
             'action'        => self::listUrl(),
@@ -721,6 +709,11 @@ final class Certificates
             'can_update'  => $cert->can($id, UPDATE),
             'can_decide'  => self::canDecide($me),
             'requests'    => CertRequests::forCertificate($id),
+            'cert_username' => (string) ($info['username'] ?? ''),
+            'has_password'  => (string) ($info['password_enc'] ?? '') !== '',
+            'file_name'     => (string) ($info['file_name'] ?? ''),
+            'file_size'     => (int) ($info['file_size'] ?? 0) > 0 ? round((int) $info['file_size'] / 1024, 1) . ' KB' : '',
+            'secret_url'    => Shell::url('/front/certificate.secret.php?id=' . $id),
             'error'       => $error,
             'back'        => self::listUrl(),
             'action'      => self::url($id, $tab),
