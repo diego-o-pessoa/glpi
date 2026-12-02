@@ -105,13 +105,20 @@ def pick_session(sessions: list[tuple[int, str]], hints: list[str]) -> int | Non
     return None
 
 
+VPN_PREFIXES = ("atv", "ativa", "vpn", "usr", "user")
+
+
 def vpn_user(profile: str) -> str:
-    """Usuario do perfil da VPN ("ativa-udp4-1194-diego.pessoa.ovpn" -> "diegopessoa")."""
+    """Usuario do perfil da VPN ("SIMP-ATI-VPN-01-UDP4-1195-atv.diego.pessoa" -> "diegopessoa")."""
     name = os.path.basename(str(profile or "").replace("\\", "/")).strip()
     name = re.sub(r"\.(ovpn|conf)$", "", name, flags=re.I)
     match = re.search(r"-(?:udp|tcp)\d?6?-\d{1,5}-(.+)$", name, flags=re.I)
     user = match.group(1) if match else name.rsplit("-", 1)[-1]
-    return normalize(re.sub(r"\d+", "", user))
+    # Prefixo da empresa antes do nome ("atv.diego.pessoa" -> "diego.pessoa").
+    tokens = [t for t in re.split(r"[^a-z]+", re.sub(r"\d+", "", user.lower())) if t]
+    while len(tokens) > 1 and tokens[0] in VPN_PREFIXES:
+        tokens.pop(0)
+    return normalize("".join(tokens))
 
 
 def vpn_matches(profiles: list[str], expected: str, hints: list[str]) -> bool:

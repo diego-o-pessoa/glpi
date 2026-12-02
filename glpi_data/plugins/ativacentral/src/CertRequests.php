@@ -417,7 +417,7 @@ class CertRequests
         return array_values(array_unique(array_filter($names)));
     }
 
-    /** Usuario do perfil da VPN ("ativa-udp4-1194-diego.pessoa.ovpn" -> "diegopessoa"). */
+    /** Usuario do perfil da VPN ("SIMP-ATI-VPN-01-UDP4-1195-atv.diego.pessoa" -> "diegopessoa"). */
     public static function vpnUser(string $profile): string
     {
         $profile = trim(basename(str_replace('\\', '/', $profile)));
@@ -428,7 +428,12 @@ class CertRequests
             $pos = strrpos($profile, '-');
             $user = $pos === false ? $profile : substr($profile, $pos + 1);
         }
-        return self::norm((string) preg_replace('/\d+/', '', $user));
+        // Prefixo da empresa antes do nome ("atv.diego.pessoa" -> "diego.pessoa").
+        $tokens = array_values(array_filter(preg_split('/[^a-z]+/', (string) preg_replace('/\d+/', '', mb_strtolower($user))) ?: [], 'strlen'));
+        while (count($tokens) > 1 && in_array($tokens[0], ['atv', 'ativa', 'vpn', 'usr', 'user'], true)) {
+            array_shift($tokens);
+        }
+        return self::norm(implode('', $tokens));
     }
 
     /**

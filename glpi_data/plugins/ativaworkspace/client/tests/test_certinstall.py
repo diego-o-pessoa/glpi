@@ -28,6 +28,8 @@ class PickSessionTests(unittest.TestCase):
 class VpnTests(unittest.TestCase):
     def test_vpn_user(self) -> None:
         self.assertEqual(ci.vpn_user("ativa-udp4-1194-diego.pessoa.ovpn"), "diegopessoa")
+        self.assertEqual(ci.vpn_user("SIMP-ATI-VPN-01-UDP4-1195-atv.diego.pessoa"), "diegopessoa")
+        self.assertEqual(ci.vpn_user("SIMP-ATI-VPN-01-UDP4-1195-atv.kayky.nascimento.ovpn"), "kaykynascimento")
         self.assertEqual(ci.vpn_user(r"C:\\x\\ativa-diego.pessoa2.ovpn"), "diegopessoa")
 
     def test_vpn_matches(self) -> None:
