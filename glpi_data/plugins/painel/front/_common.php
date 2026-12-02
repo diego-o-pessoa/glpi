@@ -134,6 +134,9 @@ if (!function_exists('painel_render_topbar')) {
                     <img src="<?= htmlspecialchars($root) ?>/plugins/painel/front/logo.php" alt="Ativa Locação" style="height: 45px;">
                 </a>
                 <nav class="nav-links">
+                    <a href="<?= htmlspecialchars($root) ?>/plugins/painel/front/overview.php" class="<?= $active === 'visao' ? 'active' : '' ?>">
+                        <i class="fa-solid fa-house"></i> Visão Geral
+                    </a>
                     <a href="<?= htmlspecialchars(painel_home_url()) ?>" class="<?= $active === 'chamados' ? 'active' : '' ?>">
                         <i class="fa-regular fa-window-maximize"></i> Chamados
                     </a>

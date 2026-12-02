@@ -36,7 +36,7 @@ GLPI 11 (PHP 8.2+, Symfony, Twig) da Ativa Locação com plugins próprios
 | ativaprint | Impressoras, insumos e volumetria |
 | ativasplash | Tela de login |
 
-`glpisaml*`, `primeiroacesso` não são plugins Ativa: não mexer sem pedido. `painel` = portal Self-Service (chamados e projetos); o andamento automático dos projetos fica em `painel/inc/progress.php` (hooks de ProjectTask; tarefa principal conclui sozinha quando todas as filhas estão concluídas, `painel_close_parents`).
+`glpisaml*`, `primeiroacesso` não são plugins Ativa: não mexer sem pedido. `painel` = portal Self-Service (chamados e projetos); aba Visão Geral antes de Chamados (`painel/front/overview.php`: cards de atalho e meus chamados em andamento; estilo base das páginas novas em `_base_style.php`); card Onboarding de Colaborador (`painel/front/onboarding.php` + `ativacentral/src/Onboarding.php`: formulário do DP vira chamado Administrativo › Onboarding de Colaborador com assunto `[Onboarding] nome – início data – setor`, alerta se faltam menos de 3 dias úteis; estoque = computadores/monitores com status de item "Em estoque" (criado sozinho) e sem usuário; sem estoque abre chamado em Administrativo › Compras ligado ao do onboarding); o andamento automático dos projetos fica em `painel/inc/progress.php` (hooks de ProjectTask; tarefa principal conclui sozinha quando todas as filhas estão concluídas, `painel_close_parents`).
 
 Padrões dos plugins: `setup.php` (versão, hooks, rotas stateless em
 `plugin_<nome>_boot`), `hook.php` (install), `src/` (namespace

@@ -200,6 +200,17 @@ final class TicketCategories
         return ['', ''];
     }
 
+    /** id da subcategoria pelo nome (0 se nao existir). */
+    public static function idOf(string $category, string $sub): int
+    {
+        foreach (self::tree()[$category] ?? [] as $it) {
+            if (mb_strtolower($it['name']) === mb_strtolower($sub)) {
+                return $it['id'];
+            }
+        }
+        return 0;
+    }
+
     public static function isProtheus(int $categoryId): bool
     {
         return self::split($categoryId)[0] === self::PROTHEUS;

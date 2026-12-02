@@ -520,6 +520,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
                 <img src="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/logo.php" alt="Ativa Locação" style="height: 45px;">
             </div>
             <nav class="nav-links">
+                <a href="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/overview.php"><i class="fa-solid fa-house"></i> Visão Geral</a>
                 <a href="<?=$CFG_GLPI['root_doc']?>/" class="active"><i class="fa-regular fa-window-maximize"></i> Chamados</a>
                 <a href="<?=$CFG_GLPI['root_doc']?>/front/helpdesk.public.php?projects=1"><i class="fa-solid fa-diagram-project"></i> Projetos</a>
                 <a href="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/certificates.php"><i class="fa-solid fa-certificate"></i> Certificados</a>
