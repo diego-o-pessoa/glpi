@@ -261,9 +261,18 @@ final class Shell
         $cache = null;
         if (!isset($_GET['classic']) && preg_match('#/front/([a-z0-9_]+)\.form\.php$#i', $path, $m) === 1
             && !str_contains($path, '/plugins/') && !str_contains($path, '/marketplace/')) {
-            $class = $m[1];
+            // O autoload do GLPI diferencia maiusculas ("state" nao acha State):
+            // acha o nome certo pelo arquivo da classe em src/.
+            $class = '';
+            foreach (glob(GLPI_ROOT . '/src/*.php') ?: [] as $file) {
+                $base = basename($file, '.php');
+                if (strcasecmp($base, $m[1]) === 0) {
+                    $class = $base;
+                    break;
+                }
+            }
             try {
-                if (class_exists($class) && is_subclass_of($class, \CommonDropdown::class)) {
+                if ($class !== '' && class_exists($class) && is_subclass_of($class, \CommonDropdown::class)) {
                     $cache = ['itemtype' => (new \ReflectionClass($class))->getName(), 'is_new' => (int) ($_GET['id'] ?? 0) <= 0];
                 }
             } catch (Throwable $exception) {

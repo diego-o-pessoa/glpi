@@ -106,7 +106,7 @@
     }
 
     function scan() {
-        document.querySelectorAll('form[name="form"]').forEach(enhance);
+        document.querySelectorAll('form[name="asset_form"], form[name="form"]').forEach(enhance);
     }
 
     // O formulario chega por ajax (aba principal): observa ate aparecer.
