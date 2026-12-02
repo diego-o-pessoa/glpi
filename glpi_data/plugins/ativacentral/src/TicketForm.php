@@ -71,7 +71,8 @@ final class TicketForm
             'priority'   => (int) ($old['priority'] ?? 3),
             'priorities' => self::PRIORITIES,
             'kind'       => (string) ($old['kind'] ?? 'incident'),
-            'kinds'      => array_map(static fn (array $k): string => $k[0], Statuses::KINDS),
+            'kinds'      => TicketCategories::kindOptions(),
+            'kind_map'   => TicketCategories::kindMap(),
             'assign_me'  => $old === [] ? false : !empty($old['assign_me']),
             'requester_html' => User::dropdown([
                 'name'    => 'requester',
@@ -113,6 +114,8 @@ final class TicketForm
             throw new \InvalidArgumentException('Escolha o requerente do chamado.');
         }
         $kind = isset(Statuses::KINDS[(string) ($post['kind'] ?? '')]) ? (string) $post['kind'] : 'incident';
+        // Subcategoria com tipo fixo (ex.: Erro Sistema = Incidente)
+        $kind = TicketCategories::kindFor($category) ?: $kind;
         $input = [
             'name'                => $name,
             'content'             => $content,

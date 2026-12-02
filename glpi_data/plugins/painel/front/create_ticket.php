@@ -196,7 +196,6 @@ foreach ($tiles as $t) {
                         <option value="incident" selected>Incidente</option>
                         <option value="service">Serviço</option>
                         <option value="improvement">Melhoria</option>
-                        <option value="project">Projeto</option>
                     </select>
                 </div>
                 <div class="form-group">
@@ -277,6 +276,13 @@ foreach ($tiles as $t) {
         // Lógica de Categorias (Em Árvore)
         var categoryTree = <?= json_encode($tree) ?>;
         
+        // Subcategoria com tipo fixo: marca o tipo de chamado sozinho
+        var kindMap = <?= json_encode(class_exists(\GlpiPlugin\Ativacentral\TicketCategories::class) ? \GlpiPlugin\Ativacentral\TicketCategories::kindMap() : new stdClass()) ?>;
+        document.getElementById('tipo_mensagem').addEventListener('change', function () {
+            var k = kindMap[this.value];
+            if (k) { document.querySelector('select[name="kind"]').value = k; }
+        });
+
         window.loadSubCategories = function(deptName) {
             var tipoMensagem = document.getElementById('tipo_mensagem');
             tipoMensagem.innerHTML = '<option value="">- Selecione -</option>';

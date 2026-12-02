@@ -125,6 +125,13 @@
             cat.disabled = items.length === 0;
         }
         tiles.addEventListener('change', function () { selected = 0; fill(); });
+        // Subcategoria com tipo fixo: marca o tipo de chamado sozinho
+        var kindMap = {{ kind_map|json_encode|raw }};
+        cat.addEventListener('change', function () {
+            var k = kindMap[cat.value];
+            var r = k && document.querySelector('input[name="kind"][value="' + k + '"]');
+            if (r) { r.checked = true; }
+        });
         fill();
     })();
 </script>

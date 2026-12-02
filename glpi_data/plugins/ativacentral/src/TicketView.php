@@ -206,7 +206,7 @@ final class TicketView
             'priorities'    => TicketForm::PRIORITIES,
             'priority_label' => Ticket::getPriorityName((int) $f['priority']),
             'kind'          => $kind,
-            'kinds'         => array_map(static fn (array $k): string => $k[0], Statuses::KINDS),
+            'kinds'         => TicketCategories::kindOptions() + ((string) $kind === 'project' ? ['project' => 'Projeto'] : []),
             'date'          => Html::convDateTime((string) $f['date']),
             'requester'     => $requester,
             'requesters'    => $actors[1],
@@ -460,6 +460,10 @@ final class TicketView
                     $input['itilcategories_id'] = max(0, (int) $post['itilcategories_id']);
                 }
                 $kind = (string) ($post['kind'] ?? '');
+                // Subcategoria com tipo fixo manda no tipo
+                if (isset($input['itilcategories_id']) && (int) $input['itilcategories_id'] !== (int) $ticket->fields['itilcategories_id']) {
+                    $kind = TicketCategories::kindFor((int) $input['itilcategories_id']) ?: $kind;
+                }
                 if (isset(Statuses::KINDS[$kind])) {
                     $input['type'] = Statuses::KINDS[$kind][1];
                     Statuses::saveKind($id, $kind);

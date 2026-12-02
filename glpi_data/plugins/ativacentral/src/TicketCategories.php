@@ -28,6 +28,52 @@ final class TicketCategories
         'Administrativo'    => ['fa-briefcase', 'ti-briefcase', ['Compras', 'Onboarding de Colaborador']],
     ];
 
+    /** Tipo de chamado definido pela subcategoria: categoria => [subcategoria => tipo]. */
+    public const KIND_BY_SUB = [
+        'Protheus'       => ['Acessos e Senhas' => 'service', 'Dúvidas' => 'service', 'Erro Operacional' => 'service', 'Erro Sistema' => 'incident', 'Nova Funcionalidade' => 'improvement'],
+        'Dados / BI'     => ['Acessos e Senhas' => 'service', 'Novo' => 'improvement'],
+        'Administrativo' => ['Onboarding de Colaborador' => 'service', 'Compras' => 'service'],
+    ];
+
+    /** Tipo fixo da subcategoria ('' = livre). */
+    public static function kindFor(int $categoryId): string
+    {
+        [$cat, $sub] = self::split($categoryId);
+        foreach (self::KIND_BY_SUB[$cat] ?? [] as $name => $kind) {
+            if (mb_strtolower($name) === mb_strtolower($sub)) {
+                return $kind;
+            }
+        }
+        return '';
+    }
+
+    /** id da subcategoria => tipo, para as telas trocarem o tipo sozinhas. */
+    public static function kindMap(): array
+    {
+        $out = [];
+        foreach (self::tree() as $items) {
+            foreach ($items as $it) {
+                $k = self::kindFor($it['id']);
+                if ($k !== '') {
+                    $out[$it['id']] = $k;
+                }
+            }
+        }
+        return $out;
+    }
+
+    /** Tipos que aparecem para escolher (sem Projeto). */
+    public static function kindOptions(): array
+    {
+        $out = [];
+        foreach (Statuses::KINDS as $key => [$label]) {
+            if ($key !== 'project') {
+                $out[$key] = $label;
+            }
+        }
+        return $out;
+    }
+
     public const MODULES = [
         '00-Outros', '01-Ativo Fixo', '02-Compras', '04-Estoque / Custos', '05-Faturamento', '06-Financeiro',
         '07-Gestão de Pessoal', '09-Fiscal', '10-Plan. Contr. Produção', '13-Call Center',

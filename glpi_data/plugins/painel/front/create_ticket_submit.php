@@ -27,6 +27,14 @@ if (isset($_POST['add'])) {
         }
     }
 
+    // Subcategoria com tipo fixo (ex.: Erro Sistema = Incidente)
+    if ($cats) {
+        $fixed = \GlpiPlugin\Ativacentral\TicketCategories::kindFor((int) ($_POST['itilcategories_id'] ?? 0));
+        if ($fixed !== '') {
+            $_POST['kind'] = $fixed;
+        }
+    }
+
     $ticket = new Ticket();
     
     $input = [
