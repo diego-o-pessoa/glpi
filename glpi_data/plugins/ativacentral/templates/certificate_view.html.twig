@@ -52,7 +52,7 @@
                                 <div class="ac-cert-rcol">
                                     <span class="ac-tk-sit is-{{ r.state_tone == 'red' ? 'pink' : r.state_tone }}">{{ r.state_label }}</span>
                                     {% if r.progress and r.install_status != 'installed' %}{% include '@ativacentral/_cert_progress.html.twig' with {p: r.progress} only %}
-                                    {% elseif r.install_message %}<small class="ac-cert-muted">{{ r.install_message }}</small>{% endif %}
+                                    {% elseif r.install_message and r.install_status != 'installed' %}<small class="ac-cert-muted">{{ r.install_message }}</small>{% endif %}
                                 </div>
                                 <div class="ac-cert-rcol">
                                     {% if r.status != 'pending' %}
@@ -177,7 +177,7 @@
                                     </div>
                                     <span class="ac-tk-sit is-{{ r.state_tone == 'red' ? 'pink' : r.state_tone }}">{{ r.state_label }}</span>
                                     {% if r.progress and r.install_status != 'installed' %}{% include '@ativacentral/_cert_progress.html.twig' with {p: r.progress} only %}
-                                    {% elseif r.install_message %}<small class="ac-cert-muted">{{ r.install_message }}</small>{% endif %}
+                                    {% elseif r.install_message and r.install_status != 'installed' %}<small class="ac-cert-muted">{{ r.install_message }}</small>{% endif %}
                                     {% if r.status == 'pending' and can_decide %}<a class="ac-btn is-small is-primary" href="{{ requests_url }}"><i class="ti ti-gavel"></i> Decidir</a>{% endif %}
                                 </div>
                             {% else %}
