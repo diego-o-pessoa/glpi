@@ -31,7 +31,53 @@
         </nav>
 
         <div class="ac-pview-content">
-            {% if tab == 'users' %}
+            {% if tab == 'requests' %}
+                <section class="ac-panel ac-ptasks">
+                    <div class="ac-ptasks-head">
+                        <div><h2 class="ac-pnew-title"><i class="ti ti-send"></i> Pedidos de instalação</h2>
+                        <small class="ac-cert-muted">Quem pediu este certificado pelo Self-Service. Instala sozinho só se o IP do agente e o usuário da VPN conferirem com quem pediu.</small></div>
+                    </div>
+                    {% if requests is empty %}
+                        <div class="ac-ptasks-empty"><i class="ti ti-send"></i><b>Nenhum pedido</b><span>Os usuários pedem pelo Self-Service (Certificados) e {{ approver_name ?: 'o aprovador' }} aprova.</span></div>
+                    {% else %}
+                        <div class="ac-cert-rrow is-head"><span>Pedido por</span><span>Máquina e conferência</span><span>Situação</span><span>Decisão</span></div>
+                        {% for r in requests %}
+                            <div class="ac-cert-rrow">
+                                <div class="ac-cert-uname"><span class="ac-ptask-av">{{ r.initials }}</span>
+                                    <div><b>{{ r.user }}</b><small>{{ r.sector ? r.sector ~ ' · ' : '' }}{{ r.date }}</small>{% if r.comment %}<em>"{{ r.comment }}"</em>{% endif %}</div></div>
+                                <div class="ac-cert-rcol">
+                                    <span class="ac-cert-pc"><i class="ti ti-device-desktop"></i> {{ r.computer ?: 'não identificada' }}</span>
+                                    <div class="ac-cert-checks">{% for k, label in {'ip': 'IP do agente', 'vpn': 'VPN'} %}<span class="{{ r.checks[k] ? 'is-ok' : 'is-no' }}" title="{{ k == 'vpn' ? 'Usuário da VPN visto: ' ~ (r.vpn_user ?: 'nenhum') : '' }}"><i class="ti {{ r.checks[k] ? 'ti-check' : 'ti-x' }}"></i> {{ label }}{% if k == 'vpn' and r.vpn_user %}: {{ r.vpn_user }}{% endif %}</span>{% endfor %}</div>
+                                </div>
+                                <div class="ac-cert-rcol">
+                                    <span class="ac-tk-sit is-{{ r.state_tone == 'red' ? 'pink' : r.state_tone }}">{{ r.state_label }}</span>
+                                    {% if r.install_message %}<small class="ac-cert-muted">{{ r.install_message }}</small>{% endif %}
+                                </div>
+                                <div class="ac-cert-rcol">
+                                    {% if r.status != 'pending' %}
+                                        <small><b>{{ r.decided_by }}</b> · {{ r.decided_at }}</small>
+                                        {% if r.decision_comment %}<small class="ac-cert-muted">"{{ r.decision_comment }}"</small>{% endif %}
+                                        {% if r.ticket_url %}<a class="ac-cert-tk" href="{{ r.ticket_url }}"><i class="ti ti-ticket"></i> Chamado #{{ r.tickets_id }}</a>{% endif %}
+                                    {% elseif can_decide %}
+                                        <form method="post" action="{{ action }}" class="ac-cert-rform">
+                                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                            <input type="hidden" name="id" value="{{ id }}">
+                                            <input type="hidden" name="request_id" value="{{ r.id }}">
+                                            <input type="text" name="comment" class="ac-pnew-input" placeholder="Observação (obrigatória para reprovar)" maxlength="500">
+                                            <div class="ac-cert-btns">
+                                                <button class="ac-imp-btn is-sm is-no" name="cert_action" value="refuse"><i class="ti ti-x"></i> Reprovar</button>
+                                                <button class="ac-imp-btn is-sm is-ok" name="cert_action" value="approve"><i class="ti ti-check"></i> Aprovar</button>
+                                            </div>
+                                        </form>
+                                    {% else %}
+                                        <small class="ac-cert-muted">Aguardando {{ approver_name ?: 'o aprovador' }}</small>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                </section>
+            {% elseif tab == 'users' %}
                 <section class="ac-panel ac-ptasks">
                     <div class="ac-ptasks-head">
                         <div><h2 class="ac-pnew-title"><i class="ti ti-users"></i> Usuários com o certificado</h2>
@@ -113,37 +159,26 @@
                     </form>
 
                     <div class="ac-cert-side">
-                        {# Pedidos de instalacao deste certificado (feitos pelos usuarios no Self-Service) #}
-                        <section class="ac-panel ac-pnew-card" id="pedidos">
-                            <h2 class="ac-pnew-title"><i class="ti ti-send"></i> Pedidos de instalação</h2>
-                            {% for r in requests %}
-                                <div class="ac-cert-req">
-                                    <div class="ac-cert-reqhead">
+                        {# Ultimo pedido de instalacao; todos ficam na aba Pedidos de instalacao #}
+                        <section class="ac-panel ac-pnew-card">
+                            <div class="ac-cert-sidehead">
+                                <h2 class="ac-pnew-title"><i class="ti ti-send"></i> Último pedido</h2>
+                                {% if requests|length > 0 %}<a href="{{ requests_url }}">Ver todos ({{ requests|length }})</a>{% endif %}
+                            </div>
+                            {% set r = last_request %}
+                            {% if r %}
+                                <div class="ac-cert-last">
+                                    <div class="ac-cert-lasthead">
                                         <span class="ac-ptask-av">{{ r.initials }}</span>
-                                        <div><b>{{ r.user }}</b><small>{{ r.sector ? r.sector ~ ' · ' : '' }}{{ r.date }}</small></div>
-                                        <span class="ac-tk-sit is-{{ r.state_tone == 'red' ? 'pink' : r.state_tone }}">{{ r.state_label }}</span>
+                                        <div><b>{{ r.user }}</b><small>{{ r.date }}</small></div>
                                     </div>
-                                    {% if r.comment %}<em>"{{ r.comment }}"</em>{% endif %}
-                                    <div class="ac-cert-checks">{% for k, label in {'ip': 'IP do agente', 'vpn': 'VPN'} %}<span class="{{ r.checks[k] ? 'is-ok' : 'is-no' }}" title="{{ k == 'vpn' ? 'Usuário da VPN visto: ' ~ (r.vpn_user ?: 'nenhum') : '' }}"><i class="ti {{ r.checks[k] ? 'ti-check' : 'ti-x' }}"></i> {{ label }}{% if k == 'vpn' and r.vpn_user %}: {{ r.vpn_user }}{% endif %}</span>{% endfor %}</div>
-                                    {% if r.computer %}<small class="ac-cert-muted"><i class="ti ti-device-desktop"></i> {{ r.computer }}{% if r.install_message %} · {{ r.install_message }}{% endif %}</small>{% endif %}
-                                    {% if r.status != 'pending' %}
-                                        <small class="ac-cert-muted">{{ r.decided_by }} em {{ r.decided_at }}{% if r.decision_comment %} · {{ r.decision_comment }}{% endif %}{% if r.tickets_id %} · chamado #{{ r.tickets_id }}{% endif %}</small>
-                                    {% elseif can_decide %}
-                                        <form method="post" action="{{ action }}" class="ac-cert-decide">
-                                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                                            <input type="hidden" name="id" value="{{ id }}">
-                                            <input type="hidden" name="request_id" value="{{ r.id }}">
-                                            <input type="text" name="comment" class="ac-pnew-input" placeholder="Observação (obrigatória para reprovar)" maxlength="500">
-                                            <div class="ac-cert-btns">
-                                                <button class="ac-btn ac-impv-danger" name="cert_action" value="refuse"><i class="ti ti-thumb-down"></i> Reprovar</button>
-                                                <button class="ac-btn ac-impv-ok" name="cert_action" value="approve"><i class="ti ti-check"></i> Aprovar</button>
-                                            </div>
-                                        </form>
-                                    {% endif %}
+                                    <span class="ac-tk-sit is-{{ r.state_tone == 'red' ? 'pink' : r.state_tone }}">{{ r.state_label }}</span>
+                                    {% if r.install_message %}<small class="ac-cert-muted">{{ r.install_message }}</small>{% endif %}
+                                    {% if r.status == 'pending' and can_decide %}<a class="ac-btn is-small is-primary" href="{{ requests_url }}"><i class="ti ti-gavel"></i> Decidir</a>{% endif %}
                                 </div>
                             {% else %}
-                                <small class="ac-cert-muted">Nenhum pedido. Os usuários pedem pelo Self-Service (Certificados) e {{ approver_name ?: 'o aprovador' }} aprova.</small>
-                            {% endfor %}
+                                <small class="ac-cert-muted">Nenhum pedido ainda. Os usuários pedem pelo Self-Service (Certificados).</small>
+                            {% endif %}
                         </section>
                         <section class="ac-panel ac-pnew-card">
                             <h2 class="ac-pnew-title"><i class="ti ti-info-circle"></i> Detalhes</h2>

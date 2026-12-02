@@ -40,6 +40,7 @@ final class Certificates
     public const TABS = [
         'main'  => ['Certificado', 'ti-certificate'],
         'users' => ['Usuários', 'ti-users'],
+        'requests' => ['Pedidos', 'ti-send'],
     ];
 
     public static function listUrl(): string
@@ -663,9 +664,10 @@ final class Certificates
         $installs = array_values($installs);
         // Mesma conta da lista: pessoas diferentes (quem esta em duas maquinas conta uma vez).
         $people = array_values(array_unique(array_filter(array_column($installs, 'name'), static fn ($n) => $n !== 'Repositório da máquina')));
+        $requests = CertRequests::forCertificate($id);
         $tabs = [];
         foreach (self::TABS as $key => [$label, $icon]) {
-            $tabs[] = ['key' => $key, 'label' => $label, 'icon' => $icon, 'url' => self::url($id, $key), 'active' => $tab === $key, 'count' => $key === 'users' ? count($people) : 0];
+            $tabs[] = ['key' => $key, 'label' => $label, 'icon' => $icon, 'url' => self::url($id, $key), 'active' => $tab === $key, 'count' => $key === 'users' ? count($people) : ($key === 'requests' ? count($requests) : 0)];
         }
         $approval = (string) $info['approval'];
         $me = (int) Session::getLoginUserID();
@@ -708,7 +710,9 @@ final class Certificates
             'approver_name' => $approver > 0 ? TaskApproval::userName($approver) : '',
             'can_update'  => $cert->can($id, UPDATE),
             'can_decide'  => self::canDecide($me),
-            'requests'    => CertRequests::forCertificate($id),
+            'requests'    => $requests,
+            'last_request' => $requests[0] ?? null,
+            'requests_url' => self::url($id, 'requests'),
             'cert_username' => (string) ($info['username'] ?? ''),
             'has_password'  => (string) ($info['password_enc'] ?? '') !== '',
             'file_name'     => (string) ($info['file_name'] ?? ''),

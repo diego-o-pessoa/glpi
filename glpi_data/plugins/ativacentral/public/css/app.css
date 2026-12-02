@@ -4426,3 +4426,25 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-cert-checks span { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
 .ac-cert-checks .is-ok { background: rgba(47, 182, 124, .14); color: #167a4d; }
 .ac-cert-checks .is-no { background: rgba(239, 77, 90, .12); color: #b91c1c; }
+
+/* Certificados: ultimo pedido (lateral) e aba Pedidos de instalacao */
+.ac-cert-sidehead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ac-cert-sidehead a { font-size: 12.5px; font-weight: 700; color: var(--ac-blue, #4a6cf7); text-decoration: none; white-space: nowrap; }
+.ac-cert-last { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.ac-cert-lasthead { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ac-cert-lasthead > div { display: flex; flex-direction: column; min-width: 0; }
+.ac-cert-lasthead b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-cert-lasthead small { color: var(--ac-muted, #7a85a3); font-size: 11.5px; }
+.ac-cert-rrow { display: grid; grid-template-columns: minmax(200px, 1.2fr) minmax(220px, 1.3fr) minmax(170px, 1fr) minmax(240px, 1.3fr); gap: 16px; align-items: start; padding: 14px 20px; border-bottom: 1px solid var(--ac-line); font-size: 13px; }
+.ac-cert-rrow.is-head { align-items: center; padding-top: 10px; padding-bottom: 10px; font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--ac-muted); background: var(--ac-track); }
+.ac-cert-rrow .ac-cert-uname > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ac-cert-rrow .ac-cert-uname small { color: var(--ac-muted); font-size: 11.5px; }
+.ac-cert-rrow .ac-cert-uname em { color: var(--ac-muted); font-size: 12px; }
+.ac-cert-rcol { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.ac-cert-rcol small { font-size: 12px; line-height: 1.35; }
+.ac-cert-pc { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+.ac-cert-tk { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--ac-blue, #4a6cf7); text-decoration: none; }
+.ac-cert-rform { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.ac-cert-rform .ac-pnew-input { height: 32px; padding: 0 10px; font-size: 12.5px; }
+.ac-cert-rform .ac-cert-btns { display: flex; gap: 6px; }
+@media (max-width: 1100px) { .ac-cert-rrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ac-cert-rrow.is-head { display: none; } }

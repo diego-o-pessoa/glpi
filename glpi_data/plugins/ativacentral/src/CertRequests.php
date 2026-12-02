@@ -179,6 +179,7 @@ class CertRequests
                 'decided_at'  => $r['decided_at'] ? Html::convDateTime((string) $r['decided_at']) : '',
                 'decision_comment' => (string) ($r['decision_comment'] ?? ''),
                 'tickets_id'  => (int) $r['tickets_id'],
+                'ticket_url'  => (int) $r['tickets_id'] > 0 ? TicketView::url((int) $r['tickets_id']) : '',
                 'computer'    => (string) ($r['computer_name'] ?? ''),
                 'install_status'  => (string) ($r['install_status'] ?? ''),
                 'checks'      => json_decode((string) ($r['checks'] ?? ''), true) ?: ['ip' => false, 'vpn' => false],
