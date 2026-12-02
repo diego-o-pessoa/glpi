@@ -4597,3 +4597,20 @@ a.ac-st-row.is-checked { background: #eef2ff; }
 .ac-st-tones .ac-st-dot.is-orange { background: #f59e0b; } .ac-st-tones .ac-st-dot.is-pink { background: #ec4899; }
 .ac-st-tones .ac-st-dot.is-purple { background: #8b5cf6; } .ac-st-tones .ac-st-dot.is-cyan { background: #06b6d4; }
 .ac-st-tones .ac-st-dot.is-gray { background: #6b7280; }
+
+/* Categoria > Subcategoria > Modulo (novo chamado e tela do chamado) */
+.ac-cat-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.ac-cat-tile { margin: 0; cursor: pointer; }
+.ac-cat-tile input { position: absolute; opacity: 0; pointer-events: none; }
+.ac-cat-tile span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 78px; padding: 10px 6px; border: 1.5px solid #e3e8f2; border-radius: 12px; background: #fff; color: #1a2340; font-size: 12.5px; font-weight: 700; text-align: center; line-height: 1.2; transition: border-color .15s, background .15s; }
+.ac-cat-tile span i { font-size: 22px; color: #4a6cf7; }
+.ac-cat-tile:hover span { border-color: #c7d2fe; background: #f8faff; }
+.ac-cat-tile input:checked + span { border-color: #4a6cf7; background: #eef2ff; color: #2f4bc7; box-shadow: 0 0 0 3px rgba(74,108,247,.12); }
+.ac-cat-module .ac-pnew-label em { margin-left: 6px; padding: 2px 7px; border-radius: 6px; background: #fff4e5; color: #a15c07; font-size: 10.5px; font-style: normal; font-weight: 800; }
+.ac-cat-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 10px; font-size: 12.5px; font-weight: 700; }
+.ac-cat-crumb span { padding: 4px 10px; border-radius: 999px; background: #eef2ff; color: #2f4bc7; }
+.ac-cat-crumb span.is-module { background: #fff4e5; color: #a15c07; }
+.ac-cat-crumb i { color: #b0b8c9; font-size: 12px; }
+@media (max-width: 900px) { .ac-cat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ac-tk-module { padding: 0 7px; border-radius: 6px; background: #fff4e5; color: #a15c07; font-weight: 700; }
+.ac-cat-module[hidden] { display: none !important; }

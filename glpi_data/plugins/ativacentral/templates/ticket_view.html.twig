@@ -263,17 +263,35 @@
                             </select>
                         </label>
                     </div>
-                    <label class="ac-pnew-field"><span class="ac-pnew-label">Categoria</span>
-                        <select name="itilcategories_id" class="ac-pnew-input" {{ can_update ? '' : 'disabled' }}>
-                            <option value="0">—</option>
-                            {% for dept, items in category_tree %}
-                                <optgroup label="{{ dept }}">
-                                    {% for c in items %}<option value="{{ c.id }}" {{ c.id == categories_id ? 'selected' : '' }}>{{ c.name }}</option>{% endfor %}
-                                </optgroup>
-                            {% endfor %}
+                    {% if cat_split[1] %}
+                        <div class="ac-cat-crumb">
+                            {% if cat_split[0] %}<span>{{ cat_split[0] }}</span><i class="ti ti-chevron-right"></i>{% endif %}
+                            <span>{{ cat_split[1] }}</span>
+                            {% if module %}<i class="ti ti-chevron-right"></i><span class="is-module">{{ module }}</span>{% endif %}
+                        </div>
+                    {% endif %}
+                    <div class="ac-tv-2col">
+                        <label class="ac-pnew-field"><span class="ac-pnew-label">Categoria</span>
+                            <select id="ac-tv-cat" class="ac-pnew-input" data-nosubmit="1" {{ can_update ? '' : 'disabled' }}>
+                                <option value="">—</option>
+                                {% for dept, items in category_tree %}<option value="{{ dept }}" {{ dept == cat_split[0] ? 'selected' : '' }}>{{ dept }}</option>{% endfor %}
+                            </select>
+                        </label>
+                        <label class="ac-pnew-field"><span class="ac-pnew-label">Subcategoria</span>
+                            <select name="itilcategories_id" id="ac-tv-sub" class="ac-pnew-input" {{ can_update ? '' : 'disabled' }}>
+                                <option value="0">—</option>
+                            </select>
+                        </label>
+                    </div>
+                    <label class="ac-pnew-field ac-cat-module" id="ac-tv-module" {{ cat_split[0] == protheus ? '' : 'hidden' }}><span class="ac-pnew-label">Módulo <em>Protheus</em></span>
+                        <select name="module" class="ac-pnew-input" {{ can_update ? '' : 'disabled' }}>
+                            <option value="">— Selecione —</option>
+                            {% for m in modules %}<option value="{{ m }}" {{ m == module ? 'selected' : '' }}>{{ m }}</option>{% endfor %}
                         </select>
                     </label>
-                    
+                    <script type="application/json" id="ac-tv-cattree">{{ category_tree|json_encode|raw }}</script>
+                    <script type="application/json" id="ac-tv-catsel">{{ {id: categories_id, protheus: protheus}|json_encode|raw }}</script>
+
                 </form>
             </section>
             {% endif %}
@@ -366,8 +384,35 @@
         var details = document.getElementById('ac-tv-details');
         var saved = document.getElementById('ac-tv-autosave');
         if (details) {
+            // Categoria > Subcategoria > Modulo (Protheus): so salva com a subcategoria escolhida
+            var catSel = document.getElementById('ac-tv-cat');
+            var subSel = document.getElementById('ac-tv-sub');
+            var modBox = document.getElementById('ac-tv-module');
+            if (catSel && subSel) {
+                var catTree = JSON.parse(document.getElementById('ac-tv-cattree').textContent || '{}');
+                var catInfo = JSON.parse(document.getElementById('ac-tv-catsel').textContent || '{}');
+                var fillSub = function (keep) {
+                    var items = catTree[catSel.value] || [];
+                    subSel.innerHTML = '<option value="0">' + (catSel.value ? '— Selecione —' : '—') + '</option>';
+                    items.forEach(function (it) {
+                        var o = document.createElement('option');
+                        o.value = it.id; o.textContent = it.name;
+                        if (keep && it.id === catInfo.id) { o.selected = true; }
+                        subSel.appendChild(o);
+                    });
+                    modBox.hidden = catSel.value !== catInfo.protheus;
+                };
+                fillSub(true);
+                catSel.addEventListener('change', function () { fillSub(false); });
+            }
             details.querySelectorAll('select').forEach(function (sel) {
+                if (sel.dataset.nosubmit) { return; }
                 sel.addEventListener('change', function () {
+                    if (sel === subSel && (subSel.value === '0' || (!modBox.hidden && !modBox.querySelector('select').value))) {
+                        if (!modBox.hidden) { modBox.querySelector('select').focus(); }
+                        return;
+                    }
+                    if (modBox && sel === modBox.querySelector('select') && subSel.value === '0') { return; }
                     details.style.opacity = '.6';
                     details.querySelectorAll('select').forEach(function (x) { x.style.pointerEvents = 'none'; });
                     details.submit();

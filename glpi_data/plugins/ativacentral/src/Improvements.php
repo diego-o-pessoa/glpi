@@ -415,7 +415,7 @@ final class Improvements
     public const TOOLS = ['Protheus'];
 
     /** Modulos que o gestor pode escolher (combo). */
-    public const MODULES = ['94 - Financeiro'];
+    public const MODULES = TicketCategories::MODULES;
 
     public const REFUSE_REASONS = [
         'priority' => 'Não é prioridade agora',

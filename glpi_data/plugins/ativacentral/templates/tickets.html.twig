@@ -24,6 +24,12 @@
             {% endfor %}
         </div>
         <div class="ac-tk-side-sec">
+            <small>Categoria</small>
+            {% for c in categories %}
+                <button type="button" data-filter="cat:{{ c.key }}" title="{{ c.key }}"><i class="ti {{ c.icon }}"></i><span>{{ c.key }}</span><em>{{ c.count }}</em></button>
+            {% endfor %}
+        </div>
+        <div class="ac-tk-side-sec">
             <small>Operação</small>
             <a href="{{ more_url }}" title="Problemas e mudanças"><i class="ti ti-layout-grid"></i><span>Problemas e mudanças</span></a>
         </div>
@@ -86,14 +92,15 @@
                 </div>
                 {% for t in tickets %}
                     <a class="ac-tk-row ac-list-row{{ can_delete ? ' has-check' : '' }}" href="{{ t.url }}"
-                       data-sit="{{ t.situation }}" data-prio="{{ min(5, max(2, t.priority)) }}" data-open="{{ t.open ? 1 : 0 }}" data-mine="{{ t.mine ? 1 : 0 }}"
-                       data-search="{{ ('#' ~ t.id ~ ' ' ~ t.id ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category)|lower }}">
+                       data-sit="{{ t.situation }}" data-prio="{{ min(5, max(2, t.priority)) }}" data-open="{{ t.open ? 1 : 0 }}" data-mine="{{ t.mine ? 1 : 0 }}" data-cat="{{ t.cat_root }}"
+                       data-search="{{ ('#' ~ t.id ~ ' ' ~ t.id ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category ~ ' ' ~ t.module)|lower }}">
                         {% if can_delete %}<span class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ t.id }}" tabindex="-1"></span>{% endif %}
                         <div class="ac-tk-main">
                             <b><span class="ac-tk-id">#{{ t.id }}</span> {{ t.name }}</b>
                             <small>
                                 <span class="ac-tk-prio is-p{{ t.priority }}">{{ t.priority_label }}</span>
                                 {% if t.category %}<span>{{ t.category }}</span>{% endif %}
+                                {% if t.module %}<span class="ac-tk-module">{{ t.module }}</span>{% endif %}
                                 <span title="{{ t.date }}"><i class="ti ti-clock"></i> {{ t.age }}</span>
                             </small>
                         </div>
@@ -123,6 +130,7 @@
             if (filter === 'mine') { return r.getAttribute('data-mine') === '1' && r.getAttribute('data-open') === '1'; }
             if (filter.indexOf('sit:') === 0) { return sit === filter.slice(4); }
             if (filter.indexOf('prio:') === 0) { return r.getAttribute('data-open') === '1' && r.getAttribute('data-prio') === filter.slice(5); }
+            if (filter.indexOf('cat:') === 0) { return r.getAttribute('data-open') === '1' && r.getAttribute('data-cat') === filter.slice(4); }
             if (filter.indexOf('group:') === 0) { return groups[filter.slice(6)].indexOf(sit) !== -1; }
             return true;
         }

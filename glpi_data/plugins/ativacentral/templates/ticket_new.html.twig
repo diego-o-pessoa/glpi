@@ -22,18 +22,26 @@
         <section class="ac-panel ac-pnew-card">
             <h2 class="ac-pnew-title"><i class="ti ti-ticket"></i> Sobre o chamado</h2>
 
+            <div class="ac-pnew-field">
+                <span class="ac-pnew-label">Categoria <b>*</b></span>
+                <div class="ac-cat-tiles" id="ac-tnew-tiles">
+                    {% for t in tiles %}
+                        <label class="ac-cat-tile"><input type="radio" name="_category" value="{{ t.name }}" {{ t.name == dept ? 'checked' : '' }}><span><i class="ti {{ t.ti }}"></i>{{ t.name }}</span></label>
+                    {% endfor %}
+                </div>
+            </div>
             <div class="ac-tnew-row">
                 <label class="ac-pnew-field">
-                    <span class="ac-pnew-label">Departamento <b>*</b></span>
-                    <select id="ac-tnew-dept" class="ac-pnew-input" required>
-                        <option value="">— Selecione —</option>
-                        {% for d in departments %}<option value="{{ d }}" {{ d == dept ? 'selected' : '' }}>{{ d }}</option>{% endfor %}
+                    <span class="ac-pnew-label">Subcategoria <b>*</b></span>
+                    <select id="ac-tnew-cat" name="itilcategories_id" class="ac-pnew-input" required disabled>
+                        <option value="">— Escolha a categoria —</option>
                     </select>
                 </label>
-                <label class="ac-pnew-field">
-                    <span class="ac-pnew-label">Tipo de mensagem <b>*</b></span>
-                    <select id="ac-tnew-cat" name="itilcategories_id" class="ac-pnew-input" required disabled>
-                        <option value="">— Selecione o departamento —</option>
+                <label class="ac-pnew-field ac-cat-module" id="ac-tnew-module" hidden>
+                    <span class="ac-pnew-label">Módulo <b>*</b> <em>Protheus</em></span>
+                    <select name="module" class="ac-pnew-input">
+                        <option value="">— Selecione —</option>
+                        {% for m in modules %}<option value="{{ m }}" {{ m == module ? 'selected' : '' }}>{{ m }}</option>{% endfor %}
                     </select>
                 </label>
             </div>
@@ -96,12 +104,19 @@
 <script>
     (function () {
         var tree = {{ tree_json|raw }};
-        var dept = document.getElementById('ac-tnew-dept');
+        var tiles = document.getElementById('ac-tnew-tiles');
         var cat = document.getElementById('ac-tnew-cat');
+        var mod = document.getElementById('ac-tnew-module');
         var selected = {{ category }};
+        var dept = {value: ''};
         function fill() {
+            var on = tiles.querySelector('input:checked');
+            dept.value = on ? on.value : '';
+            var isP = dept.value === {{ protheus|json_encode|raw }};
+            mod.hidden = !isP;
+            mod.querySelector('select').required = isP;
             var items = tree[dept.value] || [];
-            cat.innerHTML = '<option value="">' + (dept.value ? '— Selecione —' : '— Selecione o departamento —') + '</option>';
+            cat.innerHTML = '<option value="">' + (dept.value ? '— Selecione —' : '— Escolha a categoria —') + '</option>';
             items.forEach(function (it) {
                 var o = document.createElement('option');
                 o.value = it.id; o.textContent = it.name;
@@ -110,7 +125,7 @@
             });
             cat.disabled = items.length === 0;
         }
-        dept.addEventListener('change', function () { selected = 0; fill(); });
+        tiles.addEventListener('change', function () { selected = 0; fill(); });
         fill();
     })();
 </script>

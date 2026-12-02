@@ -16,6 +16,17 @@ if (isset($_POST['add'])) {
     Session::checkCSRF($_POST);
     debug_log("CSRF check passed.");
     
+    // Subcategoria e modulo do Protheus (Ativa Central)
+    $cats = class_exists(\GlpiPlugin\Ativacentral\TicketCategories::class);
+    if ($cats) {
+        try {
+            \GlpiPlugin\Ativacentral\TicketCategories::check((int) ($_POST['itilcategories_id'] ?? 0), (string) ($_POST['module'] ?? ''));
+        } catch (InvalidArgumentException $e) {
+            echo 'ERRO: ' . $e->getMessage();
+            exit;
+        }
+    }
+
     $ticket = new Ticket();
     
     $input = [
@@ -33,6 +44,9 @@ if (isset($_POST['add'])) {
     // 1. Cria o chamado
     $new_ticket_id = $ticket->add($input);
     painel_ticket_kind_save((int) $new_ticket_id, (string) ($_POST['kind'] ?? 'incident'));
+    if ($cats && $new_ticket_id) {
+        \GlpiPlugin\Ativacentral\TicketCategories::saveModule((int) $new_ticket_id, (int) $input['itilcategories_id'], (string) ($_POST['module'] ?? ''), false);
+    }
     debug_log("Ticket created with ID: " . $new_ticket_id);
     
     // 2. Processa os Anexos (se houver)

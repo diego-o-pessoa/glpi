@@ -36,35 +36,13 @@ if (isset($_GET['switch_to_admin']) && $has_super_admin) {
     exit();
 }
 
-// Fetch all categories and build tree based on hyphen separation
+// Categoria > subcategoria (arvore nativa) e modulo do Protheus, da Ativa Central
+$tiles = class_exists(\GlpiPlugin\Ativacentral\TicketCategories::class) ? \GlpiPlugin\Ativacentral\TicketCategories::tiles() : [];
+$modules = class_exists(\GlpiPlugin\Ativacentral\TicketCategories::class) ? \GlpiPlugin\Ativacentral\TicketCategories::MODULES : [];
 $tree = [];
-$departments = [];
-$iterator = $DB->request([
-    'SELECT' => ['id', 'name'],
-    'FROM'   => 'glpi_itilcategories',
-    'ORDER'  => 'name ASC'
-]);
-
-foreach ($iterator as $row) {
-    // Apenas considera categorias que possuem hífen no nome
-    if (strpos($row['name'], ' - ') !== false) {
-        $parts = explode(' - ', $row['name'], 2);
-        $dept = trim($parts[0]);
-        $msg = trim($parts[1]);
-        
-        if (!isset($tree[$dept])) {
-            $tree[$dept] = [];
-            $departments[] = $dept;
-        }
-        
-        $tree[$dept][] = [
-            'id' => $row['id'],
-            'name' => $msg
-        ];
-    }
+foreach ($tiles as $t) {
+    $tree[$t['name']] = $t['items'];
 }
-// Ordena os departamentos alfabeticamente
-sort($departments);
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -108,6 +86,17 @@ sort($departments);
         
         .form-group { margin-bottom: 25px; }
         .form-group label { display: block; font-size: 14px; font-weight: 700; color: #374151; margin-bottom: 8px; }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        .form-row .form-group[hidden] { display: none; }
+        .cat-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+        .form-group label.cat-tile { margin: 0; cursor: pointer; position: relative; }
+        .cat-tile input { position: absolute; opacity: 0; width: 1px; height: 1px; bottom: 0; left: 50%; }
+        .cat-tile span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 86px; padding: 12px 6px; border: 1.5px solid #E5E7EB; border-radius: 12px; background: #FFF; color: #1A1F36; font-size: 13px; font-weight: 700; text-align: center; line-height: 1.2; transition: all .15s; }
+        .cat-tile span i { font-size: 22px; color: #0b457e; }
+        .cat-tile:hover span { border-color: #b8c7dc; background: #F8FAFD; }
+        .cat-tile input:checked + span { border-color: #0b457e; background: #EAF1F9; color: #0b457e; box-shadow: 0 0 0 3px rgba(11,69,126,.12); }
+        .module-box label em { margin-left: 6px; padding: 2px 7px; border-radius: 6px; background: #FFF4E5; color: #A15C07; font-size: 11px; font-style: normal; font-weight: 800; }
+        @media (max-width: 700px) { .cat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .form-row { grid-template-columns: 1fr; } }
         
         .form-control { width: 100%; padding: 14px 16px; border-radius: 8px; border: 1px solid #E5E7EB; background-color: #F3F4F6; font-size: 14px; color: #374151; outline: none; transition: all 0.2s; font-family: 'Inter', sans-serif; }
         .form-control:focus { border-color: #0b457e; background-color: #FFFFFF; box-shadow: 0 0 0 3px rgba(11, 69, 126, 0.1); }
@@ -174,45 +163,56 @@ sort($departments);
             <input type="hidden" name="_glpi_csrf_token" value="<?=Session::getNewCSRFToken()?>">
             
             <div class="form-group">
-                <label>Departamento</label>
-                <select id="departamento" class="form-control" required onchange="loadSubCategories(this.value)">
-                    <option value="">- Selecione -</option>
-                    <?php foreach($departments as $dep): ?>
-                        <option value="<?=htmlspecialchars($dep)?>"><?=htmlspecialchars($dep)?></option>
+                <label>Categoria</label>
+                <div class="cat-tiles" id="cat-tiles">
+                    <?php foreach ($tiles as $t): ?>
+                        <label class="cat-tile"><input type="radio" name="_category" value="<?= htmlspecialchars($t['name']) ?>" required onchange="loadSubCategories(this.value)"><span><i class="fa-solid <?= htmlspecialchars($t['fa']) ?>"></i><?= htmlspecialchars($t['name']) ?></span></label>
                     <?php endforeach; ?>
-                </select>
+                </div>
             </div>
-            
-            <div class="form-group">
-                <label>Tipo de Mensagem</label>
-                <select id="tipo_mensagem" name="itilcategories_id" class="form-control" required disabled>
-                    <option value="">- Selecione -</option>
-                </select>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Subcategoria</label>
+                    <select id="tipo_mensagem" name="itilcategories_id" class="form-control" required disabled>
+                        <option value="">- Escolha a categoria -</option>
+                    </select>
+                </div>
+                <div class="form-group module-box" id="module-box" hidden>
+                    <label>Módulo <em>Protheus</em></label>
+                    <select name="module" id="module" class="form-control">
+                        <option value="">- Selecione -</option>
+                        <?php foreach ($modules as $m): ?>
+                            <option value="<?= htmlspecialchars($m) ?>"><?= htmlspecialchars($m) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
             </div>
-            
-            <div class="form-group">
-                <label>Prioridade</label>
-                <select name="priority" class="form-control" required>
-                    <option value="2">Baixa</option>
-                    <option value="3" selected>Normal</option>
-                    <option value="4">Alta</option>
-                    <option value="5">Urgente</option>
-                </select>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Tipo de Chamado</label>
+                    <select name="kind" class="form-control" required>
+                        <option value="incident" selected>Incidente</option>
+                        <option value="service">Serviço</option>
+                        <option value="improvement">Melhoria</option>
+                        <option value="project">Projeto</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Prioridade</label>
+                    <select name="priority" class="form-control" required>
+                        <option value="2">Baixa</option>
+                        <option value="3" selected>Normal</option>
+                        <option value="4">Alta</option>
+                        <option value="5">Urgente</option>
+                    </select>
+                </div>
             </div>
-            
+
             <div class="form-group">
                 <label>Assunto</label>
                 <input type="text" name="name" class="form-control" placeholder="Assunto do chamado" required>
-            </div>
-            
-            <div class="form-group">
-                <label>Tipo de Chamado</label>
-                <select name="kind" class="form-control" required>
-                    <option value="incident" selected>Incidente</option>
-                    <option value="service">Serviço</option>
-                    <option value="improvement">Melhoria</option>
-                    <option value="project">Projeto</option>
-                </select>
             </div>
             
             <div class="form-group">
@@ -281,6 +281,11 @@ sort($departments);
             var tipoMensagem = document.getElementById('tipo_mensagem');
             tipoMensagem.innerHTML = '<option value="">- Selecione -</option>';
             tipoMensagem.disabled = true;
+            // Modulo so no Protheus (obrigatorio)
+            var isProtheus = deptName === 'Protheus';
+            document.getElementById('module-box').hidden = !isProtheus;
+            document.getElementById('module').required = isProtheus;
+            if (!isProtheus) { document.getElementById('module').value = ''; }
             
             if (deptName && categoryTree[deptName]) {
                 var cats = categoryTree[deptName];
@@ -436,6 +441,10 @@ sort($departments);
                         var trimmed = text.trim();
                         if (trimmed.startsWith('http') || trimmed.startsWith('/')) {
                             window.location.href = trimmed;
+                        } else if (trimmed.startsWith('ERRO:')) {
+                            alert(trimmed.substring(5).trim());
+                            submitBtn.disabled = false;
+                            submitBtn.innerHTML = 'Abrir Chamado';
                         } else {
                             alert("O servidor respondeu com um erro desconhecido:\n\n" + trimmed.substring(0, 100));
                             submitBtn.disabled = false;

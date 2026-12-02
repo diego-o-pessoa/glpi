@@ -202,6 +202,10 @@ final class TicketView
             'can_reply'     => (int) $f['status'] < 6 && ITILFollowup::canCreate(),
             'category'      => str_replace(' > ', ' › ', (string) \Dropdown::getDropdownName('glpi_itilcategories', (int) $f['itilcategories_id'])),
             'categories_id' => (int) $f['itilcategories_id'],
+            'cat_split'     => TicketCategories::split((int) $f['itilcategories_id']),
+            'module'        => TicketCategories::module($id),
+            'modules'       => TicketCategories::MODULES,
+            'protheus'      => TicketCategories::PROTHEUS,
             'priority'      => (int) $f['priority'],
             'priorities'    => TicketForm::PRIORITIES,
             'priority_label' => Ticket::getPriorityName((int) $f['priority']),
@@ -465,6 +469,9 @@ final class TicketView
                     Statuses::saveKind($id, $kind);
                 }
                 $ticket->update($input);
+                if (isset($post['itilcategories_id'])) {
+                    TicketCategories::saveModule($id, (int) $input['itilcategories_id'], (string) ($post['module'] ?? ''), false);
+                }
                 return 'Dados do chamado salvos.';
 
             case 'approval':

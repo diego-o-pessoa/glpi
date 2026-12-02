@@ -46,6 +46,7 @@ final class TicketsList
         }
 
         $rows = [];
+        TicketCategories::ensure();
         foreach ([[1, 2, 3, 4], [5, 6]] as $i => $statuses) {
             $req = [
                 'SELECT'    => ['t.id', 't.name', 't.status', 't.priority', 't.date', 't.date_mod', 't.solvedate', 't.closedate', 'c.completename AS category'],
@@ -65,7 +66,11 @@ final class TicketsList
 
         $actors = [];
         $reasons = [];
+        $modules = [];
         if ($ids !== []) {
+            foreach ($DB->request(['FROM' => TicketCategories::MODULE_TABLE, 'WHERE' => ['tickets_id' => $ids]]) as $m) {
+                $modules[(int) $m['tickets_id']] = (string) $m['module'];
+            }
             foreach ($DB->request(['SELECT' => ['tickets_id', 'users_id', 'type'], 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ids]]) as $a) {
                 $actors[(int) $a['tickets_id']][(int) $a['type']][] = (int) $a['users_id'];
             }
@@ -108,10 +113,13 @@ final class TicketsList
             if ($mine && $status < 5) {
                 $kpis['mine']++;
             }
+            $catName = (string) ($row['category'] ?? '');
             $tickets[] = [
                 'id'         => $id,
                 'name'       => (string) $row['name'],
-                'category'   => str_replace(' > ', ' › ', (string) ($row['category'] ?? '')),
+                'category'   => str_replace(' > ', ' › ', $catName),
+                'cat_root'   => trim(explode(' > ', $catName)[0]),
+                'module'     => $modules[$id] ?? '',
                 'priority'   => (int) $row['priority'],
                 'priority_label' => Ticket::getPriorityName((int) $row['priority']),
                 'requester'  => implode(', ', array_map($name, $actors[$id][1] ?? [])),
@@ -125,6 +133,17 @@ final class TicketsList
                 'age'        => self::age((string) ($status < 5 ? $row['date'] : ($row['closedate'] ?: $row['solvedate'] ?: $row['date_mod']))),
                 'url'        => TicketView::url($id),
             ];
+        }
+
+        $catCounts = [];
+        foreach ($tickets as $t) {
+            if ($t['open'] && $t['cat_root'] !== '') {
+                $catCounts[$t['cat_root']] = ($catCounts[$t['cat_root']] ?? 0) + 1;
+            }
+        }
+        $categories = [];
+        foreach (TicketCategories::CATEGORIES as $cname => [, $ti]) {
+            $categories[] = ['key' => $cname, 'icon' => $ti, 'count' => $catCounts[$cname] ?? 0];
         }
 
         $prioCounts = [];
@@ -154,6 +173,7 @@ final class TicketsList
             'kpis'       => $kpis,
             'situations' => $situations,
             'priorities' => $priorities,
+            'categories' => $categories,
             'open_count' => count(array_filter($tickets, static fn (array $t): bool => $t['open'])),
             'new_url'    => Session::haveRight('ticket', CREATE) ? TicketForm::newUrl() : '',
             'more_url'   => Shell::glpiUrl(Nav::hubUrl('helpdesk')),

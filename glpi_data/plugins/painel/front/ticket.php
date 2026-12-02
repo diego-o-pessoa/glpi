@@ -543,7 +543,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         <div class="breadcrumb">
             <a href="<?=$CFG_GLPI['root_doc']?>/">Chamados</a>
             <i class="fa-solid fa-chevron-right"></i>
-            <span><?=htmlspecialchars(str_replace('>', '-', $ticket_data['category_name'] ?? 'Sem categoria'))?></span>
+            <span><?=htmlspecialchars(str_replace(' > ', ' › ', $ticket_data['category_name'] ?? 'Sem categoria'))?></span>
         </div>
 
         <div class="ticket-head">
@@ -843,7 +843,9 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         <aside class="card info-card">
             <h3>Informações</h3>
             <div class="info-item"><small>Departamento</small><span><?=htmlspecialchars($dept ?: 'Não informado')?></span></div>
-            <div class="info-item"><small>Categoria</small><span><?=htmlspecialchars(str_replace('>', '-', $ticket_data['category_name'] ?? '') ?: 'Sem categoria')?></span></div>
+            <div class="info-item"><small>Categoria</small><span><?=htmlspecialchars(str_replace(' > ', ' › ', $ticket_data['category_name'] ?? '') ?: 'Sem categoria')?></span></div>
+            <?php $tkModule = class_exists(\GlpiPlugin\Ativacentral\TicketCategories::class) ? \GlpiPlugin\Ativacentral\TicketCategories::module((int) $ticket_id) : ''; ?>
+            <?php if ($tkModule !== ''): ?><div class="info-item"><small>Módulo</small><span><?=htmlspecialchars($tkModule)?></span></div><?php endif; ?>
             <div class="info-item"><small>Prioridade</small><span><?=htmlspecialchars(Ticket::getPriorityName((int) $ticket_data['priority']))?></span></div>
             <hr class="info-sep">
             <button type="button" class="info-toggle" aria-expanded="true" onclick="var m=document.getElementById('info-more');m.hidden=!m.hidden;this.setAttribute('aria-expanded', String(!m.hidden));">

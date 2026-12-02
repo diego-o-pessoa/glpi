@@ -23,18 +23,10 @@ final class TicketForm
         return Shell::url('/front/ticket.new.php');
     }
 
-    /** Categorias "Departamento - Tipo" agrupadas por departamento (igual ao Self-Service). */
+    /** Categoria => subcategorias (igual ao Self-Service). */
     public static function tree(): array
     {
-        global $DB;
-        $tree = [];
-        foreach ($DB->request(['SELECT' => ['id', 'name'], 'FROM' => 'glpi_itilcategories', 'WHERE' => ['is_helpdeskvisible' => 1], 'ORDER' => 'name ASC']) as $row) {
-            $name = (string) $row['name'];
-            [$dept, $msg] = str_contains($name, ' - ') ? array_map('trim', explode(' - ', $name, 2)) : ['Outros', $name];
-            $tree[$dept][] = ['id' => (int) $row['id'], 'name' => $msg];
-        }
-        ksort($tree);
-        return $tree;
+        return TicketCategories::tree();
     }
 
     /** @return array<string, mixed> */
@@ -69,7 +61,10 @@ final class TicketForm
             'back'       => TicketsList::url(),
             'csrf'       => Session::getNewCSRFToken(),
             'tree_json'  => (string) json_encode($tree, JSON_UNESCAPED_UNICODE),
-            'departments' => array_keys($tree),
+            'tiles'      => TicketCategories::tiles(),
+            'modules'    => TicketCategories::MODULES,
+            'module'     => (string) ($old['module'] ?? ''),
+            'protheus'   => TicketCategories::PROTHEUS,
             'dept'       => $dept,
             'category'   => $catId,
             'name'       => (string) ($old['name'] ?? ''),
@@ -106,9 +101,7 @@ final class TicketForm
         $name = trim((string) ($post['name'] ?? ''));
         $content = trim((string) ($post['content'] ?? ''));
         $category = (int) ($post['itilcategories_id'] ?? 0);
-        if ($category <= 0) {
-            throw new \InvalidArgumentException('Escolha o departamento e o tipo de mensagem.');
-        }
+        TicketCategories::check($category, (string) ($post['module'] ?? ''));
         if ($name === '') {
             throw new \InvalidArgumentException('Informe o assunto do chamado.');
         }
@@ -145,6 +138,7 @@ final class TicketForm
             throw new \InvalidArgumentException('Não foi possível abrir o chamado. Confira os campos e tente de novo.');
         }
         Statuses::saveKind((int) $id, $kind);
+        TicketCategories::saveModule((int) $id, $category, (string) ($post['module'] ?? ''), false);
         return (int) $id;
     }
 }
