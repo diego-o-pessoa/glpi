@@ -47,7 +47,7 @@ import ativa_workspace_uninstall as uninstall
 SERVICE_NAME = "AtivaWorkspace"
 SERVICE_DISPLAY_NAME = "Ativa Workspace"
 SERVICE_DESCRIPTION = "Provisionamento Ativa: conduz a etapa de ingresso no Microsoft Entra ID."
-WORKSPACE_AGENT_VERSION = "1.8.26"
+WORKSPACE_AGENT_VERSION = "1.8.27"
 
 PROGRAM_DATA = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
 PRODUCT_DIR = PROGRAM_DATA / "AtivaLocacao" / "Workspace"
@@ -57,7 +57,7 @@ VERSION_PATH = PRODUCT_DIR / "version.json"
 SERVICE_EXE = PRODUCT_DIR / "AtivaWorkspace.exe"
 
 POLL_SECONDS = 15               # ritmo durante uma etapa (provisionamento)
-IDLE_POLL_SECONDS = 300        # sem etapa pendente: poupa o servidor
+IDLE_POLL_SECONDS = 60         # sem etapa: confere a fila de acoes (ex.: certificado) a cada minuto; inventario segue a cada 5 min
 WAIT_HUMAN_TIMEOUT = 30 * 60    # desiste de aguardar o tecnico depois disto
 OPEN_UI_MIN_INTERVAL = 120      # nao reabre a janela com mais frequencia que isto
 DESKTOP_STABLE_SECONDS = 45     # area de trabalho estavel (PIN ja criado) antes de concluir
