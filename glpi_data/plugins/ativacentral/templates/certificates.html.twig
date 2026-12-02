@@ -17,27 +17,14 @@
                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                 <input type="hidden" name="register" value="1">
                 <div class="ac-cert-newgrid">
-                    <label class="ac-pnew-field is-wide"><span class="ac-pnew-label">Arquivo do certificado (.pfx, .p12, .cer)</span>
-                        <input type="file" name="cert_file" accept=".pfx,.p12,.cer,.crt,.pem,.der" class="ac-pnew-input"></label>
+                    <label class="ac-pnew-field is-wide"><span class="ac-pnew-label">Arquivo do certificado (.pfx, .p12, .cer) <b>*</b></span>
+                        <input type="file" name="cert_file" accept=".pfx,.p12,.cer,.crt,.pem,.der" class="ac-pnew-input" required></label>
                     <label class="ac-pnew-field"><span class="ac-pnew-label">Usuário</span>
                         <input type="text" name="cert_username" class="ac-pnew-input" maxlength="255" autocomplete="off"></label>
                     <label class="ac-pnew-field"><span class="ac-pnew-label">Senha</span>
                         <input type="password" name="cert_password" class="ac-pnew-input" autocomplete="new-password"></label>
-                    <label class="ac-pnew-field is-wide"><span class="ac-pnew-label">Nome (emitido para) <small>— em branco, lê do arquivo</small></span>
-                        <input type="text" name="name" class="ac-pnew-input" maxlength="255" placeholder="Ex.: ATIVA LOCACAO LTDA:02580316000125"></label>
-                    <label class="ac-pnew-field"><span class="ac-pnew-label">Emitido por</span>
-                        <input type="text" name="issuer" class="ac-pnew-input" maxlength="255"></label>
-                    <label class="ac-pnew-field"><span class="ac-pnew-label">Tipo</span>
-                        <input type="text" name="type" list="ac-cert-newtypes" class="ac-pnew-input" maxlength="255">
-                        <datalist id="ac-cert-newtypes">{% for t in known_types %}<option value="{{ t }}">{% endfor %}</datalist></label>
-                    <label class="ac-pnew-field"><span class="ac-pnew-label">Válido a partir de</span>
-                        <input type="date" name="valid_from" class="ac-pnew-input"></label>
-                    <label class="ac-pnew-field"><span class="ac-pnew-label">Válido até</span>
-                        <input type="date" name="valid_to" class="ac-pnew-input"></label>
-                    <label class="ac-pnew-field is-wide"><span class="ac-pnew-label">Número de série</span>
-                        <input type="text" name="serial" class="ac-pnew-input ac-cert-mono" maxlength="255"></label>
                 </div>
-                <small class="ac-cert-muted"><i class="ti ti-lock"></i> Arquivo, usuário e senha ficam criptografados. Com o arquivo e a senha, os dados em branco são lidos do próprio certificado.</small>
+                <small class="ac-cert-muted"><i class="ti ti-lock"></i> Arquivo, usuário e senha ficam criptografados. O resto (nome, emissor, validade, quem tem instalado) vem do próprio certificado e do agente.</small>
                 <div class="ac-cert-foot">
                     <button type="button" class="ac-btn" id="ac-cert-newcancel">Cancelar</button>
                     <button class="ac-btn is-primary"><i class="ti ti-device-floppy"></i> Cadastrar</button>

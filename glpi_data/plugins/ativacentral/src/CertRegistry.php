@@ -108,6 +108,8 @@ class CertRegistry
         $certs = [];
         if (@openssl_pkcs12_read($content, $certs, $password) && !empty($certs['cert'])) {
             $pem = (string) $certs['cert'];
+        } elseif (($legacy = self::legacyPfx($content, $password)) !== null) {
+            $pem = $legacy;
         } elseif (str_contains($content, '-----BEGIN CERTIFICATE-----')) {
             $pem = $content;
         } elseif ($content !== '' && $content[0] === "\x30") {
@@ -130,6 +132,40 @@ class CertRegistry
             'valid_to'   => isset($info['validTo_time_t']) ? date('Y-m-d', (int) $info['validTo_time_t']) : '',
             'thumbprint' => strtoupper((string) openssl_x509_fingerprint($x, 'sha1')),
         ];
+    }
+
+    /**
+     * .pfx antigo (RC2/3DES, comum nos e-CNPJ A1) que o OpenSSL 3 do PHP nao abre:
+     * tenta pelo comando openssl com -legacy. A senha vai por variavel de ambiente.
+     */
+    private static function legacyPfx(string $content, string $password): ?string
+    {
+        if ($content === '' || $content[0] !== "\x30" || !function_exists('proc_open')) {
+            return null;
+        }
+        $tmp = tempnam(sys_get_temp_dir(), 'acpfx');
+        if ($tmp === false) {
+            return null;
+        }
+        try {
+            file_put_contents($tmp, $content);
+            foreach ([['-legacy'], []] as $extra) {
+                $cmd = array_merge(['openssl', 'pkcs12'], $extra, ['-in', $tmp, '-nokeys', '-clcerts', '-passin', 'env:AC_PFX_PASS']);
+                $proc = @proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ['AC_PFX_PASS' => $password, 'PATH' => getenv('PATH') ?: '/usr/bin:/bin']);
+                if (!is_resource($proc)) {
+                    return null;
+                }
+                $out = (string) stream_get_contents($pipes[1]);
+                fclose($pipes[1]);
+                fclose($pipes[2]);
+                if (proc_close($proc) === 0 && preg_match('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', $out, $m) === 1) {
+                    return $m[0] . "\n";
+                }
+            }
+        } finally {
+            @unlink($tmp);
+        }
+        return null;
     }
 
     private static function dir(): string
@@ -214,14 +250,18 @@ class CertRegistry
         Certificates::ensureTables();
         self::ensureColumns();
         $file = self::upload($files);
+        if ($file === null) {
+            throw new \InvalidArgumentException('Anexe o arquivo do certificado.');
+        }
         $password = (string) ($post['cert_password'] ?? '');
-        $parsed = $file !== null ? self::parseFile($file['content'], $password) : null;
+        $parsed = self::parseFile($file['content'], $password);
+        if ($parsed === null) {
+            throw new \InvalidArgumentException('Não consegui abrir o certificado: confira a senha e o arquivo.');
+        }
         $val = static fn (string $k, string $p = ''): string => trim((string) ($post[$k] ?? '')) !== '' ? trim((string) $post[$k]) : ($parsed[$p !== '' ? $p : $k] ?? '');
         $name = $val('name', 'subject');
         if ($name === '') {
-            throw new \InvalidArgumentException($file !== null && $parsed === null
-                ? 'Não consegui ler o arquivo (senha errada ou formato não suportado). Preencha o nome à mão.'
-                : 'Informe o nome (emitido para).');
+            throw new \InvalidArgumentException('O certificado não tem nome (emitido para).');
         }
         $issuer = $val('issuer');
         $type = trim((string) ($post['type'] ?? '')) ?: Certificates::guessType(['subject' => $name, 'issuer' => $issuer, 'has_key' => $file !== null && str_ends_with(strtolower($file['name']), 'x')]);
