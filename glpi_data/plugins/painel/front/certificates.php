@@ -177,7 +177,7 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
                     <?php foreach ($toDecide as $r): ?>
                         <div class="req">
                             <div class="who"><span class="av"><?= $h($r['initials']) ?></span><div><b><?= $h($r['user']) ?></b><small><?= $h($r['sector'] !== '' ? $r['sector'] . ' · ' : '') ?><?= $h($r['date']) ?></small><small><i class="fa-solid fa-desktop"></i> <?= $h($r['computer'] !== '' ? $r['computer'] : 'máquina não identificada') ?></small>
-                                <div class="checks"><?php foreach (['ip' => 'IP do agente', 'vpn' => 'VPN', 'windows' => 'Windows'] as $k => $label): $okc = !empty($r['checks'][$k]); ?><span class="<?= $okc ? 'is-ok' : 'is-no' ?>"><i class="fa-solid <?= $okc ? 'fa-check' : 'fa-xmark' ?>"></i> <?= $h($label) ?></span><?php endforeach; ?></div>
+                                <div class="checks"><?php foreach (['ip' => 'IP do agente', 'vpn' => 'VPN'] as $k => $label): $okc = !empty($r['checks'][$k]); ?><span class="<?= $okc ? 'is-ok' : 'is-no' ?>"><i class="fa-solid <?= $okc ? 'fa-check' : 'fa-xmark' ?>"></i> <?= $h($label) ?><?= $k === 'vpn' && $r['vpn_user'] !== '' ? ': ' . $h($r['vpn_user']) : '' ?></span><?php endforeach; ?></div>
                                 <?php if (!$r['checks_ok']): ?><small style="color:#a15c07">Não confere: se aprovar, o T.I. instala.</small><?php endif; ?></div></div>
                             <div class="what"><b><?= $h($r['holder']) ?></b><small><?= $h($r['doc']) ?></small><?php if ($r['comment'] !== ''): ?><em>"<?= $h($r['comment']) ?>"</em><?php endif; ?></div>
                             <form method="post" action="<?= $h($self) ?>" class="req-form">

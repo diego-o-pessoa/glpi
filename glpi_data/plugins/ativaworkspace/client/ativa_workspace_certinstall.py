@@ -277,12 +277,18 @@ def install(api, action: dict, sessions: list[int], service_exe: Path, logger: l
     hints = [str(h) for h in params.get("user_hints", []) if h] if isinstance(params.get("user_hints"), list) else []
     named = [(s, session_user_name(s)) for s in sessions]
     session_id = pick_session(named, hints)
+    need_vpn = False
+    if session_id is None and len(named) == 1:
+        # Conta do Windows sem o nome da pessoa: vale se a VPN conectada nela for de quem pediu.
+        session_id, need_vpn = named[0][0], True
     if session_id is None:
         # Ninguem (ou outra pessoa) logado: o servidor recoloca na fila.
         return False, WAITING_PREFIX + " usuario que pediu nao esta logado"
     profiles = vpn_profiles_for(session_id) if callable(vpn_profiles_for) else []
+    if need_vpn and not any(vpn_user(p) for p in profiles):
+        return False, WAITING_PREFIX + " aguardando quem pediu conectar a VPN"
     if not vpn_matches(profiles, "", hints):
-        return False, "VPN conectada e de outra pessoa; nao instalado."
+        return False, WAITING_PREFIX + " VPN conectada e de outra pessoa"
     exe = prepare_helper(service_exe, logger)
     if exe is None:
         return False, "Nao foi possivel preparar o instalador de certificado."

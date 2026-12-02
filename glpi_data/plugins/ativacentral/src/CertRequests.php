@@ -181,7 +181,8 @@ class CertRequests
                 'tickets_id'  => (int) $r['tickets_id'],
                 'computer'    => (string) ($r['computer_name'] ?? ''),
                 'install_status'  => (string) ($r['install_status'] ?? ''),
-                'checks'      => json_decode((string) ($r['checks'] ?? ''), true) ?: ['ip' => false, 'vpn' => false, 'windows' => false],
+                'checks'      => json_decode((string) ($r['checks'] ?? ''), true) ?: ['ip' => false, 'vpn' => false],
+                'vpn_user'    => (string) ($r['vpn_user'] ?? ''),
                 'checks_ok'   => self::checksOk(json_decode((string) ($r['checks'] ?? ''), true) ?: []),
                 'install_message' => (string) ($r['install_message'] ?? ''),
             ];
@@ -227,7 +228,7 @@ class CertRequests
         if ($approver <= 0) {
             throw new \InvalidArgumentException('Nenhum aprovador de certificados configurado. Fale com o T.I.');
         }
-        // Maquina de quem pede: IP, VPN e conta do Windows tem de bater (instalacao automatica).
+        // Maquina de quem pede: IP do agente e usuario da VPN tem de bater (instalacao automatica).
         $v = self::verifyRequest($userId);
         $DB->insert(self::TABLE, [
             'certificates_id' => $certId,
@@ -269,6 +270,15 @@ class CertRequests
         }
         $cert = new Certificate();
         $cert->getFromDB((int) $row['certificates_id']);
+        // Na aprovacao confere a VPN de novo (pode ter conectado depois do pedido).
+        $checks = json_decode((string) ($row['checks'] ?? ''), true) ?: [];
+        if ($approve && !empty($checks['ip']) && (int) $row['computers_id'] > 0) {
+            $id = self::checkIdentity((int) $row['computers_id'], (int) $row['users_id']);
+            $checks['vpn'] = $id['vpn'];
+            $row['checks'] = (string) json_encode($checks);
+            $row['vpn_user'] = $id['vpn_user'] ?: (string) $row['vpn_user'];
+            $DB->update(self::TABLE, ['checks' => $row['checks'], 'vpn_user' => mb_substr($row['vpn_user'], 0, 190)], ['id' => $requestId]);
+        }
         $DB->update(self::TABLE, [
             'status'           => $approve ? 'approved' : 'refused',
             'decided_by'       => $me,
@@ -343,9 +353,9 @@ class CertRequests
             || !in_array((string) $row['install_status'], ['queued', 'waiting'], true)) {
             return null;
         }
-        // Confere de novo na hora: VPN e Windows da maquina ainda sao de quem pediu.
+        // Confere de novo na hora: a VPN da maquina ainda e de quem pediu.
         $id = self::checkIdentity($computersId, (int) $row['users_id']);
-        if (!$id['vpn'] || !$id['windows']) {
+        if (!$id['vpn']) {
             Toolbox::logInFile('ativacentral', sprintf("Certificado do pedido %d nao entregue: maquina %d com VPN '%s' e Windows '%s'\n", $requestId, $computersId, $id['vpn_user'], $id['windows_user']));
             return null;
         }
@@ -393,6 +403,13 @@ class CertRequests
             self::norm(trim($first . ' ' . $last)),
             self::norm(trim($last . ' ' . $first)),
         ];
+        // Nome com sobrenome do meio: "Kayky Silva Nascimento" -> kaykysilva, kaykynascimento.
+        $tokens = array_values(array_filter(preg_split('/\s+/u', trim($first . ' ' . $last)) ?: []));
+        if (count($tokens) > 1) {
+            for ($i = 1; $i < count($tokens); $i++) {
+                $names[] = self::norm($tokens[0] . ' ' . $tokens[$i]);
+            }
+        }
         $email = (string) UserEmail::getDefaultForUser((int) $user->getID());
         if ($email !== '') {
             $names[] = self::norm($email);
@@ -437,7 +454,11 @@ class CertRequests
         }
         $rede = 'glpi_plugin_ativarede_machines';
         if ($out['vpn'] === [] && $DB->tableExists($rede) && $DB->fieldExists($rede, 'vpn_profile')) {
-            $row = $DB->request(['SELECT' => ['vpn_profile'], 'FROM' => $rede, 'WHERE' => ['computers_id' => $computersId], 'ORDER' => 'last_report DESC', 'LIMIT' => 1])->current();
+            // Pelo computador e, se o Ativa Rede nao o ligou, pelo nome da maquina.
+            $pc = $DB->request(['SELECT' => ['name'], 'FROM' => 'glpi_computers', 'WHERE' => ['id' => $computersId], 'LIMIT' => 1])->current();
+            $host = $pc ? mb_strtolower(explode('.', trim((string) $pc['name']))[0]) : '';
+            $where = $host !== '' ? ['OR' => [['computers_id' => $computersId], ['hostname' => $host], ['hostname' => ['LIKE', $host . '.%']]]] : ['computers_id' => $computersId];
+            $row = $DB->request(['SELECT' => ['vpn_profile'], 'FROM' => $rede, 'WHERE' => $where + ['NOT' => ['vpn_profile' => '']], 'ORDER' => 'last_report DESC', 'LIMIT' => 1])->current();
             if ($row && trim((string) $row['vpn_profile']) !== '') {
                 $out['vpn'][] = trim((string) $row['vpn_profile']);
             }
@@ -523,14 +544,15 @@ class CertRequests
 
     public static function checksOk(array $checks): bool
     {
-        return !empty($checks['ip']) && !empty($checks['vpn']) && !empty($checks['windows']);
+        // Conta do Windows nao entra: nem sempre tem o nome da pessoa (so ajuda a achar a sessao).
+        return !empty($checks['ip']) && !empty($checks['vpn']);
     }
 
     /** "IP ✓, VPN ✗, Windows ✗" para mensagens. */
     public static function checksText(array $checks): string
     {
         $parts = [];
-        foreach (['ip' => 'IP do agente', 'vpn' => 'usuário da VPN', 'windows' => 'usuário do Windows'] as $k => $label) {
+        foreach (['ip' => 'IP do agente', 'vpn' => 'usuário da VPN'] as $k => $label) {
             $parts[] = $label . (!empty($checks[$k]) ? ' ok' : ' não confere');
         }
         return implode(', ', $parts);
