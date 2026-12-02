@@ -37,7 +37,8 @@ final class TicketView
 
     /** Situacoes que o atendente escolhe (Finalizado e pelo botao Finalizar). */
     /** Status que o atendente escolhe (a situacao vem dos atendentes vinculados). */
-    private const STATUSES = ['running', 'waiting_user', 'waiting_approval', 'waiting_third'];
+    /** Status que o atendente escolhe (Concluido = Finalizar; Cancelado = usuario encerrou). */
+    private const STATUSES = ['backlog', 'running', 'waiting_user', 'waiting_third', 'waiting_approval'];
 
     public static function url(int $id, string $tab = 'chat'): string
     {
@@ -127,16 +128,11 @@ final class TicketView
         // Situacao
         $reasonRow = $DB->request(['SELECT' => ['r.name'], 'FROM' => 'glpi_pendingreasons_items AS pi', 'INNER JOIN' => ['glpi_pendingreasons AS r' => ['ON' => ['pi' => 'pendingreasons_id', 'r' => 'id']]], 'WHERE' => ['pi.itemtype' => 'Ticket', 'pi.items_id' => $id]])->current();
         // Situacao = quem esta com o chamado; Status = em que pe esta o trabalho.
-        $current = Statuses::situation((int) $f['status'], (string) ($reasonRow['name'] ?? ''));
-        $statusKey = in_array($current, self::STATUSES, true) ? $current : '';
-        if ((int) $f['status'] >= 5) {
-            $situation = 'finished';
-        } else {
-            $situation = ($actors[2] !== [] || $groupsAssigned !== []) ? 'in_progress' : 'waiting_tech';
-        }
+        $statusKey = Statuses::status((int) $f['status'], (string) ($reasonRow['name'] ?? ''), (int) $f['status'] >= 5 && Statuses::isCancelled($id));
+        $situation = Statuses::situation((int) $f['status'], $actors[2] !== [] || $groupsAssigned !== []);
         $statuses = [];
         foreach (self::STATUSES as $key) {
-            $statuses[] = ['key' => $key, 'label' => Statuses::SITUATIONS[$key][0], 'tone' => Statuses::SITUATIONS[$key][1]];
+            $statuses[] = ['key' => $key, 'label' => Statuses::STATUS[$key][0], 'tone' => Statuses::STATUS[$key][1]];
         }
 
         // Requerente (primeiro)
@@ -192,8 +188,8 @@ final class TicketView
             'sit_tone'      => Statuses::SITUATIONS[$situation][1],
             'statuses'      => $statuses,
             'status_key'    => $statusKey,
-            'status_label'  => $statusKey !== '' ? Statuses::SITUATIONS[$statusKey][0] : '',
-            'status_tone'   => $statusKey !== '' ? Statuses::SITUATIONS[$statusKey][1] : '',
+            'status_label'  => Statuses::STATUS[$statusKey][0],
+            'status_tone'   => Statuses::STATUS[$statusKey][1],
             'is_open'       => (int) $f['status'] < 5,
             'is_solved'     => (int) $f['status'] === 5,
             'can_update'    => $canUpdate,
@@ -500,7 +496,9 @@ final class TicketView
                     throw new \InvalidArgumentException('Não foi possível finalizar o chamado.');
                 }
                 self::assignIfNobody($ticket, $me);
-                return 'Chamado finalizado.';
+                // Atendente encerrou: Concluido.
+                Statuses::clearCancelled($id);
+                return 'Chamado concluído.';
 
             case 'improvement_details':
                 Improvements::updateDetails($id, $me, $post);
@@ -509,6 +507,7 @@ final class TicketView
             case 'reopen':
                 self::requireUpdate($ticket);
                 $ticket->update(['id' => $id, 'status' => Ticket::ASSIGNED]);
+                Statuses::clearCancelled($id);
                 return 'Chamado reaberto.';
         }
         throw new \InvalidArgumentException('Ação inválida.');
@@ -554,10 +553,9 @@ final class TicketView
             $ticket->update(['id' => $id, 'status' => $status === 'running' ? Ticket::PLANNED : Ticket::ASSIGNED]);
         }
         if ($status === '') {
-            Statuses::logEvent($id, 'Status removido: chamado em atendimento');
-            return 'Status removido.';
+            $status = 'backlog';
         }
-        $label = Statuses::SITUATIONS[$status][0];
+        $label = Statuses::STATUS[$status][0];
         Statuses::logEvent($id, 'Status definido como "' . $label . '"');
         return 'Status: ' . $label . '.';
     }

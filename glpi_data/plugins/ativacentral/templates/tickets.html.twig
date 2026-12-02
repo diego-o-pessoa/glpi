@@ -18,6 +18,12 @@
             {% endif %}{% endfor %}
         </div>
         <div class="ac-tk-side-sec">
+            <small>Status</small>
+            {% for s in statuses %}
+                <button type="button" data-filter="st:{{ s.key }}" title="{{ s.label }}"><i class="ac-tk-dot is-{{ s.tone }}"></i><span>{{ s.label }}</span><em>{{ s.count }}</em></button>
+            {% endfor %}
+        </div>
+        <div class="ac-tk-side-sec">
             <small>Prioridade</small>
             {% for p in priorities %}
                 <button type="button" data-filter="prio:{{ p.key }}" title="{{ p.label }}"><i class="ti ti-flag ac-tk-flag is-p{{ p.key }}"></i><span>{{ p.label }}</span><em>{{ p.count }}</em></button>
@@ -53,7 +59,7 @@
             <span class="ac-sup-kpi-icon is-blue"><i class="ti ti-inbox"></i></span>
             <div><b>{{ kpis.new }}</b><small>novos, sem atendente</small></div>
         </button>
-        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="group:assigned">
+        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="sit:in_progress">
             <span class="ac-sup-kpi-icon is-violet"><i class="ti ti-headset"></i></span>
             <div><b>{{ kpis.assigned }}</b><small>atribuídos{% if kpis.mine %} · {{ kpis.mine }} com você{% endif %}</small></div>
         </button>
@@ -88,11 +94,11 @@
             <div class="ac-tk-list">
                 <div class="ac-tk-row ac-tk-headrow{{ can_delete ? ' has-check' : '' }}">
                     {% if can_delete %}<label class="ac-chk" title="Selecionar todos os chamados visíveis"><input type="checkbox" class="ac-bulk-all"></label>{% endif %}
-                    <span>Chamado</span><span>Requerente</span><span>Atendente</span><span>Situação</span><span></span>
+                    <span>Chamado</span><span>Requerente</span><span>Atendente</span><span>Situação · Status</span><span></span>
                 </div>
                 {% for t in tickets %}
                     <a class="ac-tk-row ac-list-row{{ can_delete ? ' has-check' : '' }}" href="{{ t.url }}"
-                       data-sit="{{ t.situation }}" data-prio="{{ min(5, max(2, t.priority)) }}" data-open="{{ t.open ? 1 : 0 }}" data-mine="{{ t.mine ? 1 : 0 }}" data-cat="{{ t.cat_root }}"
+                       data-sit="{{ t.situation }}" data-st="{{ t.st }}" data-prio="{{ min(5, max(2, t.priority)) }}" data-open="{{ t.open ? 1 : 0 }}" data-mine="{{ t.mine ? 1 : 0 }}" data-cat="{{ t.cat_root }}"
                        data-search="{{ ('#' ~ t.id ~ ' ' ~ t.id ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category ~ ' ' ~ t.module)|lower }}">
                         {% if can_delete %}<span class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ t.id }}" tabindex="-1"></span>{% endif %}
                         <div class="ac-tk-main">
@@ -106,7 +112,7 @@
                         </div>
                         <div class="ac-tk-person">{{ t.requester ?: '—' }}</div>
                         <div class="ac-tk-person {{ t.techs ? '' : 'is-empty' }}">{{ t.techs ?: 'Sem atendente' }}</div>
-                        <span class="ac-tk-sit is-{{ t.sit_tone }}">{{ t.sit_label }}</span>
+                        <span class="ac-tk-sits"><span class="ac-tk-sit is-{{ t.sit_tone }}">{{ t.sit_label }}</span><span class="ac-tk-sit is-{{ t.st_tone }} is-st">{{ t.st_label }}</span></span>
                         <i class="ti ti-chevron-right ac-sup-go"></i>
                     </a>
                 {% endfor %}
@@ -123,7 +129,7 @@
         var search = document.getElementById('ac-list-search');
         var none = document.getElementById('ac-list-none');
         var filter = 'open';
-        var groups = { assigned: ['in_progress', 'running'], waiting: ['waiting_user', 'waiting_approval', 'waiting_third'] };
+        var groups = { waiting: ['waiting_user', 'waiting_approval', 'waiting_third'] };
         function match(r) {
             var sit = r.getAttribute('data-sit');
             if (filter === 'open') { return r.getAttribute('data-open') === '1'; }
@@ -131,7 +137,8 @@
             if (filter.indexOf('sit:') === 0) { return sit === filter.slice(4); }
             if (filter.indexOf('prio:') === 0) { return r.getAttribute('data-open') === '1' && r.getAttribute('data-prio') === filter.slice(5); }
             if (filter.indexOf('cat:') === 0) { return r.getAttribute('data-open') === '1' && r.getAttribute('data-cat') === filter.slice(4); }
-            if (filter.indexOf('group:') === 0) { return groups[filter.slice(6)].indexOf(sit) !== -1; }
+            if (filter.indexOf('st:') === 0) { return r.getAttribute('data-st') === filter.slice(3); }
+            if (filter.indexOf('group:') === 0) { return groups[filter.slice(6)].indexOf(r.getAttribute('data-st')) !== -1; }
             return true;
         }
         function apply() {

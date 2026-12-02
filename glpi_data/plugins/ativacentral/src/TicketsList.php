@@ -95,20 +95,25 @@ final class TicketsList
         $tickets = [];
         $kpis = ['new' => 0, 'assigned' => 0, 'waiting' => 0, 'finished' => 0, 'mine' => 0];
         $counts = array_fill_keys(array_keys(Statuses::SITUATIONS), 0);
+        $stCounts = array_fill_keys(array_keys(Statuses::STATUS), 0);
+        $cancelled = Statuses::cancelled($ids);
         foreach ($rows as $id => $row) {
             $status = (int) $row['status'];
-            $sit = Statuses::situation($status, $reasons[$id] ?? '');
-            $counts[$sit]++;
             $techs = $actors[$id][2] ?? [];
             $mine = in_array($me, $techs, true);
-            if ($status === 1) {
+            // Situacao = quem esta com o chamado; Status = em que pe esta o trabalho.
+            $sit = Statuses::situation($status, $techs !== [] || $status !== 1);
+            $st = Statuses::status($status, $reasons[$id] ?? '', isset($cancelled[$id]));
+            $counts[$sit]++;
+            $stCounts[$st]++;
+            if ($sit === 'waiting_tech') {
                 $kpis['new']++;
-            } elseif ($status === 2 || $status === 3) {
-                $kpis['assigned']++;
+            } elseif ($sit === 'finished') {
+                $kpis['finished']++;
             } elseif ($status === 4) {
                 $kpis['waiting']++;
             } else {
-                $kpis['finished']++;
+                $kpis['assigned']++;
             }
             if ($mine && $status < 5) {
                 $kpis['mine']++;
@@ -129,6 +134,9 @@ final class TicketsList
                 'situation'  => $sit,
                 'sit_label'  => Statuses::SITUATIONS[$sit][0],
                 'sit_tone'   => Statuses::SITUATIONS[$sit][1],
+                'st'         => $st,
+                'st_label'   => Statuses::STATUS[$st][0],
+                'st_tone'    => Statuses::STATUS[$st][1],
                 'date'       => \Html::convDateTime((string) $row['date']),
                 'age'        => self::age((string) ($status < 5 ? $row['date'] : ($row['closedate'] ?: $row['solvedate'] ?: $row['date_mod']))),
                 'url'        => TicketView::url($id),
@@ -163,6 +171,10 @@ final class TicketsList
         foreach (Statuses::SITUATIONS as $key => [$label, $tone]) {
             $situations[] = ['key' => $key, 'label' => $label, 'tone' => $tone, 'count' => $counts[$key]];
         }
+        $statuses = [];
+        foreach (Statuses::STATUS as $key => [$label, $tone]) {
+            $statuses[] = ['key' => $key, 'label' => $label, 'tone' => $tone, 'count' => $stCounts[$key]];
+        }
 
         return [
             'tickets'    => $tickets,
@@ -172,6 +184,7 @@ final class TicketsList
             'del_csrf'   => Session::getNewCSRFToken(),
             'kpis'       => $kpis,
             'situations' => $situations,
+            'statuses'   => $statuses,
             'priorities' => $priorities,
             'categories' => $categories,
             'open_count' => count(array_filter($tickets, static fn (array $t): bool => $t['open'])),

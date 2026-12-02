@@ -1,43 +1,38 @@
 <?php
 
 /**
- * Status dos chamados como a Ativa usa (Self-Service):
- * 1 Novo -> Aguardando atendente; 2 Atribuido -> Em atendimento;
- * 3 Planejado -> Em execucao; 4 Pendente -> Aguardando usuario/aprovacao/
- * terceiro (pelo motivo de pendencia); 5 e 6 -> Finalizado.
+ * Status dos chamados como a Ativa usa (Self-Service): 1/2 Backlog,
+ * 3 Em execucao, 4 Aguardando usuario/aprovacao/terceiro (motivo de
+ * pendencia), 5/6 Concluido ou Cancelado (usuario encerrou).
  */
 
 if (!function_exists('painel_ticket_status')) {
-    /** @return array{label: string, class: string} */
+    /**
+     * Status do chamado (Backlog, Em execucao, Aguardando usuario/terceiro/
+     * aprovacao, Concluido, Cancelado), o mesmo do Super-Admin.
+     *
+     * @return array{label: string, class: string}
+     */
     function painel_ticket_status(int $ticketId, int $status): array
     {
         global $DB;
-        switch ($status) {
-            case 1:
-                return ['label' => 'Aguardando atendente', 'class' => 'st-gray'];
-            case 2:
-                return ['label' => 'Em atendimento', 'class' => 'st-blue'];
-            case 3:
-                return ['label' => 'Em execução', 'class' => 'st-cyan'];
-            case 4:
-                $reason = $DB->request([
-                    'SELECT' => ['r.name'],
-                    'FROM' => 'glpi_pendingreasons_items AS pi',
-                    'INNER JOIN' => ['glpi_pendingreasons AS r' => ['ON' => ['pi' => 'pendingreasons_id', 'r' => 'id']]],
-                    'WHERE' => ['pi.itemtype' => 'Ticket', 'pi.items_id' => $ticketId],
-                    'LIMIT' => 1,
-                ])->current();
-                $name = $reason ? mb_strtolower((string) $reason['name']) : '';
-                if (str_contains($name, 'aprova')) {
-                    return ['label' => 'Aguardando aprovação', 'class' => 'st-purple'];
-                }
-                if (str_contains($name, 'terceiro')) {
-                    return ['label' => 'Aguardando terceiro', 'class' => 'st-pink'];
-                }
-                return ['label' => 'Aguardando usuário', 'class' => 'st-orange'];
-            default:
-                return ['label' => 'Finalizado', 'class' => 'st-green'];
+        $reason = '';
+        if ($status === 4) {
+            $row = $DB->request([
+                'SELECT' => ['r.name'],
+                'FROM' => 'glpi_pendingreasons_items AS pi',
+                'INNER JOIN' => ['glpi_pendingreasons AS r' => ['ON' => ['pi' => 'pendingreasons_id', 'r' => 'id']]],
+                'WHERE' => ['pi.itemtype' => 'Ticket', 'pi.items_id' => $ticketId],
+                'LIMIT' => 1,
+            ])->current();
+            $reason = $row ? (string) $row['name'] : '';
         }
+        $St = \GlpiPlugin\Ativacentral\Statuses::class;
+        if (!class_exists($St)) {
+            return $status >= 5 ? ['label' => 'Concluído', 'class' => 'st-green'] : ['label' => 'Backlog', 'class' => 'st-gray'];
+        }
+        $key = $St::status($status, $reason, $status >= 5 && $St::isCancelled($ticketId));
+        return ['label' => $St::STATUS[$key][0], 'class' => 'st-' . $St::STATUS[$key][1]];
     }
 }
 

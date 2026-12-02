@@ -4614,3 +4614,11 @@ a.ac-st-row.is-checked { background: #eef2ff; }
 @media (max-width: 900px) { .ac-cat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ac-tk-module { padding: 0 7px; border-radius: 6px; background: #fff4e5; color: #a15c07; font-weight: 700; }
 .ac-cat-module[hidden] { display: none !important; }
+
+/* Situacao + Status na lista de chamados */
+.ac-tk-sits { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ac-tk-sit.is-red { background: #fee2e2; color: #b91c1c; }
+.ac-tk-dot.is-red { background: #ef4444; }
+.ac-tk-sit.is-st { padding: 2px 9px; font-size: 11px; }
+.ac-tv-fdot.is-gray { background: #6b7280; } .ac-tv-fdot.is-red { background: #ef4444; }
+.ac-tv-stats button[disabled] { cursor: default; opacity: 1; }

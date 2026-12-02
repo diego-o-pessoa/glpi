@@ -43,7 +43,7 @@ class TimelineUpdates
     public static function pill(string $label): string
     {
         $tone = 'gray';
-        foreach (Statuses::SITUATIONS as $s) {
+        foreach (array_merge(array_values(Statuses::SITUATIONS), array_values(Statuses::STATUS)) as $s) {
             if (mb_strtolower($s[0]) === mb_strtolower($label)) {
                 $tone = $s[1];
                 break;

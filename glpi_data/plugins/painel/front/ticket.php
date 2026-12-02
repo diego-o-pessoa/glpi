@@ -58,6 +58,10 @@ if (isset($_GET['switch_to_admin']) && $has_super_admin) {
 if (isset($_POST['close_ticket'])) {
     $ticket = new Ticket();
     if ($ticket->getFromDB($ticket_id)) {
+        // Usuario encerrou antes do atendente concluir: Cancelado.
+        if ((int) $ticket->fields['status'] < 5 && class_exists(\GlpiPlugin\Ativacentral\Statuses::class)) {
+            \GlpiPlugin\Ativacentral\Statuses::markCancelled((int) $ticket_id);
+        }
         $ticket->update([
             'id' => $ticket_id,
             'status' => 6 // Fechado/Finalizado
@@ -384,6 +388,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .status-pill { font-weight: 600; }
         .st-gray { color: #4B5563; } .st-blue { color: #2563EB; } .st-orange { color: #D97706; } .st-purple { color: #7C3AED; }
         .st-pink { color: #DB2777; } .st-cyan { color: #0E7490; } .st-green { color: #059669; }
+        .st-red::before { background: #EF4444; } .st-red { color: #B91C1C; }
         .ticket-title { font-size: 24px; font-weight: 700; color: #111827; line-height: 1.3; }
         .head-actions { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
         .btn-icon { width: 40px; height: 40px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: #4B5563; font-size: 16px; transition: background 0.2s; }
@@ -843,6 +848,11 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         <aside class="card info-card">
             <h3>Informações</h3>
             <div class="info-item"><small>Departamento</small><span><?=htmlspecialchars($dept ?: 'Não informado')?></span></div>
+            <?php if (class_exists(\GlpiPlugin\Ativacentral\Statuses::class)):
+                $tkHasTech = countElementsInTable('glpi_tickets_users', ['tickets_id' => (int) $ticket_id, 'type' => 2]) + countElementsInTable('glpi_groups_tickets', ['tickets_id' => (int) $ticket_id, 'type' => 2]) > 0;
+                $tkSit = \GlpiPlugin\Ativacentral\Statuses::SITUATIONS[\GlpiPlugin\Ativacentral\Statuses::situation((int) $ticket_data['status'], $tkHasTech)][0]; ?>
+                <div class="info-item"><small>Situação</small><span><?=htmlspecialchars($tkSit)?></span></div>
+            <?php endif; ?>
             <div class="info-item"><small>Categoria</small><span><?=htmlspecialchars(str_replace(' > ', ' › ', $ticket_data['category_name'] ?? '') ?: 'Sem categoria')?></span></div>
             <?php $tkModule = class_exists(\GlpiPlugin\Ativacentral\TicketCategories::class) ? \GlpiPlugin\Ativacentral\TicketCategories::module((int) $ticket_id) : ''; ?>
             <?php if ($tkModule !== ''): ?><div class="info-item"><small>Módulo</small><span><?=htmlspecialchars($tkModule)?></span></div><?php endif; ?>

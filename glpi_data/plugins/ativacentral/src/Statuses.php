@@ -18,7 +18,7 @@ use Session;
 final class Statuses
 {
     private const VERSION_KEY = 'statuses_version';
-    private const VERSION = '3';
+    private const VERSION = '4';
 
     public const REASONS = ['Aguardando usuário', 'Aguardando aprovação', 'Aguardando terceiro'];
 
@@ -26,12 +26,12 @@ final class Statuses
     private static function labels(): array
     {
         return [
-            "status\004New"                   => 'Aguardando atendente',
-            "status\004Processing (assigned)" => 'Em atendimento',
+            "status\004New"                   => 'Backlog',
+            "status\004Processing (assigned)" => 'Backlog',
             "status\004Processing (planned)"  => 'Em execução',
             'Pending'                         => 'Aguardando',
-            "status\004Solved"                => 'Finalizado',
-            "status\004Closed"                => 'Finalizado (fechado)',
+            "status\004Solved"                => 'Concluído',
+            "status\004Closed"                => 'Concluído (fechado)',
             // Prioridades: so 4 nomes (Baixa, Normal, Alta, Urgente).
             "priority\004Very low"            => 'Baixa',
             "priority\004Low"                 => 'Baixa',
@@ -86,33 +86,117 @@ final class Statuses
         return iterator_to_array($DB->request(['FROM' => 'glpi_plugin_ativacentral_ticketevents', 'WHERE' => ['tickets_id' => $ticketId], 'ORDER' => 'id']), false);
     }
 
-    /** Situacoes da tela de chamados: chave => [nome, cor]. */
-    public const SITUATIONS = [
-        'waiting_tech'     => ['Aguardando atendente', 'gray'],
-        'in_progress'      => ['Em atendimento', 'blue'],
+    /** Status do chamado (em que pe esta o trabalho): chave => [nome, cor]. */
+    public const STATUS = [
+        'backlog'          => ['Backlog', 'gray'],
         'running'          => ['Em execução', 'cyan'],
         'waiting_user'     => ['Aguardando usuário', 'orange'],
-        'waiting_approval' => ['Aguardando aprovação', 'purple'],
         'waiting_third'    => ['Aguardando terceiro', 'pink'],
-        'finished'         => ['Finalizado', 'green'],
+        'waiting_approval' => ['Aguardando aprovação', 'purple'],
+        'done'             => ['Concluído', 'green'],
+        'cancelled'        => ['Cancelado', 'red'],
     ];
 
-    /** Situacao a partir do status do GLPI e do motivo de pendencia. */
-    public static function situation(int $status, string $reason = ''): string
+    /** Situacao (quem esta com o chamado), automatica: chave => [nome, cor]. */
+    public const SITUATIONS = [
+        'waiting_tech' => ['Aguardando atendente', 'gray'],
+        'in_progress'  => ['Em atendimento', 'blue'],
+        'finished'     => ['Finalizado', 'green'],
+    ];
+
+    private const CLOSED_TABLE = 'glpi_plugin_ativacentral_ticketclosed';
+
+    /**
+     * Status a partir do status do GLPI e do motivo de pendencia:
+     * 1/2 Backlog, 3 Em execucao, 4 Aguardando (pelo motivo),
+     * 5/6 Concluido (atendente) ou Cancelado (usuario encerrou).
+     */
+    public static function status(int $status, string $reason = '', bool $cancelled = false): string
     {
         switch ($status) {
             case 1:
-                return 'waiting_tech';
             case 2:
-                return 'in_progress';
+                return 'backlog';
             case 3:
                 return 'running';
             case 4:
                 $r = mb_strtolower($reason);
                 return str_contains($r, 'aprova') ? 'waiting_approval' : (str_contains($r, 'terceiro') ? 'waiting_third' : 'waiting_user');
             default:
-                return 'finished';
+                return $cancelled ? 'cancelled' : 'done';
         }
+    }
+
+    /** Situacao: finalizado, com atendente ou aguardando atendente. */
+    public static function situation(int $status, bool $hasTech): string
+    {
+        if ($status >= 5) {
+            return 'finished';
+        }
+        return $hasTech ? 'in_progress' : 'waiting_tech';
+    }
+
+    private static function ensureClosedTable(): bool
+    {
+        global $DB;
+        static $ok = null;
+        if ($ok === null) {
+            try {
+                $DB->doQuery("CREATE TABLE IF NOT EXISTS `" . self::CLOSED_TABLE . "` (
+                    `tickets_id` int unsigned NOT NULL,
+                    `kind` varchar(16) NOT NULL DEFAULT 'cancelled',
+                    `users_id` int unsigned NOT NULL DEFAULT 0,
+                    `date` datetime DEFAULT NULL,
+                    PRIMARY KEY (`tickets_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+                $ok = true;
+            } catch (\Throwable $e) {
+                $ok = false;
+            }
+        }
+        return $ok;
+    }
+
+    /** O usuario encerrou: fica "Cancelado". */
+    public static function markCancelled(int $ticketId): void
+    {
+        global $DB;
+        if ($ticketId > 0 && self::ensureClosedTable()) {
+            $DB->updateOrInsert(self::CLOSED_TABLE, ['kind' => 'cancelled', 'users_id' => (int) Session::getLoginUserID(), 'date' => date('Y-m-d H:i:s')], ['tickets_id' => $ticketId]);
+        }
+    }
+
+    /** O atendente encerrou ou o chamado foi reaberto: tira o "Cancelado". */
+    public static function clearCancelled(int $ticketId): void
+    {
+        global $DB;
+        if ($ticketId > 0 && self::ensureClosedTable()) {
+            $DB->delete(self::CLOSED_TABLE, ['tickets_id' => $ticketId]);
+        }
+    }
+
+    /**
+     * Chamados cancelados entre os ids.
+     *
+     * @param list<int> $ids
+     * @return array<int, true>
+     */
+    public static function cancelled(array $ids): array
+    {
+        global $DB;
+        $out = [];
+        if ($ids === [] || !self::ensureClosedTable()) {
+            return $out;
+        }
+        foreach ($DB->request(['SELECT' => 'tickets_id', 'FROM' => self::CLOSED_TABLE, 'WHERE' => ['tickets_id' => $ids, 'kind' => 'cancelled']]) as $r) {
+            $out[(int) $r['tickets_id']] = true;
+        }
+        return $out;
+    }
+
+    public static function isCancelled(int $ticketId): bool
+    {
+        return isset(self::cancelled([$ticketId])[$ticketId]);
     }
 
     public static function ensure(): void

@@ -785,8 +785,9 @@ final class Improvements
         };
         $me = (int) Session::getLoginUserID();
         $items = [];
+        $cancelled = Statuses::cancelled(array_keys($rows));
         foreach ($rows as $id => $r) {
-            $sit = Statuses::situation((int) $r['ticket_status'], $reasons[$id] ?? '');
+            $sit = Statuses::status((int) $r['ticket_status'], $reasons[$id] ?? '', isset($cancelled[$id]));
             $prio = (int) $r['priority'] > 0 ? max(2, min(5, (int) $r['ticket_priority'])) : 0;
             $items[] = [
                 'status'      => (string) $r['status'],
@@ -803,8 +804,8 @@ final class Improvements
                 'techs'       => implode(', ', array_map($name, $actors[$id][2] ?? [])),
                 'approver'    => (int) $r['approver_id'] > 0 ? $name((int) $r['approver_id']) : '',
                 'situation'   => $sit,
-                'sit_label'   => Statuses::SITUATIONS[$sit][0],
-                'sit_tone'    => Statuses::SITUATIONS[$sit][1],
+                'sit_label'   => Statuses::STATUS[$sit][0],
+                'sit_tone'    => Statuses::STATUS[$sit][1],
                 'hours'       => $r['hours'] !== null ? self::hours((float) $r['hours']) : '',
                 'hours_raw'   => $r['hours'] !== null ? (string) (float) $r['hours'] : '',
                 'created'     => self::date((string) $r['ticket_date']),

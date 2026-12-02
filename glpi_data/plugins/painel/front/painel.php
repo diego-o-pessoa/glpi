@@ -167,6 +167,7 @@ $closed_progress = $total_active_tickets > 0 ? (int) round(100 * $solved_closed_
         .st-pink .status-badge { background: #FCE7F3; color: #BE185D; }
         .st-cyan .status-badge { background: #CFFAFE; color: #0E7490; }
         .st-green .status-badge { background: #D1FAE5; color: #047857; }
+        .st-red .status-badge { background: #FEE2E2; color: #B91C1C; }
         .status-deleted .status-badge { background: #FEE2E2; color: #DC2626; }
         .status-answered .status-badge { background: #D1FAE5; color: #059669; }
     </style>
