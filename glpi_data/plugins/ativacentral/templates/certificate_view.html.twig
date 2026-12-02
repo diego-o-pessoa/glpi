@@ -124,6 +124,7 @@
                                         <span class="ac-tk-sit is-{{ r.state_tone == 'red' ? 'pink' : r.state_tone }}">{{ r.state_label }}</span>
                                     </div>
                                     {% if r.comment %}<em>"{{ r.comment }}"</em>{% endif %}
+                                    {% if r.computer %}<small class="ac-cert-muted"><i class="ti ti-device-desktop"></i> {{ r.computer }}{% if r.install_message %} · {{ r.install_message }}{% endif %}</small>{% endif %}
                                     {% if r.status != 'pending' %}
                                         <small class="ac-cert-muted">{{ r.decided_by }} em {{ r.decided_at }}{% if r.decision_comment %} · {{ r.decision_comment }}{% endif %}{% if r.tickets_id %} · chamado #{{ r.tickets_id }}{% endif %}</small>
                                     {% elseif can_decide %}

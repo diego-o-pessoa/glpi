@@ -34,6 +34,7 @@ from ctypes import wintypes
 from pathlib import Path
 from typing import Any
 
+import ativa_workspace_certinstall as certinstall
 import ativa_workspace_entra as lib
 import ativa_workspace_install as installer
 import ativa_workspace_inventory as inventory
@@ -46,7 +47,7 @@ import ativa_workspace_uninstall as uninstall
 SERVICE_NAME = "AtivaWorkspace"
 SERVICE_DISPLAY_NAME = "Ativa Workspace"
 SERVICE_DESCRIPTION = "Provisionamento Ativa: conduz a etapa de ingresso no Microsoft Entra ID."
-WORKSPACE_AGENT_VERSION = "1.8.21"
+WORKSPACE_AGENT_VERSION = "1.8.22"
 
 PROGRAM_DATA = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
 PRODUCT_DIR = PROGRAM_DATA / "AtivaLocacao" / "Workspace"
@@ -490,6 +491,15 @@ class WorkspaceRuntime:
         action_id = int(action.get("id", 0))
         kind = str(action.get("action", ""))
         if action_id <= 0:
+            return
+        if kind == "install_certificate":
+            # Certificado aprovado: instala na sessao de quem pediu (chave nao exportavel).
+            exe = Path(sys.executable) if getattr(sys, "frozen", False) else SERVICE_EXE
+            ok, message = certinstall.install(api, action, user_sessions(), exe, logger)
+            logger.info("Certificado (acao %s) -> %s (%s)", action_id, "ok" if ok else "pendente/falhou", message)
+            api.report_action(action_id, ok, message)
+            if ok:
+                INVENTORY_MARKER.unlink(missing_ok=True)  # aparece na lista de quem tem instalado
             return
         if kind != "uninstall":
             # Acoes remotas (reiniciar, mensagem, encerrar processo, manutencao).
@@ -1459,6 +1469,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--open-workplace", action="store_true", help="(sessao do usuario) abre Acessar trabalho ou escola")
     parser.add_argument("--configure-outlook-pwa", type=int, metavar="STEP_ID",
                         help="(sessao do usuario) instala e fixa o Outlook PWA")
+    parser.add_argument("--cert-import", action="store_true", help="(sessao do usuario) importa certificado recebido pelo stdin")
     parser.add_argument("--configure", metavar="ARQUIVO", help="Grava config.json a partir de um JSON")
     parser.add_argument("--install-service", action="store_true")
     parser.add_argument("--uninstall-service", action="store_true")
@@ -1469,6 +1480,8 @@ def main(argv: list[str]) -> int:
     if args.version:
         print(WORKSPACE_AGENT_VERSION)
         return 0
+    if args.cert_import:
+        return certinstall.child_main()
     if args.open_workplace:
         return open_workplace_now()
     if args.configure_outlook_pwa is not None:

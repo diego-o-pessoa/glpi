@@ -416,6 +416,34 @@ final class ApiController extends AbstractController
         return new JsonResponse(['ok' => true], 202);
     }
 
+    /**
+     * Certificado aprovado (.pfx em base64 + senha) para a acao de instalacao em
+     * andamento desta maquina. Nunca vai para log; entregue no maximo 3 vezes.
+     */
+    #[Route('/api/v1/machines/{guid}/actions/{id}/certificate', name: 'ativaworkspace_api_action_certificate', requirements: ['guid' => '[a-fA-F0-9-]{16,64}', 'id' => '\d+'], methods: ['POST'])]
+    public function actionCertificate(Request $request, string $guid, int $id): Response
+    {
+        if ($error = $this->checkAuth($request)) {
+            return $error;
+        }
+        $computersId = MachineIdentity::computerFromGuid($guid);
+        if ($computersId <= 0) {
+            return $this->error('MACHINE_UNKNOWN', 'Máquina não vinculada ao inventário.', 404);
+        }
+        $claim = MachineAction::claimCertificate($id, $computersId);
+        $payload = $claim !== null && class_exists(\GlpiPlugin\Ativacentral\CertRequests::class)
+            ? \GlpiPlugin\Ativacentral\CertRequests::installPayload($claim['request_id'], $computersId)
+            : null;
+        if ($payload === null) {
+            Event::log(Event::LEVEL_SECURITY, 'machine', 'Pedido de certificado recusado', ['acao' => $id, 'computador' => $computersId]);
+            return $this->error('CERTIFICATE_UNAVAILABLE', 'Certificado não liberado para esta máquina.', 403);
+        }
+        Event::log(Event::LEVEL_SECURITY, 'machine', 'Certificado entregue para instalação', ['acao' => $id, 'computador' => $computersId]);
+        $response = new JsonResponse($payload);
+        $response->headers->set('Cache-Control', 'no-store');
+        return $response;
+    }
+
     private function jobForStep(int $stepId): int
     {
         global $DB;

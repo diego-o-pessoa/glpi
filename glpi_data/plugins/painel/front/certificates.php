@@ -114,6 +114,8 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
         .pill.is-purple { background: rgba(139,108,246,.14); color: #6d4fe0; }
         .pill.is-red { background: rgba(239,77,90,.14); color: #b91c1c; }
         .pill.is-gray { background: #eef1f8; color: #7a85a3; }
+        .pill.is-blue { background: rgba(74,108,247,.13); color: #2f4bc7; }
+        .who small { display: block; }
 
         .req-form { display: flex; gap: 8px; }
         .req-form input[type=text] { flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid #e9ecf4; border-radius: 10px; font-size: 13.5px; outline: none; }
@@ -150,7 +152,7 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
     <div class="container">
         <div class="header-action">
             <h1>Certificados digitais</h1>
-            <p class="header-subtitle">Precisa de um certificado na sua máquina? Peça aqui. O pedido vai para aprovação<?= $approverName !== '' ? ' de <b>' . $h($approverName) . '</b>' : '' ?> e, aprovado, o T.I. instala.</p>
+            <p class="header-subtitle">Precisa de um certificado na sua máquina? Peça aqui, deste computador. O pedido vai para aprovação<?= $approverName !== '' ? ' de <b>' . $h($approverName) . '</b>' : '' ?> e, aprovado, é instalado sozinho nele.</p>
         </div>
 
         <?php foreach ($messages as $type => $list): foreach ((array) $list as $m): ?>
@@ -170,7 +172,7 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
                     <?php endif; ?>
                     <?php foreach ($toDecide as $r): ?>
                         <div class="req">
-                            <div class="who"><span class="av"><?= $h($r['initials']) ?></span><div><b><?= $h($r['user']) ?></b><small><?= $h($r['sector'] !== '' ? $r['sector'] . ' · ' : '') ?><?= $h($r['date']) ?></small></div></div>
+                            <div class="who"><span class="av"><?= $h($r['initials']) ?></span><div><b><?= $h($r['user']) ?></b><small><?= $h($r['sector'] !== '' ? $r['sector'] . ' · ' : '') ?><?= $h($r['date']) ?></small><small><i class="fa-solid fa-desktop"></i> <?= $h($r['computer'] !== '' ? $r['computer'] : 'máquina não identificada (o T.I. instala)') ?></small></div></div>
                             <div class="what"><b><?= $h($r['holder']) ?></b><small><?= $h($r['doc']) ?></small><?php if ($r['comment'] !== ''): ?><em>"<?= $h($r['comment']) ?>"</em><?php endif; ?></div>
                             <form method="post" action="<?= $h($self) ?>" class="req-form">
                                 <input type="hidden" name="_glpi_csrf_token" value="<?= $h($csrf) ?>">
@@ -206,7 +208,7 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
                                 <div class="cert-state"><span><i class="fa-regular fa-clock"></i> Pedido enviado em <?= $h($last['date']) ?></span><span class="pill is-purple">Aguardando aprovação</span></div>
                             <?php else: ?>
                                 <?php if ($last !== null && $last['status'] === 'approved'): ?>
-                                    <div class="cert-state"><span>Aprovado em <?= $h($last['decided_at']) ?>. O T.I. vai instalar.</span><span class="pill is-green">Aprovado</span></div>
+                                    <div class="cert-state"><span>Aprovado em <?= $h($last['decided_at']) ?><?= $last['computer'] !== '' ? ' · ' . $h($last['computer']) : '' ?></span><span class="pill is-<?= $h($last['state_tone']) ?>"><?= $h($last['state_label']) ?></span></div>
                                 <?php endif; ?>
                                 <form method="post" action="<?= $h($self) ?>" class="req-form">
                                     <input type="hidden" name="_glpi_csrf_token" value="<?= $h($csrf) ?>">
@@ -228,7 +230,7 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
                     <?php foreach ($mine as $r): ?>
                         <div class="mine-row">
                             <div><b><?= $h($r['holder']) ?></b>
-                                <small>Pedido em <?= $h($r['date']) ?><?php if ($r['status'] !== 'pending'): ?> · <?= $h($r['decided_by']) ?> em <?= $h($r['decided_at']) ?><?php endif; ?><?php if ($r['decision_comment'] !== ''): ?> · "<?= $h($r['decision_comment']) ?>"<?php endif; ?></small></div>
+                                <small>Pedido em <?= $h($r['date']) ?><?= $r['computer'] !== '' ? ' · ' . $h($r['computer']) : '' ?><?php if ($r['status'] !== 'pending'): ?> · <?= $h($r['decided_by']) ?> em <?= $h($r['decided_at']) ?><?php endif; ?><?php if ($r['decision_comment'] !== ''): ?> · "<?= $h($r['decision_comment']) ?>"<?php endif; ?></small></div>
                             <span class="pill is-<?= $h($r['state_tone']) ?>"><?= $h($r['state_label']) ?></span>
                         </div>
                     <?php endforeach; ?>

@@ -189,6 +189,27 @@ class WorkspaceApi:
                                   {"ok": ok, "message": message[:200]})
         return status in (200, 202)
 
+    def certificate_payload(self, action_id: int) -> tuple[dict | None, str]:
+        """.pfx (base64) e senha do certificado da acao, so para esta maquina. Nunca logar."""
+        request = Request(f"{self.base_url}/machines/{self.machine_guid}/actions/{action_id}/certificate",
+                          data=b"{}", method="POST")
+        request.add_header("Authorization", f"Bearer {self.token}")
+        request.add_header("Accept", "application/json")
+        request.add_header("Content-Type", "application/json")
+        try:
+            with self.opener.open(request, timeout=60) as response:
+                body = json.loads(response.read(8 * 1024 * 1024).decode("utf-8"))
+        except Exception as exc:  # noqa: BLE001 - erro vira mensagem curta, sem conteudo
+            status = getattr(exc, "code", 0)
+            try:
+                body = json.loads(exc.read(4096).decode("utf-8")) if hasattr(exc, "read") else None
+            except Exception:  # noqa: BLE001
+                body = None
+            return None, describe_http_error(status, body)
+        if isinstance(body, dict) and body.get("pfx"):
+            return body, ""
+        return None, "resposta sem certificado"
+
     def vpn_credentials(self, step_id: int) -> tuple[dict | None, str]:
         """Usuario/senha da VPN da etapa OpenVPN (so para esta maquina). Nunca logar."""
         status, body = self._request("POST", f"/steps/{step_id}/vpn-credentials",

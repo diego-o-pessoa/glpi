@@ -14,8 +14,10 @@ use UserEmail;
 /**
  * Pedido de instalacao de certificado digital: o usuario (Self-Service) pede
  * para instalar um certificado na maquina dele e o aprovador de certificados
- * (Certificates::approverId) aprova ou reprova. Aprovado abre um chamado de
- * Servico para o T.I. instalar; o usuario recebe e-mail com a decisao.
+ * (Certificates::approverId) aprova ou reprova. Aprovado, o agente Ativa
+ * Workspace instala sozinho na maquina de quem pediu (MachineAction
+ * install_certificate, chave nao exportavel); sem maquina conhecida, sem o
+ * arquivo do certificado ou se a instalacao falhar, abre chamado para o T.I.
  */
 class CertRequests
 {
@@ -24,6 +26,14 @@ class CertRequests
         'pending'  => ['Aguardando aprovação', 'purple'],
         'approved' => ['Aprovado', 'green'],
         'refused'  => ['Reprovado', 'red'],
+    ];
+    /** Andamento da instalacao automatica (pedido aprovado). */
+    public const INSTALL_STATES = [
+        'queued'    => ['Aprovado · instalando', 'blue'],
+        'waiting'   => ['Aprovado · aguardando entrar na máquina', 'orange'],
+        'installed' => ['Instalado', 'green'],
+        'failed'    => ['Aprovado · o T.I. vai instalar', 'orange'],
+        'manual'    => ['Aprovado · o T.I. vai instalar', 'green'],
     ];
 
     public static function ensureTable(): bool
@@ -51,6 +61,11 @@ class CertRequests
                     KEY `users_id` (`users_id`),
                     KEY `certificates_id` (`certificates_id`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+            }
+            if (!$DB->fieldExists(self::TABLE, 'computers_id')) {
+                $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `computers_id` int unsigned NOT NULL DEFAULT '0',
+                    ADD `windows_user` varchar(190) NOT NULL DEFAULT '', ADD `install_status` varchar(16) NOT NULL DEFAULT '',
+                    ADD `install_message` varchar(255) NOT NULL DEFAULT '', ADD `installed_at` datetime DEFAULT NULL");
             }
             return $ok = true;
         } catch (\Throwable $e) {
@@ -124,14 +139,20 @@ class CertRequests
         }
         $out = [];
         foreach ($DB->request([
-            'SELECT'    => ['r.*', 'c.name AS cert_name'],
+            'SELECT'    => ['r.*', 'c.name AS cert_name', 'pc.name AS computer_name'],
             'FROM'      => self::TABLE . ' AS r',
-            'LEFT JOIN' => ['glpi_certificates AS c' => ['ON' => ['c' => 'id', 'r' => 'certificates_id']]],
+            'LEFT JOIN' => [
+                'glpi_certificates AS c' => ['ON' => ['c' => 'id', 'r' => 'certificates_id']],
+                'glpi_computers AS pc'   => ['ON' => ['pc' => 'id', 'r' => 'computers_id']],
+            ],
             'WHERE'     => $where,
             'ORDER'     => $order,
             'LIMIT'     => $limit,
         ]) as $r) {
             $state = self::STATES[(string) $r['status']] ?? ['—', 'gray'];
+            if ((string) $r['status'] === 'approved' && isset(self::INSTALL_STATES[(string) ($r['install_status'] ?? '')])) {
+                $state = self::INSTALL_STATES[(string) $r['install_status']];
+            }
             [$holder, $doc] = self::splitName((string) ($r['cert_name'] ?? ''));
             $who = TaskApproval::userName((int) $r['users_id']);
             $out[] = [
@@ -154,6 +175,9 @@ class CertRequests
                 'decided_at'  => $r['decided_at'] ? Html::convDateTime((string) $r['decided_at']) : '',
                 'decision_comment' => (string) ($r['decision_comment'] ?? ''),
                 'tickets_id'  => (int) $r['tickets_id'],
+                'computer'    => (string) ($r['computer_name'] ?? ''),
+                'install_status'  => (string) ($r['install_status'] ?? ''),
+                'install_message' => (string) ($r['install_message'] ?? ''),
             ];
         }
         return $out;
@@ -197,9 +221,13 @@ class CertRequests
         if ($approver <= 0) {
             throw new \InvalidArgumentException('Nenhum aprovador de certificados configurado. Fale com o T.I.');
         }
+        // Maquina de quem pede (para a instalacao automatica depois de aprovado).
+        [$computerId, $windowsUser] = self::guessComputer($userId);
         $DB->insert(self::TABLE, [
             'certificates_id' => $certId,
             'users_id'        => $userId,
+            'computers_id'    => $computerId,
+            'windows_user'    => mb_substr($windowsUser, 0, 190),
             'comment'         => mb_substr(trim($comment), 0, 2000),
             'status'          => 'pending',
             'date_creation'   => date('Y-m-d H:i:s'),
@@ -228,28 +256,202 @@ class CertRequests
         }
         $cert = new Certificate();
         $cert->getFromDB((int) $row['certificates_id']);
-        $ticketId = $approve ? self::openTicket($cert, (int) $row['users_id'], (string) $row['comment'], $comment) : 0;
         $DB->update(self::TABLE, [
             'status'           => $approve ? 'approved' : 'refused',
             'decided_by'       => $me,
             'decided_at'       => date('Y-m-d H:i:s'),
             'decision_comment' => mb_substr($comment, 0, 2000),
-            'tickets_id'       => $ticketId,
         ], ['id' => $requestId]);
-        self::mailRequester($cert, (int) $row['users_id'], $approve, $comment, $me);
         $who = TaskApproval::userName((int) $row['users_id']);
-        return $approve ? 'Aprovado: o T.I. vai instalar para ' . $who . '.' : 'Pedido de ' . $who . ' reprovado.';
+        $auto = $approve && self::queueInstall($row, $cert, $me);
+        if ($approve && !$auto) {
+            // Sem como instalar sozinho: chamado para o T.I.
+            $why = (int) $row['computers_id'] <= 0 ? 'Máquina de quem pediu não identificada.' : 'Certificado sem o arquivo .pfx/senha no cadastro.';
+            $DB->update(self::TABLE, [
+                'install_status'  => 'manual',
+                'install_message' => $why,
+                'tickets_id'      => self::openTicket($cert, (int) $row['users_id'], (string) $row['comment'], $comment, $why),
+            ], ['id' => $requestId]);
+        }
+        self::mailRequester($cert, (int) $row['users_id'], $approve, $comment, $me, $auto);
+        if (!$approve) {
+            return 'Pedido de ' . $who . ' reprovado.';
+        }
+        return $auto ? 'Aprovado: o certificado vai ser instalado sozinho na máquina de ' . $who . '.' : 'Aprovado: o T.I. vai instalar para ' . $who . '.';
+    }
+
+    /** Enfileira a instalacao automatica (Ativa Workspace). False = nao da para automatizar. */
+    private static function queueInstall(array $row, Certificate $cert, int $me): bool
+    {
+        global $DB;
+        $computerId = (int) $row['computers_id'];
+        if ($computerId <= 0 || !class_exists(\GlpiPlugin\Ativaworkspace\MachineAction::class)) {
+            return false;
+        }
+        $file = CertRegistry::file((int) $row['certificates_id']);
+        if ($file === null || !preg_match('/\.(pfx|p12)$/i', $file['name'])) {
+            return false;
+        }
+        $user = new \User();
+        $hints = [(string) $row['windows_user']];
+        if ($user->getFromDB((int) $row['users_id'])) {
+            $hints[] = (string) $user->fields['name'];
+            $hints[] = trim((string) $user->fields['firstname'] . ' ' . (string) $user->fields['realname']);
+        }
+        $actionId = \GlpiPlugin\Ativaworkspace\MachineAction::queueCertificate(
+            $computerId,
+            (int) $row['id'],
+            self::splitName((string) ($cert->fields['name'] ?? ''))[0] . ' para ' . TaskApproval::userName((int) $row['users_id']),
+            array_values(array_unique(array_filter($hints))),
+            $me
+        );
+        if ($actionId <= 0) {
+            return false;
+        }
+        $DB->update(self::TABLE, ['install_status' => 'queued', 'install_message' => ''], ['id' => (int) $row['id']]);
+        return true;
+    }
+
+    /**
+     * Pfx + senha para o agente, so se o pedido esta aprovado, na fila e e
+     * desta maquina. Nunca vai para log.
+     *
+     * @return array{pfx: string, password: string}|null
+     */
+    public static function installPayload(int $requestId, int $computersId): ?array
+    {
+        global $DB;
+        $row = self::ensureTable() ? $DB->request(['FROM' => self::TABLE, 'WHERE' => ['id' => $requestId], 'LIMIT' => 1])->current() : null;
+        if (!$row || $row['status'] !== 'approved' || (int) $row['computers_id'] !== $computersId
+            || !in_array((string) $row['install_status'], ['queued', 'waiting'], true)) {
+            return null;
+        }
+        $file = CertRegistry::file((int) $row['certificates_id']);
+        if ($file === null) {
+            return null;
+        }
+        return ['pfx' => base64_encode($file['content']), 'password' => CertRegistry::password((int) $row['certificates_id'])];
+    }
+
+    /** Resultado vindo do agente: installed / waiting / failed. */
+    public static function onInstall(int $requestId, string $state, string $message): void
+    {
+        global $DB;
+        $row = self::ensureTable() ? $DB->request(['FROM' => self::TABLE, 'WHERE' => ['id' => $requestId], 'LIMIT' => 1])->current() : null;
+        if (!$row || $row['status'] !== 'approved') {
+            return;
+        }
+        $fields = ['install_status' => $state, 'install_message' => mb_substr($message, 0, 255)];
+        if ($state === 'installed') {
+            $fields['installed_at'] = date('Y-m-d H:i:s');
+        }
+        $cert = new Certificate();
+        $cert->getFromDB((int) $row['certificates_id']);
+        if ($state === 'failed' && (int) $row['tickets_id'] === 0) {
+            $fields['tickets_id'] = self::openTicket($cert, (int) $row['users_id'], (string) $row['comment'], (string) $row['decision_comment'], 'A instalação automática falhou: ' . $message);
+        }
+        $DB->update(self::TABLE, $fields, ['id' => $requestId]);
+        if ($state === 'installed') {
+            self::mailInstalled($cert, (int) $row['users_id']);
+        }
+    }
+
+    /**
+     * Computador de quem pede: pelo IP do navegador (o mesmo que o agente usa
+     * para falar com o servidor), pela conta do Windows logada (Ativa Guardian)
+     * ou pelo usuario do computador no GLPI. [id, conta do Windows].
+     *
+     * @return array{0: int, 1: string}
+     */
+    public static function guessComputer(int $userId): array
+    {
+        global $DB;
+        $user = new \User();
+        if (!$user->getFromDB($userId)) {
+            return [0, ''];
+        }
+        $names = array_filter([
+            self::norm((string) $user->fields['name']),
+            self::norm(trim((string) $user->fields['firstname'] . ' ' . (string) $user->fields['realname'])),
+        ]);
+        // Conta do Windows logada em cada maquina (Guardian), so contatos recentes.
+        $logged = [];
+        $guardian = 'glpi_plugin_ativaguardian_machines';
+        if ($DB->tableExists($guardian) && $DB->fieldExists($guardian, 'computers_id')) {
+            foreach ($DB->request([
+                'SELECT' => ['computers_id', 'username'],
+                'FROM'   => $guardian,
+                'WHERE'  => ['computers_id' => ['>', 0], 'last_contact' => ['>', date('Y-m-d H:i:s', strtotime('-1 day'))]],
+            ]) as $g) {
+                $logged[(int) $g['computers_id']] = (string) $g['username'];
+            }
+        }
+        // 1) IP do navegador = IP visto do agente.
+        $ip = self::browserIp();
+        $inv = 'glpi_plugin_ativaworkspace_inventory';
+        if ($ip !== '' && $DB->tableExists($inv)) {
+            $hits = [];
+            foreach ($DB->request(['SELECT' => ['computers_id', 'data'], 'FROM' => $inv, 'WHERE' => [
+                'computers_id' => ['>', 0], 'reported_at' => ['>', date('Y-m-d H:i:s', strtotime('-1 day'))],
+            ]]) as $r) {
+                $net = json_decode((string) $r['data'], true)['network'] ?? [];
+                $ips = [(string) ($net['server_seen_ip'] ?? ''), (string) ($net['ip'] ?? ''), (string) ($net['vpn']['ip'] ?? '')];
+                if (in_array($ip, $ips, true)) {
+                    $hits[] = (int) $r['computers_id'];
+                }
+            }
+            $hits = array_values(array_unique($hits));
+            if (count($hits) === 1) {
+                return [$hits[0], (string) ($logged[$hits[0]] ?? '')];
+            }
+        }
+        // 2) Conta do Windows com o nome de quem pede.
+        $byName = [];
+        foreach ($logged as $cid => $account) {
+            if (in_array(self::norm($account), $names, true)) {
+                $byName[] = $cid;
+            }
+        }
+        if (count($byName) === 1) {
+            return [$byName[0], $logged[$byName[0]]];
+        }
+        // 3) Unico computador com este usuario no GLPI.
+        $own = iterator_to_array($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_computers', 'WHERE' => ['users_id' => $userId, 'is_deleted' => 0, 'is_template' => 0], 'LIMIT' => 2]), false);
+        if (count($own) === 1) {
+            return [(int) $own[0]['id'], (string) ($logged[(int) $own[0]['id']] ?? '')];
+        }
+        return [0, ''];
+    }
+
+    private static function browserIp(): string
+    {
+        if (class_exists(\GlpiPlugin\Ativawallpaper\ClientIp::class)) {
+            return (string) \GlpiPlugin\Ativawallpaper\ClientIp::of(\Symfony\Component\HttpFoundation\Request::createFromGlobals());
+        }
+        return (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    }
+
+    /** "AzureAD\Diego.Pessoa", "diego.pessoa@x", "Diego Pessoa" -> "diegopessoa". */
+    private static function norm(string $text): string
+    {
+        if (str_contains($text, '\\')) {
+            $text = substr($text, strrpos($text, '\\') + 1);
+        }
+        $text = explode('@', $text)[0];
+        $text = (string) iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $text);
+        return (string) preg_replace('/[^a-z0-9]/', '', mb_strtolower($text));
     }
 
     /** Chamado de Servico para o T.I. instalar o certificado aprovado. */
-    private static function openTicket(Certificate $cert, int $userId, string $reason, string $note): int
+    private static function openTicket(Certificate $cert, int $userId, string $reason, string $note, string $why = ''): int
     {
         $name = (string) ($cert->fields['name'] ?? 'certificado');
         $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
         $content = '<p>Instalar o certificado digital <b>' . $e($name) . '</b> na máquina de <b>' . $e(TaskApproval::userName($userId)) . '</b>.</p>'
             . '<p>Aprovado por ' . $e(TaskApproval::userName((int) Session::getLoginUserID())) . ' em ' . date('d/m/Y H:i') . '.</p>'
             . ($reason !== '' ? '<p>Motivo do pedido: ' . $e($reason) . '</p>' : '')
-            . ($note !== '' ? '<p>Observação do aprovador: ' . $e($note) . '</p>' : '');
+            . ($note !== '' ? '<p>Observação do aprovador: ' . $e($note) . '</p>' : '')
+            . ($why !== '' ? '<p><b>Por que não foi instalado sozinho:</b> ' . $e($why) . '</p>' : '');
         try {
             $ticket = new Ticket();
             $id = (int) $ticket->add([
@@ -302,7 +504,7 @@ class CertRequests
         Mail::queueSystemMail($email, 'Pedido de certificado: ' . $cert->fields['name'], $html, 'Pedido de certificado: ' . $cert->fields['name'] . "\n" . $link, 'certificate_request');
     }
 
-    private static function mailRequester(Certificate $cert, int $userId, bool $approved, string $comment, int $by): void
+    private static function mailRequester(Certificate $cert, int $userId, bool $approved, string $comment, int $by, bool $auto = false): void
     {
         $email = (string) UserEmail::getDefaultForUser($userId);
         if ($email === '') {
@@ -314,9 +516,9 @@ class CertRequests
         if ($comment !== '') {
             $rows['Observação'] = $comment;
         }
-        $intro = $approved
-            ? 'Seu pedido foi aprovado. O T.I. vai instalar o certificado na sua máquina.'
-            : 'Seu pedido não foi aprovado.';
+        $intro = !$approved ? 'Seu pedido não foi aprovado.'
+            : ($auto ? 'Seu pedido foi aprovado. O certificado vai ser instalado sozinho na sua máquina nos próximos minutos (com você logado).'
+                : 'Seu pedido foi aprovado. O T.I. vai instalar o certificado na sua máquina.');
         $html = Mail::layoutPublic(
             $approved ? 'Certificado aprovado' : 'Certificado não aprovado',
             $e((string) $cert->fields['name']),
@@ -326,6 +528,19 @@ class CertRequests
             'Ativa Central · Certificados'
         );
         Mail::queueSystemMail($email, ($approved ? 'Certificado aprovado: ' : 'Certificado não aprovado: ') . $cert->fields['name'], $html, $intro . "\n" . $link, 'certificate_request');
+    }
+
+    private static function mailInstalled(Certificate $cert, int $userId): void
+    {
+        $email = (string) UserEmail::getDefaultForUser($userId);
+        if ($email === '') {
+            return;
+        }
+        $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+        $link = self::baseUrl() . '/plugins/painel/front/certificates.php';
+        $intro = 'O certificado foi instalado na sua máquina e já pode ser usado.';
+        $html = Mail::layoutPublic('Certificado instalado', $e((string) $cert->fields['name']), '<p>' . $e($intro) . '</p>', 'Ver meus pedidos', $e($link), 'Ativa Central · Certificados');
+        Mail::queueSystemMail($email, 'Certificado instalado: ' . $cert->fields['name'], $html, $intro . "\n" . $link, 'certificate_request');
     }
 
     private static function initials(string $name): string

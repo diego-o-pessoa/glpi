@@ -58,7 +58,7 @@
         <section class="ac-imp-box is-pending">
             <div class="ac-imp-boxhead">
                 <span class="ac-imp-boxic"><i class="ti ti-exclamation-mark"></i></span>
-                <div><b>Pedidos de instalação</b><small>Usuários pedindo para instalar um certificado na máquina. Aprovado, abre um chamado para o T.I. instalar.</small></div>
+                <div><b>Pedidos de instalação</b><small>Usuários pedindo para instalar um certificado na máquina. Aprovado, o agente instala sozinho (chave não exportável); sem a máquina ou o .pfx, abre chamado para o T.I.</small></div>
                 <span class="ac-imp-count">{{ pending|length }} {{ pending|length == 1 ? 'pendente' : 'pendentes' }}</span>
             </div>
             <div class="ac-imp-scroll">
@@ -67,7 +67,7 @@
                     <tbody>
                         {% for r in pending %}
                             <tr>
-                                <td><div class="ac-cert-uname"><span class="ac-ptask-av">{{ r.initials }}</span><div><b>{{ r.user }}</b>{% if r.sector %}<br><small class="ac-cert-muted">{{ r.sector }}</small>{% endif %}</div></div></td>
+                                <td><div class="ac-cert-uname"><span class="ac-ptask-av">{{ r.initials }}</span><div><b>{{ r.user }}</b>{% if r.sector %}<br><small class="ac-cert-muted">{{ r.sector }}</small>{% endif %}<br><small class="ac-cert-muted"><i class="ti ti-device-desktop"></i> {{ r.computer ?: 'máquina não identificada' }}</small></div></div></td>
                                 <td class="subject"><a class="ac-imp-id" href="{{ r.cert_url }}">{{ r.holder }}</a>{% if r.doc %}<br><small class="ac-cert-muted">{{ r.doc }}</small>{% endif %}</td>
                                 <td>{{ r.comment ?: '—' }}</td>
                                 <td>{{ r.date }}</td>
