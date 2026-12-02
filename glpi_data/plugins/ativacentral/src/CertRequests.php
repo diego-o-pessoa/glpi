@@ -302,8 +302,11 @@ class CertRequests
             $DB->update(self::TABLE, [
                 'install_status'  => 'manual',
                 'install_message' => $why,
-                'tickets_id'      => self::openTicket($cert, (int) $row['users_id'], (string) $row['comment'], $comment, $why),
+                'tickets_id'      => self::openTicket($cert, (int) $row['users_id'], (string) $row['comment'], $comment, $why, $me),
             ], ['id' => $requestId]);
+        } elseif ($auto) {
+            // Instalacao automatica: o Jarbas (robo) abre o chamado e fecha quando instalar.
+            $DB->update(self::TABLE, ['tickets_id' => self::openJarbasTicket($cert, $row, $me)], ['id' => $requestId]);
         }
         self::mailRequester($cert, (int) $row['users_id'], $approve, $comment, $me, $auto);
         if (!$approve) {
@@ -389,12 +392,20 @@ class CertRequests
         }
         $cert = new Certificate();
         $cert->getFromDB((int) $row['certificates_id']);
-        if ($state === 'failed' && (int) $row['tickets_id'] === 0) {
-            $fields['tickets_id'] = self::openTicket($cert, (int) $row['users_id'], (string) $row['comment'], (string) $row['decision_comment'], 'A instalação automática falhou: ' . $message);
+        $ticketId = (int) $row['tickets_id'];
+        if ($state === 'failed' && $ticketId === 0) {
+            $fields['tickets_id'] = self::openTicket($cert, (int) $row['users_id'], (string) $row['comment'], (string) $row['decision_comment'], 'A instalação automática falhou: ' . $message, (int) $row['decided_by']);
         }
         $DB->update(self::TABLE, $fields, ['id' => $requestId]);
+        $who = TaskApproval::userName((int) $row['users_id']);
+        $pc = self::computerName((int) $row['computers_id']);
         if ($state === 'installed') {
             self::mailInstalled($cert, (int) $row['users_id']);
+            // O Jarbas fecha o chamado dele.
+            self::jarbasClose($ticketId, 'Certificado instalado com sucesso para ' . $who . ($pc !== '' ? ' na máquina ' . $pc : '') . ' (chave não exportável). Chamado fechado automaticamente.');
+        } elseif ($state === 'failed' && $ticketId > 0) {
+            // Falhou: o chamado do Jarbas fica aberto para o T.I. instalar.
+            self::jarbasFollowup($ticketId, 'A instalação automática falhou: ' . $message . ' O T.I. precisa instalar o certificado manualmente na máquina' . ($pc !== '' ? ' ' . $pc : '') . '.');
         }
     }
 
@@ -672,12 +683,17 @@ class CertRequests
     }
 
     /** Chamado de Servico para o T.I. instalar o certificado aprovado. */
-    private static function openTicket(Certificate $cert, int $userId, string $reason, string $note, string $why = ''): int
+    /**
+     * Chamado para o T.I. instalar a mao: aberto em nome do gestor que aprovou,
+     * ja com a aprovacao dele registrada no chamado.
+     */
+    private static function openTicket(Certificate $cert, int $userId, string $reason, string $note, string $why = '', int $approverId = 0): int
     {
         $name = (string) ($cert->fields['name'] ?? 'certificado');
+        $approverId = $approverId > 0 ? $approverId : (int) Session::getLoginUserID();
         $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
         $content = '<p>Instalar o certificado digital <b>' . $e($name) . '</b> na máquina de <b>' . $e(TaskApproval::userName($userId)) . '</b>.</p>'
-            . '<p>Aprovado por ' . $e(TaskApproval::userName((int) Session::getLoginUserID())) . ' em ' . date('d/m/Y H:i') . '.</p>'
+            . '<p>Aprovado por ' . $e(TaskApproval::userName($approverId)) . ' em ' . date('d/m/Y H:i') . '.</p>'
             . ($reason !== '' ? '<p>Motivo do pedido: ' . $e($reason) . '</p>' : '')
             . ($note !== '' ? '<p>Observação do aprovador: ' . $e($note) . '</p>' : '')
             . ($why !== '' ? '<p><b>Por que não foi instalado sozinho:</b> ' . $e($why) . '</p>' : '');
@@ -688,15 +704,154 @@ class CertRequests
                 'content'             => $content,
                 'type'                => Ticket::DEMAND_TYPE,
                 'entities_id'         => (int) ($cert->fields['entities_id'] ?? 0),
-                '_users_id_requester' => $userId,
+                '_users_id_requester' => $approverId > 0 ? $approverId : $userId,
+                'users_id_recipient'  => $approverId > 0 ? $approverId : $userId,
             ]);
             if ($id > 0) {
                 Statuses::saveKind($id, 'service');
+                self::addApproval($id, $approverId, $note);
             }
             return max(0, $id);
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Chamado do certificado: ' . $e->getMessage() . "\n");
             return 0;
+        }
+    }
+
+    /** Aprovacao do gestor ja feita, registrada no chamado (aparece na linha do tempo). */
+    private static function addApproval(int $ticketId, int $approverId, string $note): void
+    {
+        if ($approverId <= 0 || (int) Session::getLoginUserID() !== $approverId) {
+            return;
+        }
+        try {
+            $validation = new \TicketValidation();
+            $vid = (int) $validation->add([
+                'tickets_id'         => $ticketId,
+                'itemtype_target'    => \User::class,
+                'items_id_target'    => $approverId,
+                'comment_submission' => 'Instalação de certificado digital pedida pelo Self-Service.',
+                '_disablenotif'      => true,
+            ]);
+            if ($vid > 0) {
+                $validation->update([
+                    'id'                 => $vid,
+                    'status'             => \CommonITILValidation::ACCEPTED,
+                    'comment_validation' => $note !== '' ? $note : 'Aprovado.',
+                    '_disablenotif'      => true,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Aprovacao no chamado do certificado: ' . $e->getMessage() . "\n");
+        }
+    }
+
+    /** Usuario robo "Jarbas" (cria na primeira vez; nao entra no GLPI, nao tem senha nem perfil). */
+    public static function jarbasId(): int
+    {
+        global $DB;
+        $id = (int) (\Config::getConfigurationValues('plugin:ativacentral', ['jarbas_user'])['jarbas_user'] ?? 0);
+        if ($id > 0 && countElementsInTable('glpi_users', ['id' => $id, 'is_deleted' => 0]) > 0) {
+            return $id;
+        }
+        $row = $DB->request(['SELECT' => 'id', 'FROM' => 'glpi_users', 'WHERE' => ['name' => 'jarbas', 'is_deleted' => 0], 'LIMIT' => 1])->current();
+        if ($row) {
+            $id = (int) $row['id'];
+        } else {
+            $DB->insert('glpi_users', [
+                'name'          => 'jarbas',
+                'firstname'     => 'Jarbas',
+                'realname'      => '',
+                'is_active'     => 1,
+                'authtype'      => 1,
+                'comment'       => 'Robô da Ativa Central: abre e fecha chamados automáticos (ex.: instalação de certificado).',
+                'date_creation' => date('Y-m-d H:i:s'),
+                'date_mod'      => date('Y-m-d H:i:s'),
+            ]);
+            $id = (int) $DB->insertId();
+        }
+        \Config::setConfigurationValues('plugin:ativacentral', ['jarbas_user' => $id]);
+        return $id;
+    }
+
+    private static function computerName(int $computersId): string
+    {
+        global $DB;
+        if ($computersId <= 0) {
+            return '';
+        }
+        $row = $DB->request(['SELECT' => 'name', 'FROM' => 'glpi_computers', 'WHERE' => ['id' => $computersId], 'LIMIT' => 1])->current();
+        return $row ? (string) $row['name'] : '';
+    }
+
+    /** Chamado aberto pelo Jarbas quando a instalacao automatica e enfileirada. */
+    private static function openJarbasTicket(Certificate $cert, array $row, int $approverId): int
+    {
+        $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+        $name = (string) ($cert->fields['name'] ?? 'certificado');
+        $who = TaskApproval::userName((int) $row['users_id']);
+        $pc = self::computerName((int) $row['computers_id']);
+        $jarbas = self::jarbasId();
+        $content = '<p><b>' . $e(TaskApproval::userName($approverId)) . '</b> aprovou o certificado digital <b>' . $e($name) . '</b> para <b>' . $e($who) . '</b>'
+            . ($pc !== '' ? ' na máquina <b>' . $e($pc) . '</b>' : '') . ' em ' . date('d/m/Y H:i') . '.</p>'
+            . ((string) $row['comment'] !== '' ? '<p>Motivo do pedido: ' . $e((string) $row['comment']) . '</p>' : '')
+            . '<p>O Ativa Workspace vai instalar sozinho, com a chave não exportável. Este chamado é fechado automaticamente quando o certificado for instalado.</p>';
+        try {
+            $ticket = new Ticket();
+            $id = (int) $ticket->add([
+                'name'                => 'Instalar certificado digital: ' . mb_substr($name, 0, 200),
+                'content'             => $content,
+                'type'                => Ticket::DEMAND_TYPE,
+                'entities_id'         => (int) ($cert->fields['entities_id'] ?? 0),
+                '_users_id_requester' => $jarbas,
+                'users_id_recipient'  => $jarbas,
+            ]);
+            if ($id > 0) {
+                Statuses::saveKind($id, 'service');
+            }
+            return max(0, $id);
+        } catch (\Throwable $ex) {
+            Toolbox::logInFile('ativacentral', 'Chamado do Jarbas: ' . $ex->getMessage() . "\n");
+            return 0;
+        }
+    }
+
+    private static function jarbasFollowup(int $ticketId, string $text): void
+    {
+        if ($ticketId <= 0) {
+            return;
+        }
+        try {
+            (new \ITILFollowup())->add([
+                'itemtype'   => Ticket::class,
+                'items_id'   => $ticketId,
+                'users_id'   => self::jarbasId(),
+                'content'    => htmlspecialchars($text, ENT_QUOTES, 'UTF-8'),
+                'is_private' => 0,
+            ]);
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Acompanhamento do Jarbas: ' . $e->getMessage() . "\n");
+        }
+    }
+
+    /** O Jarbas soluciona e fecha o chamado (sem esperar aprovacao da solucao). */
+    private static function jarbasClose(int $ticketId, string $text): void
+    {
+        $ticket = new Ticket();
+        if ($ticketId <= 0 || !$ticket->getFromDB($ticketId) || in_array((int) $ticket->fields['status'], [Ticket::SOLVED, Ticket::CLOSED], true)) {
+            return;
+        }
+        try {
+            (new \ITILSolution())->add([
+                'itemtype' => Ticket::class,
+                'items_id' => $ticketId,
+                'users_id' => self::jarbasId(),
+                'content'  => htmlspecialchars($text, ENT_QUOTES, 'UTF-8'),
+                'status'   => \CommonITILValidation::ACCEPTED,
+            ]);
+            $ticket->update(['id' => $ticketId, 'status' => Ticket::CLOSED]);
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Fechamento do Jarbas: ' . $e->getMessage() . "\n");
         }
     }
 
