@@ -402,7 +402,7 @@ class CertRequests
         if ($state === 'installed') {
             self::mailInstalled($cert, (int) $row['users_id']);
             // O Jarbas fecha o chamado dele.
-            self::jarbasClose($ticketId, 'Certificado instalado com sucesso para ' . $who . ($pc !== '' ? ' na máquina ' . $pc : '') . ' (chave não exportável). Chamado fechado automaticamente.');
+            self::jarbasClose($ticketId, 'Certificado instalado com sucesso para ' . $who . ($pc !== '' ? ' na máquina ' . $pc : '') . '. Chamado fechado automaticamente.');
         } elseif ($state === 'failed' && $ticketId > 0) {
             // Falhou: o chamado do Jarbas fica aberto para o T.I. instalar.
             self::jarbasFollowup($ticketId, 'A instalação automática falhou: ' . $message . ' O T.I. precisa instalar o certificado manualmente na máquina' . ($pc !== '' ? ' ' . $pc : '') . '.');
@@ -755,16 +755,18 @@ class CertRequests
         $id = (int) (\Config::getConfigurationValues('plugin:ativacentral', ['jarbas_user'])['jarbas_user'] ?? 0);
         if ($id > 0 && countElementsInTable('glpi_users', ['id' => $id, 'is_deleted' => 0]) > 0) {
             self::jarbasProfile($id);
+            self::jarbasName($id);
             return $id;
         }
         $row = $DB->request(['SELECT' => 'id', 'FROM' => 'glpi_users', 'WHERE' => ['name' => 'jarbas', 'is_deleted' => 0], 'LIMIT' => 1])->current();
         if ($row) {
             $id = (int) $row['id'];
+            self::jarbasName($id);
         } else {
             $DB->insert('glpi_users', [
                 'name'          => 'jarbas',
-                'firstname'     => 'Jarbas',
-                'realname'      => '',
+                'firstname'     => '',
+                'realname'      => 'Jarbas',
                 'is_active'     => 1,
                 'authtype'      => 1,
                 'comment'       => 'Robô da Ativa Central: abre e fecha chamados automáticos (ex.: instalação de certificado).',
@@ -776,6 +778,13 @@ class CertRequests
         self::jarbasProfile($id);
         \Config::setConfigurationValues('plugin:ativacentral', ['jarbas_user' => $id]);
         return $id;
+    }
+
+    /** Nome "Jarbas" no sobrenome: sem ele o GLPI mostra o login ("jarbas"). */
+    private static function jarbasName(int $userId): void
+    {
+        global $DB;
+        $DB->update('glpi_users', ['realname' => 'Jarbas', 'firstname' => ''], ['id' => $userId, 'NOT' => ['realname' => 'Jarbas']]);
     }
 
     /**
@@ -831,7 +840,7 @@ class CertRequests
         $content = '<p><b>' . $e(TaskApproval::userName($approverId)) . '</b> aprovou o certificado digital <b>' . $e($name) . '</b> para <b>' . $e($who) . '</b>'
             . ($pc !== '' ? ' na máquina <b>' . $e($pc) . '</b>' : '') . ' em ' . date('d/m/Y H:i') . '.</p>'
             . ((string) $row['comment'] !== '' ? '<p>Motivo do pedido: ' . $e((string) $row['comment']) . '</p>' : '')
-            . '<p>O Ativa Workspace vai instalar sozinho, com a chave não exportável. Este chamado é fechado automaticamente quando o certificado for instalado.</p>';
+            . '<p>O Ativa Workspace vai instalar sozinho. Este chamado é fechado automaticamente quando o certificado for instalado.</p>';
         try {
             $ticket = new Ticket();
             $id = (int) $ticket->add([
@@ -900,10 +909,18 @@ class CertRequests
                 'content'  => htmlspecialchars($text, ENT_QUOTES, 'UTF-8'),
                 'status'   => \CommonITILValidation::ACCEPTED,
             ]);
-            $ticket->update(['id' => $ticketId, 'status' => Ticket::CLOSED]);
         } catch (\Throwable $e) {
-            Toolbox::logInFile('ativacentral', 'Fechamento do Jarbas: ' . $e->getMessage() . "\n");
+            Toolbox::logInFile('ativacentral', 'Solucao do Jarbas: ' . $e->getMessage() . "\n");
         }
+        // Fecha direto no banco: chamado pelo agente (sem sessao), o GLPI ignora a troca de status.
+        global $DB;
+        $now = date('Y-m-d H:i:s');
+        $DB->update('glpi_tickets', [
+            'status'    => Ticket::CLOSED,
+            'solvedate' => $ticket->fields['solvedate'] ?: $now,
+            'closedate' => $now,
+            'date_mod'  => $now,
+        ], ['id' => $ticketId]);
     }
 
     private static function baseUrl(): string
