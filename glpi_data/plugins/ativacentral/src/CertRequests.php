@@ -614,7 +614,9 @@ class CertRequests
         $pos = $order[$st];
         $steps = [
             ['label' => 'Aprovado', 'time' => $fmt($r['decided_at']), 'state' => 'done'],
-            ['label' => 'Agente recebeu', 'time' => $fmt($r['picked_at'] ?? null), 'state' => $pos > 1 && !empty($r['picked_at']) ? 'done' : ($pos === 1 ? 'current' : ($st === 'waiting' ? 'current' : 'todo'))],
+            // Instalando, instalado ou falhou: o agente ja recebeu (pedidos antigos nao tem picked_at).
+            ['label' => 'Agente recebeu', 'time' => $fmt($r['picked_at'] ?? ($st === 'installed' ? $r['installed_at'] : null)),
+                'state' => in_array($st, ['installing', 'installed', 'failed'], true) ? 'done' : 'current'],
             ['label' => $st === 'failed' ? 'Falhou' : 'Instalado', 'time' => $fmt($r['installed_at'] ?? null), 'state' => $st === 'installed' ? 'done' : ($st === 'failed' ? 'error' : ($st === 'installing' ? 'current' : 'todo'))],
         ];
         $seen = self::agentSeen((int) $r['computers_id']);
