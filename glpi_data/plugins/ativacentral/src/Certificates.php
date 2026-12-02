@@ -30,7 +30,7 @@ final class Certificates
     public const INFO = 'glpi_plugin_ativacentral_certinfo';
     public const INSTALLS = 'glpi_plugin_ativacentral_certinstalls';
     /** Emissor ou nome com estes termos nao entra (Microsoft, Windows, governo). */
-    private const EXCLUDE = '/microsoft|windows|\bgov\b|\.gov|governo/i';
+    private const EXCLUDE = '/microsoft|windows|\bms\b|adobe|\bgov\b|\.gov|governo/i';
     public const SOON_DAYS = 30;
     public const APPROVALS = [
         ''         => ['Não analisado', 'gray'],
@@ -240,6 +240,7 @@ final class Certificates
             return 0;
         }
         $done = 0;
+        self::purgeExcluded();
         foreach ($DB->request(['SELECT' => ['computers_id', 'data'], 'FROM' => $table]) as $row) {
             $data = json_decode((string) $row['data'], true);
             if (is_array($data) && is_array($data['certificates'] ?? null)) {
@@ -248,6 +249,37 @@ final class Certificates
             }
         }
         return $done;
+    }
+
+    /** Tira os ja gravados que o filtro passou a excluir (ex.: Microsoft "MS", Adobe). */
+    public static function purgeExcluded(): int
+    {
+        global $DB;
+        if (!self::ensureTables()) {
+            return 0;
+        }
+        $gone = 0;
+        $rows = $DB->request([
+            'SELECT'    => ['i.certificates_id', 'i.issuer', 'i.issuer_org', 'i.subject_org', 'c.name'],
+            'FROM'      => self::INFO . ' AS i',
+            'LEFT JOIN' => ['glpi_certificates AS c' => ['ON' => ['i' => 'certificates_id', 'c' => 'id']]],
+        ]);
+        foreach ($rows as $row) {
+            $cert = ['subject' => (string) $row['name'], 'issuer' => (string) $row['issuer'], 'issuer_org' => (string) $row['issuer_org'], 'subject_org' => (string) $row['subject_org']];
+            if (!self::excluded($cert)) {
+                continue;
+            }
+            $id = (int) $row['certificates_id'];
+            try {
+                (new Certificate())->delete(['id' => $id], true);
+            } catch (\Throwable $e) {
+                Toolbox::logInFile('ativacentral', 'Remover certificado ' . $id . ': ' . $e->getMessage() . "\n");
+            }
+            $DB->delete(self::INSTALLS, ['certificates_id' => $id]);
+            $DB->delete(self::INFO, ['certificates_id' => $id]);
+            $gone++;
+        }
+        return $gone;
     }
 
     private static function upsert(string $thumb, array $cert, Computer $computer, string $now): int
