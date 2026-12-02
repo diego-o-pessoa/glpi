@@ -1,0 +1,71 @@
+{# Cadastros > Status de itens > status: criar/editar tudo numa tela so. #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew ac-st">
+    <a class="ac-pview-back" href="{{ back }}"><i class="ti ti-arrow-left"></i> Voltar para Status de itens</a>
+
+    <form method="post" action="{{ action }}" class="ac-panel ac-st-card" autocomplete="off">
+        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="id" value="{{ id }}">
+        {% set ro = not can_update %}
+
+        <div class="ac-st-head">
+            <span class="ac-st-ic"><i class="ti ti-label"></i></span>
+            <div>
+                <div class="ac-eyebrow">{{ is_new ? 'Cadastros · Novo status' : 'Cadastros · Status de item' }}</div>
+                <h1 class="ac-title">{{ title }}</h1>
+            </div>
+            <div class="ac-st-actions">
+                {% if can_delete %}<button class="ac-impv-icon is-danger" name="delete" value="1" formnovalidate title="Excluir o status" onclick="return confirm('Excluir este status? Itens que estão nele ficam sem status.');"><i class="ti ti-trash"></i></button>{% endif %}
+                {% if can_update %}<button class="ac-btn is-primary"><i class="ti ti-device-floppy"></i> {{ is_new ? 'Criar status' : 'Salvar' }}</button>{% endif %}
+            </div>
+        </div>
+
+        <div class="ac-st-fields">
+            <label class="ac-pnew-field"><span class="ac-pnew-label">Nome <b>*</b></span>
+                <input type="text" name="name" value="{{ f_name }}" class="ac-pnew-input" required maxlength="255" {{ ro ? 'readonly' : '' }} placeholder="Ex.: Vigente"></label>
+            <div class="ac-pnew-field"><span class="ac-pnew-label">Filho de</span>
+                <div class="ac-pnew-glpi">{{ parent_html|raw }}</div></div>
+            <label class="ac-pnew-field ac-st-wide"><span class="ac-pnew-label">Comentários</span>
+                <input type="text" name="comment" value="{{ f_comment }}" class="ac-pnew-input" maxlength="1000" {{ ro ? 'readonly' : '' }} placeholder="Opcional"></label>
+            <label class="ac-st-switch">
+                <input type="checkbox" name="is_helpdesk_visible" value="1" {{ f_helpdesk ? 'checked' : '' }} {{ ro ? 'disabled' : '' }}>
+                <span><b>Mostrar na assistência</b><small>Itens neste status aparecem para escolher ao abrir chamado.</small></span>
+            </label>
+        </div>
+
+        <div class="ac-st-sechead">
+            <div><b>Disponível para</b><small>Em quais tipos de item este status pode ser usado. <span id="ac-st-count">{{ checked_n }}</span> de {{ checks|length }} marcados.</small></div>
+            {% if can_update %}<button type="button" class="ac-ddf-all" id="ac-st-all">Marcar todos</button>{% endif %}
+        </div>
+        <div class="ac-st-grid">
+            {% for c in checks %}
+                <label class="ac-ddf-box {{ c.on ? 'is-on' : '' }}">
+                    <input type="checkbox" name="{{ c.field }}" value="1" {{ c.on ? 'checked' : '' }} {{ ro ? 'disabled' : '' }}>
+                    <span>{{ c.label }}</span>
+                </label>
+            {% endfor %}
+        </div>
+    </form>
+</div>
+<script>
+    (function () {
+        var boxes = Array.prototype.slice.call(document.querySelectorAll('.ac-st-grid input'));
+        var count = document.getElementById('ac-st-count');
+        var all = document.getElementById('ac-st-all');
+        function refresh() {
+            var n = boxes.filter(function (b) { return b.checked; }).length;
+            if (count) { count.textContent = n; }
+            if (all) { all.textContent = n === boxes.length ? 'Desmarcar todos' : 'Marcar todos'; }
+            boxes.forEach(function (b) { b.parentNode.classList.toggle('is-on', b.checked); });
+        }
+        boxes.forEach(function (b) { b.addEventListener('change', refresh); });
+        if (all) {
+            all.addEventListener('click', function () {
+                var target = !boxes.every(function (b) { return b.checked; });
+                boxes.forEach(function (b) { b.checked = target; });
+                refresh();
+            });
+        }
+        refresh();
+    })();
+</script>

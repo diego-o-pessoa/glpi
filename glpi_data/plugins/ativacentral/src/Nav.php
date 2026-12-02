@@ -18,7 +18,7 @@ namespace GlpiPlugin\Ativacentral;
 final class Nav
 {
     /** Secoes nativas do GLPI (e chaves internas que nao viram item extra). */
-    private const CORE = ['assets', 'helpdesk', 'management', 'tools', 'plugins', 'admin', 'config', 'preference', 'ac_project_native', 'ac_supplier_native', 'ac_contact_native', 'ac_contract_native', 'ac_document_native'];
+    private const CORE = ['assets', 'helpdesk', 'management', 'tools', 'plugins', 'admin', 'config', 'preference', 'ac_project_native', 'ac_supplier_native', 'ac_contact_native', 'ac_contract_native', 'ac_document_native', 'ac_certificate_native'];
 
     /** Marcador (classe do icone) das linhas que sao titulo de secao. */
     public const SECTION_ICON = 'ac-section';
@@ -198,6 +198,9 @@ final class Nav
         if (self::hasOwnPages($menu['plugins'] ?? null)) {
             $menu['plugins']['default'] = self::hubUrl('plugins');
             $system['ac_plugins'] = self::link((string) ($menu['plugins']['title'] ?? 'Plugins'), 'ti ti-puzzle', self::hubUrl('plugins'));
+        }
+        if (\State::canView()) {
+            $system['ac_registers'] = self::link('Cadastros', 'ti ti-clipboard-list', self::hubUrl('registers'));
         }
         if (self::hasOwnPages($menu['config'] ?? null)) {
             $menu['config']['title'] = 'Configurações';

@@ -367,6 +367,15 @@ final class Shell
                 return PartnersLists::contactsUrl() . ($id > 0 ? '?edit=' . $id : '?new=1');
             }
         }
+        // Status de itens (Cadastros): lista e tela novas.
+        if (\State::canView()) {
+            if (preg_match('#/front/state\.php$#i', $path) === 1) {
+                return StatesPage::listUrl();
+            }
+            if (preg_match('#/front/state\.form\.php$#i', $path) === 1) {
+                return StatesPage::url((int) ($_GET['id'] ?? 0));
+            }
+        }
         // Certificados: lista e ficha novas (com aprovacao e aba Usuarios).
         if (\Certificate::canView()) {
             if (preg_match('#/front/certificate\.php$#i', $path) === 1) {

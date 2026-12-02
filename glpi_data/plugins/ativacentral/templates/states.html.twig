@@ -1,0 +1,67 @@
+{# Cadastros > Status de itens: lista com filtro por tipo de item. #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew ac-imp ac-st">
+    <a class="ac-pview-back" href="{{ back }}"><i class="ti ti-arrow-left"></i> Voltar para Cadastros</a>
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Ativa Central · Cadastros</div>
+            <h1 class="ac-title">Status de itens</h1>
+            <div class="ac-subtitle">Situações que podem ser usadas nos itens (ex.: Vigente, Suspenso). Filtre pelo tipo de item para ver só os status dele.</div>
+        </div>
+        {% if can_create %}<a class="ac-btn is-primary" href="{{ new_url }}"><i class="ti ti-plus"></i> Novo status</a>{% endif %}
+    </div>
+
+    <div class="ac-st-filters">
+        {% for f in filters %}
+            <a href="{{ f.url }}" class="ac-st-pill {{ f.active ? 'is-active' : '' }}">{{ f.label }}</a>
+        {% endfor %}
+        {% if more is not empty %}
+            {% set in_more = more|filter(m => m.active)|length > 0 %}
+            <select class="ac-st-pill ac-st-more {{ in_more ? 'is-active' : '' }}" onchange="if (this.value) { window.location.href = this.value; }">
+                <option value="">Outros tipos…</option>
+                {% for m in more %}<option value="{{ m.url }}" {{ m.active ? 'selected' : '' }}>{{ m.label }}</option>{% endfor %}
+            </select>
+        {% endif %}
+    </div>
+
+    <section class="ac-imp-box">
+        <div class="ac-imp-boxhead">
+            <span class="ac-imp-boxic"><i class="ti ti-label"></i></span>
+            <div><b>{{ type ? 'Status de ' ~ type_label|lower : 'Todos os status' }}</b><small>{{ type ? 'Só os status disponíveis para ' ~ type_label|lower ~ ', com quantos estão em cada um.' : 'Clique num status para ver e alterar.' }}</small></div>
+            <span class="ac-imp-count">{{ items|length }}</span>
+        </div>
+        {% if items is empty %}
+            <div class="ac-ptasks-empty"><i class="ti ti-label"></i><b>Nenhum status</b><span>{{ type ? 'Nenhum status está disponível para ' ~ type_label|lower ~ '.' : 'Crie o primeiro status.' }}</span></div>
+        {% else %}
+            <div class="ac-imp-scroll">
+                <table class="ac-imp-table">
+                    <thead><tr><th>Nome</th>{% if type %}<th class="num">{{ type_label }}</th>{% endif %}<th>Disponível para</th><th>Assistência</th><th>Entidade</th><th class="act"></th></tr></thead>
+                    <tbody>
+                        {% for it in items %}
+                            <tr class="ac-st-row" data-url="{{ it.url }}">
+                                <td class="subject"><a class="ac-imp-id" href="{{ it.url }}">{{ it.name }}</a>{% if it.comment %}<br><small class="ac-cert-muted">{{ it.comment|length > 80 ? it.comment|slice(0, 80) ~ '…' : it.comment }}</small>{% endif %}</td>
+                                {% if type %}<td class="num"><b>{{ it.count }}</b></td>{% endif %}
+                                <td title="{{ it.types|join(', ') }}">
+                                    {% if it.types_n == 0 %}<span class="ac-cert-muted">Nenhum tipo</span>
+                                    {% elseif it.types_n == total_types %}<span class="ac-tk-sit is-green">Todos os tipos</span>
+                                    {% else %}{% for t in it.types|slice(0, 3) %}<span class="ac-ptask-type">{{ t }}</span> {% endfor %}{% if it.types_n > 3 %}<em class="ac-cert-muted">+{{ it.types_n - 3 }}</em>{% endif %}{% endif %}
+                                </td>
+                                <td>{% if it.helpdesk %}<span class="ac-tk-sit is-blue">Mostra</span>{% else %}<span class="ac-cert-muted">—</span>{% endif %}</td>
+                                <td><span class="ac-cert-muted">{{ it.entity ?: '—' }}</span></td>
+                                <td class="act"><a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Abrir"><i class="ti ti-eye"></i></a></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </section>
+</div>
+<script>
+    document.querySelectorAll('.ac-st-row').forEach(function (tr) {
+        tr.addEventListener('click', function (ev) {
+            if (ev.target.closest('a, button')) { return; }
+            window.location.href = tr.getAttribute('data-url');
+        });
+    });
+</script>

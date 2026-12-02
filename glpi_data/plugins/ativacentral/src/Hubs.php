@@ -170,6 +170,9 @@ final class Hubs
         if ($key === 'computers') {
             return self::computers($menu);
         }
+        if ($key === 'registers') {
+            return self::registers();
+        }
         if ($key === 'preference' || !preg_match('/^[a-z0-9_\\\\-]{1,80}$/i', $key)) {
             return null;
         }
@@ -194,6 +197,38 @@ final class Hubs
             ];
         }
         return $hub;
+    }
+
+    /** Cadastros (Gestao e sistema): atalhos para cadastros usados no dia a dia. */
+    private static function registers(): ?array
+    {
+        $cards = [];
+        if (\State::canView()) {
+            $cards[] = [
+                'key'   => 'state',
+                'title' => 'Status de itens',
+                'desc'  => 'Situações dos itens (ex.: Vigente, Suspenso) e em quais tipos cada uma vale.',
+                'icon'  => 'ti ti-label',
+                'url'   => StatesPage::listUrl(),
+                'count' => countElementsInTable('glpi_states'),
+                'unit'  => '',
+                'add'   => \State::canCreate() ? StatesPage::url() : '',
+                'cta'   => 'Abrir',
+            ];
+        }
+        if ($cards === []) {
+            return null;
+        }
+        return [
+            'key'      => 'registers',
+            'sector'   => 'ac_registers',
+            'section'  => 'registers',
+            'eyebrow'  => 'Ativa Central · Módulo',
+            'title'    => 'Cadastros',
+            'subtitle' => 'Cadastros usados nos itens e chamados.',
+            'actions'  => [],
+            'groups'   => [['title' => 'Cadastros', 'cards' => $cards]],
+        ];
     }
 
     /**
