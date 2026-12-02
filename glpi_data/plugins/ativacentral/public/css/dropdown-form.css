@@ -1,0 +1,79 @@
+/* Ativa Central - formulario de item de Lista Suspensa (dropdown-form.js) */
+.ac-ddf .card-body.row {
+    row-gap: 6px;
+    padding: 18px 22px;
+}
+/* Campos normais (nome, comentario, "filho de"): rotulo e campo na mesma linha, compactos */
+.ac-ddf .form-field { margin-bottom: 4px !important; }
+.ac-ddf .form-field .col-form-label { font-weight: 600; color: #48546f; }
+.ac-ddf .form-field textarea { min-height: 38px; max-height: 90px; }
+
+/* Titulos de secao (ex.: Visibilidade) */
+.ac-ddf .ac-ddf-section { margin-top: 10px !important; background: transparent; }
+.ac-ddf .ac-ddf-section .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px !important;
+    padding: 8px 12px;
+    border: 0 !important;
+    border-radius: 10px !important;
+    background: #f3f5fa;
+}
+.ac-ddf .ac-ddf-section .card-title { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #48546f; }
+.ac-ddf-all {
+    padding: 4px 12px;
+    border: 1px solid #d9dfec;
+    border-radius: 999px;
+    background: #fff;
+    color: #4a6cf7;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.ac-ddf-all:hover { background: #eef2ff; border-color: #c7d2fe; }
+
+/* Sim/Nao como caixa de marcar: 4 por linha */
+.ac-ddf .form-field.ac-ddf-check {
+    flex: 0 0 25%;
+    max-width: 25%;
+    margin: 0 !important;
+    padding: 3px 6px;
+}
+.ac-ddf .form-field.ac-ddf-check > :not(.ac-ddf-box) { display: none !important; }
+.ac-ddf-box {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 38px;
+    margin: 0;
+    padding: 7px 12px;
+    border: 1px solid #e3e8f2;
+    border-radius: 10px;
+    background: #fff;
+    color: #1a2340;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+    user-select: none;
+}
+.ac-ddf-box:hover { border-color: #c7d2fe; background: #f8faff; }
+.ac-ddf-box.is-on { border-color: #4a6cf7; background: #eef2ff; color: #2f4bc7; }
+.ac-ddf-box input {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: #4a6cf7;
+    cursor: pointer;
+}
+@media (max-width: 1200px) {
+    .ac-ddf .form-field.ac-ddf-check { flex-basis: 33.333%; max-width: 33.333%; }
+}
+@media (max-width: 800px) {
+    .ac-ddf .form-field.ac-ddf-check { flex-basis: 50%; max-width: 50%; }
+}

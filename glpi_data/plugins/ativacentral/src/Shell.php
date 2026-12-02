@@ -64,6 +64,11 @@ final class Shell
 
         $PLUGIN_HOOKS[Hooks::ADD_CSS]['ativacentral'] = [self::asset('css/shell.css'), self::asset('css/native.css')];
         $PLUGIN_HOOKS[Hooks::ADD_JAVASCRIPT]['ativacentral'] = [self::asset('js/shell.js')];
+        // Formulario de item de Lista Suspensa: Sim/Nao viram caixas de marcar, layout compacto.
+        if (self::dropdownForm() !== null) {
+            $PLUGIN_HOOKS[Hooks::ADD_CSS]['ativacentral'][] = self::asset('css/dropdown-form.css');
+            $PLUGIN_HOOKS[Hooks::ADD_JAVASCRIPT]['ativacentral'][] = self::asset('js/dropdown-form.js');
+        }
         $PLUGIN_HOOKS[Hooks::REDEFINE_MENUS]['ativacentral'] = [self::class, 'redefineMenus'];
         // Aba "Documentos" no estilo novo em qualquer tela (as abas vem por ajax).
         $PLUGIN_HOOKS[Hooks::PRE_SHOW_TAB]['ativacentral'] = [DocumentsPanel::class, 'preTab'];
@@ -212,6 +217,7 @@ final class Shell
             'badges'    => ['helpdesk' => $new],
             'newUrl'    => self::glpiUrl(Hubs::ticketSearchUrl(['status' => \Ticket::INCOMING])),
             'notifUrl'  => NotificationsMenu::url(),
+            'dropdownForm' => self::dropdownForm(),
         ];
     }
 
@@ -237,6 +243,34 @@ final class Shell
         return ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
             && empty($_SERVER['HTTP_X_REQUESTED_WITH'])
             && !str_contains($uri, '/ajax/');
+    }
+
+    /**
+     * Formulario de um item de Lista Suspensa (front/<tipo>.form.php de uma
+     * classe CommonDropdown, ex.: state.form.php). Null fora dele.
+     *
+     * @return array{itemtype: string, is_new: bool}|null
+     */
+    private static function dropdownForm(): ?array
+    {
+        static $cache = false;
+        if ($cache !== false) {
+            return $cache;
+        }
+        $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+        $cache = null;
+        if (!isset($_GET['classic']) && preg_match('#/front/([a-z0-9_]+)\.form\.php$#i', $path, $m) === 1
+            && !str_contains($path, '/plugins/') && !str_contains($path, '/marketplace/')) {
+            $class = $m[1];
+            try {
+                if (class_exists($class) && is_subclass_of($class, \CommonDropdown::class)) {
+                    $cache = ['itemtype' => (new \ReflectionClass($class))->getName(), 'is_new' => (int) ($_GET['id'] ?? 0) <= 0];
+                }
+            } catch (Throwable $exception) {
+                $cache = null;
+            }
+        }
+        return $cache;
     }
 
     /** Pagina inicial nativa do GLPI, sem pedido especial na URL. */
