@@ -85,15 +85,19 @@ class StatesPage
         ]) as $r) {
             $id = (int) $r['id'];
             $vis = $visible[$id] ?? [];
+            $all = ($all ?? 0) + 1;
             if ($type !== '' && empty($vis[$type])) {
                 continue;
             }
             $labels = [];
+            $chips = [];
             foreach ($types as $t => $def) {
                 if (!empty($vis[$t])) {
                     $labels[] = $def['label'];
+                    $chips[] = ['label' => $def['label'], 'icon' => self::typeIcon($t)];
                 }
             }
+            [$icon, $tone] = self::look((string) $r['name']);
             $items[] = [
                 'id'        => $id,
                 'name'      => (string) ($r['completename'] ?: $r['name']),
@@ -102,16 +106,29 @@ class StatesPage
                 'helpdesk'  => (int) $r['is_helpdesk_visible'] === 1,
                 'types'     => $labels,
                 'types_n'   => count($labels),
+                'chips'     => array_slice($chips, 0, 3),
+                'pct'       => count($types) > 0 ? (int) round(count($labels) * 100 / count($types)) : 0,
+                'icon'      => $icon,
+                'tone'      => $tone,
                 'count'     => $counts[$id] ?? 0,
                 'url'       => self::url($id),
             ];
         }
-        // Tipos principais viram botoes; o resto (componentes etc.) fica em "Outros tipos".
-        $main = ['Computer', 'Monitor', 'NetworkEquipment', 'Peripheral', 'Phone', 'Printer', 'SoftwareLicense', 'Certificate', 'Contract', 'Line'];
-        $filters = [['key' => '', 'label' => 'Todos', 'url' => self::listUrl(), 'active' => $type === '']];
+        // Quantos status valem para cada tipo (numero nos filtros)
+        $perType = [];
+        foreach ($visible as $vis) {
+            foreach ($vis as $t => $on) {
+                if ($on) {
+                    $perType[$t] = ($perType[$t] ?? 0) + 1;
+                }
+            }
+        }
+        // Tipos principais viram abas; o resto (componentes etc.) fica em "Mais tipos".
+        $main = ['Computer', 'Monitor', 'NetworkEquipment', 'Phone', 'Printer', 'Contract'];
+        $filters = [['key' => '', 'label' => 'Todos', 'icon' => 'ti-layout-grid', 'count' => $all ?? 0, 'url' => self::listUrl(), 'active' => $type === '']];
         $more = [];
         foreach ($types as $t => $def) {
-            $entry = ['key' => $t, 'label' => $def['label'], 'url' => self::listUrl($t), 'active' => $type === $t];
+            $entry = ['key' => $t, 'label' => $def['label'], 'icon' => self::typeIcon($t), 'count' => $perType[$t] ?? 0, 'url' => self::listUrl($t), 'active' => $type === $t];
             if (in_array($t, $main, true)) {
                 $filters[] = $entry;
             } else {
@@ -133,6 +150,39 @@ class StatesPage
             'back'       => self::registersUrl(),
             'css_url'    => Shell::assetUrl('css/app.css'),
         ];
+    }
+
+    /** Icone do tipo de item. */
+    public static function typeIcon(string $type): string
+    {
+        return [
+            'Computer' => 'ti-device-desktop', 'Monitor' => 'ti-device-tv', 'NetworkEquipment' => 'ti-network',
+            'Peripheral' => 'ti-keyboard', 'Phone' => 'ti-phone', 'Printer' => 'ti-printer',
+            'SoftwareLicense' => 'ti-license', 'Certificate' => 'ti-certificate', 'Contract' => 'ti-file-certificate',
+            'Line' => 'ti-antenna-bars-5', 'Rack' => 'ti-server', 'Enclosure' => 'ti-box', 'PDU' => 'ti-plug',
+            'Cable' => 'ti-route', 'Cluster' => 'ti-hierarchy-3', 'Appliance' => 'ti-apps', 'DatabaseInstance' => 'ti-database',
+        ][$type] ?? 'ti-cpu';
+    }
+
+    /** Icone e cor do status pelo nome (Aquisicao = carrinho, Vigente = check...). @return array{0: string, 1: string} */
+    public static function look(string $name): array
+    {
+        $n = mb_strtolower($name);
+        foreach ([
+            ['/aquisi|compra|pedido/u', 'ti-shopping-cart', 'orange'],
+            ['/queim|defeit|quebr|danific/u', 'ti-flame', 'pink'],
+            ['/suspen|pausa|bloque/u', 'ti-player-pause', 'purple'],
+            ['/vigente|ativo|em uso|uso|operac/u', 'ti-circle-check', 'green'],
+            ['/manuten|reparo|conserto|assist/u', 'ti-tool', 'cyan'],
+            ['/estoque|dispon|reserva/u', 'ti-package', 'blue'],
+            ['/emprest|loca/u', 'ti-arrows-exchange', 'cyan'],
+            ['/descart|baixa|inativ|vencid|cancel/u', 'ti-archive', 'gray'],
+        ] as [$re, $icon, $tone]) {
+            if (preg_match($re, $n) === 1) {
+                return [$icon, $tone];
+            }
+        }
+        return ['ti-label', 'blue'];
     }
 
     /** @return array<string, mixed> */

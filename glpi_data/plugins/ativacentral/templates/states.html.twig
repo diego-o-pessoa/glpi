@@ -11,59 +11,55 @@
         {% if can_create %}<a class="ac-btn is-primary" href="{{ new_url }}"><i class="ti ti-plus"></i> Novo status</a>{% endif %}
     </div>
 
-    <div class="ac-st-filters">
-        {% for f in filters %}
-            <a href="{{ f.url }}" class="ac-st-pill {{ f.active ? 'is-active' : '' }}">{{ f.label }}</a>
-        {% endfor %}
-        {% if more is not empty %}
-            {% set in_more = more|filter(m => m.active)|length > 0 %}
-            <select class="ac-st-more {{ in_more ? 'is-active' : '' }}" onchange="if (this.value) { window.location.href = this.value; }">
-                <option value="">Outros tipos…</option>
-                {% for m in more %}<option value="{{ m.url }}" {{ m.active ? 'selected' : '' }}>{{ m.label }}</option>{% endfor %}
-            </select>
+    <div class="ac-st-bar">
+        <nav class="ac-st-seg">
+            {% for f in filters %}
+                <a href="{{ f.url }}" class="{{ f.active ? 'is-on' : '' }}"><i class="ti {{ f.icon }}"></i>{{ f.label }} <em>{{ f.count }}</em></a>
+            {% endfor %}
+            {% if more is not empty %}
+                {% set cur = more|filter(m => m.active)|first %}
+                <div class="ac-st-more-wrap">
+                    <button type="button" class="ac-st-more {{ cur ? 'is-on' : '' }}" id="ac-st-more"><i class="ti {{ cur ? cur.icon : 'ti-dots' }}"></i>{{ cur ? cur.label : 'Mais tipos' }} <i class="ti ti-chevron-down"></i></button>
+                    <div class="ac-st-menu" id="ac-st-menu" hidden>
+                        {% for m in more %}<a href="{{ m.url }}" class="{{ m.active ? 'is-on' : '' }}"><i class="ti {{ m.icon }}"></i><span>{{ m.label }}</span><em>{{ m.count }}</em></a>{% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        </nav>
+        <div class="ac-st-search"><i class="ti ti-search"></i><input type="text" id="ac-list-search" placeholder="Buscar status…" autocomplete="off"></div>
+        {% if can_delete and items is not empty %}
+            <form method="post" action="{{ delete_url }}" class="ac-bulk" id="ac-bulk" hidden>
+                <input type="hidden" name="_glpi_csrf_token" value="{{ del_csrf }}">
+                <input type="hidden" name="bulk_delete" value="1">
+                <button class="ac-bulk-btn"><i class="ti ti-trash"></i> <span id="ac-bulk-count"></span></button>
+            </form>
         {% endif %}
     </div>
 
-    <div class="ac-panel ac-sup-list">
-        <div class="ac-sup-toolbar ac-tk-toolbar">
-            <label class="ac-sup-search">
-                <i class="ti ti-search"></i>
-                <input type="search" id="ac-list-search" placeholder="Buscar status pelo nome ou comentário…">
-            </label>
-            {% if can_delete and items is not empty %}
-                <form method="post" action="{{ delete_url }}" class="ac-bulk" id="ac-bulk" hidden>
-                    <input type="hidden" name="_glpi_csrf_token" value="{{ del_csrf }}">
-                    <input type="hidden" name="bulk_delete" value="1">
-                    <button class="ac-bulk-btn"><i class="ti ti-trash"></i> <span id="ac-bulk-count"></span></button>
-                </form>
-            {% endif %}
-        </div>
+    <div class="ac-st-list">
         {% if items is empty %}
             <div class="ac-ptasks-empty"><i class="ti ti-label"></i><b>Nenhum status</b><span>{{ type ? 'Nenhum status está disponível para ' ~ type_label|lower ~ '.' : 'Crie o primeiro status.' }}</span></div>
         {% else %}
             <div class="ac-tk-list">
-                <div class="ac-tk-row ac-tk-headrow ac-st-trow{{ can_delete ? ' has-check' : '' }}{{ type ? ' has-count' : '' }}">
-                    {% if can_delete %}<label class="ac-chk" title="Selecionar todos os status visíveis"><input type="checkbox" class="ac-bulk-all"></label>{% endif %}
+                <div class="ac-st-row is-head{{ type ? ' has-count' : '' }}">
+                    {% if can_delete %}<label class="ac-chk" title="Selecionar todos os status visíveis"><input type="checkbox" class="ac-bulk-all"></label>{% else %}<span></span>{% endif %}
                     <span>Status</span>{% if type %}<span>{{ type_label }}</span>{% endif %}<span>Disponível para</span><span>Assistência</span><span></span>
                 </div>
                 {% for it in items %}
-                    <a class="ac-tk-row ac-list-row ac-st-trow{{ can_delete ? ' has-check' : '' }}{{ type ? ' has-count' : '' }}" href="{{ it.url }}"
-                       data-search="{{ (it.name ~ ' ' ~ it.comment)|lower }}">
-                        {% if can_delete %}<span class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}" tabindex="-1"></span>{% endif %}
-                        <div class="ac-tk-main">
-                            <b><i class="ti ti-label ac-st-ico"></i> {{ it.name }}</b>
-                            <div class="ac-tk-meta">
-                                {% if it.comment %}<span>{{ it.comment|length > 90 ? it.comment|slice(0, 90) ~ '…' : it.comment }}</span>{% else %}<span class="ac-cert-muted">Sem comentário</span>{% endif %}
-                            </div>
+                    <a class="ac-st-row ac-list-row{{ type ? ' has-count' : '' }}" href="{{ it.url }}" data-search="{{ (it.name ~ ' ' ~ it.comment)|lower }}">
+                        {% if can_delete %}<span class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}" tabindex="-1"></span>{% else %}<span></span>{% endif %}
+                        <div class="ac-st-name">
+                            <span class="ac-st-dot is-{{ it.tone }}"><i class="ti {{ it.icon }}"></i></span>
+                            <div><b>{{ it.name }}</b><small>{{ it.comment ?: 'Sem comentário' }}</small></div>
                         </div>
-                        {% if type %}<div class="ac-tk-person"><b>{{ it.count }}</b> <small class="ac-cert-muted">{{ it.count == 1 ? 'item' : 'itens' }}</small></div>{% endif %}
-                        <div class="ac-tk-person" title="{{ it.types|join(', ') }}">
-                            {% if it.types_n == 0 %}<span class="ac-cert-muted">Nenhum tipo</span>
-                            {% elseif it.types_n == total_types %}<span class="ac-tk-sit is-green">Todos os tipos</span>
-                            {% else %}{{ it.types|slice(0, 2)|join(', ') }}{% if it.types_n > 2 %} <em class="ac-cert-muted">+{{ it.types_n - 2 }}</em>{% endif %}{% endif %}
+                        {% if type %}<div class="ac-st-num"><b>{{ it.count }}</b><small>{{ it.count == 1 ? 'item' : 'itens' }}</small></div>{% endif %}
+                        <div class="ac-st-types" title="{{ it.types|join(', ') }}">
+                            {% if it.types_n == 0 %}<span class="ac-st-none">Nenhum tipo</span>
+                            {% elseif it.types_n > 3 %}<div class="ac-st-bar2"><span style="width: {{ it.pct }}%"></span></div><small>{{ it.types_n }} de {{ total_types }} tipos</small>
+                            {% else %}{% for c in it.chips %}<span class="ac-st-chip"><i class="ti {{ c.icon }}"></i>{{ c.label }}</span>{% endfor %}{% endif %}
                         </div>
-                        <div>{% if it.helpdesk %}<span class="ac-tk-sit is-blue">Mostra</span>{% else %}<span class="ac-tk-sit is-gray">Não mostra</span>{% endif %}</div>
-                        <i class="ti ti-chevron-right ac-sup-go"></i>
+                        <div>{% if it.helpdesk %}<span class="ac-st-badge is-blue">Mostra</span>{% else %}<span class="ac-st-badge">Não mostra</span>{% endif %}</div>
+                        <i class="ti ti-chevron-right ac-st-go"></i>
                     </a>
                 {% endfor %}
             </div>
@@ -74,7 +70,14 @@
 <script>
     (function () {
         var q = document.getElementById('ac-list-search');
-        var rows = Array.prototype.slice.call(document.querySelectorAll('.ac-st-trow.ac-list-row'));
+        var rows = Array.prototype.slice.call(document.querySelectorAll('.ac-st-row.ac-list-row'));
+        // "Mais tipos": menu proprio (o select do GLPI quebrava o visual)
+        var mb = document.getElementById('ac-st-more');
+        var menu = document.getElementById('ac-st-menu');
+        if (mb && menu) {
+            mb.addEventListener('click', function (ev) { ev.stopPropagation(); menu.hidden = !menu.hidden; });
+            document.addEventListener('click', function (ev) { if (!menu.contains(ev.target)) { menu.hidden = true; } });
+        }
         var none = document.getElementById('ac-list-none');
         if (!q) { return; }
         q.addEventListener('input', function () {
