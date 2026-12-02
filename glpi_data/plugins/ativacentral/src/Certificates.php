@@ -713,6 +713,7 @@ final class Certificates
             'requests'    => $requests,
             'last_request' => $requests[0] ?? null,
             'requests_url' => self::url($id, 'requests'),
+            'progress_url' => Shell::url('/front/certificate.progress.php?id=' . $id),
             'cert_username' => (string) ($info['username'] ?? ''),
             'has_password'  => (string) ($info['password_enc'] ?? '') !== '',
             'file_name'     => (string) ($info['file_name'] ?? ''),

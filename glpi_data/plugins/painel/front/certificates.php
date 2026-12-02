@@ -58,10 +58,25 @@ $progress = static function (?array $p) use ($h): string {
     }
     return $out . '</ol><p>' . ($p['live'] ? '<span class="live"></span>' : '') . $h($p['hint']) . '</p></div>';
 };
-// Enquanto instala, a pagina se atualiza sozinha
-$live = false;
-foreach ($mine as $r) {
-    $live = $live || !empty($r['progress']['live']);
+// Selo + andamento de um pedido; trocado ao vivo pelo JSON (?progress=1)
+$block = static function (array $r) use ($h, $progress): string {
+    $isLive = !empty($r['progress']['live']);
+    $out = '<div class="req-live" data-req="' . (int) $r['id'] . '" data-live="' . ($isLive ? 1 : 0) . '">'
+        . '<span class="pill is-' . $h($r['state_tone']) . '">' . $h($r['state_label']) . '</span>';
+    if (!empty($r['progress']) && ($r['install_status'] ?? '') !== 'installed') {
+        $out .= $progress($r['progress']);
+    }
+    return $out . '</div>';
+};
+if (isset($_GET['progress'])) {
+    $out = [];
+    foreach ($mine as $r) {
+        $out[$r['id']] = $block($r);
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode(['html' => $out]);
+    exit;
 }
 ?>
 <!DOCTYPE html>
@@ -70,7 +85,6 @@ foreach ($mine as $r) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Certificados - Ativa Locação</title>
-    <?php if ($live): ?><meta http-equiv="refresh" content="60"><?php endif; ?>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
@@ -159,6 +173,8 @@ foreach ($mine as $r) {
         .mine-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-top: 1px solid #eef1f8; }
         .mine-row:first-child { border-top: 0; }
         .mine-prog { padding: 0 20px 14px; }
+        .req-live { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+        .req-live .prog { align-self: stretch; }
         .prog { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: #f3f5fa; }
         .prog ol { display: flex; margin: 0; padding: 0; list-style: none; }
         .prog li { position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: #7a85a3; text-align: center; }
@@ -245,8 +261,8 @@ foreach ($mine as $r) {
                                 <div class="cert-state"><span><i class="fa-regular fa-clock"></i> Pedido enviado em <?= $h($last['date']) ?></span><span class="pill is-purple">Aguardando aprovação</span></div>
                             <?php else: ?>
                                 <?php if ($last !== null && $last['status'] === 'approved'): ?>
-                                    <div class="cert-state"><span>Aprovado em <?= $h($last['decided_at']) ?><?= $last['computer'] !== '' ? ' · ' . $h($last['computer']) : '' ?></span><span class="pill is-<?= $h($last['state_tone']) ?>"><?= $h($last['state_label']) ?></span></div>
-                                    <?= $progress($last['progress'] ?? null) ?>
+                                    <div class="cert-state"><span>Aprovado em <?= $h($last['decided_at']) ?><?= $last['computer'] !== '' ? ' · ' . $h($last['computer']) : '' ?></span></div>
+                                    <?= $block($last) ?>
                                 <?php endif; ?>
                                 <form method="post" action="<?= $h($self) ?>" class="req-form">
                                     <input type="hidden" name="_glpi_csrf_token" value="<?= $h($csrf) ?>">
@@ -269,9 +285,8 @@ foreach ($mine as $r) {
                         <div class="mine-row">
                             <div><b><?= $h($r['holder']) ?></b>
                                 <small>Pedido em <?= $h($r['date']) ?><?= $r['computer'] !== '' ? ' · ' . $h($r['computer']) : '' ?><?php if ($r['status'] !== 'pending'): ?> · <?= $h($r['decided_by']) ?> em <?= $h($r['decided_at']) ?><?php endif; ?><?php if ($r['decision_comment'] !== ''): ?> · "<?= $h($r['decision_comment']) ?>"<?php endif; ?></small></div>
-                            <span class="pill is-<?= $h($r['state_tone']) ?>"><?= $h($r['state_label']) ?></span>
                         </div>
-                        <?php if (!empty($r['progress'])): ?><div class="mine-prog"><?= $progress($r['progress']) ?></div><?php endif; ?>
+                        <div class="mine-prog"><?= $block($r) ?></div>
                     <?php endforeach; ?>
                 </div>
             </section>
@@ -279,5 +294,26 @@ foreach ($mine as $r) {
 
         <?php endif; ?>
     </div>
+    <script>
+        (function () {
+            // Andamento ao vivo: enquanto algum pedido instala, busca a situacao a cada 10 s
+            function tick() {
+                if (!document.querySelector('.req-live[data-live="1"]')) { return; }
+                fetch(<?= json_encode($self . '?progress=1') ?>, {credentials: 'same-origin'})
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (d) {
+                        if (d && d.html) {
+                            document.querySelectorAll('.req-live').forEach(function (el) {
+                                var html = d.html[el.getAttribute('data-req')];
+                                if (html) { el.outerHTML = html; }
+                            });
+                        }
+                    })
+                    .catch(function () {})
+                    .then(function () { setTimeout(tick, 10000); });
+            }
+            setTimeout(tick, 10000);
+        })();
+    </script>
 </body>
 </html>

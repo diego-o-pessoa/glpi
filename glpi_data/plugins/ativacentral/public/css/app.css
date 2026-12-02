@@ -4471,3 +4471,4 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-cprog-live { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #4a6cf7; animation: ac-cprog-pulse 1.4s ease-in-out infinite; vertical-align: 1px; }
 .ac-cprog-seen { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ac-muted, #7a85a3); }
 @keyframes ac-cprog-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.ac-cert-live { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; }

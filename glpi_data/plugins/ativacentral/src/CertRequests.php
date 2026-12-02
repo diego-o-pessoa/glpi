@@ -754,6 +754,7 @@ class CertRequests
         global $DB;
         $id = (int) (\Config::getConfigurationValues('plugin:ativacentral', ['jarbas_user'])['jarbas_user'] ?? 0);
         if ($id > 0 && countElementsInTable('glpi_users', ['id' => $id, 'is_deleted' => 0]) > 0) {
+            self::jarbasProfile($id);
             return $id;
         }
         $row = $DB->request(['SELECT' => 'id', 'FROM' => 'glpi_users', 'WHERE' => ['name' => 'jarbas', 'is_deleted' => 0], 'LIMIT' => 1])->current();
@@ -772,8 +773,41 @@ class CertRequests
             ]);
             $id = (int) $DB->insertId();
         }
+        self::jarbasProfile($id);
         \Config::setConfigurationValues('plugin:ativacentral', ['jarbas_user' => $id]);
         return $id;
+    }
+
+    /**
+     * Jarbas como atendente: perfil de tecnico (o primeiro com direito de
+     * atender chamados) na entidade raiz. Sem senha, ele nunca entra no GLPI.
+     */
+    private static function jarbasProfile(int $userId): void
+    {
+        global $DB;
+        if ($userId <= 0 || countElementsInTable('glpi_profiles_users', ['users_id' => $userId]) > 0) {
+            return;
+        }
+        $profile = null;
+        foreach ($DB->request([
+            'SELECT'     => ['p.id', 'p.name'],
+            'FROM'       => 'glpi_profiles AS p',
+            'INNER JOIN' => ['glpi_profilerights AS pr' => ['ON' => ['pr' => 'profiles_id', 'p' => 'id']]],
+            'WHERE'      => ['p.interface' => 'central', 'pr.name' => 'ticket', new \Glpi\DBAL\QueryExpression('(' . $DB->quoteName('pr.rights') . ' & ' . Ticket::OWN . ') > 0')],
+            'ORDER'      => ['p.id'],
+        ]) as $p) {
+            // Prefere o perfil de tecnico; evita dar Super-Admin ao robo.
+            if (preg_match('/tech|t[eé]cnic|atend/i', (string) $p['name'])) {
+                $profile = (int) $p['id'];
+                break;
+            }
+            if ($profile === null && !preg_match('/super|admin/i', (string) $p['name'])) {
+                $profile = (int) $p['id'];
+            }
+        }
+        if ($profile !== null) {
+            $DB->insert('glpi_profiles_users', ['users_id' => $userId, 'profiles_id' => $profile, 'entities_id' => 0, 'is_recursive' => 1, 'is_dynamic' => 0]);
+        }
     }
 
     private static function computerName(int $computersId): string
@@ -810,11 +844,26 @@ class CertRequests
             ]);
             if ($id > 0) {
                 Statuses::saveKind($id, 'service');
+                self::jarbasOwns($id, $jarbas);
             }
             return max(0, $id);
         } catch (\Throwable $ex) {
             Toolbox::logInFile('ativacentral', 'Chamado do Jarbas: ' . $ex->getMessage() . "\n");
             return 0;
+        }
+    }
+
+    /**
+     * O chamado e todo do Jarbas: quem abriu (a mensagem aparece em nome dele,
+     * nao do gestor logado) e o atendente; fica "Em atendimento".
+     */
+    private static function jarbasOwns(int $ticketId, int $jarbas): void
+    {
+        global $DB;
+        $DB->update('glpi_tickets', ['users_id_recipient' => $jarbas, 'status' => Ticket::ASSIGNED], ['id' => $ticketId]);
+        $assign = \CommonITILActor::ASSIGN;
+        if (countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticketId, 'users_id' => $jarbas, 'type' => $assign]) === 0) {
+            $DB->insert('glpi_tickets_users', ['tickets_id' => $ticketId, 'users_id' => $jarbas, 'type' => $assign, 'use_notification' => 0]);
         }
     }
 

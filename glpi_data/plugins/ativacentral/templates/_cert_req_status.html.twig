@@ -1,0 +1,6 @@
+{# Situacao de um pedido de instalacao (selo + andamento); atualizado ao vivo por certificate.progress.php #}
+<div class="ac-cert-live" data-req="{{ r.id }}" data-live="{{ r.progress and r.progress.live ? 1 : 0 }}">
+    <span class="ac-tk-sit is-{{ r.state_tone == 'red' ? 'pink' : r.state_tone }}">{{ r.state_label }}</span>
+    {% if r.progress and r.install_status != 'installed' %}{% include '@ativacentral/_cert_progress.html.twig' with {p: r.progress} only %}
+    {% elseif r.install_message and r.install_status != 'installed' %}<small class="ac-cert-muted">{{ r.install_message }}</small>{% endif %}
+</div>
