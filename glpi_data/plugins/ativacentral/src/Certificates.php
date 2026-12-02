@@ -703,7 +703,15 @@ final class Certificates
             ]) as $x) {
                 $uid = (int) $x['users_id'];
                 $name = self::personName((int) $x['computers_id'], (string) ($x['computer'] ?? ''), (string) $x['account'], $uid);
-                $installs[] = [
+                // Mesma pessoa na mesma maquina (repositorio da maquina e do usuario) aparece uma vez so.
+                $key = mb_strtolower($name) . '|' . (int) $x['computers_id'];
+                if ($name !== '' && isset($installs[$key])) {
+                    if ($installs[$key]['account'] === '' && (string) $x['account'] !== '') {
+                        $installs[$key]['account'] = (string) $x['account'];
+                    }
+                    continue;
+                }
+                $installs[$name !== '' ? $key : 'x' . count($installs)] = [
                     'name'      => $name !== '' ? $name : ((string) $x['account'] !== '' ? (string) preg_replace('/^.*\\\\/', '', (string) $x['account']) : 'Repositório da máquina'),
                     'initials'  => self::initials($name !== '' ? $name : (string) $x['account']),
                     'account'   => (string) $x['account'],
@@ -724,10 +732,12 @@ final class Certificates
                 $computers[(string) $pc['name']] = true;
             }
         }
+        $installs = array_values($installs);
+        // Mesma conta da lista: pessoas diferentes (quem esta em duas maquinas conta uma vez).
         $people = array_values(array_unique(array_filter(array_column($installs, 'name'), static fn ($n) => $n !== 'Repositório da máquina')));
         $tabs = [];
         foreach (self::TABS as $key => [$label, $icon]) {
-            $tabs[] = ['key' => $key, 'label' => $label, 'icon' => $icon, 'url' => self::url($id, $key), 'active' => $tab === $key, 'count' => $key === 'users' ? count($installs) : 0];
+            $tabs[] = ['key' => $key, 'label' => $label, 'icon' => $icon, 'url' => self::url($id, $key), 'active' => $tab === $key, 'count' => $key === 'users' ? count($people) : 0];
         }
         $approval = (string) $info['approval'];
         $me = (int) Session::getLoginUserID();
