@@ -37,7 +37,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
         $saved = StatesPage::save($state, $isNew, $_POST);
         Session::addMessageAfterRedirect(htmlescape($isNew ? 'Status criado.' : 'Status salvo.'));
-        Html::redirect(StatesPage::url($saved));
+        // Depois de criar ou salvar, volta para a lista de status.
+        Html::redirect(StatesPage::listUrl());
     } catch (InvalidArgumentException $e) {
         Session::addMessageAfterRedirect(htmlescape($e->getMessage()), false, ERROR);
         Html::redirect(StatesPage::url($id));

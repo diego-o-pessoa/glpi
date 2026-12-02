@@ -9,7 +9,7 @@
         {% set ro = not can_update %}
 
         <div class="ac-st-head">
-            <span class="ac-st-ic"><i class="ti ti-label"></i></span>
+            <span class="ac-st-dot ac-st-ic is-{{ f_tone }}" id="ac-st-preview"><i class="ti {{ f_icon }}"></i></span>
             <div>
                 <div class="ac-eyebrow">{{ is_new ? 'Cadastros · Novo status' : 'Cadastros · Status de item' }}</div>
                 <h1 class="ac-title">{{ title }}</h1>
@@ -31,6 +31,22 @@
                 <input type="checkbox" name="is_helpdesk_visible" value="1" {{ f_helpdesk ? 'checked' : '' }} {{ ro ? 'disabled' : '' }}>
                 <span><b>Mostrar na assistência</b><small>Itens neste status aparecem para escolher ao abrir chamado.</small></span>
             </label>
+        </div>
+
+        {# Icone e cor do status (aparecem na lista) #}
+        <div class="ac-st-look">
+            <span class="ac-pnew-label">Ícone</span>
+            <div class="ac-st-icons">
+                {% for ic in icons %}
+                    <label title="{{ ic }}"><input type="radio" name="look_icon" value="{{ ic }}" {{ ic == f_icon ? 'checked' : '' }} {{ ro ? 'disabled' : '' }}><i class="ti {{ ic }}"></i></label>
+                {% endfor %}
+            </div>
+            <span class="ac-pnew-label">Cor</span>
+            <div class="ac-st-tones">
+                {% for t in tones %}
+                    <label><input type="radio" name="look_tone" value="{{ t }}" {{ t == f_tone ? 'checked' : '' }} {{ ro ? 'disabled' : '' }}><i class="ac-st-dot is-{{ t }}"></i></label>
+                {% endfor %}
+            </div>
         </div>
 
         <div class="ac-st-sechead">
@@ -67,5 +83,14 @@
             });
         }
         refresh();
+        // Previa do icone/cor escolhidos
+        var prev = document.getElementById('ac-st-preview');
+        document.querySelectorAll('input[name="look_icon"], input[name="look_tone"]').forEach(function (r) {
+            r.addEventListener('change', function () {
+                var ic = document.querySelector('input[name="look_icon"]:checked');
+                var tn = document.querySelector('input[name="look_tone"]:checked');
+                if (prev && ic && tn) { prev.className = 'ac-st-dot ac-st-ic is-' + tn.value; prev.innerHTML = '<i class="ti ' + ic.value + '"></i>'; }
+            });
+        });
     })();
 </script>

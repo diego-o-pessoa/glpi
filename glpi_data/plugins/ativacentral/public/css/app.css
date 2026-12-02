@@ -4582,3 +4582,18 @@ a.ac-st-row.is-checked { background: #eef2ff; }
     .ac-st-row, .ac-st-row.has-count { grid-template-columns: 22px minmax(0, 1fr) auto; }
     .ac-st-row.is-head, .ac-st-types, .ac-st-go, .ac-st-num { display: none; }
 }
+/* Status: escolha de icone e cor */
+.ac-st-ic.ac-st-dot { width: 44px; height: 44px; border-radius: 12px; font-size: 20px; }
+.ac-st-look { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 14px; }
+.ac-st-look .ac-pnew-label { margin: 0; }
+.ac-st-icons, .ac-st-tones { display: flex; flex-wrap: wrap; gap: 4px; }
+.ac-st-icons label, .ac-st-tones label { position: relative; display: grid; place-items: center; width: 34px; height: 34px; margin: 0; border: 1px solid #e3e8f2; border-radius: 10px; background: #fff; color: #48546f; font-size: 17px; cursor: pointer; }
+.ac-st-icons input, .ac-st-tones input { position: absolute; opacity: 0; pointer-events: none; }
+.ac-st-icons label:hover, .ac-st-tones label:hover { border-color: #c7d2fe; }
+.ac-st-icons label:has(input:checked), .ac-st-tones label:has(input:checked) { border-color: #4a6cf7; background: #eef2ff; color: #2f4bc7; box-shadow: 0 0 0 3px rgba(74, 108, 247, .15); }
+.ac-st-tones .ac-st-dot { width: 20px; height: 20px; border-radius: 6px; }
+.ac-st-icons + .ac-pnew-label { margin-left: 12px; }
+.ac-st-tones .ac-st-dot.is-blue { background: #3b82f6; } .ac-st-tones .ac-st-dot.is-green { background: #10b981; }
+.ac-st-tones .ac-st-dot.is-orange { background: #f59e0b; } .ac-st-tones .ac-st-dot.is-pink { background: #ec4899; }
+.ac-st-tones .ac-st-dot.is-purple { background: #8b5cf6; } .ac-st-tones .ac-st-dot.is-cyan { background: #06b6d4; }
+.ac-st-tones .ac-st-dot.is-gray { background: #6b7280; }
