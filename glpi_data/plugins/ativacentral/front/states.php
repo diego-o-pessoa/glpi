@@ -13,6 +13,20 @@ Session::checkCentralAccess();
 if (!State::canView()) {
     throw new AccessDeniedHttpException();
 }
+// Excluir em massa (selecao da lista).
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['bulk_delete'])) {
+    $state = new State();
+    $done = 0;
+    foreach ((array) ($_POST['ids'] ?? []) as $sid) {
+        $sid = (int) $sid;
+        if ($sid > 0 && $state->getFromDB($sid) && $state->can($sid, PURGE) && $state->delete(['id' => $sid], true)) {
+            $done++;
+        }
+    }
+    Session::addMessageAfterRedirect(htmlescape($done . ($done === 1 ? ' status excluído.' : ' status excluídos.')));
+    Html::redirect(StatesPage::listUrl((string) ($_GET['type'] ?? '')));
+}
+
 Html::header('Status de itens', '', 'ac_registers');
 TemplateRenderer::getInstance()->display('@ativacentral/states.html.twig', StatesPage::listData((string) ($_GET['type'] ?? '')));
 Html::footer();

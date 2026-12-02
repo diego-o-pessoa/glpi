@@ -17,51 +17,73 @@
         {% endfor %}
         {% if more is not empty %}
             {% set in_more = more|filter(m => m.active)|length > 0 %}
-            <select class="ac-st-pill ac-st-more {{ in_more ? 'is-active' : '' }}" onchange="if (this.value) { window.location.href = this.value; }">
+            <select class="ac-st-more {{ in_more ? 'is-active' : '' }}" onchange="if (this.value) { window.location.href = this.value; }">
                 <option value="">Outros tipos…</option>
                 {% for m in more %}<option value="{{ m.url }}" {{ m.active ? 'selected' : '' }}>{{ m.label }}</option>{% endfor %}
             </select>
         {% endif %}
     </div>
 
-    <section class="ac-imp-box">
-        <div class="ac-imp-boxhead">
-            <span class="ac-imp-boxic"><i class="ti ti-label"></i></span>
-            <div><b>{{ type ? 'Status de ' ~ type_label|lower : 'Todos os status' }}</b><small>{{ type ? 'Só os status disponíveis para ' ~ type_label|lower ~ ', com quantos estão em cada um.' : 'Clique num status para ver e alterar.' }}</small></div>
-            <span class="ac-imp-count">{{ items|length }}</span>
+    <div class="ac-panel ac-sup-list">
+        <div class="ac-sup-toolbar ac-tk-toolbar">
+            <label class="ac-sup-search">
+                <i class="ti ti-search"></i>
+                <input type="search" id="ac-list-search" placeholder="Buscar status pelo nome ou comentário…">
+            </label>
+            {% if can_delete and items is not empty %}
+                <form method="post" action="{{ delete_url }}" class="ac-bulk" id="ac-bulk" hidden>
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ del_csrf }}">
+                    <input type="hidden" name="bulk_delete" value="1">
+                    <button class="ac-bulk-btn"><i class="ti ti-trash"></i> <span id="ac-bulk-count"></span></button>
+                </form>
+            {% endif %}
         </div>
         {% if items is empty %}
             <div class="ac-ptasks-empty"><i class="ti ti-label"></i><b>Nenhum status</b><span>{{ type ? 'Nenhum status está disponível para ' ~ type_label|lower ~ '.' : 'Crie o primeiro status.' }}</span></div>
         {% else %}
-            <div class="ac-imp-scroll">
-                <table class="ac-imp-table">
-                    <thead><tr><th>Nome</th>{% if type %}<th class="num">{{ type_label }}</th>{% endif %}<th>Disponível para</th><th>Assistência</th><th>Entidade</th><th class="act"></th></tr></thead>
-                    <tbody>
-                        {% for it in items %}
-                            <tr class="ac-st-row" data-url="{{ it.url }}">
-                                <td class="subject"><a class="ac-imp-id" href="{{ it.url }}">{{ it.name }}</a>{% if it.comment %}<br><small class="ac-cert-muted">{{ it.comment|length > 80 ? it.comment|slice(0, 80) ~ '…' : it.comment }}</small>{% endif %}</td>
-                                {% if type %}<td class="num"><b>{{ it.count }}</b></td>{% endif %}
-                                <td title="{{ it.types|join(', ') }}">
-                                    {% if it.types_n == 0 %}<span class="ac-cert-muted">Nenhum tipo</span>
-                                    {% elseif it.types_n == total_types %}<span class="ac-tk-sit is-green">Todos os tipos</span>
-                                    {% else %}{% for t in it.types|slice(0, 3) %}<span class="ac-ptask-type">{{ t }}</span> {% endfor %}{% if it.types_n > 3 %}<em class="ac-cert-muted">+{{ it.types_n - 3 }}</em>{% endif %}{% endif %}
-                                </td>
-                                <td>{% if it.helpdesk %}<span class="ac-tk-sit is-blue">Mostra</span>{% else %}<span class="ac-cert-muted">—</span>{% endif %}</td>
-                                <td><span class="ac-cert-muted">{{ it.entity ?: '—' }}</span></td>
-                                <td class="act"><a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Abrir"><i class="ti ti-eye"></i></a></td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+            <div class="ac-tk-list">
+                <div class="ac-tk-row ac-tk-headrow ac-st-trow{{ can_delete ? ' has-check' : '' }}{{ type ? ' has-count' : '' }}">
+                    {% if can_delete %}<label class="ac-chk" title="Selecionar todos os status visíveis"><input type="checkbox" class="ac-bulk-all"></label>{% endif %}
+                    <span>Status</span>{% if type %}<span>{{ type_label }}</span>{% endif %}<span>Disponível para</span><span>Assistência</span><span></span>
+                </div>
+                {% for it in items %}
+                    <a class="ac-tk-row ac-list-row ac-st-trow{{ can_delete ? ' has-check' : '' }}{{ type ? ' has-count' : '' }}" href="{{ it.url }}"
+                       data-search="{{ (it.name ~ ' ' ~ it.comment)|lower }}">
+                        {% if can_delete %}<span class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}" tabindex="-1"></span>{% endif %}
+                        <div class="ac-tk-main">
+                            <b><i class="ti ti-label ac-st-ico"></i> {{ it.name }}</b>
+                            <div class="ac-tk-meta">
+                                {% if it.comment %}<span>{{ it.comment|length > 90 ? it.comment|slice(0, 90) ~ '…' : it.comment }}</span>{% else %}<span class="ac-cert-muted">Sem comentário</span>{% endif %}
+                            </div>
+                        </div>
+                        {% if type %}<div class="ac-tk-person"><b>{{ it.count }}</b> <small class="ac-cert-muted">{{ it.count == 1 ? 'item' : 'itens' }}</small></div>{% endif %}
+                        <div class="ac-tk-person" title="{{ it.types|join(', ') }}">
+                            {% if it.types_n == 0 %}<span class="ac-cert-muted">Nenhum tipo</span>
+                            {% elseif it.types_n == total_types %}<span class="ac-tk-sit is-green">Todos os tipos</span>
+                            {% else %}{{ it.types|slice(0, 2)|join(', ') }}{% if it.types_n > 2 %} <em class="ac-cert-muted">+{{ it.types_n - 2 }}</em>{% endif %}{% endif %}
+                        </div>
+                        <div>{% if it.helpdesk %}<span class="ac-tk-sit is-blue">Mostra</span>{% else %}<span class="ac-tk-sit is-gray">Não mostra</span>{% endif %}</div>
+                        <i class="ti ti-chevron-right ac-sup-go"></i>
+                    </a>
+                {% endfor %}
             </div>
+            <div class="ac-ptasks-empty" id="ac-list-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outro termo.</span></div>
         {% endif %}
-    </section>
+    </div>
 </div>
 <script>
-    document.querySelectorAll('.ac-st-row').forEach(function (tr) {
-        tr.addEventListener('click', function (ev) {
-            if (ev.target.closest('a, button')) { return; }
-            window.location.href = tr.getAttribute('data-url');
+    (function () {
+        var q = document.getElementById('ac-list-search');
+        var rows = Array.prototype.slice.call(document.querySelectorAll('.ac-st-trow.ac-list-row'));
+        var none = document.getElementById('ac-list-none');
+        if (!q) { return; }
+        q.addEventListener('input', function () {
+            var term = q.value.trim().toLowerCase();
+            var shown = 0;
+            rows.forEach(function (r) { var ok = !term || r.getAttribute('data-search').indexOf(term) !== -1; r.hidden = !ok; shown += ok ? 1 : 0; });
+            if (none) { none.hidden = shown > 0; }
+            if (window.acBulkSync) { window.acBulkSync(); }
         });
-    });
+    })();
 </script>
+{% if can_delete %}{% include '@ativacentral/_bulk_delete.html.twig' %}{% endif %}
