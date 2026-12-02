@@ -67,6 +67,10 @@ class CertRequests
                     ADD `windows_user` varchar(190) NOT NULL DEFAULT '', ADD `install_status` varchar(16) NOT NULL DEFAULT '',
                     ADD `install_message` varchar(255) NOT NULL DEFAULT '', ADD `installed_at` datetime DEFAULT NULL");
             }
+            if (!$DB->fieldExists(self::TABLE, 'checks')) {
+                $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `checks` varchar(255) NOT NULL DEFAULT '',
+                    ADD `request_ip` varchar(45) NOT NULL DEFAULT '', ADD `vpn_user` varchar(190) NOT NULL DEFAULT ''");
+            }
             return $ok = true;
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Falha ao criar a tabela de pedidos de certificado: ' . $e->getMessage() . "\n");
@@ -177,6 +181,8 @@ class CertRequests
                 'tickets_id'  => (int) $r['tickets_id'],
                 'computer'    => (string) ($r['computer_name'] ?? ''),
                 'install_status'  => (string) ($r['install_status'] ?? ''),
+                'checks'      => json_decode((string) ($r['checks'] ?? ''), true) ?: ['ip' => false, 'vpn' => false, 'windows' => false],
+                'checks_ok'   => self::checksOk(json_decode((string) ($r['checks'] ?? ''), true) ?: []),
                 'install_message' => (string) ($r['install_message'] ?? ''),
             ];
         }
@@ -221,13 +227,16 @@ class CertRequests
         if ($approver <= 0) {
             throw new \InvalidArgumentException('Nenhum aprovador de certificados configurado. Fale com o T.I.');
         }
-        // Maquina de quem pede (para a instalacao automatica depois de aprovado).
-        [$computerId, $windowsUser] = self::guessComputer($userId);
+        // Maquina de quem pede: IP, VPN e conta do Windows tem de bater (instalacao automatica).
+        $v = self::verifyRequest($userId);
         $DB->insert(self::TABLE, [
             'certificates_id' => $certId,
             'users_id'        => $userId,
-            'computers_id'    => $computerId,
-            'windows_user'    => mb_substr($windowsUser, 0, 190),
+            'computers_id'    => $v['computers_id'],
+            'windows_user'    => mb_substr($v['windows_user'], 0, 190),
+            'vpn_user'        => mb_substr($v['vpn_user'], 0, 190),
+            'request_ip'      => mb_substr($v['ip'], 0, 45),
+            'checks'          => (string) json_encode($v['checks']),
             'comment'         => mb_substr(trim($comment), 0, 2000),
             'status'          => 'pending',
             'date_creation'   => date('Y-m-d H:i:s'),
@@ -236,7 +245,11 @@ class CertRequests
         if ($cert->getFromDB($certId)) {
             self::mailApprover($cert, $approver, $userId, trim($comment));
         }
-        return 'Pedido enviado para ' . TaskApproval::userName($approver) . '.';
+        $msg = 'Pedido enviado para ' . TaskApproval::userName($approver) . '.';
+        if (!self::checksOk($v['checks'])) {
+            $msg .= ' Não consegui confirmar que este computador é seu (' . self::checksText($v['checks']) . '); se aprovado, o T.I. instala.';
+        }
+        return $msg;
     }
 
     /** Aprovar/reprovar (so o aprovador). */
@@ -266,7 +279,10 @@ class CertRequests
         $auto = $approve && self::queueInstall($row, $cert, $me);
         if ($approve && !$auto) {
             // Sem como instalar sozinho: chamado para o T.I.
-            $why = (int) $row['computers_id'] <= 0 ? 'Máquina de quem pediu não identificada.' : 'Certificado sem o arquivo .pfx/senha no cadastro.';
+            $checks = json_decode((string) ($row['checks'] ?? ''), true) ?: [];
+            $why = !self::checksOk($checks)
+                ? 'Não foi possível confirmar a máquina de quem pediu (' . self::checksText($checks) . ').'
+                : 'Certificado sem o arquivo .pfx/senha no cadastro.';
             $DB->update(self::TABLE, [
                 'install_status'  => 'manual',
                 'install_message' => $why,
@@ -285,7 +301,8 @@ class CertRequests
     {
         global $DB;
         $computerId = (int) $row['computers_id'];
-        if ($computerId <= 0 || !class_exists(\GlpiPlugin\Ativaworkspace\MachineAction::class)) {
+        $checks = json_decode((string) ($row['checks'] ?? ''), true) ?: [];
+        if ($computerId <= 0 || !self::checksOk($checks) || !class_exists(\GlpiPlugin\Ativaworkspace\MachineAction::class)) {
             return false;
         }
         $file = CertRegistry::file((int) $row['certificates_id']);
@@ -293,7 +310,7 @@ class CertRequests
             return false;
         }
         $user = new \User();
-        $hints = [(string) $row['windows_user']];
+        $hints = [(string) $row['windows_user'], (string) $row['vpn_user']];
         if ($user->getFromDB((int) $row['users_id'])) {
             $hints[] = (string) $user->fields['name'];
             $hints[] = trim((string) $user->fields['firstname'] . ' ' . (string) $user->fields['realname']);
@@ -326,11 +343,17 @@ class CertRequests
             || !in_array((string) $row['install_status'], ['queued', 'waiting'], true)) {
             return null;
         }
+        // Confere de novo na hora: VPN e Windows da maquina ainda sao de quem pediu.
+        $id = self::checkIdentity($computersId, (int) $row['users_id']);
+        if (!$id['vpn'] || !$id['windows']) {
+            Toolbox::logInFile('ativacentral', sprintf("Certificado do pedido %d nao entregue: maquina %d com VPN '%s' e Windows '%s'\n", $requestId, $computersId, $id['vpn_user'], $id['windows_user']));
+            return null;
+        }
         $file = CertRegistry::file((int) $row['certificates_id']);
         if ($file === null) {
             return null;
         }
-        return ['pfx' => base64_encode($file['content']), 'password' => CertRegistry::password((int) $row['certificates_id'])];
+        return ['vpn_user' => $id['vpn_user'], 'pfx' => base64_encode($file['content']), 'password' => CertRegistry::password((int) $row['certificates_id'])];
     }
 
     /** Resultado vindo do agente: installed / waiting / failed. */
@@ -357,70 +380,160 @@ class CertRequests
     }
 
     /**
-     * Computador de quem pede: pelo IP do navegador (o mesmo que o agente usa
-     * para falar com o servidor), pela conta do Windows logada (Ativa Guardian)
-     * ou pelo usuario do computador no GLPI. [id, conta do Windows].
+     * Nomes de quem pede, normalizados: login, parte do e-mail, nome e sobrenome.
      *
-     * @return array{0: int, 1: string}
+     * @return list<string>
      */
-    public static function guessComputer(int $userId): array
+    private static function userNames(\User $user): array
+    {
+        $first = (string) $user->fields['firstname'];
+        $last = (string) $user->fields['realname'];
+        $names = [
+            self::norm((string) $user->fields['name']),
+            self::norm(trim($first . ' ' . $last)),
+            self::norm(trim($last . ' ' . $first)),
+        ];
+        $email = (string) UserEmail::getDefaultForUser((int) $user->getID());
+        if ($email !== '') {
+            $names[] = self::norm($email);
+        }
+        return array_values(array_unique(array_filter($names)));
+    }
+
+    /** Usuario do perfil da VPN ("ativa-udp4-1194-diego.pessoa.ovpn" -> "diegopessoa"). */
+    public static function vpnUser(string $profile): string
+    {
+        $profile = trim(basename(str_replace('\\', '/', $profile)));
+        $profile = (string) preg_replace('/\.(ovpn|conf)$/i', '', $profile);
+        if (preg_match('/-(?:udp|tcp)\d?6?-\d{1,5}-(.+)$/i', $profile, $m) === 1) {
+            $user = $m[1];
+        } else {
+            $pos = strrpos($profile, '-');
+            $user = $pos === false ? $profile : substr($profile, $pos + 1);
+        }
+        return self::norm((string) preg_replace('/\d+/', '', $user));
+    }
+
+    /**
+     * Situacao atual da maquina: perfil(s) da VPN (agente agora ou o ultimo do
+     * Ativa Rede) e conta do Windows logada (Guardian, ultima hora).
+     *
+     * @return array{vpn: list<string>, windows: string, seen_ip: string}
+     */
+    private static function machineState(int $computersId): array
     {
         global $DB;
-        $user = new \User();
-        if (!$user->getFromDB($userId)) {
-            return [0, ''];
-        }
-        $names = array_filter([
-            self::norm((string) $user->fields['name']),
-            self::norm(trim((string) $user->fields['firstname'] . ' ' . (string) $user->fields['realname'])),
-        ]);
-        // Conta do Windows logada em cada maquina (Guardian), so contatos recentes.
-        $logged = [];
-        $guardian = 'glpi_plugin_ativaguardian_machines';
-        if ($DB->tableExists($guardian) && $DB->fieldExists($guardian, 'computers_id')) {
-            foreach ($DB->request([
-                'SELECT' => ['computers_id', 'username'],
-                'FROM'   => $guardian,
-                'WHERE'  => ['computers_id' => ['>', 0], 'last_contact' => ['>', date('Y-m-d H:i:s', strtotime('-1 day'))]],
-            ]) as $g) {
-                $logged[(int) $g['computers_id']] = (string) $g['username'];
-            }
-        }
-        // 1) IP do navegador = IP visto do agente.
-        $ip = self::browserIp();
+        $out = ['vpn' => [], 'windows' => '', 'seen_ip' => ''];
         $inv = 'glpi_plugin_ativaworkspace_inventory';
-        if ($ip !== '' && $DB->tableExists($inv)) {
-            $hits = [];
-            foreach ($DB->request(['SELECT' => ['computers_id', 'data'], 'FROM' => $inv, 'WHERE' => [
-                'computers_id' => ['>', 0], 'reported_at' => ['>', date('Y-m-d H:i:s', strtotime('-1 day'))],
-            ]]) as $r) {
-                $net = json_decode((string) $r['data'], true)['network'] ?? [];
-                $ips = [(string) ($net['server_seen_ip'] ?? ''), (string) ($net['ip'] ?? ''), (string) ($net['vpn']['ip'] ?? '')];
-                if (in_array($ip, $ips, true)) {
-                    $hits[] = (int) $r['computers_id'];
+        if ($DB->tableExists($inv)) {
+            $row = $DB->request(['SELECT' => ['data'], 'FROM' => $inv, 'WHERE' => ['computers_id' => $computersId], 'ORDER' => 'reported_at DESC', 'LIMIT' => 1])->current();
+            $net = $row ? (json_decode((string) $row['data'], true)['network'] ?? []) : [];
+            $out['seen_ip'] = (string) ($net['server_seen_ip'] ?? '');
+            foreach (explode(',', (string) ($net['vpn']['profile'] ?? '')) as $p) {
+                if (trim($p) !== '') {
+                    $out['vpn'][] = trim($p);
                 }
             }
-            $hits = array_values(array_unique($hits));
-            if (count($hits) === 1) {
-                return [$hits[0], (string) ($logged[$hits[0]] ?? '')];
+        }
+        $rede = 'glpi_plugin_ativarede_machines';
+        if ($out['vpn'] === [] && $DB->tableExists($rede) && $DB->fieldExists($rede, 'vpn_profile')) {
+            $row = $DB->request(['SELECT' => ['vpn_profile'], 'FROM' => $rede, 'WHERE' => ['computers_id' => $computersId], 'ORDER' => 'last_report DESC', 'LIMIT' => 1])->current();
+            if ($row && trim((string) $row['vpn_profile']) !== '') {
+                $out['vpn'][] = trim((string) $row['vpn_profile']);
             }
         }
-        // 2) Conta do Windows com o nome de quem pede.
-        $byName = [];
-        foreach ($logged as $cid => $account) {
-            if (in_array(self::norm($account), $names, true)) {
-                $byName[] = $cid;
+        $guardian = 'glpi_plugin_ativaguardian_machines';
+        if ($DB->tableExists($guardian) && $DB->fieldExists($guardian, 'computers_id')) {
+            $row = $DB->request(['SELECT' => ['username'], 'FROM' => $guardian, 'WHERE' => [
+                'computers_id' => $computersId, 'last_contact' => ['>', date('Y-m-d H:i:s', strtotime('-1 hour'))],
+            ], 'ORDER' => 'last_contact DESC', 'LIMIT' => 1])->current();
+            $out['windows'] = $row ? (string) $row['username'] : '';
+        }
+        return $out;
+    }
+
+    /**
+     * Confere a maquina contra quem pediu: VPN e conta do Windows tem de ser da
+     * mesma pessoa. Devolve o que bateu e o que nao bateu.
+     *
+     * @return array{vpn: bool, windows: bool, vpn_user: string, windows_user: string}
+     */
+    public static function checkIdentity(int $computersId, int $userId): array
+    {
+        $user = new \User();
+        $out = ['vpn' => false, 'windows' => false, 'vpn_user' => '', 'windows_user' => ''];
+        if ($computersId <= 0 || !$user->getFromDB($userId)) {
+            return $out;
+        }
+        $names = self::userNames($user);
+        $state = self::machineState($computersId);
+        foreach ($state['vpn'] as $profile) {
+            $vpn = self::vpnUser($profile);
+            $out['vpn_user'] = $out['vpn_user'] ?: $vpn;
+            if ($vpn !== '' && in_array($vpn, $names, true)) {
+                $out['vpn'] = true;
+                $out['vpn_user'] = $vpn;
+                break;
             }
         }
-        if (count($byName) === 1) {
-            return [$byName[0], $logged[$byName[0]]];
+        $out['windows_user'] = $state['windows'];
+        $out['windows'] = $state['windows'] !== '' && in_array(self::norm($state['windows']), $names, true);
+        return $out;
+    }
+
+    /**
+     * Verificacao do pedido (todas obrigatorias para instalar sozinho):
+     * 1) IP do navegador igual ao IP com que o agente fala com o servidor, de
+     *    uma maquina so; 2) usuario da VPN dessa maquina e quem pede;
+     * 3) conta do Windows logada nela e quem pede.
+     *
+     * @return array{computers_id: int, ip: string, checks: array<string, bool>, vpn_user: string, windows_user: string}
+     */
+    public static function verifyRequest(int $userId): array
+    {
+        global $DB;
+        $ip = self::browserIp();
+        $out = ['computers_id' => 0, 'ip' => $ip, 'checks' => ['ip' => false, 'vpn' => false, 'windows' => false], 'vpn_user' => '', 'windows_user' => ''];
+        $inv = 'glpi_plugin_ativaworkspace_inventory';
+        if ($ip === '' || !$DB->tableExists($inv)) {
+            return $out;
         }
-        // 3) Unico computador com este usuario no GLPI.
-        $own = iterator_to_array($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_computers', 'WHERE' => ['users_id' => $userId, 'is_deleted' => 0, 'is_template' => 0], 'LIMIT' => 2]), false);
-        if (count($own) === 1) {
-            return [(int) $own[0]['id'], (string) ($logged[(int) $own[0]['id']] ?? '')];
+        $hits = [];
+        foreach ($DB->request(['SELECT' => ['computers_id', 'data'], 'FROM' => $inv, 'WHERE' => [
+            'computers_id' => ['>', 0], 'reported_at' => ['>', date('Y-m-d H:i:s', strtotime('-1 day'))],
+        ]]) as $r) {
+            $seen = (string) (json_decode((string) $r['data'], true)['network']['server_seen_ip'] ?? '');
+            if ($seen !== '' && $seen === $ip) {
+                $hits[(int) $r['computers_id']] = true;
+            }
         }
-        return [0, ''];
+        // IP compartilhado (NAT, varias maquinas): nao da para saber qual e.
+        if (count($hits) !== 1) {
+            return $out;
+        }
+        $out['computers_id'] = (int) array_key_first($hits);
+        $out['checks']['ip'] = true;
+        $id = self::checkIdentity($out['computers_id'], $userId);
+        $out['checks']['vpn'] = $id['vpn'];
+        $out['checks']['windows'] = $id['windows'];
+        $out['vpn_user'] = $id['vpn_user'];
+        $out['windows_user'] = $id['windows_user'];
+        return $out;
+    }
+
+    public static function checksOk(array $checks): bool
+    {
+        return !empty($checks['ip']) && !empty($checks['vpn']) && !empty($checks['windows']);
+    }
+
+    /** "IP ✓, VPN ✗, Windows ✗" para mensagens. */
+    public static function checksText(array $checks): string
+    {
+        $parts = [];
+        foreach (['ip' => 'IP do agente', 'vpn' => 'usuário da VPN', 'windows' => 'usuário do Windows'] as $k => $label) {
+            $parts[] = $label . (!empty($checks[$k]) ? ' ok' : ' não confere');
+        }
+        return implode(', ', $parts);
     }
 
     private static function browserIp(): string

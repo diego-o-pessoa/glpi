@@ -67,7 +67,7 @@
                     <tbody>
                         {% for r in pending %}
                             <tr>
-                                <td><div class="ac-cert-uname"><span class="ac-ptask-av">{{ r.initials }}</span><div><b>{{ r.user }}</b>{% if r.sector %}<br><small class="ac-cert-muted">{{ r.sector }}</small>{% endif %}<br><small class="ac-cert-muted"><i class="ti ti-device-desktop"></i> {{ r.computer ?: 'máquina não identificada' }}</small></div></div></td>
+                                <td><div class="ac-cert-uname"><span class="ac-ptask-av">{{ r.initials }}</span><div><b>{{ r.user }}</b>{% if r.sector %}<br><small class="ac-cert-muted">{{ r.sector }}</small>{% endif %}<br><small class="ac-cert-muted"><i class="ti ti-device-desktop"></i> {{ r.computer ?: 'máquina não identificada' }}</small><div class="ac-cert-checks">{% for k, label in {'ip': 'IP do agente', 'vpn': 'VPN', 'windows': 'Windows'} %}<span class="{{ r.checks[k] ? 'is-ok' : 'is-no' }}"><i class="ti {{ r.checks[k] ? 'ti-check' : 'ti-x' }}"></i> {{ label }}</span>{% endfor %}</div></div></div></td>
                                 <td class="subject"><a class="ac-imp-id" href="{{ r.cert_url }}">{{ r.holder }}</a>{% if r.doc %}<br><small class="ac-cert-muted">{{ r.doc }}</small>{% endif %}</td>
                                 <td>{{ r.comment ?: '—' }}</td>
                                 <td>{{ r.date }}</td>

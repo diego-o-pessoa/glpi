@@ -116,6 +116,10 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
         .pill.is-gray { background: #eef1f8; color: #7a85a3; }
         .pill.is-blue { background: rgba(74,108,247,.13); color: #2f4bc7; }
         .who small { display: block; }
+        .checks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+        .checks span { padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+        .checks .is-ok { background: rgba(47,182,124,.14); color: #167a4d; }
+        .checks .is-no { background: rgba(239,77,90,.12); color: #b91c1c; }
 
         .req-form { display: flex; gap: 8px; }
         .req-form input[type=text] { flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid #e9ecf4; border-radius: 10px; font-size: 13.5px; outline: none; }
@@ -172,7 +176,9 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
                     <?php endif; ?>
                     <?php foreach ($toDecide as $r): ?>
                         <div class="req">
-                            <div class="who"><span class="av"><?= $h($r['initials']) ?></span><div><b><?= $h($r['user']) ?></b><small><?= $h($r['sector'] !== '' ? $r['sector'] . ' · ' : '') ?><?= $h($r['date']) ?></small><small><i class="fa-solid fa-desktop"></i> <?= $h($r['computer'] !== '' ? $r['computer'] : 'máquina não identificada (o T.I. instala)') ?></small></div></div>
+                            <div class="who"><span class="av"><?= $h($r['initials']) ?></span><div><b><?= $h($r['user']) ?></b><small><?= $h($r['sector'] !== '' ? $r['sector'] . ' · ' : '') ?><?= $h($r['date']) ?></small><small><i class="fa-solid fa-desktop"></i> <?= $h($r['computer'] !== '' ? $r['computer'] : 'máquina não identificada') ?></small>
+                                <div class="checks"><?php foreach (['ip' => 'IP do agente', 'vpn' => 'VPN', 'windows' => 'Windows'] as $k => $label): $okc = !empty($r['checks'][$k]); ?><span class="<?= $okc ? 'is-ok' : 'is-no' ?>"><i class="fa-solid <?= $okc ? 'fa-check' : 'fa-xmark' ?>"></i> <?= $h($label) ?></span><?php endforeach; ?></div>
+                                <?php if (!$r['checks_ok']): ?><small style="color:#a15c07">Não confere: se aprovar, o T.I. instala.</small><?php endif; ?></div></div>
                             <div class="what"><b><?= $h($r['holder']) ?></b><small><?= $h($r['doc']) ?></small><?php if ($r['comment'] !== ''): ?><em>"<?= $h($r['comment']) ?>"</em><?php endif; ?></div>
                             <form method="post" action="<?= $h($self) ?>" class="req-form">
                                 <input type="hidden" name="_glpi_csrf_token" value="<?= $h($csrf) ?>">

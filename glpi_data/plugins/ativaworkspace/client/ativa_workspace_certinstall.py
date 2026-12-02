@@ -7,7 +7,10 @@ Fluxo (sem arquivo no disco e sem senha em linha de comando):
 3. Abre o proprio exe na sessao do usuario com "--cert-import" e entrega os
    dados por um pipe anonimo (stdin), que so esse processo filho le.
 4. O filho, ja como o usuario, importa da memoria (PFXImportCertStore) para o
-   repositorio Pessoal dele, com a chave NAO exportavel e sem aviso de uso.
+   repositorio Pessoal dele, com a chave NAO exportavel e sem aviso de uso, e
+   apaga copias do mesmo .pfx que estejam nas pastas do usuario.
+Antes, confere na maquina: sessao de quem pediu e VPN conectada dela (o
+servidor ja conferiu IP, VPN e conta do Windows no pedido e na entrega).
 
 O exe do filho fica numa pasta que usuarios leem e executam mas nao alteram
 (senao alguem trocaria o exe e receberia o certificado e a senha).
@@ -41,6 +44,7 @@ EXIT_IMPORT_FAILED = 12
 EXIT_NO_KEY = 13
 EXIT_STORE_FAILED = 14
 EXIT_ADD_FAILED = 15
+EXIT_OK_REMOVED = 20  # 20 + n: instalado e n copias do .pfx apagadas do PC
 EXIT_MESSAGES = {
     EXIT_OK: "Certificado instalado (chave nao exportavel).",
     EXIT_BAD_INPUT: "Dados do certificado invalidos.",
@@ -51,8 +55,20 @@ EXIT_MESSAGES = {
     EXIT_ADD_FAILED: "Nao foi possivel gravar o certificado no repositorio do usuario.",
 }
 
+# Pastas do usuario onde se procuram copias do .pfx para apagar
+CLEAN_FOLDERS = ("Downloads", "Desktop", "Documents", "OneDrive")
+CLEAN_MAX_DEPTH = 4
+CLEAN_MAX_FILES = 400
+CLEAN_MAX_SIZE = 1024 * 1024
+
 # CryptoAPI
+class CRYPT_DATA_BLOB(ctypes.Structure):
+    _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_ubyte))]
+
+
 CRYPT_USER_KEYSET = 0x1000
+PKCS12_NO_PERSIST_KEY = 0x8000
+CERT_SHA1_HASH_PROP_ID = 3
 CERT_STORE_PROV_SYSTEM_W = 10
 CERT_SYSTEM_STORE_CURRENT_USER = 0x10000
 CERT_STORE_ADD_REPLACE_EXISTING = 3
@@ -87,6 +103,25 @@ def pick_session(sessions: list[tuple[int, str]], hints: list[str]) -> int | Non
     if not wanted and len(sessions) == 1:
         return sessions[0][0]
     return None
+
+
+def vpn_user(profile: str) -> str:
+    """Usuario do perfil da VPN ("ativa-udp4-1194-diego.pessoa.ovpn" -> "diegopessoa")."""
+    name = os.path.basename(str(profile or "").replace("\\", "/")).strip()
+    name = re.sub(r"\.(ovpn|conf)$", "", name, flags=re.I)
+    match = re.search(r"-(?:udp|tcp)\d?6?-\d{1,5}-(.+)$", name, flags=re.I)
+    user = match.group(1) if match else name.rsplit("-", 1)[-1]
+    return normalize(re.sub(r"\d+", "", user))
+
+
+def vpn_matches(profiles: list[str], expected: str, hints: list[str]) -> bool:
+    """VPN conectada na sessao e de quem pediu. Sem VPN conectada agora: vale a do servidor."""
+    users = [vpn_user(p) for p in profiles if vpn_user(p)]
+    if not users:
+        return True
+    wanted = {normalize(expected)} | {normalize(h) for h in hints}
+    wanted.discard("")
+    return any(u in wanted for u in users)
 
 
 def session_user_name(session_id: int) -> str:
@@ -235,8 +270,9 @@ def run_import_in_session(session_id: int, exe: Path, payload: bytes, logger: lo
         kernel32.CloseHandle(token)
 
 
-def install(api, action: dict, sessions: list[int], service_exe: Path, logger: logging.Logger) -> tuple[bool, str]:
-    """Acao "install_certificate": escolhe a sessao, busca o certificado e instala."""
+def install(api, action: dict, sessions: list[int], service_exe: Path, logger: logging.Logger,
+            vpn_profiles_for=None) -> tuple[bool, str]:
+    """Acao "install_certificate": confere a sessao e a VPN, busca o certificado e instala."""
     params = action.get("params") if isinstance(action.get("params"), dict) else {}
     hints = [str(h) for h in params.get("user_hints", []) if h] if isinstance(params.get("user_hints"), list) else []
     named = [(s, session_user_name(s)) for s in sessions]
@@ -244,12 +280,18 @@ def install(api, action: dict, sessions: list[int], service_exe: Path, logger: l
     if session_id is None:
         # Ninguem (ou outra pessoa) logado: o servidor recoloca na fila.
         return False, WAITING_PREFIX + " usuario que pediu nao esta logado"
+    profiles = vpn_profiles_for(session_id) if callable(vpn_profiles_for) else []
+    if not vpn_matches(profiles, "", hints):
+        return False, "VPN conectada e de outra pessoa; nao instalado."
     exe = prepare_helper(service_exe, logger)
     if exe is None:
         return False, "Nao foi possivel preparar o instalador de certificado."
     data, error = api.certificate_payload(int(action.get("id", 0)))
     if data is None:
-        return False, "Certificado nao entregue pelo servidor: " + error
+        return False, "Certificado nao entregue pelo servidor (maquina nao confere): " + error
+    if not vpn_matches(profiles, str(data.get("vpn_user", "")), []):
+        data.clear()
+        return False, "VPN conectada nao e de quem pediu; nao instalado."
     payload = json.dumps({"pfx": data.get("pfx", ""), "password": data.get("password", "")}).encode("utf-8")
     data.clear()
     try:
@@ -257,9 +299,13 @@ def install(api, action: dict, sessions: list[int], service_exe: Path, logger: l
     finally:
         payload = b""
     user = dict(named).get(session_id, "")
-    if code == EXIT_OK:
-        logger.info("Certificado instalado para %s.", user or f"sessao {session_id}")
-        return True, f"Instalado para {user}." if user else EXIT_MESSAGES[EXIT_OK]
+    if code == EXIT_OK or EXIT_OK_REMOVED <= code < EXIT_OK_REMOVED + 100:
+        removed = max(0, code - EXIT_OK_REMOVED) if code else 0
+        logger.info("Certificado instalado para %s (%s copias apagadas).", user or f"sessao {session_id}", removed)
+        text = f"Instalado para {user} (chave nao exportavel)." if user else EXIT_MESSAGES[EXIT_OK]
+        if removed:
+            text += f" {removed} copia(s) do .pfx apagada(s) do PC."
+        return True, text
     if code == -2:
         return False, "Tempo esgotado instalando o certificado."
     return False, EXIT_MESSAGES.get(code, f"Falha ao instalar o certificado (codigo {code}).")
@@ -292,9 +338,6 @@ def import_pfx_current_user(pfx: bytes, password: str) -> int:
     crypt32 = ctypes.windll.crypt32
     kernel32 = ctypes.windll.kernel32
 
-    class CRYPT_DATA_BLOB(ctypes.Structure):
-        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_ubyte))]
-
     crypt32.PFXImportCertStore.restype = ctypes.c_void_p
     crypt32.PFXImportCertStore.argtypes = [ctypes.POINTER(CRYPT_DATA_BLOB), wintypes.LPCWSTR, wintypes.DWORD]
     crypt32.CertOpenStore.restype = ctypes.c_void_p
@@ -324,6 +367,7 @@ def import_pfx_current_user(pfx: bytes, password: str) -> int:
         return EXIT_STORE_FAILED
     added = 0
     failed = False
+    thumbs: set[bytes] = set()
     try:
         context = None
         while True:
@@ -336,14 +380,99 @@ def import_pfx_current_user(pfx: bytes, password: str) -> int:
                 continue
             if crypt32.CertAddCertificateContextToStore(ctypes.c_void_p(my_store), ctypes.c_void_p(context), CERT_STORE_ADD_REPLACE_EXISTING, None):
                 added += 1
+                thumb = _thumbprint(crypt32, context)
+                if thumb:
+                    thumbs.add(thumb)
             else:
                 failed = True
     finally:
         crypt32.CertCloseStore(ctypes.c_void_p(my_store), 0)
         crypt32.CertCloseStore(ctypes.c_void_p(pfx_store), 0)
     if added:
-        return EXIT_OK
+        # Copias do mesmo .pfx nas pastas do usuario sao apagadas (so fica no repositorio).
+        removed = remove_copies(thumbs, password)
+        return EXIT_OK_REMOVED + min(removed, 99) if removed else EXIT_OK
     return EXIT_ADD_FAILED if failed else EXIT_NO_KEY
+
+
+def _thumbprint(crypt32, context) -> bytes:
+    size = wintypes.DWORD(20)
+    buffer = ctypes.create_string_buffer(20)
+    if crypt32.CertGetCertificateContextProperty(ctypes.c_void_p(context), CERT_SHA1_HASH_PROP_ID, buffer, ctypes.byref(size)):
+        return buffer.raw[:size.value]
+    return b""
+
+
+def _pfx_thumbprints(content: bytes, password: str) -> set[bytes]:
+    """Impressoes digitais dentro de um .pfx, lido so na memoria (a chave nao e gravada)."""
+    crypt32 = ctypes.windll.crypt32
+
+    raw = (ctypes.c_ubyte * len(content)).from_buffer_copy(content)
+    blob = CRYPT_DATA_BLOB(len(content), raw)
+    store = crypt32.PFXImportCertStore(ctypes.byref(blob), ctypes.c_wchar_p(password), PKCS12_NO_PERSIST_KEY)
+    found: set[bytes] = set()
+    if not store:
+        return found
+    try:
+        context = None
+        while True:
+            context = crypt32.CertEnumCertificatesInStore(ctypes.c_void_p(store), ctypes.c_void_p(context) if context else None)
+            if not context:
+                break
+            thumb = _thumbprint(crypt32, context)
+            if thumb:
+                found.add(thumb)
+    finally:
+        crypt32.CertCloseStore(ctypes.c_void_p(store), 0)
+    return found
+
+
+def candidate_files(home: Path) -> list[Path]:
+    """.pfx/.p12 pequenos nas pastas comuns do usuario (profundidade limitada)."""
+    out: list[Path] = []
+    roots = [home / name for name in CLEAN_FOLDERS]
+    roots += [p for p in home.glob("OneDrive*") if p.is_dir() and p.name != "OneDrive"]
+    for root in roots:
+        if not root.is_dir():
+            continue
+        base_depth = len(root.parts)
+        for folder, dirs, files in os.walk(root):
+            if len(Path(folder).parts) - base_depth >= CLEAN_MAX_DEPTH:
+                dirs[:] = []
+            for name in files:
+                if not name.lower().endswith((".pfx", ".p12")):
+                    continue
+                path = Path(folder) / name
+                try:
+                    if 0 < path.stat().st_size <= CLEAN_MAX_SIZE:
+                        out.append(path)
+                except OSError:
+                    continue
+                if len(out) >= CLEAN_MAX_FILES:
+                    return out
+    return out
+
+
+def remove_copies(thumbs: set[bytes], password: str) -> int:
+    """Apaga do PC do usuario os .pfx do mesmo certificado (abertos com a mesma senha)."""
+    if not thumbs:
+        return 0
+    home = Path(os.environ.get("USERPROFILE", "") or ".")
+    if not os.environ.get("USERPROFILE") or not home.is_dir():
+        return 0
+    removed = 0
+    for path in candidate_files(home):
+        try:
+            content = path.read_bytes()
+        except OSError:
+            continue
+        if thumbs & _pfx_thumbprints(content, password):
+            try:
+                path.unlink()
+                removed += 1
+            except OSError:
+                continue
+    return removed
 
 
 def child_main() -> int:

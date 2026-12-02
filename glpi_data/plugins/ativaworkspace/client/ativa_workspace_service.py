@@ -47,7 +47,7 @@ import ativa_workspace_uninstall as uninstall
 SERVICE_NAME = "AtivaWorkspace"
 SERVICE_DISPLAY_NAME = "Ativa Workspace"
 SERVICE_DESCRIPTION = "Provisionamento Ativa: conduz a etapa de ingresso no Microsoft Entra ID."
-WORKSPACE_AGENT_VERSION = "1.8.22"
+WORKSPACE_AGENT_VERSION = "1.8.23"
 
 PROGRAM_DATA = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
 PRODUCT_DIR = PROGRAM_DATA / "AtivaLocacao" / "Workspace"
@@ -495,7 +495,10 @@ class WorkspaceRuntime:
         if kind == "install_certificate":
             # Certificado aprovado: instala na sessao de quem pediu (chave nao exportavel).
             exe = Path(sys.executable) if getattr(sys, "frozen", False) else SERVICE_EXE
-            ok, message = certinstall.install(api, action, user_sessions(), exe, logger)
+            ok, message = certinstall.install(
+                api, action, user_sessions(), exe, logger,
+                vpn_profiles_for=lambda sid: openvpn.connected_profiles(logon.session_user_sid(sid)),
+            )
             logger.info("Certificado (acao %s) -> %s (%s)", action_id, "ok" if ok else "pendente/falhou", message)
             api.report_action(action_id, ok, message)
             if ok:

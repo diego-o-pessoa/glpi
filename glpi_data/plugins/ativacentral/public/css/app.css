@@ -4420,3 +4420,9 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-cert-pass { display: flex; gap: 6px; align-items: center; }
 .ac-cert-pass .ac-pnew-input { flex: 1 1 auto; }
 @media (max-width: 900px) { .ac-cert-newgrid { grid-template-columns: minmax(0, 1fr); } .ac-cert-newgrid .is-wide { grid-column: auto; } }
+
+/* Certificados: checagens da maquina de quem pediu */
+.ac-cert-checks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.ac-cert-checks span { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.ac-cert-checks .is-ok { background: rgba(47, 182, 124, .14); color: #167a4d; }
+.ac-cert-checks .is-no { background: rgba(239, 77, 90, .12); color: #b91c1c; }

@@ -25,5 +25,16 @@ class PickSessionTests(unittest.TestCase):
         self.assertIsNone(ci.pick_session([], ["diego"]))
 
 
+class VpnTests(unittest.TestCase):
+    def test_vpn_user(self) -> None:
+        self.assertEqual(ci.vpn_user("ativa-udp4-1194-diego.pessoa.ovpn"), "diegopessoa")
+        self.assertEqual(ci.vpn_user(r"C:\\x\\ativa-diego.pessoa2.ovpn"), "diegopessoa")
+
+    def test_vpn_matches(self) -> None:
+        self.assertTrue(ci.vpn_matches([], "diegopessoa", []))
+        self.assertTrue(ci.vpn_matches(["ativa-udp4-1194-diego.pessoa"], "", ["Diego Pessoa"]))
+        self.assertFalse(ci.vpn_matches(["ativa-udp4-1194-maria.silva"], "diegopessoa", ["diego.pessoa"]))
+
+
 if __name__ == "__main__":
     unittest.main()
