@@ -75,6 +75,10 @@ class CertRequests
             if (!$DB->fieldExists(self::TABLE, 'picked_at')) {
                 $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `picked_at` datetime DEFAULT NULL, ADD `last_try_at` datetime DEFAULT NULL");
             }
+            if (!$DB->fieldExists(self::TABLE, 'granted_from')) {
+                // Pedido que reaproveitou uma aprovacao anterior do mesmo certificado
+                $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `granted_from` int unsigned NOT NULL DEFAULT '0'");
+            }
             return $ok = true;
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Falha ao criar a tabela de pedidos de certificado: ' . $e->getMessage() . "\n");
@@ -216,6 +220,50 @@ class CertRequests
         return self::ensureTable() ? countElementsInTable(self::TABLE, ['status' => 'pending']) : 0;
     }
 
+    /**
+     * Permissao ja concedida: ultimo pedido aprovado pelo aprovador para este
+     * usuario e certificado. Com ela o usuario so solicita a instalacao.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function grant(int $certId, int $userId): ?array
+    {
+        global $DB;
+        if (!self::ensureTable() || $certId <= 0 || $userId <= 0) {
+            return null;
+        }
+        $row = $DB->request([
+            'FROM'  => self::TABLE,
+            'WHERE' => ['certificates_id' => $certId, 'users_id' => $userId, 'status' => 'approved', 'decided_by' => ['>', 0]],
+            'ORDER' => 'id DESC',
+            'LIMIT' => 1,
+        ])->current();
+        return $row ?: null;
+    }
+
+    /**
+     * Certificados que o usuario ja tem permissao de instalar.
+     *
+     * @return array<int, true>
+     */
+    public static function grantedCerts(int $userId): array
+    {
+        global $DB;
+        $out = [];
+        if (!self::ensureTable() || $userId <= 0) {
+            return $out;
+        }
+        foreach ($DB->request([
+            'SELECT'   => 'certificates_id',
+            'DISTINCT' => true,
+            'FROM'     => self::TABLE,
+            'WHERE'    => ['users_id' => $userId, 'status' => 'approved', 'decided_by' => ['>', 0]],
+        ]) as $r) {
+            $out[(int) $r['certificates_id']] = true;
+        }
+        return $out;
+    }
+
     /** Pedido do usuario logado. */
     public static function create(int $certId, int $userId, string $comment): string
     {
@@ -229,6 +277,10 @@ class CertRequests
         }
         if (countElementsInTable(self::TABLE, ['certificates_id' => $certId, 'users_id' => $userId, 'status' => 'pending']) > 0) {
             throw new \InvalidArgumentException('Você já pediu este certificado; aguarde a aprovação.');
+        }
+        $grant = self::grant($certId, $userId);
+        if ($grant !== null) {
+            return self::reinstall($certId, $userId, $comment, $grant);
         }
         $approver = Certificates::approverId();
         if ($approver <= 0) {
@@ -292,8 +344,66 @@ class CertRequests
             'decision_comment' => mb_substr($comment, 0, 2000),
         ], ['id' => $requestId]);
         $who = TaskApproval::userName((int) $row['users_id']);
-        $auto = $approve && self::queueInstall($row, $cert, $me);
-        if ($approve && !$auto) {
+        $auto = $approve && self::startInstall($row, $cert, $me, $comment, null);
+        self::mailRequester($cert, (int) $row['users_id'], $approve, $comment, $me, $auto);
+        if (!$approve) {
+            return 'Pedido de ' . $who . ' reprovado.';
+        }
+        return $auto ? 'Aprovado: o certificado vai ser instalado sozinho na máquina de ' . $who . '.' : 'Aprovado: o T.I. vai instalar para ' . $who . '.';
+    }
+
+    /**
+     * Ja tem permissao (aprovada antes pelo gestor): nao passa de novo pela
+     * aprovacao. O pedido nasce aprovado em nome de quem aprovou da primeira
+     * vez e o chamado tem como requerente o proprio usuario.
+     */
+    private static function reinstall(int $certId, int $userId, string $comment, array $grant): string
+    {
+        global $DB;
+        $v = self::verifyRequest($userId);
+        $approverId = (int) $grant['decided_by'];
+        $first = (int) ($grant['granted_from'] ?? 0) > 0 ? (int) $grant['granted_from'] : (int) $grant['id'];
+        $note = 'Permissão já concedida por ' . TaskApproval::userName($approverId)
+            . ($grant['decided_at'] ? ' em ' . date('d/m/Y', strtotime((string) $grant['decided_at'])) : '') . '.';
+        $DB->insert(self::TABLE, [
+            'certificates_id'  => $certId,
+            'users_id'         => $userId,
+            'computers_id'     => $v['computers_id'],
+            'windows_user'     => mb_substr($v['windows_user'], 0, 190),
+            'vpn_user'         => mb_substr($v['vpn_user'], 0, 190),
+            'request_ip'       => mb_substr($v['ip'], 0, 45),
+            'checks'           => (string) json_encode($v['checks']),
+            'comment'          => mb_substr(trim($comment), 0, 2000),
+            'status'           => 'approved',
+            'decided_by'       => $approverId,
+            'decided_at'       => date('Y-m-d H:i:s'),
+            'decision_comment' => $note,
+            'granted_from'     => $first,
+            'date_creation'    => date('Y-m-d H:i:s'),
+        ]);
+        $row = $DB->request(['FROM' => self::TABLE, 'WHERE' => ['id' => (int) $DB->insertId()], 'LIMIT' => 1])->current();
+        $cert = new Certificate();
+        if (!$row || !$cert->getFromDB($certId)) {
+            throw new \InvalidArgumentException('Não foi possível registrar o pedido.');
+        }
+        return self::startInstall($row, $cert, $userId, $note, $grant)
+            ? 'Instalação solicitada: você já tem permissão para este certificado. Ele vai ser instalado sozinho neste computador em 1 a 2 minutos (com você logado).'
+            : 'Instalação solicitada: você já tem permissão, mas não consegui confirmar que este computador é seu (' . self::checksText($v['checks']) . '); o T.I. vai instalar.';
+    }
+
+    /**
+     * Pedido aprovado: instala sozinho (chamado do Jarbas) ou abre chamado
+     * para o T.I. Sem $grant o requerente e o gestor que aprovou agora; com
+     * $grant (permissao anterior) e o proprio usuario.
+     */
+    private static function startInstall(array $row, Certificate $cert, int $by, string $comment, ?array $grant): bool
+    {
+        global $DB;
+        $approverId = $grant !== null ? (int) $grant['decided_by'] : $by;
+        $requester = $grant !== null ? (int) $row['users_id'] : $approverId;
+        $row['decision_comment'] = $comment;
+        $auto = self::queueInstall($row, $cert, $by);
+        if (!$auto) {
             // Sem como instalar sozinho: chamado para o T.I.
             $checks = json_decode((string) ($row['checks'] ?? ''), true) ?: [];
             $why = !self::checksOk($checks)
@@ -302,17 +412,13 @@ class CertRequests
             $DB->update(self::TABLE, [
                 'install_status'  => 'manual',
                 'install_message' => $why,
-                'tickets_id'      => self::openTicket($cert, (int) $row['users_id'], (string) $row['comment'], $comment, $why, $me),
-            ], ['id' => $requestId]);
-        } elseif ($auto) {
+                'tickets_id'      => self::openTicket($cert, (int) $row['users_id'], (string) $row['comment'], $comment, $why, $approverId, $requester, $grant),
+            ], ['id' => (int) $row['id']]);
+        } else {
             // Instalacao automatica: o Jarbas (robo) abre o chamado e fecha quando instalar.
-            $DB->update(self::TABLE, ['tickets_id' => self::openJarbasTicket($cert, $row, $me)], ['id' => $requestId]);
+            $DB->update(self::TABLE, ['tickets_id' => self::openJarbasTicket($cert, $row, $approverId, $requester, $grant)], ['id' => (int) $row['id']]);
         }
-        self::mailRequester($cert, (int) $row['users_id'], $approve, $comment, $me, $auto);
-        if (!$approve) {
-            return 'Pedido de ' . $who . ' reprovado.';
-        }
-        return $auto ? 'Aprovado: o certificado vai ser instalado sozinho na máquina de ' . $who . '.' : 'Aprovado: o T.I. vai instalar para ' . $who . '.';
+        return $auto;
     }
 
     /** Enfileira a instalacao automatica (Ativa Workspace). False = nao da para automatizar. */
@@ -394,7 +500,8 @@ class CertRequests
         $cert->getFromDB((int) $row['certificates_id']);
         $ticketId = (int) $row['tickets_id'];
         if ($state === 'failed' && $ticketId === 0) {
-            $fields['tickets_id'] = self::openTicket($cert, (int) $row['users_id'], (string) $row['comment'], (string) $row['decision_comment'], 'A instalação automática falhou: ' . $message, (int) $row['decided_by']);
+            $grant = (int) ($row['granted_from'] ?? 0) > 0 ? $row : null;
+            $fields['tickets_id'] = self::openTicket($cert, (int) $row['users_id'], (string) $row['comment'], (string) $row['decision_comment'], 'A instalação automática falhou: ' . $message, (int) $row['decided_by'], $grant !== null ? (int) $row['users_id'] : 0, $grant);
         }
         $DB->update(self::TABLE, $fields, ['id' => $requestId]);
         $who = TaskApproval::userName((int) $row['users_id']);
@@ -688,13 +795,16 @@ class CertRequests
      * Chamado para o T.I. instalar a mao: aberto em nome do gestor que aprovou,
      * ja com a aprovacao dele registrada no chamado.
      */
-    private static function openTicket(Certificate $cert, int $userId, string $reason, string $note, string $why = '', int $approverId = 0): int
+    private static function openTicket(Certificate $cert, int $userId, string $reason, string $note, string $why = '', int $approverId = 0, int $requester = 0, ?array $grant = null): int
     {
         $name = (string) ($cert->fields['name'] ?? 'certificado');
         $approverId = $approverId > 0 ? $approverId : (int) Session::getLoginUserID();
+        $requester = $requester > 0 ? $requester : $approverId;
         $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
         $content = '<p>Instalar o certificado digital <b>' . $e($name) . '</b> na máquina de <b>' . $e(TaskApproval::userName($userId)) . '</b>.</p>'
-            . '<p>Aprovado por ' . $e(TaskApproval::userName($approverId)) . ' em ' . date('d/m/Y H:i') . '.</p>'
+            . ($grant !== null
+                ? '<p>' . $e(TaskApproval::userName($userId)) . ' já tem permissão: ' . $e(self::grantText($grant)) . '</p>'
+                : '<p>Aprovado por ' . $e(TaskApproval::userName($approverId)) . ' em ' . date('d/m/Y H:i') . '.</p>')
             . ($reason !== '' ? '<p>Motivo do pedido: ' . $e($reason) . '</p>' : '')
             . ($note !== '' ? '<p>Observação do aprovador: ' . $e($note) . '</p>' : '')
             . ($why !== '' ? '<p><b>Por que não foi instalado sozinho:</b> ' . $e($why) . '</p>' : '');
@@ -705,12 +815,12 @@ class CertRequests
                 'content'             => $content,
                 'type'                => Ticket::DEMAND_TYPE,
                 'entities_id'         => (int) ($cert->fields['entities_id'] ?? 0),
-                '_users_id_requester' => $approverId > 0 ? $approverId : $userId,
-                'users_id_recipient'  => $approverId > 0 ? $approverId : $userId,
+                '_users_id_requester' => $requester > 0 ? $requester : $userId,
+                'users_id_recipient'  => $requester > 0 ? $requester : $userId,
             ]);
             if ($id > 0) {
                 Statuses::saveKind($id, 'service');
-                self::addApproval($id, $approverId, $note);
+                self::addApproval($id, $approverId, $grant !== null ? self::grantText($grant) : $note);
             }
             return max(0, $id);
         } catch (\Throwable $e) {
@@ -719,12 +829,31 @@ class CertRequests
         }
     }
 
-    /** Aprovacao do gestor ja feita, registrada no chamado (aparece na linha do tempo). */
+    /** "aprovado por Roberto Chieco em 10/11/2026 (chamado #123)." */
+    private static function grantText(array $grant): string
+    {
+        global $DB;
+        $first = (int) ($grant['granted_from'] ?? 0) > 0 ? (int) $grant['granted_from'] : (int) $grant['id'];
+        $orig = $DB->request(['FROM' => self::TABLE, 'WHERE' => ['id' => $first], 'LIMIT' => 1])->current() ?: $grant;
+        $date = (string) ($orig['decided_at'] ?? '');
+        return 'aprovado por ' . TaskApproval::userName((int) $orig['decided_by'])
+            . ($date !== '' ? ' em ' . date('d/m/Y', strtotime($date)) : '')
+            . ((int) ($orig['tickets_id'] ?? 0) > 0 ? ' (chamado #' . (int) $orig['tickets_id'] . ')' : '') . '.';
+    }
+
+    /**
+     * Aprovacao do gestor ja feita, registrada no chamado (card de aprovacao e
+     * linha do tempo). Se quem esta logado nao e o aprovador (permissao
+     * anterior reaproveitada), grava a resposta direto: o GLPI so deixa o
+     * proprio aprovador responder.
+     */
     private static function addApproval(int $ticketId, int $approverId, string $note): void
     {
-        if ($approverId <= 0 || (int) Session::getLoginUserID() !== $approverId) {
+        global $DB;
+        if ($approverId <= 0 || $ticketId <= 0) {
             return;
         }
+        $me = (int) Session::getLoginUserID();
         try {
             $validation = new \TicketValidation();
             $vid = (int) $validation->add([
@@ -734,7 +863,16 @@ class CertRequests
                 'comment_submission' => 'Instalação de certificado digital pedida pelo Self-Service.',
                 '_disablenotif'      => true,
             ]);
-            if ($vid > 0) {
+            if ($vid > 0 && $me !== $approverId) {
+                $now = date('Y-m-d H:i:s');
+                $DB->update('glpi_ticketvalidations', [
+                    'status'             => \CommonITILValidation::ACCEPTED,
+                    'users_id_validate'  => $approverId,
+                    'comment_validation' => ucfirst($note),
+                    'validation_date'    => $now,
+                ], ['id' => $vid]);
+                $DB->update('glpi_tickets', ['global_validation' => \CommonITILValidation::ACCEPTED], ['id' => $ticketId]);
+            } elseif ($vid > 0) {
                 $validation->update([
                     'id'                 => $vid,
                     'status'             => \CommonITILValidation::ACCEPTED,
@@ -829,15 +967,20 @@ class CertRequests
     }
 
     /** Chamado aberto pelo Jarbas quando a instalacao automatica e enfileirada. */
-    private static function openJarbasTicket(Certificate $cert, array $row, int $approverId): int
+    private static function openJarbasTicket(Certificate $cert, array $row, int $approverId, int $requester = 0, ?array $grant = null): int
     {
         $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
         $name = (string) ($cert->fields['name'] ?? 'certificado');
         $who = TaskApproval::userName((int) $row['users_id']);
         $pc = self::computerName((int) $row['computers_id']);
         $jarbas = self::jarbasId();
-        $content = '<p><b>' . $e(TaskApproval::userName($approverId)) . '</b> aprovou o certificado digital <b>' . $e($name) . '</b> para <b>' . $e($who) . '</b>'
-            . ($pc !== '' ? ' na máquina <b>' . $e($pc) . '</b>' : '') . ' em ' . date('d/m/Y H:i') . '.</p>'
+        $requester = $requester > 0 ? $requester : $approverId;
+        $content = ($grant !== null
+                ? '<p><b>' . $e($who) . '</b> solicitou a instalação do certificado digital <b>' . $e($name) . '</b>'
+                    . ($pc !== '' ? ' na máquina <b>' . $e($pc) . '</b>' : '') . ' em ' . date('d/m/Y H:i') . '.</p>'
+                    . '<p>Já tem permissão: ' . $e(self::grantText($grant)) . '</p>'
+                : '<p><b>' . $e(TaskApproval::userName($approverId)) . '</b> aprovou o certificado digital <b>' . $e($name) . '</b> para <b>' . $e($who) . '</b>'
+                    . ($pc !== '' ? ' na máquina <b>' . $e($pc) . '</b>' : '') . ' em ' . date('d/m/Y H:i') . '.</p>')
             . ((string) $row['comment'] !== '' ? '<p>Motivo do pedido: ' . $e((string) $row['comment']) . '</p>' : '')
             . '<p>O Ativa Workspace vai instalar sozinho. Este chamado é fechado automaticamente quando o certificado for instalado.</p>';
         try {
@@ -847,11 +990,14 @@ class CertRequests
                 'content'             => $content,
                 'type'                => Ticket::DEMAND_TYPE,
                 'entities_id'         => (int) ($cert->fields['entities_id'] ?? 0),
-                '_users_id_requester' => $approverId > 0 ? $approverId : $jarbas, // requerente: o gestor que aprovou
+                // requerente: o gestor que aprovou; com permissao anterior, quem pediu
+                '_users_id_requester' => $requester > 0 ? $requester : $jarbas,
                 'users_id_recipient'  => $jarbas,
             ]);
             if ($id > 0) {
                 Statuses::saveKind($id, 'service');
+                // Aprovacao antes: o GLPI mexe no status ao registrar; o Jarbas deixa "Em atendimento".
+                self::addApproval($id, $approverId, $grant !== null ? self::grantText($grant) : (string) ($row['decision_comment'] ?? ''));
                 self::jarbasOwns($id, $jarbas);
             }
             return max(0, $id);

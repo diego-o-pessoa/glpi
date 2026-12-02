@@ -37,6 +37,8 @@ if ($enabled && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 $available = $enabled ? CertRequests::available() : [];
 $mine = $enabled ? CertRequests::mine($uid) : [];
 $toDecide = $isApprover ? CertRequests::pending() : [];
+// Ja aprovados antes para o usuario: so solicita a instalacao, sem nova aprovacao
+$granted = $enabled ? CertRequests::grantedCerts($uid) : [];
 $approverName = $enabled && Certificates::approverId() > 0 ? GlpiPlugin\Ativacentral\TaskApproval::userName(Certificates::approverId()) : '';
 // Ultimo pedido do usuario por certificado (para o botao mostrar o andamento)
 $lastByCert = [];
@@ -156,6 +158,7 @@ if (isset($_GET['progress'])) {
         .req-form { display: flex; gap: 8px; }
         .req-form input[type=text] { flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid #e9ecf4; border-radius: 10px; font-size: 13.5px; outline: none; }
         .req-form input[type=text]:focus { border-color: rgba(74,108,247,.55); box-shadow: 0 0 0 4px rgba(74,108,247,.12); }
+        .req-form .granted { flex: 1 1 auto; align-self: center; color: #1f8a5b; font-size: 12.5px; font-weight: 600; }
         .btn { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 16px; border: 0; border-radius: 10px; cursor: pointer; font-size: 13.5px; font-weight: 700; white-space: nowrap; }
         .btn-primary { background: #4a6cf7; color: #fff; }
         .btn-primary:hover { background: #3c5ce8; }
@@ -269,8 +272,13 @@ if (isset($_GET['progress'])) {
                                 <form method="post" action="<?= $h($self) ?>" class="req-form">
                                     <input type="hidden" name="_glpi_csrf_token" value="<?= $h($csrf) ?>">
                                     <input type="hidden" name="certificates_id" value="<?= (int) $c['id'] ?>">
-                                    <input type="text" name="comment" maxlength="500" placeholder="Para que você precisa? (opcional)">
-                                    <button class="btn btn-primary" name="request_cert" value="1"><i class="fa-solid fa-paper-plane"></i> Pedir para instalar</button>
+                                    <?php if (isset($granted[$c['id']])): ?>
+                                        <small class="granted"><i class="fa-solid fa-circle-check"></i> Você já tem permissão: instala sem nova aprovação.</small>
+                                        <button class="btn btn-primary" name="request_cert" value="1"><i class="fa-solid fa-download"></i> Solicitar instalação</button>
+                                    <?php else: ?>
+                                        <input type="text" name="comment" maxlength="500" placeholder="Para que você precisa? (opcional)">
+                                        <button class="btn btn-primary" name="request_cert" value="1"><i class="fa-solid fa-paper-plane"></i> Pedir para instalar</button>
+                                    <?php endif; ?>
                                 </form>
                             <?php endif; ?>
                         </div>
