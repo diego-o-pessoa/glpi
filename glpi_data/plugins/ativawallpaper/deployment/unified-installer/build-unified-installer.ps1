@@ -575,7 +575,7 @@ try {
     Copy-Item -LiteralPath $CompiledUninstaller -Destination (Join-Path $OutputPath "Ativa-Unified-Agent-Uninstall-$BundleVersion.exe") -Force
 
     Write-Host "Gerando um unico instalador com GLPI Agent, Wallpaper Client, Ativa Updater, Ativa Guardian e Ativa Workspace..."
-    $WorkspaceDefines = @("/DWorkspaceConfigPath=$PreparedWorkspaceConfig", "/DWorkspacePath=$WorkspaceExe")
+    $WorkspaceDefines = @("/DWorkspaceConfigPath=$PreparedWorkspaceConfig", "/DWorkspacePath=$WorkspaceExe", "/DWorkspaceVersion=$WorkspaceVersion")
     & $Iscc `
         @WorkspaceDefines `
         "/DUninstallerPath=$CompiledUninstaller" `

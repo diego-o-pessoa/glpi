@@ -43,6 +43,9 @@
 #ifndef GuardianVersion
   #define GuardianVersion "?"
 #endif
+#ifndef WorkspaceVersion
+  #define WorkspaceVersion ""
+#endif
 
 ; SHA-1 dos executaveis do pacote, calculado no build. Na maquina, o arquivo
 ; instalado so e regravado (e o servico dele so e parado) quando e diferente:
@@ -106,6 +109,9 @@ Source: "{#WorkspaceConfigPath}"; DestDir: "{tmp}"; DestName: "ativaworkspace-se
 #ifdef WorkspacePath
 ; Servico Ativa Workspace, proprio (independente do Updater). Mora em ProgramData.
 Source: "{#WorkspacePath}"; DestDir: "{commonappdata}\AtivaLocacao\Workspace"; DestName: "AtivaWorkspace.exe"; Flags: ignoreversion; Check: FileDiffers('{commonappdata}\AtivaLocacao\Workspace\AtivaWorkspace.exe', '{#WorkspaceSha1}')
+; Copia reserva: se depois do [Files] o exe instalado nao for a versao do pacote
+; (visto em campo: arquivo "instalado" seguia respondendo 1.8.17), regrava.
+Source: "{#WorkspacePath}"; DestName: "AtivaWorkspacePacote.exe"; Flags: dontcopy
 #endif
 #ifdef UninstallerPath
 ; Desinstalador (AtivaUninstaller.iss), registrado em Aplicativos do Windows.
@@ -771,6 +777,55 @@ end;
 { Grava a config e registra o servico Ativa Workspace. So roda quando o exe foi
   incluido no pacote (build com -WorkspaceConfig). O proprio exe valida a config,
   restringe a pasta e registra/inicia o servico (start= auto -> sobe no boot). }
+{ Versao que o exe instalado responde (--version); vazio se nao rodou. }
+function WorkspaceExeVersion(const Exe: String): String;
+var
+  OutFile: String;
+  Text: AnsiString;
+  ResultCode: Integer;
+begin
+  Result := '';
+  OutFile := ExpandConstant('{tmp}\workspace-versao.txt');
+  DeleteFile(OutFile);
+  if Exec(ExpandConstant('{cmd}'), '/C ""' + Exe + '" --version > "' + OutFile + '" 2>&1"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
+    and LoadStringFromFile(OutFile, Text) then
+    Result := Trim(String(Text));
+end;
+
+{ Confere se o AtivaWorkspace.exe instalado e a versao do pacote. Se nao for,
+  regrava a partir da copia reserva e confere de novo; se ainda assim nao bater,
+  falha com os SHA1 no log (o Updater mostra o erro no painel em vez de "Atualizado"). }
+procedure VerifyWorkspaceExe(const Exe: String);
+var
+  Got, PkgCopy: String;
+begin
+#ifndef WorkspacePath
+  exit;
+#else
+  if '{#WorkspaceVersion}' = '' then
+    exit;
+  Got := WorkspaceExeVersion(Exe);
+  Log('Ativa Workspace instalado responde "' + Got + '" (pacote: {#WorkspaceVersion}; SHA1 instalado ' + GetSHA1OfFile(Exe) + ', pacote {#WorkspaceSha1}).');
+  if Got = '{#WorkspaceVersion}' then
+    exit;
+  Log('Versao do Ativa Workspace diferente do pacote: regravando o executavel.');
+  StopWorkspaceService();
+  ExtractTemporaryFile('AtivaWorkspacePacote.exe');
+  PkgCopy := ExpandConstant('{tmp}\AtivaWorkspacePacote.exe');
+  DeleteFile(Exe + '.old');
+  if FileExists(Exe) and not RenameFile(Exe, Exe + '.old') then
+    DeleteFile(Exe);
+  if not FileCopy(PkgCopy, Exe, False) then
+    RaiseException('Nao foi possivel regravar ' + Exe + ' (acesso negado ou arquivo bloqueado pelo antivirus).');
+  DeleteFile(Exe + '.old');
+  Got := WorkspaceExeVersion(Exe);
+  Log('Depois de regravar, o Ativa Workspace responde "' + Got + '" (SHA1 ' + GetSHA1OfFile(Exe) + ').');
+  if Got <> '{#WorkspaceVersion}' then
+    RaiseException('O Ativa Workspace instalado responde a versao "' + Got + '", mas o pacote traz {#WorkspaceVersion}. ' +
+      'Algum programa (antivirus?) devolveu o arquivo antigo: veja o log do instalador.');
+#endif
+end;
+
 procedure InstallWorkspace();
 var
   Exe, ConfigSrc: String;
@@ -783,6 +838,7 @@ begin
     RaiseException('Ativa Workspace nao foi incluido no instalador: ' + Exe);
   if not FileExists(ConfigSrc) then
     RaiseException('Configuracao do Ativa Workspace ausente no instalador: ' + ConfigSrc);
+  VerifyWorkspaceExe(Exe);
   RunRequired('Configurando o Ativa Workspace...', Exe, '--configure "' + ConfigSrc + '"');
   RunRequired('Registrando o servico Ativa Workspace...', Exe, '--install-service');
   Log('Servico Ativa Workspace instalado.');
