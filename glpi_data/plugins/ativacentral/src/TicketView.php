@@ -49,6 +49,21 @@ final class TicketView
         return trim((string) preg_replace('/\s+-\s+Ativa\s+Loca\S*o\b/iu', '', $name));
     }
 
+    /** Foto do usuario (miniatura do GLPI) ou vazio, para os avatares da tela. */
+    public static function avatar(int $userId): string
+    {
+        static $cache = [];
+        if ($userId <= 0) {
+            return '';
+        }
+        if (!array_key_exists($userId, $cache)) {
+            $u = new User();
+            $pic = $u->getFromDB($userId) ? (string) ($u->fields['picture'] ?? '') : '';
+            $cache[$userId] = $pic !== '' ? (string) User::getThumbnailURLForPicture($pic) : '';
+        }
+        return $cache[$userId];
+    }
+
     private static function initials(string $name): string
     {
         $parts = preg_split('/\s+/u', trim($name)) ?: ['?'];
@@ -99,7 +114,7 @@ final class TicketView
         // Atores
         $actors = [1 => [], 2 => [], 3 => []];
         foreach ($DB->request(['FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $id]]) as $a) {
-            $actors[(int) $a['type']][] = ['link_id' => (int) $a['id'], 'id' => (int) $a['users_id'], 'name' => self::cleanName((string) getUserName((int) $a['users_id']))];
+            $actors[(int) $a['type']][] = ['link_id' => (int) $a['id'], 'id' => (int) $a['users_id'], 'name' => self::cleanName((string) getUserName((int) $a['users_id'])), 'avatar' => self::avatar((int) $a['users_id'])];
         }
         $groupsAssigned = [];
         foreach ($DB->request(['SELECT' => ['g.name'], 'FROM' => 'glpi_groups_tickets AS gt', 'INNER JOIN' => ['glpi_groups AS g' => ['ON' => ['gt' => 'groups_id', 'g' => 'id']]], 'WHERE' => ['gt.tickets_id' => $id, 'gt.type' => 2]]) as $g) {
@@ -132,6 +147,7 @@ final class TicketView
                 $requester = [
                     'name'     => $name,
                     'initials' => self::initials($name),
+                    'avatar'   => self::avatar((int) $requesterIds[0]),
                     'email'    => \UserEmail::getDefaultForUser($requesterIds[0]),
                     'phone'    => (string) ($u->fields['phone'] ?: $u->fields['mobile']),
                     'dept'     => (string) ($dept['name'] ?? ''),
@@ -355,6 +371,7 @@ final class TicketView
             $out[] = $it + [
                 'author'    => $names[$uid],
                 'initials'  => self::initials($names[$uid]),
+                'avatar'    => self::avatar($uid),
                 'side'      => $isRequester ? 'user' : 'staff',
                 'html'      => $it['type'] === 'Event' ? htmlspecialchars($content) : ($content !== '' ? RichText::getEnhancedHtml($content) : ''),
                 'date'      => Html::convDateTime($it['date_raw']),

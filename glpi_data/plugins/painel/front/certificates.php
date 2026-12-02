@@ -60,7 +60,8 @@ $progress = static function (?array $p) use ($h): string {
 };
 // Selo + andamento de um pedido; trocado ao vivo pelo JSON (?progress=1)
 $block = static function (array $r) use ($h, $progress): string {
-    $isLive = !empty($r['progress']['live']);
+    // Pendente tambem: quando o gestor aprova, as etapas aparecem sozinhas.
+    $isLive = !empty($r['progress']['live']) || $r['status'] === 'pending';
     $out = '<div class="req-live" data-req="' . (int) $r['id'] . '" data-live="' . ($isLive ? 1 : 0) . '">'
         . '<span class="pill is-' . $h($r['state_tone']) . '">' . $h($r['state_label']) . '</span>';
     if (!empty($r['progress']) && ($r['install_status'] ?? '') !== 'installed') {
@@ -258,7 +259,8 @@ if (isset($_GET['progress'])) {
                                 <span class="pill is-<?= $h($c['status']['tone']) ?>"><?= $h($c['status']['label']) ?></span>
                             </div>
                             <?php if ($last !== null && $last['status'] === 'pending'): ?>
-                                <div class="cert-state"><span><i class="fa-regular fa-clock"></i> Pedido enviado em <?= $h($last['date']) ?></span><span class="pill is-purple">Aguardando aprovação</span></div>
+                                <div class="cert-state"><span><i class="fa-regular fa-clock"></i> Pedido enviado em <?= $h($last['date']) ?></span></div>
+                                <?= $block($last) ?>
                             <?php else: ?>
                                 <?php if ($last !== null && $last['status'] === 'approved'): ?>
                                     <div class="cert-state"><span>Aprovado em <?= $h($last['decided_at']) ?><?= $last['computer'] !== '' ? ' · ' . $h($last['computer']) : '' ?></span></div>

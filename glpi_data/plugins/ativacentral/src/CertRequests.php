@@ -630,7 +630,7 @@ class CertRequests
                 } else {
                     // O agente confere a fila a cada ~5 min (junto com o inventario).
                     // O Guardian (a cada minuto) avisa o Workspace que ha certificado na fila.
-                    $hint = 'Deve começar em até 1 minuto.';
+                    $hint = 'Deve começar em 1 a 2 minutos.';
                     $tone = 'blue';
                 }
                 break;

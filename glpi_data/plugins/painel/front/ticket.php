@@ -246,6 +246,13 @@ foreach ($timeline as &$item) {
     $item['author'] = $users_cache[$author_id]['name'];
     $ini = preg_split('/\s+/u', trim($item['author'])) ?: ['?'];
     $item['initials'] = mb_strtoupper(mb_substr($ini[0], 0, 1) . (count($ini) > 1 ? mb_substr((string) end($ini), 0, 1) : ''));
+    // Foto do autor (miniatura do GLPI), se tiver
+    if (!isset($users_cache[$author_id]['photo'])) {
+        $pu = new User();
+        $pp = $author_id > 0 && $pu->getFromDB($author_id) ? (string) ($pu->fields['picture'] ?? '') : '';
+        $users_cache[$author_id]['photo'] = $pp !== '' ? (string) User::getThumbnailURLForPicture($pp) : '';
+    }
+    $item['photo'] = $users_cache[$author_id]['photo'];
     $item['cargo'] = $users_cache[$author_id]['cargo'];
     $item['setor'] = $users_cache[$author_id]['setor'];
     $item['filial'] = $users_cache[$author_id]['filial'];
@@ -585,7 +592,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
                 <div class="msg-event"><i class="fa-solid fa-circle-info"></i> <span><?=htmlspecialchars($item['content'])?></span> <small title="<?=date('d/m/Y H:i', $ts)?>"><?=$when?></small></div>
             <?php continue; endif; ?>
                 <div class="msg <?= $item['is_requester'] ? '' : 'is-staff' ?>">
-                    <div class="msg-avatar"><?=htmlspecialchars($item['initials'])?></div>
+                    <div class="msg-avatar"<?= $item['photo'] !== '' ? ' style="background: center / cover no-repeat url(\'' . htmlspecialchars($item['photo']) . '\'); color: transparent;"' : '' ?>><?=htmlspecialchars($item['initials'])?></div>
                     <div class="msg-main">
                         <div class="msg-head">
                             <div class="msg-author">

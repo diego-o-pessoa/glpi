@@ -23,7 +23,7 @@ $html = [];
 $live = false;
 foreach (CertRequests::forCertificate($id) as $r) {
     $html[$r['id']] = TemplateRenderer::getInstance()->render('@ativacentral/_cert_req_status.html.twig', ['r' => $r]);
-    $live = $live || !empty($r['progress']['live']);
+    $live = $live || !empty($r['progress']['live']) || $r['status'] === 'pending';
 }
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
