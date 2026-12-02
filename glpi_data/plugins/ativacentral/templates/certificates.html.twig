@@ -12,7 +12,7 @@
     <div class="ac-sup-kpis ac-cert-kpis">
         <button type="button" class="ac-panel ac-sup-kpi" data-quick="">
             <span class="ac-sup-kpi-icon is-blue"><i class="ti ti-certificate"></i></span>
-            <div><b>{{ kpis.total }}</b><small>certificados</small></div>
+            <div><b id="ac-cert-kpi">{{ kpis.total }}</b><small>certificados</small></div>
         </button>
         <button type="button" class="ac-panel ac-sup-kpi" data-quick="valid">
             <span class="ac-sup-kpi-icon is-green"><i class="ti ti-circle-check"></i></span>
@@ -29,11 +29,12 @@
     </div>
 
     {# --- Aguardando aprovacao --- #}
-    {% if pending is not empty %}
+    {# So o aprovador ve os pedidos de aprovacao #}
+    {% if can_decide and pending is not empty %}
         <section class="ac-imp-box is-pending">
             <div class="ac-imp-boxhead">
                 <span class="ac-imp-boxic"><i class="ti ti-exclamation-mark"></i></span>
-                <div><b>Aguardando aprovação</b><small>{{ can_decide ? 'Certificados que pediram a sua aprovação.' : 'Certificados aguardando a aprovação de ' ~ (approver_name ?: 'o aprovador') ~ '.' }}</small></div>
+                <div><b>Aguardando aprovação</b><small>Certificados que pediram a sua aprovação.</small></div>
                 <span class="ac-imp-count">{{ pending|length }} {{ pending|length == 1 ? 'pendente' : 'pendentes' }}</span>
             </div>
             <div class="ac-imp-scroll">
@@ -89,7 +90,7 @@
                 <table class="ac-imp-table is-compact" id="ac-cert-table">
                     <thead><tr>
                         <th>Emitido para</th><th>Emitido por</th><th>Tipo</th><th>Status</th><th>Válido a partir de</th><th>Válido até</th>
-                        <th>Usuários</th><th class="num">Máquinas</th><th>Aprovação</th><th class="act"></th>
+                        <th class="num">Usuários</th><th class="num">Máquinas</th><th>Aprovação</th><th class="act"></th>
                     </tr></thead>
                     <tbody>
                         {% for it in items %}
@@ -101,9 +102,7 @@
                                 <td><span class="ac-tk-sit is-{{ it.status.tone == 'red' ? 'pink' : it.status.tone }}">{{ it.status.label }}</span></td>
                                 <td>{{ it.valid_from }}</td>
                                 <td>{{ it.valid_to }}</td>
-                                <td class="ac-cert-users" title="{{ it.users|join(', ') }}">
-                                    {% if it.users is empty %}—{% else %}{{ it.users|slice(0, 2)|join(', ') }}{% if it.users_count > 2 %} <em>+{{ it.users_count - 2 }}</em>{% endif %}{% endif %}
-                                </td>
+                                <td class="num">{{ it.users_count }}</td>
                                 <td class="num">{{ it.computers }}</td>
                                 <td>{% if it.approval %}<span class="ac-tk-sit is-{{ it.approval_tone == 'red' ? 'pink' : it.approval_tone }}">{{ it.approval_label }}</span>{% else %}<span class="ac-cert-muted">—</span>{% endif %}</td>
                                 <td class="act"><a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver"><i class="ti ti-eye"></i></a></td>
@@ -116,7 +115,7 @@
         {% endif %}
         {# Diagnostico do agente: ajuda a saber por que nao apareceu nada #}
         <div class="ac-cert-agent">
-            <span><i class="ti ti-device-desktop-analytics"></i> <b>{{ agent.machines }}</b> máquinas com inventário · <b>{{ agent.with_certs }}</b> já com o agente novo · <b>{{ agent.found }}</b> certificados lidos (antes do filtro)</span>
+            <span><i class="ti ti-device-desktop-analytics"></i> <b>{{ agent.machines }}</b> máquinas com inventário · <b>{{ agent.with_certs }}</b> já com o agente novo · <b>{{ agent.found }}</b> certificados lidos (já filtrados)</span>
             <form method="post" action="{{ action }}">
                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                 <button class="ac-imp-btn is-sm" name="resync" value="1" title="Lê de novo os inventários já recebidos"><i class="ti ti-refresh"></i> Ler os inventários de novo</button>
@@ -163,6 +162,9 @@
             });
             if (none) { none.hidden = shown > 0 || !rows.length; }
             if (total) { total.textContent = shown; }
+            // Card do topo mostra quantos estao na lista com os filtros
+            var kpi = document.getElementById('ac-cert-kpi');
+            if (kpi && rows.length) { kpi.textContent = shown; }
         }
         selects.forEach(function (s) { s.addEventListener('change', apply); });
         if (q) { q.addEventListener('input', apply); }

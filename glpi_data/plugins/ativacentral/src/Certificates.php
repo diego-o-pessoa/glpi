@@ -119,7 +119,27 @@ final class Certificates
             (string) ($cert['issuer'] ?? ''), (string) ($cert['issuer_org'] ?? ''),
             (string) ($cert['subject'] ?? ''), (string) ($cert['subject_org'] ?? ''),
         ]);
-        return preg_match(self::EXCLUDE, $text) === 1;
+        if (preg_match(self::EXCLUDE, $text) === 1) {
+            return true;
+        }
+        // Nome que e so um codigo (GUID "82c446a6-41db-..." ou hexa longo): certificado de sistema.
+        $subject = trim((string) ($cert['subject'] ?? ''));
+        return preg_match('/^\{?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\}?$/i', $subject) === 1
+            || preg_match('/^[0-9a-f]{16,}$/i', $subject) === 1;
+    }
+
+    /** Nome da pessoa como no Ativa Remote: Ativa Rede (manual/VPN), depois o usuario do GLPI, depois a conta. */
+    private static function personName(int $computersId, string $computer, string $account, int $userId): string
+    {
+        $login = (string) preg_replace('/^.*\\\\/', '', $account);
+        if (class_exists(\GlpiPlugin\Ativarede\PersonName::class)) {
+            $name = trim(\GlpiPlugin\Ativarede\PersonName::forComputer($computersId, $computer, $login));
+            if ($name !== '' && !\GlpiPlugin\Ativarede\PersonName::isGeneric($name)) {
+                return $name;
+            }
+        }
+        $name = $userId > 0 ? TaskApproval::userName($userId) : '';
+        return $name !== '' ? $name : $login;
     }
 
     /** Tipo pelo conteudo: e-CNPJ/e-CPF (ICP-Brasil), autoassinado ou outro; A1 = tem chave instalada. */
@@ -222,7 +242,9 @@ final class Certificates
                 continue;
             }
             $out['with_certs']++;
-            $out['found'] += is_array($data['certificates']) ? count($data['certificates']) : 0;
+            foreach ((array) $data['certificates'] as $c) {
+                $out['found'] += is_array($c) && !self::excluded($c) ? 1 : 0;
+            }
             foreach ((array) ($data['certificates_errors'] ?? []) as $err) {
                 $out['errors'][] = $row['hostname'] . ': ' . mb_substr((string) $err, 0, 160);
             }
@@ -564,7 +586,7 @@ final class Certificates
         $me = (int) Session::getLoginUserID();
         $rows = [];
         foreach ($DB->request([
-            'SELECT'    => ['c.id', 'c.name', 'c.serial', 'c.date_expiration', 'm.name AS manufacturer', 'ct.name AS type', 'i.issuer', 'i.valid_from', 'i.valid_to', 'i.approval', 'i.approval_requested_at', 'i.approval_requested_by', 'i.last_seen'],
+            'SELECT'    => ['c.id', 'c.name', 'c.serial', 'c.date_expiration', 'm.name AS manufacturer', 'ct.name AS type', 'i.issuer', 'i.issuer_org', 'i.subject_org', 'i.valid_from', 'i.valid_to', 'i.approval', 'i.approval_requested_at', 'i.approval_requested_by', 'i.last_seen'],
             'FROM'      => 'glpi_certificates AS c',
             'LEFT JOIN' => [
                 self::INFO . ' AS i' => ['ON' => ['i' => 'certificates_id', 'c' => 'id']],
@@ -574,15 +596,24 @@ final class Certificates
             'WHERE'     => ['c.is_deleted' => 0, 'c.is_template' => 0] + getEntitiesRestrictCriteria('c', '', '', true),
             'ORDER'     => ['c.date_expiration ASC', 'c.name ASC'],
         ]) as $r) {
+            // Os que o filtro exclui nao aparecem nem contam (mesmo antes de limpar).
+            if ($r['issuer'] !== null && self::excluded(['subject' => $r['name'], 'issuer' => $r['issuer'], 'issuer_org' => $r['issuer_org'], 'subject_org' => $r['subject_org']])) {
+                continue;
+            }
             $rows[(int) $r['id']] = $r;
         }
         $users = [];
         $computers = [];
         if ($rows !== [] && $DB->tableExists(self::INSTALLS)) {
-            foreach ($DB->request(['SELECT' => ['certificates_id', 'computers_id', 'users_id', 'account'], 'FROM' => self::INSTALLS, 'WHERE' => ['certificates_id' => array_keys($rows)]]) as $x) {
+            foreach ($DB->request([
+                'SELECT'    => ['x.certificates_id', 'x.computers_id', 'x.users_id', 'x.account', 'pc.name AS computer'],
+                'FROM'      => self::INSTALLS . ' AS x',
+                'LEFT JOIN' => ['glpi_computers AS pc' => ['ON' => ['pc' => 'id', 'x' => 'computers_id']]],
+                'WHERE'     => ['x.certificates_id' => array_keys($rows)],
+            ]) as $x) {
                 $cid = (int) $x['certificates_id'];
                 $computers[$cid][(int) $x['computers_id']] = true;
-                $who = (int) $x['users_id'] > 0 ? TaskApproval::userName((int) $x['users_id']) : (string) preg_replace('/^.*\\\\/', '', (string) $x['account']);
+                $who = self::personName((int) $x['computers_id'], (string) ($x['computer'] ?? ''), (string) $x['account'], (int) $x['users_id']);
                 if ($who !== '') {
                     $users[$cid][$who] = true;
                 }
@@ -625,6 +656,15 @@ final class Certificates
                 ];
             }
         }
+        // Vigentes em cima (o que vence antes primeiro), vencidos embaixo (o mais recente primeiro).
+        usort($items, static function (array $a, array $b): int {
+            $ea = $a['status']['key'] === 'expired';
+            $eb = $b['status']['key'] === 'expired';
+            if ($ea !== $eb) {
+                return $ea ? 1 : -1;
+            }
+            return $ea ? strcmp($b['valid_raw'], $a['valid_raw']) : strcmp($a['valid_raw'], $b['valid_raw']);
+        });
         $approver = self::approverId();
         return [
             'items'         => $items,
@@ -662,7 +702,7 @@ final class Certificates
                 'ORDER'     => ['pc.name', 'x.account'],
             ]) as $x) {
                 $uid = (int) $x['users_id'];
-                $name = $uid > 0 ? TaskApproval::userName($uid) : '';
+                $name = self::personName((int) $x['computers_id'], (string) ($x['computer'] ?? ''), (string) $x['account'], $uid);
                 $installs[] = [
                     'name'      => $name !== '' ? $name : ((string) $x['account'] !== '' ? (string) preg_replace('/^.*\\\\/', '', (string) $x['account']) : 'Repositório da máquina'),
                     'initials'  => self::initials($name !== '' ? $name : (string) $x['account']),
