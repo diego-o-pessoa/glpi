@@ -29,36 +29,32 @@
     </div>
 
     {# --- Aguardando aprovacao --- #}
-    {# So o aprovador ve os pedidos de aprovacao #}
+    {# Pedidos de instalacao feitos pelos usuarios: so o aprovador ve #}
     {% if can_decide and pending is not empty %}
         <section class="ac-imp-box is-pending">
             <div class="ac-imp-boxhead">
                 <span class="ac-imp-boxic"><i class="ti ti-exclamation-mark"></i></span>
-                <div><b>Aguardando aprovação</b><small>Certificados que pediram a sua aprovação.</small></div>
+                <div><b>Pedidos de instalação</b><small>Usuários pedindo para instalar um certificado na máquina. Aprovado, abre um chamado para o T.I. instalar.</small></div>
                 <span class="ac-imp-count">{{ pending|length }} {{ pending|length == 1 ? 'pendente' : 'pendentes' }}</span>
             </div>
             <div class="ac-imp-scroll">
                 <table class="ac-imp-table">
-                    <thead><tr><th>Emitido para</th><th>Emitido por</th><th>Tipo</th><th>Status</th><th>Válido até</th><th>Pedido por</th><th class="act">Ações</th></tr></thead>
+                    <thead><tr><th>Pedido por</th><th>Certificado</th><th>Motivo</th><th>Pedido em</th><th class="act">Decisão</th></tr></thead>
                     <tbody>
-                        {% for it in pending %}
+                        {% for r in pending %}
                             <tr>
-                                <td class="subject"><a class="ac-imp-id" href="{{ it.url }}">{{ it.name }}</a></td>
-                                <td>{{ it.issuer ?: '—' }}</td>
-                                <td>{{ it.type ?: '—' }}</td>
-                                <td><span class="ac-tk-sit is-{{ it.status.tone == 'red' ? 'pink' : it.status.tone }}">{{ it.status.label }}</span></td>
-                                <td>{{ it.valid_to }}</td>
-                                <td>{{ it.requested_by ?: '—' }}<br><small class="ac-cert-muted">{{ it.requested_at }}</small></td>
+                                <td><div class="ac-cert-uname"><span class="ac-ptask-av">{{ r.initials }}</span><div><b>{{ r.user }}</b>{% if r.sector %}<br><small class="ac-cert-muted">{{ r.sector }}</small>{% endif %}</div></div></td>
+                                <td class="subject"><a class="ac-imp-id" href="{{ r.cert_url }}">{{ r.holder }}</a>{% if r.doc %}<br><small class="ac-cert-muted">{{ r.doc }}</small>{% endif %}</td>
+                                <td>{{ r.comment ?: '—' }}</td>
+                                <td>{{ r.date }}</td>
                                 <td class="act">
-                                    <a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver o certificado"><i class="ti ti-eye"></i> Ver</a>
-                                    {% if can_decide %}
-                                        <form method="post" action="{{ action }}" class="ac-cert-inline">
-                                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                                            <input type="hidden" name="id" value="{{ it.id }}">
-                                            <button class="ac-imp-btn is-sm is-ok" name="cert_action" value="approve" title="Aprovar"><i class="ti ti-check"></i> Aprovar</button>
-                                        </form>
-                                        <a class="ac-imp-btn is-sm is-no" href="{{ it.url }}#reprovar" title="Reprovar (pede o motivo)"><i class="ti ti-x"></i> Reprovar</a>
-                                    {% endif %}
+                                    <form method="post" action="{{ action }}" class="ac-cert-reqform">
+                                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                        <input type="hidden" name="request_id" value="{{ r.id }}">
+                                        <input type="text" name="comment" class="ac-pnew-input" placeholder="Observação (obrigatória para reprovar)" maxlength="500">
+                                        <button class="ac-imp-btn is-sm is-ok" name="cert_action" value="approve"><i class="ti ti-check"></i> Aprovar</button>
+                                        <button class="ac-imp-btn is-sm is-no" name="cert_action" value="refuse"><i class="ti ti-x"></i> Reprovar</button>
+                                    </form>
                                 </td>
                             </tr>
                         {% endfor %}
@@ -72,13 +68,12 @@
     <section class="ac-imp-box">
         <div class="ac-imp-boxhead">
             <span class="ac-imp-boxic"><i class="ti ti-certificate"></i></span>
-            <div><b>Todos os certificados</b><small>Aprovador: <b>{{ approver_name ?: 'não definido' }}</b>. Clique na linha para ver os dados e quem tem instalado.</small></div>
+            <div><b>Todos os certificados</b><small>Aprovador dos pedidos: <b>{{ approver_name ?: 'não definido' }}</b>. Clique na linha para ver os dados e quem tem instalado.</small></div>
             <span class="ac-imp-count" id="ac-cert-total">{{ items|length }}</span>
         </div>
         <div class="ac-imp-filters">
             <label><span>Status</span><select data-filter="status"><option value="">Todos</option><option value="valid">Vigente</option><option value="soon">Vence em breve</option><option value="expired">Vencido</option></select></label>
             <label><span>Tipo</span><select data-filter="type"><option value="">Todos</option>{% for t in types %}<option>{{ t }}</option>{% endfor %}</select></label>
-            <label><span>Aprovação</span><select data-filter="approval"><option value="">Todas</option>{% for key, a in approvals %}<option value="{{ key ?: 'none' }}">{{ a[0] }}</option>{% endfor %}</select></label>
             <label class="ac-imp-search"><span>Buscar</span><input type="search" id="ac-cert-q" placeholder="Nome, emissor, usuário ou nº de série"></label>
             <button type="button" class="ac-imp-btn" id="ac-cert-clear"><i class="ti ti-filter-off"></i> Limpar</button>
         </div>
@@ -90,11 +85,11 @@
                 <table class="ac-imp-table is-compact" id="ac-cert-table">
                     <thead><tr>
                         <th>Emitido para</th><th>Emitido por</th><th>Tipo</th><th>Status</th><th>Válido a partir de</th><th>Válido até</th>
-                        <th class="num">Usuários</th><th class="num">Máquinas</th><th>Aprovação</th><th class="act"></th>
+                        <th class="num">Usuários</th><th class="num">Máquinas</th><th class="act"></th>
                     </tr></thead>
                     <tbody>
                         {% for it in items %}
-                            <tr data-status="{{ it.status.key }}" data-type="{{ it.type }}" data-approval="{{ it.approval ?: 'none' }}" data-url="{{ it.url }}"
+                            <tr data-status="{{ it.status.key }}" data-type="{{ it.type }}" data-url="{{ it.url }}"
                                 data-q="{{ (it.name ~ ' ' ~ it.issuer ~ ' ' ~ it.serial ~ ' ' ~ it.users|join(' '))|lower }}">
                                 <td class="subject"><a class="ac-imp-id" href="{{ it.url }}">{{ it.name }}</a></td>
                                 <td>{{ it.issuer ?: '—' }}</td>
@@ -104,7 +99,6 @@
                                 <td>{{ it.valid_to }}</td>
                                 <td class="num">{{ it.users_count }}</td>
                                 <td class="num">{{ it.computers }}</td>
-                                <td>{% if it.approval %}<span class="ac-tk-sit is-{{ it.approval_tone == 'red' ? 'pink' : it.approval_tone }}">{{ it.approval_label }}</span>{% else %}<span class="ac-cert-muted">—</span>{% endif %}</td>
                                 <td class="act"><a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver"><i class="ti ti-eye"></i></a></td>
                             </tr>
                         {% endfor %}
@@ -128,7 +122,7 @@
         <details class="ac-imp-box ac-cert-config">
             <summary class="ac-imp-boxhead">
                 <span class="ac-imp-boxic"><i class="ti ti-settings"></i></span>
-                <div><b>Quem aprova os certificados</b><small>Hoje: {{ approver_name ?: 'ninguém' }}. Só administradores mudam.</small></div>
+                <div><b>Quem aprova os pedidos de certificado</b><small>Hoje: {{ approver_name ?: 'ninguém' }}. Só administradores mudam.</small></div>
             </summary>
             <form method="post" action="{{ action }}" class="ac-cert-approver">
                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">

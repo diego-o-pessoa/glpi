@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Glpi\Application\View\TemplateRenderer;
+use GlpiPlugin\Ativacentral\CertRequests;
 use GlpiPlugin\Ativacentral\Certificates;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
@@ -28,13 +29,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             }
             Certificates::setApprover((int) ($_POST['approver'] ?? 0));
             Session::addMessageAfterRedirect(htmlescape('Aprovador de certificados salvo.'));
-        } elseif (isset($_POST['cert_action'])) {
-            // Aprovar/reprovar direto da caixa de pendentes.
-            $cert = new Certificate();
-            if (!$cert->getFromDB((int) ($_POST['id'] ?? 0))) {
-                throw new InvalidArgumentException('Certificado não encontrado.');
-            }
-            Session::addMessageAfterRedirect(htmlescape(Certificates::handle($cert, $_POST)));
+        } elseif (isset($_POST['cert_action'], $_POST['request_id'])) {
+            // Aprovar/reprovar um pedido de instalacao direto da caixa de pendentes.
+            Session::addMessageAfterRedirect(htmlescape(CertRequests::decide((int) $_POST['request_id'], $_POST['cert_action'] === 'approve', (string) ($_POST['comment'] ?? ''), (int) Session::getLoginUserID())));
         }
     } catch (InvalidArgumentException $exception) {
         Session::addMessageAfterRedirect(htmlescape($exception->getMessage()), false, ERROR);

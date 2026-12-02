@@ -551,22 +551,22 @@ final class NotificationsMenu
         return ['key' => 'improvements', 'title' => 'Melhorias aguardando o gestor', 'icon' => 'ti-bulb', 'tone' => 'purple', 'count' => count($items), 'items' => $items, 'more' => Improvements::url() . '?tab=pending'];
     }
 
-    /** Certificados aguardando a minha aprovacao (aprovador de certificados). */
+    /** Pedidos de instalacao de certificado aguardando a minha aprovacao. */
     private static function certificatesToApprove(int $me): ?array
     {
         global $DB;
-        if (!Certificates::canDecide($me) || !$DB->tableExists(Certificates::INFO)) {
+        if (!Certificates::canDecide($me) || !CertRequests::ensureTable()) {
             return null;
         }
         $items = [];
         foreach ($DB->request([
-            'SELECT'     => ['c.id', 'c.name', 'i.approval_requested_at', 'i.approval_requested_by'],
-            'FROM'       => Certificates::INFO . ' AS i',
-            'INNER JOIN' => ['glpi_certificates AS c' => ['ON' => ['i' => 'certificates_id', 'c' => 'id']]],
-            'WHERE'      => ['i.approval' => 'pending', 'c.is_deleted' => 0],
-            'ORDER'      => 'i.approval_requested_at DESC',
+            'SELECT'     => ['r.id', 'r.users_id', 'r.date_creation', 'c.name'],
+            'FROM'       => CertRequests::TABLE . ' AS r',
+            'INNER JOIN' => ['glpi_certificates AS c' => ['ON' => ['r' => 'certificates_id', 'c' => 'id']]],
+            'WHERE'      => ['r.status' => 'pending'],
+            'ORDER'      => 'r.id DESC',
         ]) as $r) {
-            $items[] = self::item('cert:' . $r['id'] . ':' . $r['approval_requested_at'], (string) $r['name'], 'Certificado · pedido por ' . TaskApproval::userName((int) $r['approval_requested_by']) . ' ' . self::ago((string) $r['approval_requested_at']), Certificates::url((int) $r['id']));
+            $items[] = self::item('certreq:' . $r['id'], CertRequests::splitName((string) $r['name'])[0], 'Pedido de certificado · ' . TaskApproval::userName((int) $r['users_id']) . ' ' . self::ago((string) $r['date_creation']), Certificates::listUrl());
         }
         return ['key' => 'certificates', 'title' => 'Certificados para aprovar', 'icon' => 'ti-certificate', 'tone' => 'purple', 'count' => count($items), 'items' => $items, 'more' => Certificates::listUrl()];
     }

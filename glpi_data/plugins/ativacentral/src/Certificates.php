@@ -14,7 +14,6 @@ use Manufacturer;
 use Session;
 use Toolbox;
 use User;
-use UserEmail;
 
 /**
  * Certificados digitais encontrados nas maquinas pelo agente Ativa Workspace.
@@ -450,7 +449,6 @@ final class Certificates
         $id = (int) $cert->getID();
         $me = (int) Session::getLoginUserID();
         $action = (string) ($post['cert_action'] ?? '');
-        $approver = self::approverId();
         switch ($action) {
             case 'save':
                 self::requireUpdate($cert);
@@ -479,32 +477,10 @@ final class Certificates
                 ]);
                 return 'Certificado salvo.';
 
-            case 'request':
-                self::requireUpdate($cert);
-                if ($approver <= 0) {
-                    throw new \InvalidArgumentException('Nenhum aprovador de certificados configurado.');
-                }
-                self::saveInfo($id, [
-                    'approval' => 'pending', 'approval_requested_by' => $me, 'approval_requested_at' => date('Y-m-d H:i:s'),
-                    'approval_by' => 0, 'approval_at' => null, 'approval_comment' => mb_substr(trim((string) ($post['comment'] ?? '')), 0, 2000),
-                ]);
-                self::notifyApprover($cert, $approver, $me, trim((string) ($post['comment'] ?? '')));
-                return 'Aprovação pedida a ' . TaskApproval::userName($approver) . '.';
-
             case 'approve':
             case 'refuse':
-                if (!self::canDecide($me)) {
-                    throw new \InvalidArgumentException('Só o aprovador de certificados pode decidir.');
-                }
-                $comment = trim((string) ($post['comment'] ?? ''));
-                if ($action === 'refuse' && mb_strlen($comment) < 3) {
-                    throw new \InvalidArgumentException('Explique o motivo da reprovação.');
-                }
-                self::saveInfo($id, [
-                    'approval' => $action === 'approve' ? 'approved' : 'refused', 'approval_by' => $me,
-                    'approval_at' => date('Y-m-d H:i:s'), 'approval_comment' => mb_substr($comment, 0, 2000),
-                ]);
-                return $action === 'approve' ? 'Certificado aprovado.' : 'Certificado reprovado.';
+                // Pedido de instalacao (CertRequests) decidido pelo aprovador.
+                return CertRequests::decide((int) ($post['request_id'] ?? 0), $action === 'approve', (string) ($post['comment'] ?? ''), $me);
         }
         throw new \InvalidArgumentException('Ação inválida.');
     }
@@ -524,38 +500,6 @@ final class Certificates
     private static function dateInput(string $value): ?string
     {
         return preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1 ? $value : null;
-    }
-
-    private static function notifyApprover(Certificate $cert, int $approver, int $by, string $comment): void
-    {
-        $email = (string) UserEmail::getDefaultForUser($approver);
-        if ($email === '') {
-            return;
-        }
-        global $CFG_GLPI;
-        $id = (int) $cert->getID();
-        $info = self::info($id);
-        $link = rtrim((string) ($CFG_GLPI['url_base'] ?? ''), '/') . '/plugins/ativacentral/front/certificate.view.php?id=' . $id;
-        $rows = [
-            'Emitido para' => (string) $cert->fields['name'],
-            'Emitido por'  => (string) $info['issuer'],
-            'Válido até'   => $cert->fields['date_expiration'] ? date('d/m/Y', strtotime((string) $cert->fields['date_expiration'])) : '—',
-            'Pedido por'   => TaskApproval::userName($by),
-        ];
-        if ($comment !== '') {
-            $rows['Observação'] = $comment;
-        }
-        $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
-        $html = Mail::layoutPublic(
-            'Certificado aguardando sua aprovação',
-            $e((string) $cert->fields['name']),
-            '<p>' . $e(TaskApproval::userName($by)) . ' pediu a sua aprovação para este certificado digital.</p>' . Mail::tablePublic(array_map($e, $rows)),
-            'Ver o certificado',
-            $e($link),
-            'Ativa Central · Certificados'
-        );
-        $text = 'Certificado aguardando sua aprovação: ' . $cert->fields['name'] . "\n" . $link;
-        Mail::queueSystemMail($email, 'Certificado aguardando aprovação: ' . $cert->fields['name'], $html, $text, 'certificate_approval');
     }
 
     // ------------------------------------------------------------------
@@ -648,13 +592,6 @@ final class Certificates
             $items[] = $item;
             $kpis['total']++;
             $kpis[$status['key']] = ($kpis[$status['key']] ?? 0) + 1;
-            if ($approval === 'pending') {
-                $kpis['pending']++;
-                $pending[] = $item + [
-                    'requested_by' => TaskApproval::userName((int) $r['approval_requested_by']),
-                    'requested_at' => $r['approval_requested_at'] ? Html::convDateTime((string) $r['approval_requested_at']) : '',
-                ];
-            }
         }
         // Vigentes em cima (o que vence antes primeiro), vencidos embaixo (o mais recente primeiro).
         usort($items, static function (array $a, array $b): int {
@@ -666,6 +603,9 @@ final class Certificates
             return $ea ? strcmp($b['valid_raw'], $a['valid_raw']) : strcmp($a['valid_raw'], $b['valid_raw']);
         });
         $approver = self::approverId();
+        // Pedidos de instalacao: so o aprovador ve.
+        $pending = self::canDecide($me) ? CertRequests::pending() : [];
+        $kpis['pending'] = count($pending);
         return [
             'items'         => $items,
             'pending'       => $pending,
@@ -779,7 +719,8 @@ final class Certificates
             'approval_comment' => (string) $info['approval_comment'],
             'approver_name' => $approver > 0 ? TaskApproval::userName($approver) : '',
             'can_update'  => $cert->can($id, UPDATE),
-            'can_decide'  => self::canDecide($me) && $approval === 'pending',
+            'can_decide'  => self::canDecide($me),
+            'requests'    => CertRequests::forCertificate($id),
             'error'       => $error,
             'back'        => self::listUrl(),
             'action'      => self::url($id, $tab),
@@ -789,7 +730,7 @@ final class Certificates
         ];
     }
 
-    private static function sector(int $userId): string
+    public static function sector(int $userId): string
     {
         global $DB;
         $row = $DB->request([

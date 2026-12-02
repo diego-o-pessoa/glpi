@@ -8,7 +8,6 @@
             <div class="ac-pview-badges">
                 <span class="ac-pview-tag is-{{ status.tone == 'red' ? 'red' : status.tone }}">{{ status.label }}</span>
                 {% if f_type %}<span class="ac-pview-tag is-state">{{ f_type }}</span>{% endif %}
-                {% if approval %}<span class="ac-pview-tag is-{{ approval_tone }}">{{ approval_label }}</span>{% endif %}
             </div>
             <h1 class="ac-title">{{ title }}</h1>
             <div class="ac-pview-meta">
@@ -94,35 +93,35 @@
                     </form>
 
                     <div class="ac-cert-side">
-                        <section class="ac-panel ac-pnew-card" id="reprovar">
-                            <h2 class="ac-pnew-title"><i class="ti ti-thumb-up"></i> Aprovação</h2>
-                            {% if approval %}
-                                <div class="ac-cert-appr is-{{ approval_tone }}"><b>{{ approval_label }}</b>
-                                    {% if approval == 'pending' %}<small>Pedida por {{ approval_requested_by }} em {{ approval_requested_at }} · aprovador: {{ approver_name ?: '—' }}</small>
-                                    {% else %}<small>{{ approval_by }} em {{ approval_at }}</small>{% endif %}
-                                    {% if approval_comment %}<em>"{{ approval_comment }}"</em>{% endif %}
+                        {# Pedidos de instalacao deste certificado (feitos pelos usuarios no Self-Service) #}
+                        <section class="ac-panel ac-pnew-card" id="pedidos">
+                            <h2 class="ac-pnew-title"><i class="ti ti-send"></i> Pedidos de instalação</h2>
+                            {% for r in requests %}
+                                <div class="ac-cert-req">
+                                    <div class="ac-cert-reqhead">
+                                        <span class="ac-ptask-av">{{ r.initials }}</span>
+                                        <div><b>{{ r.user }}</b><small>{{ r.sector ? r.sector ~ ' · ' : '' }}{{ r.date }}</small></div>
+                                        <span class="ac-tk-sit is-{{ r.state_tone == 'red' ? 'pink' : r.state_tone }}">{{ r.state_label }}</span>
+                                    </div>
+                                    {% if r.comment %}<em>"{{ r.comment }}"</em>{% endif %}
+                                    {% if r.status != 'pending' %}
+                                        <small class="ac-cert-muted">{{ r.decided_by }} em {{ r.decided_at }}{% if r.decision_comment %} · {{ r.decision_comment }}{% endif %}{% if r.tickets_id %} · chamado #{{ r.tickets_id }}{% endif %}</small>
+                                    {% elseif can_decide %}
+                                        <form method="post" action="{{ action }}" class="ac-cert-decide">
+                                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                            <input type="hidden" name="id" value="{{ id }}">
+                                            <input type="hidden" name="request_id" value="{{ r.id }}">
+                                            <input type="text" name="comment" class="ac-pnew-input" placeholder="Observação (obrigatória para reprovar)" maxlength="500">
+                                            <div class="ac-cert-btns">
+                                                <button class="ac-btn ac-impv-danger" name="cert_action" value="refuse"><i class="ti ti-thumb-down"></i> Reprovar</button>
+                                                <button class="ac-btn ac-impv-ok" name="cert_action" value="approve"><i class="ti ti-check"></i> Aprovar</button>
+                                            </div>
+                                        </form>
+                                    {% endif %}
                                 </div>
                             {% else %}
-                                <small class="ac-cert-muted">Ainda não analisado. Peça a aprovação de {{ approver_name ?: 'o aprovador' }}.</small>
-                            {% endif %}
-                            {% if can_decide %}
-                                <form method="post" action="{{ action }}" class="ac-cert-decide">
-                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                                    <input type="hidden" name="id" value="{{ id }}">
-                                    <textarea name="comment" rows="2" class="ac-pnew-input" placeholder="Observação (obrigatória para reprovar)"></textarea>
-                                    <div class="ac-cert-btns">
-                                        <button class="ac-btn ac-impv-danger" name="cert_action" value="refuse"><i class="ti ti-thumb-down"></i> Reprovar</button>
-                                        <button class="ac-btn ac-impv-ok" name="cert_action" value="approve"><i class="ti ti-check"></i> Aprovar</button>
-                                    </div>
-                                </form>
-                            {% elseif can_update and approval != 'pending' %}
-                                <form method="post" action="{{ action }}" class="ac-cert-decide">
-                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                                    <input type="hidden" name="id" value="{{ id }}">
-                                    <textarea name="comment" rows="2" class="ac-pnew-input" placeholder="Observação para o aprovador (opcional)"></textarea>
-                                    <button class="ac-btn is-primary ac-cert-full" name="cert_action" value="request"><i class="ti ti-send"></i> Pedir aprovação{{ approver_name ? ' a ' ~ approver_name : '' }}</button>
-                                </form>
-                            {% endif %}
+                                <small class="ac-cert-muted">Nenhum pedido. Os usuários pedem pelo Self-Service (Certificados) e {{ approver_name ?: 'o aprovador' }} aprova.</small>
+                            {% endfor %}
                         </section>
                         <section class="ac-panel ac-pnew-card">
                             <h2 class="ac-pnew-title"><i class="ti ti-info-circle"></i> Detalhes</h2>
