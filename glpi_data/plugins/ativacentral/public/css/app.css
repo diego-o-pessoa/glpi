@@ -4474,4 +4474,6 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-cert-live { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; }
 
 /* Foto do usuario nos avatares do chamado */
-.ac-tv-avatar.has-photo { background-size: cover; background-position: center; color: transparent; }
+/* Foto por cima das iniciais; se a imagem nao abrir, ela some e ficam as iniciais */
+.ac-tv-avatar { position: relative; overflow: hidden; }
+.ac-tv-avatar > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; background: #fff; }

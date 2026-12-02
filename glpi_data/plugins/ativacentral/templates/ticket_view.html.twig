@@ -79,7 +79,7 @@
                         </div>
                     {% else %}
                         <div class="ac-tv-msg is-{{ m.side }} {{ m.private|default(false) ? 'is-private' : '' }} {{ m.type == 'ITILSolution' ? 'is-solution' : '' }} {{ m.type == 'TicketTask' ? 'is-task' : '' }}">
-                            {% if m.avatar %}<span class="ac-tv-avatar has-photo" style="background-image: url('{{ m.avatar }}')"></span>{% else %}<span class="ac-tv-avatar">{{ m.initials }}</span>{% endif %}
+                            <span class="ac-tv-avatar">{{ m.initials }}{% if m.avatar %}<img src="{{ m.avatar }}" alt="" onerror="this.remove()">{% endif %}</span>
                             <div class="ac-tv-bubble">
                                 <div class="ac-tv-bubble-head">
                                     <b>{{ m.author }}</b>
@@ -194,7 +194,7 @@
                 </div>
                 {% for a in assigned %}
                     <div class="ac-tv-chip">
-                        {% if a.avatar %}<span class="ac-tv-avatar has-photo" style="background-image: url('{{ a.avatar }}')"></span>{% else %}<span class="ac-tv-avatar">{{ a.name|slice(0, 1)|upper }}</span>{% endif %}<b>{{ a.name }}</b>
+                        <span class="ac-tv-avatar">{{ a.name|slice(0, 1)|upper }}{% if a.avatar %}<img src="{{ a.avatar }}" alt="" onerror="this.remove()">{% endif %}</span><b>{{ a.name }}</b>
                         {% if can_update %}
                             <form method="post" action="{{ action }}">
                                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
@@ -282,7 +282,7 @@
                 <section class="ac-panel ac-tv-card">
                     <h3><i class="ti ti-user"></i> Requerente</h3>
                     <div class="ac-tv-person">
-                        {% if requester.avatar %}<span class="ac-tv-avatar is-user has-photo" style="background-image: url('{{ requester.avatar }}')"></span>{% else %}<span class="ac-tv-avatar is-user">{{ requester.initials }}</span>{% endif %}
+                        <span class="ac-tv-avatar is-user">{{ requester.initials }}{% if requester.avatar %}<img src="{{ requester.avatar }}" alt="" onerror="this.remove()">{% endif %}</span>
                         <div><b>{{ requester.name }}</b></div>
                     </div>
                     <ul class="ac-tv-hfacts">
