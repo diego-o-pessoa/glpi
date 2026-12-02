@@ -47,7 +47,7 @@ import ativa_workspace_uninstall as uninstall
 SERVICE_NAME = "AtivaWorkspace"
 SERVICE_DISPLAY_NAME = "Ativa Workspace"
 SERVICE_DESCRIPTION = "Provisionamento Ativa: conduz a etapa de ingresso no Microsoft Entra ID."
-WORKSPACE_AGENT_VERSION = "1.8.25"
+WORKSPACE_AGENT_VERSION = "1.8.26"
 
 PROGRAM_DATA = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
 PRODUCT_DIR = PROGRAM_DATA / "AtivaLocacao" / "Workspace"
@@ -1262,6 +1262,43 @@ def service_state() -> int:
     return int(match.group(1)) if completed.returncode == 0 and match else 0
 
 
+def service_pid() -> int:
+    """PID do processo do servico (sc queryex); 0 se parado ou sem leitura."""
+    import subprocess
+    try:
+        completed = subprocess.run(
+            ["sc.exe", "queryex", SERVICE_NAME], capture_output=True, text=True, timeout=15,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    match = re.search(r"PID\s*:\s*(\d+)", completed.stdout or "", re.IGNORECASE)
+    return int(match.group(1)) if match else 0
+
+
+def stop_service_hard(logger: logging.Logger, wait: int = 30) -> None:
+    """
+    Para o servico; se ele nao parar no prazo (no meio de um ciclo longo),
+    encerra o processo. Sem isso o "sc start" seguinte volta 1056 (ja rodando)
+    e a versao ANTIGA continua na memoria ate reiniciar o PC.
+    """
+    import subprocess
+    run_sc("stop", SERVICE_NAME)
+    deadline = time.time() + wait
+    while time.time() < deadline and service_state() not in (SERVICE_STATE_STOPPED, 0):
+        time.sleep(1)
+    if service_state() in (SERVICE_STATE_STOPPED, 0):
+        return
+    pid = service_pid()
+    if pid > 0 and pid != os.getpid():
+        logger.warning("Servico %s nao parou em %s s; encerrando o processo %s.", SERVICE_NAME, wait, pid)
+        subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, timeout=30,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        deadline = time.time() + 15
+        while time.time() < deadline and service_state() not in (SERVICE_STATE_STOPPED, 0):
+            time.sleep(1)
+
+
 def service_is_running() -> bool:
     return service_state() == SERVICE_STATE_RUNNING
 
@@ -1335,11 +1372,9 @@ def install_service(logger: logging.Logger) -> int:
 
     exists = run_sc("query", SERVICE_NAME) == 0
     if exists:
-        run_sc("stop", SERVICE_NAME)
-        # O servico pode estar no meio de um ciclo (inventario, acao): espera parar.
-        deadline = time.time() + 30
-        while time.time() < deadline and service_state() not in (SERVICE_STATE_STOPPED, 0):
-            time.sleep(1)
+        # O servico pode estar no meio de um ciclo (inventario, acao): espera parar
+        # e, se nao parar, encerra o processo antigo.
+        stop_service_hard(logger)
         configured = run_sc("config", SERVICE_NAME, "binPath=", f'"{executable}" --service',
                             "start=", "auto", "DisplayName=", SERVICE_DISPLAY_NAME)
         if configured != 0:
@@ -1353,7 +1388,10 @@ def install_service(logger: logging.Logger) -> int:
     run_sc("failure", SERVICE_NAME, "reset=", "86400",
            "actions=", "restart/60000/restart/60000/restart/60000")
     started = run_sc("start", SERVICE_NAME)
-    # 1056 = ja estava em execucao (ex.: o "stop" acima ainda nao tinha concluido).
+    if started == 1056:
+        # Ja estava em execucao: e o processo antigo. Para de novo (a forca) e sobe o novo.
+        stop_service_hard(logger, wait=15)
+        started = run_sc("start", SERVICE_NAME)
     if started not in (0, 1056):
         raise RuntimeError(f"Nao foi possivel iniciar o servico {SERVICE_NAME} (sc.exe={started}).")
     state = wait_service_running()
