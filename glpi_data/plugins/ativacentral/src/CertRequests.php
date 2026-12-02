@@ -847,7 +847,7 @@ class CertRequests
                 'content'             => $content,
                 'type'                => Ticket::DEMAND_TYPE,
                 'entities_id'         => (int) ($cert->fields['entities_id'] ?? 0),
-                '_users_id_requester' => $jarbas,
+                '_users_id_requester' => $approverId > 0 ? $approverId : $jarbas, // requerente: o gestor que aprovou
                 'users_id_recipient'  => $jarbas,
             ]);
             if ($id > 0) {
