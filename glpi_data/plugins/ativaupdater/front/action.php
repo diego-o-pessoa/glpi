@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Glpi\DBAL\QueryExpression;
 use GlpiPlugin\Ativaupdater\ConfigService;
+use GlpiPlugin\Ativaupdater\DownloadSlots;
 use GlpiPlugin\Ativaupdater\ManualCheck;
 use GlpiPlugin\Ativaupdater\ReleasePolicy;
 use GlpiPlugin\Ativaupdater\ServerClock;
@@ -289,7 +290,18 @@ if ($action === 'upload') {
         $redirectWithError($exception->getMessage());
     }
 
-    Session::addMessageAfterRedirect('Versão ' . $version . ' publicada e ativada. Os serviços consultarão automaticamente em até uma hora.', true, INFO);
+    // Avisa todos os computadores na hora (comando lido a cada minuto), em vez de
+    // esperar o intervalo de 1 h de cada um; os downloads seguem o limite de vagas.
+    $notified = 0;
+    $nowCheck = ServerClock::now();
+    foreach ($DB->request(['FROM' => 'glpi_plugin_ativaupdater_clients']) as $client) {
+        if ($requestCommand($client, ManualCheck::COMMAND_CHECK, $nowCheck) !== null) {
+            $notified++;
+        }
+    }
+    Session::addMessageAfterRedirect('Versão ' . $version . ' publicada e ativada. ' . ($notified > 0
+        ? $notified . ' computador(es) avisados: começam a atualizar em até 1 minuto (' . DownloadSlots::limit() . ' baixando por vez).'
+        : 'Os serviços consultarão automaticamente em até uma hora.'), true, INFO);
     if ($newerPublished) {
         Session::addMessageAfterRedirect(
             'Existe uma versão maior que ' . $version . ' já publicada. Computadores nela não farão downgrade; use "Rollback" para forçar.',
