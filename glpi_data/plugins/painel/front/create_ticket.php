@@ -179,7 +179,7 @@ foreach ($tiles as $t) {
                     </select>
                 </div>
                 <div class="form-group module-box" id="module-box" hidden>
-                    <label>Módulo <em>Protheus</em></label>
+                    <label>Módulo <em>Protheus · opcional</em></label>
                     <select name="module" id="module" class="form-control">
                         <option value="">- Selecione -</option>
                         <?php foreach ($modules as $m): ?>
@@ -284,7 +284,6 @@ foreach ($tiles as $t) {
             // Modulo so no Protheus (obrigatorio)
             var isProtheus = deptName === 'Protheus';
             document.getElementById('module-box').hidden = !isProtheus;
-            document.getElementById('module').required = isProtheus;
             if (!isProtheus) { document.getElementById('module').value = ''; }
             
             if (deptName && categoryTree[deptName]) {

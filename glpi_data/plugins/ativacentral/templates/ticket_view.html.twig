@@ -283,7 +283,7 @@
                             </select>
                         </label>
                     </div>
-                    <label class="ac-pnew-field ac-cat-module" id="ac-tv-module" {{ cat_split[0] == protheus ? '' : 'hidden' }}><span class="ac-pnew-label">Módulo <em>Protheus</em></span>
+                    <label class="ac-pnew-field ac-cat-module" id="ac-tv-module" {{ cat_split[0] == protheus ? '' : 'hidden' }}><span class="ac-pnew-label">Módulo <em>Protheus · opcional</em></span>
                         <select name="module" class="ac-pnew-input" {{ can_update ? '' : 'disabled' }}>
                             <option value="">— Selecione —</option>
                             {% for m in modules %}<option value="{{ m }}" {{ m == module ? 'selected' : '' }}>{{ m }}</option>{% endfor %}
@@ -408,10 +408,7 @@
             details.querySelectorAll('select').forEach(function (sel) {
                 if (sel.dataset.nosubmit) { return; }
                 sel.addEventListener('change', function () {
-                    if (sel === subSel && (subSel.value === '0' || (!modBox.hidden && !modBox.querySelector('select').value))) {
-                        if (!modBox.hidden) { modBox.querySelector('select').focus(); }
-                        return;
-                    }
+                    if (sel === subSel && subSel.value === '0') { return; }
                     if (modBox && sel === modBox.querySelector('select') && subSel.value === '0') { return; }
                     details.style.opacity = '.6';
                     details.querySelectorAll('select').forEach(function (x) { x.style.pointerEvents = 'none'; });

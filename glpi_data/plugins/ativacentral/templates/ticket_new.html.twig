@@ -38,7 +38,7 @@
                     </select>
                 </label>
                 <label class="ac-pnew-field ac-cat-module" id="ac-tnew-module" hidden>
-                    <span class="ac-pnew-label">Módulo <b>*</b> <em>Protheus</em></span>
+                    <span class="ac-pnew-label">Módulo <em>Protheus · opcional</em></span>
                     <select name="module" class="ac-pnew-input">
                         <option value="">— Selecione —</option>
                         {% for m in modules %}<option value="{{ m }}" {{ m == module ? 'selected' : '' }}>{{ m }}</option>{% endfor %}
@@ -114,7 +114,6 @@
             dept.value = on ? on.value : '';
             var isP = dept.value === {{ protheus|json_encode|raw }};
             mod.hidden = !isP;
-            mod.querySelector('select').required = isP;
             var items = tree[dept.value] || [];
             cat.innerHTML = '<option value="">' + (dept.value ? '— Selecione —' : '— Escolha a categoria —') + '</option>';
             items.forEach(function (it) {

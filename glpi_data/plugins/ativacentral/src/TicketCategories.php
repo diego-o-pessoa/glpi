@@ -193,8 +193,5 @@ final class TicketCategories
         if (self::split($categoryId)[1] === '') {
             throw new \InvalidArgumentException('Escolha a categoria e a subcategoria.');
         }
-        if (self::isProtheus($categoryId) && !in_array(trim($module), self::MODULES, true)) {
-            throw new \InvalidArgumentException('Escolha o módulo do Protheus.');
-        }
     }
 }
