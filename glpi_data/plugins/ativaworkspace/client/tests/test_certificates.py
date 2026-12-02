@@ -30,6 +30,24 @@ class ParseTests(unittest.TestCase):
         self.assertTrue(has_key)
         self.assertEqual(certs.parse_store_blob(prop(32, DER)), (DER, False))
 
+    def test_read_folder(self) -> None:
+        import tempfile
+
+        def prop(pid: int, value: bytes) -> bytes:
+            return pid.to_bytes(4, "little") + (1).to_bytes(4, "little") + len(value).to_bytes(4, "little") + value
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "C0A323944F5B39B1E0D584F7F72670A92346053C"), "wb") as fh:
+                fh.write(prop(2, b"key") + prop(32, DER))
+            with open(os.path.join(folder, "lixo"), "wb") as fh:
+                fh.write(b"nada")
+            found: dict = {}
+            certs.read_folder(folder, "ATIVA\\diego", found)
+            certs.read_folder(folder, "ATIVA\\maria", found)
+        self.assertEqual(len(found), 1)
+        entry = next(iter(found.values()))
+        self.assertTrue(entry["has_key"])
+        self.assertEqual(entry["users"], ["ATIVA\\diego", "ATIVA\\maria"])
+
     def test_invalid_der(self) -> None:
         with self.assertRaises((ValueError, IndexError)):
             certs.parse_certificate(b"0")

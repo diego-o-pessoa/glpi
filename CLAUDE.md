@@ -30,7 +30,7 @@ GLPI 11 (PHP 8.2+, Symfony, Twig) da Ativa Locação com plugins próprios
 | ativaremote | Acesso remoto (RustDesk): painel, API dos computadores (`/api/v1/report`), celulares (`/api/v1/mobile/*`) e app do T.I. (`/api/v1/tech/*`, `src/Controller/TechController.php`, `src/TechSessions.php`); servidor próprio em `src/RendezvousConfig.php` |
 | ativawallpaper | Papel de parede (cliente usa `api.ativalocacao.com.br`, Cloudflare Tunnel, quando o endereço interno não responde, assim como o Updater; segredo `X-Ativa-Key` conferido por `src/TunnelGate.php`, configurado em Configurações e levado no build pelo campo `api_gate_key` do bootstrap; `src/ClientIp.php` lê o IP real do túnel) + **instalador unificado** em `deployment/unified-installer/` (Inno Setup `.iss`, `build-unified-installer.ps1`, `unified-version.txt`) e cliente em `client/` |
 | ativaguardian | Monitoramento/saúde das máquinas; cliente `client/ativa_guardian_service.py` |
-| ativaworkspace | Provisionamento/inventário de estações; scripts em `client/` (certificados pessoais da máquina e dos usuários logados em `client/ativa_workspace_certificates.py`, testes em `client/tests`) |
+| ativaworkspace | Provisionamento/inventário de estações; scripts em `client/` (certificados pessoais da máquina e de cada perfil, no registro e nos arquivos `AppData\Roaming\Microsoft\SystemCertificates\My`, em `client/ativa_workspace_certificates.py`, testes em `client/tests`) |
 | ativaramal | Ramais/telefonia (API TW Solutions), dashboard e lista de ramais |
 | ativarede | Mapa/planta da rede e coleta |
 | ativaprint | Impressoras, insumos e volumetria |

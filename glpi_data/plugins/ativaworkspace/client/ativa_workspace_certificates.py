@@ -1,8 +1,11 @@
 """
 Ativa Workspace - certificados digitais instalados na maquina.
 
-Le o repositorio pessoal ("Pessoal"/My) da maquina e de cada usuario com
-sessao (registro HKEY_USERS carregado), sem abrir chave privada nenhuma: so os
+Le o repositorio pessoal ("Pessoal"/My) da maquina e de cada usuario: no
+registro (HKEY_USERS carregado) e nos arquivos do perfil
+(AppData\Roaming\Microsoft\SystemCertificates\My\Certificates), que e onde o
+Windows guarda os certificados do usuario de verdade (vale tambem para quem nao
+esta logado). Sem abrir chave privada nenhuma: so os
 dados publicos do certificado (emitido para/por, validade, numero de serie).
 Raizes e intermediarias (Root/CA) nao entram. O filtro de emissores (Microsoft,
 gov) e feito no servidor, para poder ajustar sem atualizar o agente.
@@ -15,6 +18,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 MY_STORE = r"Software\Microsoft\SystemCertificates\My\Certificates"
+MY_FILES = ("AppData", "Roaming", "Microsoft", "SystemCertificates", "My", "Certificates")
+PROFILE_LIST = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList"
 MAX_CERTS = 200
 # Propriedades do "Blob" serializado do repositorio do Windows
 PROP_KEY_PROV_INFO = 2
@@ -211,12 +216,71 @@ def _read_store(root: Any, path: str, owner: str, scope: str, out: dict[str, dic
                 cert = parse_certificate(der)
             except (OSError, ValueError, IndexError):
                 continue
-            entry = out.setdefault(cert["thumbprint"], cert | {"users": [], "has_key": False, "machine": False})
-            entry["has_key"] = entry["has_key"] or has_key
-            if scope == "machine":
-                entry["machine"] = True
-            elif owner and owner not in entry["users"]:
-                entry["users"].append(owner)
+            _add(out, cert, has_key, owner, scope)
+
+
+def _add(out: dict[str, dict], cert: dict, has_key: bool, owner: str, scope: str) -> None:
+    entry = out.setdefault(cert["thumbprint"], cert | {"users": [], "has_key": False, "machine": False})
+    entry["has_key"] = entry["has_key"] or has_key
+    if scope == "machine":
+        entry["machine"] = True
+    elif owner and owner not in entry["users"]:
+        entry["users"].append(owner)
+
+
+def read_folder(folder: str, owner: str, out: dict[str, dict]) -> None:
+    """Certificados do usuario gravados como arquivos (um por impressao digital)."""
+    import os
+
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return
+    for name in names:
+        if len(out) >= MAX_CERTS:
+            break
+        try:
+            with open(os.path.join(folder, name), "rb") as fh:
+                blob = fh.read(1 << 20)
+            der, has_key = parse_store_blob(blob)
+            if not der:
+                continue
+            cert = parse_certificate(der)
+        except (OSError, ValueError, IndexError):
+            continue
+        _add(out, cert, has_key, owner, "user")
+
+
+def _is_person(sid: str) -> bool:
+    # So contas de pessoas (S-1-5-21 local/AD, S-1-12-1 Entra); pula _Classes e servicos.
+    return not sid.endswith("_Classes") and (sid.startswith("S-1-5-21-") or sid.startswith("S-1-12-1-"))
+
+
+def _profiles() -> list[tuple[str, str]]:
+    """(SID, pasta do perfil) de todos os perfis de pessoas da maquina."""
+    import os
+    import winreg  # type: ignore
+
+    out = []
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, PROFILE_LIST) as plist:
+        index = 0
+        while True:
+            try:
+                sid = winreg.EnumKey(plist, index)
+            except OSError:
+                break
+            index += 1
+            if not _is_person(sid):
+                continue
+            try:
+                with winreg.OpenKey(plist, sid) as key:
+                    path, _type = winreg.QueryValueEx(key, "ProfileImagePath")
+            except OSError:
+                continue
+            path = os.path.expandvars(str(path))
+            if path:
+                out.append((sid, path))
+    return out
 
 
 ERRORS: list[str] = []
@@ -241,8 +305,7 @@ def collect() -> list[dict[str, Any]]:
                 except OSError:
                     break
                 index += 1
-                # So contas de pessoas (S-1-5-21 local/AD, S-1-12-1 Entra); pula _Classes e servicos.
-                if sid.endswith("_Classes") or not (sid.startswith("S-1-5-21-") or sid.startswith("S-1-12-1-")):
+                if not _is_person(sid):
                     continue
                 try:
                     _read_store(winreg.HKEY_USERS, sid + "\\" + MY_STORE, _account_name(sid) or sid, "user", found)
@@ -250,4 +313,17 @@ def collect() -> list[dict[str, Any]]:
                     ERRORS.append(f"{sid}: {exc}"[:200])
     except OSError as exc:
         ERRORS.append(f"usuarios: {exc}"[:200])
+    # Arquivos do perfil: onde ficam os certificados A1 importados pelo usuario
+    import os
+
+    try:
+        profiles = _profiles()
+    except OSError as exc:
+        profiles = []
+        ERRORS.append(f"perfis: {exc}"[:200])
+    for sid, home in profiles:
+        try:
+            read_folder(os.path.join(home, *MY_FILES), _account_name(sid) or os.path.basename(home), found)
+        except Exception as exc:  # noqa: BLE001
+            ERRORS.append(f"{os.path.basename(home)}: {exc}"[:200])
     return list(found.values())[:MAX_CERTS]
