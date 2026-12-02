@@ -250,7 +250,7 @@ foreach ($timeline as &$item) {
     if (!isset($users_cache[$author_id]['photo'])) {
         $pu = new User();
         $pp = $author_id > 0 && $pu->getFromDB($author_id) ? (string) ($pu->fields['picture'] ?? '') : '';
-        $users_cache[$author_id]['photo'] = $pp !== '' ? (string) User::getThumbnailURLForPicture($pp) : '';
+        $users_cache[$author_id]['photo'] = $pp !== '' ? $CFG_GLPI['root_doc'] . '/front/document.send.php?file=_pictures/' . $pp : '';
     }
     $item['photo'] = $users_cache[$author_id]['photo'];
     $item['cargo'] = $users_cache[$author_id]['cargo'];

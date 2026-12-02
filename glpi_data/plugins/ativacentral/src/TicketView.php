@@ -59,7 +59,9 @@ final class TicketView
         if (!array_key_exists($userId, $cache)) {
             $u = new User();
             $pic = $u->getFromDB($userId) ? (string) ($u->fields['picture'] ?? '') : '';
-            $cache[$userId] = $pic !== '' ? (string) User::getThumbnailURLForPicture($pic) : '';
+            // Foto inteira: a enviada pelo perfil do Self-Service nao tem miniatura (_min).
+            global $CFG_GLPI;
+            $cache[$userId] = $pic !== '' ? $CFG_GLPI['root_doc'] . '/front/document.send.php?file=_pictures/' . $pic : '';
         }
         return $cache[$userId];
     }
