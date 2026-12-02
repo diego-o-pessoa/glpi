@@ -51,7 +51,8 @@
                                 </div>
                                 <div class="ac-cert-rcol">
                                     <span class="ac-tk-sit is-{{ r.state_tone == 'red' ? 'pink' : r.state_tone }}">{{ r.state_label }}</span>
-                                    {% if r.install_message %}<small class="ac-cert-muted">{{ r.install_message }}</small>{% endif %}
+                                    {% if r.progress %}{% include '@ativacentral/_cert_progress.html.twig' with {p: r.progress} only %}
+                                    {% elseif r.install_message %}<small class="ac-cert-muted">{{ r.install_message }}</small>{% endif %}
                                 </div>
                                 <div class="ac-cert-rcol">
                                     {% if r.status != 'pending' %}
@@ -77,6 +78,8 @@
                         {% endfor %}
                     {% endif %}
                 </section>
+                {# Enquanto alguma instalacao anda, atualiza a tela a cada minuto #}
+                {% if requests|filter(r => r.progress and r.progress.live)|length > 0 %}<script>setTimeout(function () { window.location.reload(); }, 60000);</script>{% endif %}
             {% elseif tab == 'users' %}
                 <section class="ac-panel ac-ptasks">
                     <div class="ac-ptasks-head">
@@ -173,7 +176,8 @@
                                         <div><b>{{ r.user }}</b><small>{{ r.date }}</small></div>
                                     </div>
                                     <span class="ac-tk-sit is-{{ r.state_tone == 'red' ? 'pink' : r.state_tone }}">{{ r.state_label }}</span>
-                                    {% if r.install_message %}<small class="ac-cert-muted">{{ r.install_message }}</small>{% endif %}
+                                    {% if r.progress %}{% include '@ativacentral/_cert_progress.html.twig' with {p: r.progress} only %}
+                                    {% elseif r.install_message %}<small class="ac-cert-muted">{{ r.install_message }}</small>{% endif %}
                                     {% if r.status == 'pending' and can_decide %}<a class="ac-btn is-small is-primary" href="{{ requests_url }}"><i class="ti ti-gavel"></i> Decidir</a>{% endif %}
                                 </div>
                             {% else %}

@@ -29,8 +29,9 @@ class CertRequests
     ];
     /** Andamento da instalacao automatica (pedido aprovado). */
     public const INSTALL_STATES = [
-        'queued'    => ['Aprovado · instalando', 'blue'],
-        'waiting'   => ['Aprovado · aguardando entrar na máquina', 'orange'],
+        'queued'     => ['Aprovado · na fila', 'blue'],
+        'installing' => ['Instalando agora', 'blue'],
+        'waiting'    => ['Aguardando quem pediu', 'orange'],
         'installed' => ['Instalado', 'green'],
         'failed'    => ['Aprovado · o T.I. vai instalar', 'orange'],
         'manual'    => ['Aprovado · o T.I. vai instalar', 'green'],
@@ -70,6 +71,9 @@ class CertRequests
             if (!$DB->fieldExists(self::TABLE, 'checks')) {
                 $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `checks` varchar(255) NOT NULL DEFAULT '',
                     ADD `request_ip` varchar(45) NOT NULL DEFAULT '', ADD `vpn_user` varchar(190) NOT NULL DEFAULT ''");
+            }
+            if (!$DB->fieldExists(self::TABLE, 'picked_at')) {
+                $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `picked_at` datetime DEFAULT NULL, ADD `last_try_at` datetime DEFAULT NULL");
             }
             return $ok = true;
         } catch (\Throwable $e) {
@@ -186,6 +190,7 @@ class CertRequests
                 'vpn_user'    => (string) ($r['vpn_user'] ?? ''),
                 'checks_ok'   => self::checksOk(json_decode((string) ($r['checks'] ?? ''), true) ?: []),
                 'install_message' => (string) ($r['install_message'] ?? ''),
+                'progress'    => self::progress($r),
             ];
         }
         return $out;
@@ -351,7 +356,7 @@ class CertRequests
         global $DB;
         $row = self::ensureTable() ? $DB->request(['FROM' => self::TABLE, 'WHERE' => ['id' => $requestId], 'LIMIT' => 1])->current() : null;
         if (!$row || $row['status'] !== 'approved' || (int) $row['computers_id'] !== $computersId
-            || !in_array((string) $row['install_status'], ['queued', 'waiting'], true)) {
+            || !in_array((string) $row['install_status'], ['queued', 'waiting', 'installing'], true)) {
             return null;
         }
         // Confere de novo na hora: a VPN da maquina ainda e de quem pediu.
@@ -364,6 +369,8 @@ class CertRequests
         if ($file === null) {
             return null;
         }
+        // Agente pegou: aparece "Instalando agora" na tela.
+        $DB->update(self::TABLE, ['install_status' => 'installing', 'picked_at' => date('Y-m-d H:i:s'), 'last_try_at' => date('Y-m-d H:i:s')], ['id' => $requestId]);
         return ['vpn_user' => $id['vpn_user'], 'pfx' => base64_encode($file['content']), 'password' => CertRegistry::password((int) $row['certificates_id'])];
     }
 
@@ -375,7 +382,8 @@ class CertRequests
         if (!$row || $row['status'] !== 'approved') {
             return;
         }
-        $fields = ['install_status' => $state, 'install_message' => mb_substr($message, 0, 255)];
+        $message = trim((string) preg_replace('/^AGUARDANDO:\s*/', '', $message));
+        $fields = ['install_status' => $state, 'install_message' => mb_substr($message, 0, 255), 'last_try_at' => date('Y-m-d H:i:s')];
         if ($state === 'installed') {
             $fields['installed_at'] = date('Y-m-d H:i:s');
         }
@@ -552,6 +560,86 @@ class CertRequests
     {
         // Conta do Windows nao entra: nem sempre tem o nome da pessoa (so ajuda a achar a sessao).
         return !empty($checks['ip']) && !empty($checks['vpn']);
+    }
+
+    /** Ultimo contato do agente com o servidor (inventario a cada 5 min, Guardian a cada minuto). */
+    private static function agentSeen(int $computersId): ?int
+    {
+        global $DB;
+        static $cache = [];
+        if ($computersId <= 0) {
+            return null;
+        }
+        if (array_key_exists($computersId, $cache)) {
+            return $cache[$computersId];
+        }
+        $seen = null;
+        foreach ([['glpi_plugin_ativaworkspace_inventory', 'reported_at'], ['glpi_plugin_ativaguardian_machines', 'last_contact']] as [$table, $col]) {
+            if ($DB->tableExists($table) && $DB->fieldExists($table, 'computers_id')) {
+                $row = $DB->request(['SELECT' => [$col], 'FROM' => $table, 'WHERE' => ['computers_id' => $computersId], 'ORDER' => $col . ' DESC', 'LIMIT' => 1])->current();
+                $t = $row && $row[$col] ? strtotime((string) $row[$col]) : false;
+                if ($t !== false && ($seen === null || $t > $seen)) {
+                    $seen = $t;
+                }
+            }
+        }
+        return $cache[$computersId] = $seen;
+    }
+
+    /**
+     * Andamento da instalacao automatica: etapas com horario e uma frase do
+     * que acontece agora e quando deve terminar. Null fora da instalacao automatica.
+     *
+     * @return array{steps: list<array{label: string, time: string, state: string}>, hint: string, tone: string, live: bool}|null
+     */
+    private static function progress(array $r): ?array
+    {
+        $st = (string) ($r['install_status'] ?? '');
+        if ((string) $r['status'] !== 'approved' || !in_array($st, ['queued', 'installing', 'waiting', 'installed', 'failed'], true)) {
+            return null;
+        }
+        $fmt = static fn ($v): string => $v ? date('d/m H:i', strtotime((string) $v)) : '';
+        $order = ['queued' => 1, 'waiting' => 2, 'installing' => 2, 'failed' => 2, 'installed' => 3];
+        $pos = $order[$st];
+        $steps = [
+            ['label' => 'Aprovado', 'time' => $fmt($r['decided_at']), 'state' => 'done'],
+            ['label' => 'Agente recebeu', 'time' => $fmt($r['picked_at'] ?? null), 'state' => $pos > 1 && !empty($r['picked_at']) ? 'done' : ($pos === 1 ? 'current' : ($st === 'waiting' ? 'current' : 'todo'))],
+            ['label' => $st === 'failed' ? 'Falhou' : 'Instalado', 'time' => $fmt($r['installed_at'] ?? null), 'state' => $st === 'installed' ? 'done' : ($st === 'failed' ? 'error' : ($st === 'installing' ? 'current' : 'todo'))],
+        ];
+        $seen = self::agentSeen((int) $r['computers_id']);
+        $online = $seen !== null && $seen > time() - 15 * 60;
+        $msg = (string) ($r['install_message'] ?? '');
+        switch ($st) {
+            case 'queued':
+                if (!$online) {
+                    $hint = 'A máquina está sem contato' . ($seen ? ' desde ' . date('d/m H:i', $seen) : '') . '. Instala sozinho assim que ela for ligada e conectar.';
+                    $tone = 'orange';
+                } else {
+                    // O agente confere a fila a cada ~5 min (junto com o inventario).
+                    $eta = max(time(), $seen + 5 * 60);
+                    $hint = $eta <= time() + 60 ? 'Deve começar a qualquer momento (o agente confere a cada 5 minutos).'
+                        : 'Deve começar até ' . date('H:i', $eta) . ' (o agente confere a cada 5 minutos).';
+                    $tone = 'blue';
+                }
+                break;
+            case 'installing':
+                $hint = 'Instalando agora na máquina; leva menos de 1 minuto.';
+                $tone = 'blue';
+                break;
+            case 'waiting':
+                $hint = ($msg !== '' ? ucfirst($msg) . '. ' : '') . 'Tenta de novo a cada 5 minutos' . (!empty($r['last_try_at']) ? ' (última tentativa ' . $fmt($r['last_try_at']) . ')' : '') . '.';
+                $tone = 'orange';
+                break;
+            case 'installed':
+                $hint = $msg !== '' ? $msg : 'Instalado.';
+                $tone = 'green';
+                break;
+            default:
+                $hint = ($msg !== '' ? $msg . ' ' : '') . 'O T.I. vai instalar pelo chamado.';
+                $tone = 'red';
+        }
+        return ['steps' => $steps, 'hint' => $hint, 'tone' => $tone, 'live' => in_array($st, ['queued', 'installing', 'waiting'], true), 'online' => $online,
+            'seen' => $seen ? date('d/m H:i', $seen) : ''];
     }
 
     /** "IP ✓, VPN ✗, Windows ✗" para mensagens. */

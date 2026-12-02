@@ -1,0 +1,12 @@
+{# Andamento da instalacao automatica do certificado (p = CertRequests::progress) #}
+{% if p %}
+    <div class="ac-cprog is-{{ p.tone }}">
+        <ol>
+            {% for s in p.steps %}
+                <li class="is-{{ s.state }}"><i></i><b>{{ s.label }}</b>{% if s.time %}<small>{{ s.time }}</small>{% endif %}</li>
+            {% endfor %}
+        </ol>
+        <p>{% if p.live %}<span class="ac-cprog-live"></span>{% endif %}{{ p.hint }}</p>
+        {% if p.seen %}<small class="ac-cprog-seen"><i class="ti ti-{{ p.online ? 'wifi' : 'wifi-off' }}"></i> Máquina {{ p.online ? 'online' : 'sem contato' }} · último contato {{ p.seen }}</small>{% endif %}
+    </div>
+{% endif %}

@@ -47,6 +47,22 @@ $messages = $_SESSION['MESSAGE_AFTER_REDIRECT'] ?? [];
 $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
 $csrf = Session::getNewCSRFToken();
 $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
+// Andamento da instalacao automatica (etapas + o que acontece agora)
+$progress = static function (?array $p) use ($h): string {
+    if ($p === null) {
+        return '';
+    }
+    $out = '<div class="prog is-' . $h($p['tone']) . '"><ol>';
+    foreach ($p['steps'] as $st) {
+        $out .= '<li class="is-' . $h($st['state']) . '"><i></i><b>' . $h($st['label']) . '</b>' . ($st['time'] !== '' ? '<small>' . $h($st['time']) . '</small>' : '') . '</li>';
+    }
+    return $out . '</ol><p>' . ($p['live'] ? '<span class="live"></span>' : '') . $h($p['hint']) . '</p></div>';
+};
+// Enquanto instala, a pagina se atualiza sozinha
+$live = false;
+foreach ($mine as $r) {
+    $live = $live || !empty($r['progress']['live']);
+}
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -54,6 +70,7 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Certificados - Ativa Locação</title>
+    <?php if ($live): ?><meta http-equiv="refresh" content="60"><?php endif; ?>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
@@ -141,6 +158,20 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
 
         .mine-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-top: 1px solid #eef1f8; }
         .mine-row:first-child { border-top: 0; }
+        .mine-prog { padding: 0 20px 14px; }
+        .prog { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: #f3f5fa; }
+        .prog ol { display: flex; margin: 0; padding: 0; list-style: none; }
+        .prog li { position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: #7a85a3; text-align: center; }
+        .prog li i { position: relative; z-index: 1; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #cfd6e6; background: #fff; }
+        .prog li + li::before { content: ''; position: absolute; top: 5px; right: 50%; width: 100%; height: 2px; background: #cfd6e6; }
+        .prog li.is-done { color: #167a4d; } .prog li.is-done i { border-color: #2fb67c; background: #2fb67c; }
+        .prog li.is-done + li::before { background: #2fb67c; }
+        .prog li.is-current { color: #2f4bc7; } .prog li.is-current i { border-color: #4a6cf7; box-shadow: 0 0 0 4px rgba(74,108,247,.18); animation: pulse 1.4s infinite; }
+        .prog li.is-error { color: #b91c1c; } .prog li.is-error i { border-color: #ef4d5a; background: #ef4d5a; }
+        .prog p { margin: 0; font-size: 12.5px; color: #1a2340; }
+        .prog.is-orange p { color: #a15c07; } .prog.is-red p { color: #b91c1c; } .prog.is-green p { color: #167a4d; }
+        .prog .live { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #4a6cf7; animation: pulse 1.4s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
         .mine-row small { display: block; color: #7a85a3; font-size: 12px; margin-top: 3px; }
         .empty { padding: 40px 20px; text-align: center; color: #7a85a3; font-size: 14px; }
         @media (max-width: 900px) {
@@ -215,6 +246,7 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
                             <?php else: ?>
                                 <?php if ($last !== null && $last['status'] === 'approved'): ?>
                                     <div class="cert-state"><span>Aprovado em <?= $h($last['decided_at']) ?><?= $last['computer'] !== '' ? ' · ' . $h($last['computer']) : '' ?></span><span class="pill is-<?= $h($last['state_tone']) ?>"><?= $h($last['state_label']) ?></span></div>
+                                    <?= $progress($last['progress'] ?? null) ?>
                                 <?php endif; ?>
                                 <form method="post" action="<?= $h($self) ?>" class="req-form">
                                     <input type="hidden" name="_glpi_csrf_token" value="<?= $h($csrf) ?>">
@@ -239,6 +271,7 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
                                 <small>Pedido em <?= $h($r['date']) ?><?= $r['computer'] !== '' ? ' · ' . $h($r['computer']) : '' ?><?php if ($r['status'] !== 'pending'): ?> · <?= $h($r['decided_by']) ?> em <?= $h($r['decided_at']) ?><?php endif; ?><?php if ($r['decision_comment'] !== ''): ?> · "<?= $h($r['decision_comment']) ?>"<?php endif; ?></small></div>
                             <span class="pill is-<?= $h($r['state_tone']) ?>"><?= $h($r['state_label']) ?></span>
                         </div>
+                        <?php if (!empty($r['progress'])): ?><div class="mine-prog"><?= $progress($r['progress']) ?></div><?php endif; ?>
                     <?php endforeach; ?>
                 </div>
             </section>
