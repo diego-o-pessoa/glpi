@@ -191,7 +191,7 @@ class StatesPage
     public const ICONS = [
         'ti-label', 'ti-circle-check', 'ti-shopping-cart', 'ti-player-pause', 'ti-flame', 'ti-tool', 'ti-package',
         'ti-arrows-exchange', 'ti-archive', 'ti-truck', 'ti-clock', 'ti-alert-triangle', 'ti-ban', 'ti-lock',
-        'ti-building-warehouse', 'ti-user-check', 'ti-recycle', 'ti-star',
+        'ti-building-warehouse', 'ti-user-check', 'ti-recycle', 'ti-star', 'ti-x', 'ti-circle-x',
     ];
     public const TONES = ['blue', 'green', 'orange', 'pink', 'purple', 'cyan', 'gray'];
 
