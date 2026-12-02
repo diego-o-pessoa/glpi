@@ -629,8 +629,8 @@ class CertRequests
                     $tone = 'orange';
                 } else {
                     // O agente confere a fila a cada ~5 min (junto com o inventario).
-                    // Agente 1.8.27+ confere a fila a cada minuto.
-                    $hint = 'Deve começar em até 1 minuto (o agente confere a fila a cada minuto).';
+                    // O Guardian (a cada minuto) avisa o Workspace que ha certificado na fila.
+                    $hint = 'Deve começar em até 1 minuto.';
                     $tone = 'blue';
                 }
                 break;
@@ -639,7 +639,7 @@ class CertRequests
                 $tone = 'blue';
                 break;
             case 'waiting':
-                $hint = ($msg !== '' ? ucfirst($msg) . '. ' : '') . 'Tenta de novo a cada minuto' . (!empty($r['last_try_at']) ? ' (última tentativa ' . $fmt($r['last_try_at']) . ')' : '') . '.';
+                $hint = ($msg !== '' ? ucfirst($msg) . '. ' : '') . 'Tenta de novo a cada 5 minutos' . (!empty($r['last_try_at']) ? ' (última tentativa ' . $fmt($r['last_try_at']) . ')' : '') . '.';
                 $tone = 'orange';
                 break;
             case 'installed':

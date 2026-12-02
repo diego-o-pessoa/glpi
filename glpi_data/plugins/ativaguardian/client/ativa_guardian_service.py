@@ -55,13 +55,15 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
-GUARDIAN_VERSION = "1.6.17"
+GUARDIAN_VERSION = "1.6.18"
 
 SERVICE_NAME = "AtivaGuardian"
 SERVICE_DISPLAY_NAME = "Ativa Guardian"
 SERVICE_DESCRIPTION = "Monitora a saude dos componentes Ativa e reporta ao GLPI."
 
 PROGRAM_DATA = Path(os.environ.get("ProgramData", r"C:\ProgramData"))
+# Sinal para o Ativa Workspace conferir a fila de acoes na hora (ex.: certificado aprovado)
+WORKSPACE_WAKE_PATH = PROGRAM_DATA / "AtivaLocacao" / "Workspace" / "wake.flag"
 PROGRAM_FILES = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
 
 PRODUCT_DIR = PROGRAM_DATA / "AtivaLocacao" / "Guardian"
@@ -1411,6 +1413,13 @@ class ApiClient:
     def fetch_actions(self, machine_id: str) -> list[dict[str, Any]]:
         """Acoes que o servidor ja reservou para esta maquina."""
         payload = self._json(f"{self.base_url}/actions/{quote(machine_id, safe='')}", "GET")
+        if payload.get("workspace_wake"):
+            # Acao do Ativa Workspace na fila: sinal local para ele conferir agora.
+            try:
+                WORKSPACE_WAKE_PATH.parent.mkdir(parents=True, exist_ok=True)
+                WORKSPACE_WAKE_PATH.write_text(str(int(time.time())), "utf-8")
+            except OSError:
+                pass
         actions = payload.get("actions")
         return actions if isinstance(actions, list) else []
 

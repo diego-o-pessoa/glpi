@@ -47,7 +47,7 @@ import ativa_workspace_uninstall as uninstall
 SERVICE_NAME = "AtivaWorkspace"
 SERVICE_DISPLAY_NAME = "Ativa Workspace"
 SERVICE_DESCRIPTION = "Provisionamento Ativa: conduz a etapa de ingresso no Microsoft Entra ID."
-WORKSPACE_AGENT_VERSION = "1.8.27"
+WORKSPACE_AGENT_VERSION = "1.8.28"
 
 PROGRAM_DATA = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
 PRODUCT_DIR = PROGRAM_DATA / "AtivaLocacao" / "Workspace"
@@ -57,7 +57,9 @@ VERSION_PATH = PRODUCT_DIR / "version.json"
 SERVICE_EXE = PRODUCT_DIR / "AtivaWorkspace.exe"
 
 POLL_SECONDS = 15               # ritmo durante uma etapa (provisionamento)
-IDLE_POLL_SECONDS = 60         # sem etapa: confere a fila de acoes (ex.: certificado) a cada minuto; inventario segue a cada 5 min
+IDLE_POLL_SECONDS = 300        # sem etapa pendente: poupa o servidor (acao nova acorda pelo wake.flag)
+WAKE_PATH = PRODUCT_DIR / "wake.flag"  # criado pelo Ativa Guardian quando ha acao na fila (ex.: certificado aprovado)
+WAKE_CHECK_SECONDS = 5
 WAIT_HUMAN_TIMEOUT = 30 * 60    # desiste de aguardar o tecnico depois disto
 OPEN_UI_MIN_INTERVAL = 120      # nao reabre a janela com mais frequencia que isto
 DESKTOP_STABLE_SECONDS = 45     # area de trabalho estavel (PIN ja criado) antes de concluir
@@ -404,7 +406,16 @@ class WorkspaceRuntime:
             except Exception:  # noqa: BLE001 - nada derruba o loop
                 logger.exception("Falha inesperada no ciclo do Workspace.")
                 self._quiet = False
-            self.stop_event.wait(IDLE_POLL_SECONDS if self._quiet else POLL_SECONDS)
+            self._sleep(IDLE_POLL_SECONDS if self._quiet else POLL_SECONDS)
+
+    def _sleep(self, seconds: float) -> None:
+        """Espera o ciclo; acorda antes se o Guardian avisar de acao nova (arquivo local, sem rede)."""
+        deadline = time.time() + seconds
+        while not self.stop_event.is_set() and time.time() < deadline:
+            if WAKE_PATH.exists():
+                WAKE_PATH.unlink(missing_ok=True)
+                return
+            self.stop_event.wait(min(WAKE_CHECK_SECONDS, max(0.0, deadline - time.time())))
 
     def _idle(self, logger: logging.Logger, reason: str) -> None:
         # Nada a fazer: ritmo lento, salvo troca de VPN em andamento (acompanhada pelo log local).

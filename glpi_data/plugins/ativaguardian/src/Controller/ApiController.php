@@ -190,7 +190,22 @@ final class ApiController extends AbstractController
         return new JsonResponse([
             'actions'            => ActionQueue::claim((int) $machine['id']),
             'poll_after_seconds' => 30,
+            // Acao do Ativa Workspace na fila (ex.: certificado aprovado): o Guardian
+            // acorda o Workspace na hora, sem ele precisar consultar o servidor toda hora.
+            'workspace_wake'     => $this->workspaceWake($machineId),
         ]);
+    }
+
+    private function workspaceWake(string $machineId): bool
+    {
+        global $DB;
+        $table = 'glpi_plugin_ativaworkspace_machineactions';
+        if (!$DB->tableExists($table)) {
+            return false;
+        }
+        $row = $DB->request(['SELECT' => ['computers_id'], 'FROM' => MachineRepository::MACHINES_TABLE, 'WHERE' => ['machine_id' => $machineId], 'LIMIT' => 1])->current();
+        $computerId = (int) ($row['computers_id'] ?? 0);
+        return $computerId > 0 && countElementsInTable($table, ['computers_id' => $computerId, 'status' => 'queued']) > 0;
     }
 
     /** Resultado da execução. Só aceita ação em running que pertença à máquina. */
