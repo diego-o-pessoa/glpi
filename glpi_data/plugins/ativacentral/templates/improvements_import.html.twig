@@ -104,11 +104,11 @@
             </form>
             <div class="ac-impx-scroll">
                 <table class="ac-impx-table">
-                    <thead><tr><th>Linha</th><th>Assunto</th><th>Ferramenta / Módulo</th><th>Prioridade</th><th>Solicitante</th><th>Responsável</th><th>Horas</th><th>Status</th><th>Inclusão / Previsão</th><th>Resultado</th></tr></thead>
+                    <thead><tr><th>ID</th><th>Assunto</th><th>Ferramenta / Módulo</th><th>Prioridade</th><th>Solicitante</th><th>Responsável</th><th>Horas</th><th>Status</th><th>Inclusão / Previsão</th><th>Resultado</th></tr></thead>
                     <tbody>
                     {% for it in items %}
                         <tr class="{{ it.result == 'skip' ? 'is-skip' : '' }}">
-                            <td class="mut">{{ it.line }}{% if it.ext_id %}<br><small>ID {{ it.ext_id }}</small>{% endif %}</td>
+                            <td>{% if it.ext_id %}<b>#{{ it.ext_id }}</b>{% else %}<span class="mut">—</span>{% endif %}<br><small class="mut">linha {{ it.line }}</small></td>
                             <td>{{ it.subject ?: '—' }}{% if it.kind != 'improvement' %}<br><small class="mut">{{ it.kind_label }} · vai para Chamados</small>{% elseif it.kind_from is defined %}<br><small class="mut">{{ it.kind_from }} na planilha · entra como Melhoria</small>{% endif %}</td>
                             <td>{{ it.tool ?: '—' }}{% if it.module %}<br><small class="mut">{{ it.module }}</small>{% endif %}</td>
                             <td>{{ it.priority_label }}</td>
