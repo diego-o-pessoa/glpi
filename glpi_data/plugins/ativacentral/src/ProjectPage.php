@@ -148,13 +148,8 @@ final class ProjectPage
                 'used' => PeoplePicker::hidden([(int) $value('requester_id', ProjectClosure::requester($id))]),
                 'display' => false, 'width' => '100%',
             ]),
-            'viewers_html' => User::dropdown([
-                'name' => 'viewer_ids', 'multiple' => true,
-                'values' => isset($old['viewer_ids']) ? array_map('intval', (array) $old['viewer_ids']) : People::projectViewers($id),
-                'right' => 'all', 'entity' => (int) $f['entities_id'], 'entity_sons' => true,
-                'used' => PeoplePicker::hidden([]),
-                'display' => false, 'width' => '100%',
-            ]),
+            'viewers_html' => PeoplePicker::select('viewer_ids',
+                isset($old['viewer_ids']) ? array_map('intval', (array) $old['viewer_ids']) : People::projectViewers($id), true, [], 'Adicionar visualizadores'),
             'group_html'  => Group::dropdown([
                 'name' => 'groups_id', 'value' => (int) $value('groups_id', $f['groups_id']),
                 'entity' => (int) $f['entities_id'], 'condition' => ['is_manager' => 1],
