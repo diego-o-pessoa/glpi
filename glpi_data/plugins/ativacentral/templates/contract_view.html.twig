@@ -16,7 +16,7 @@
         </div>
     {% endif %}
 {% endset %}
-<div class="ac-app ac-pnew ac-pview ac-sup">
+<div class="ac-app ac-pnew ac-pview ac-sup ac-crf-page">
     <a class="ac-pview-back" href="{{ back }}"><i class="ti ti-arrow-left"></i> Voltar para Contratos</a>
 
     {% if is_new %}
@@ -196,6 +196,16 @@
                             d.setMonth(d.getMonth() + months);
                             endHint.innerHTML = '<i class="ti ti-circle-check"></i> Vigente até ' + d.toLocaleDateString('pt-BR');
                         }
+                        // Comentarios terminam no fim da janela: a tela inteira cabe sem rolar.
+                        var notes = form.querySelector('.ac-crf-comment');
+                        function fitNotes() {
+                            if (!notes || window.innerWidth < 1100) { return; }
+                            var top = notes.getBoundingClientRect().top + window.scrollY;
+                            notes.style.height = Math.max(110, window.innerHeight - top - 36) + 'px';
+                        }
+                        fitNotes();
+                        window.addEventListener('resize', fitNotes);
+                        window.addEventListener('load', fitNotes);
                         if (form.elements.begin_date) { form.elements.begin_date.addEventListener('change', updateEnd); }
                         if (form.elements.duration) { form.elements.duration.addEventListener('input', updateEnd); }
                         updateEnd();

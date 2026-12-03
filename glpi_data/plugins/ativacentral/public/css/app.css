@@ -4870,7 +4870,7 @@ th.ac-xf.is-filtered .ac-xf-btn i { opacity: 1; background: #dbe4ff; }
 .ac-crf .ac-pnew-glpi .btn, .ac-crf .ac-pnew-glpi .input-group-text { height: 40px; }
 .ac-crf-end { min-height: 18px; margin-top: auto; color: #2f9e6e; font-size: 12.5px; font-weight: 600; }
 .ac-crf-end:empty { display: none; }
-.ac-crf .ac-crf-comment { height: max(120px, calc(100vh - 690px)); padding: 10px 14px; line-height: 1.5; resize: vertical; }
+.ac-crf .ac-crf-comment { height: 140px; padding: 10px 14px; line-height: 1.5; resize: vertical; }
 .ac-crf-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .ac-crf-gap { flex: 1; }
 @media (max-width: 1100px) { .ac-crf-cols { grid-template-columns: 1fr; } }
@@ -4881,3 +4881,27 @@ th.ac-xf.is-filtered .ac-xf-btn i { opacity: 1; background: #dbe4ff; }
 .ac-crf-actions .ac-btn { white-space: nowrap; }
 .ac-crf-hero { flex-wrap: nowrap; }
 @media (max-width: 900px) { .ac-crf-hero { flex-wrap: wrap; } }
+
+/* Contrato compacto: menos espaco vertical para caber numa tela */
+.ac-crf-page .ac-pview-back { margin-bottom: 8px; }
+.ac-crf-page .ac-pview-layout { gap: 12px; }
+.ac-crf-page .ac-pview-nav-item { padding-top: 7px; padding-bottom: 7px; }
+.ac-crf-page .ac-crf-hero { margin-bottom: 12px; padding: 10px 20px; gap: 16px; }
+.ac-crf-page .ac-crf-hero .ac-pview-badges { gap: 6px; }
+.ac-crf-page .ac-crf-hero .ac-pview-tag { padding: 2px 9px; font-size: 11px; }
+.ac-crf-page .ac-crf-hero .ac-title { font-size: 19px; margin: 3px 0 0; line-height: 1.2; }
+.ac-crf-page .ac-crf-hero .ac-pview-meta { margin-top: 2px; font-size: 12px; }
+.ac-crf-page .ac-crf-actions .ac-btn { height: 34px; padding: 0 14px; font-size: 13px; }
+.ac-crf { gap: 12px; }
+.ac-crf-cols { gap: 12px; }
+.ac-crf-card { gap: 10px; padding: 12px 18px 14px; }
+.ac-crf-grid { gap: 8px 12px; }
+.ac-crf .ac-pnew-field { gap: 3px; }
+.ac-crf .ac-pnew-label { font-size: 12px; }
+.ac-crf .ac-pnew-input { height: 36px; font-size: 13.5px; }
+.ac-crf .ac-pnew-glpi .select2-container .select2-selection { min-height: 36px; height: 36px; }
+.ac-crf .ac-pnew-glpi .select2-container .select2-selection--single .select2-selection__rendered { line-height: 34px; font-size: 13.5px; }
+.ac-crf .ac-pnew-glpi .select2-container .select2-selection--single .select2-selection__arrow { height: 34px; }
+.ac-crf .ac-pnew-glpi .btn, .ac-crf .ac-pnew-glpi .input-group-text { height: 36px; }
+.ac-crf .ac-crf-comment { height: 140px; padding: 8px 12px; font-size: 13.5px; }
+.ac-crf-end { font-size: 12px; }
