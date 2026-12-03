@@ -20,7 +20,7 @@ final class Onboarding
     public const STOCK_STATE = 'Em estoque';
     public const MIN_DAYS = 3;
     public const BUY_DAYS = 30;
-    public const PERIPHERALS = ['Mouse', 'Teclado', 'Headset', 'Webcam', 'Dock'];
+    public const PERIPHERALS = ['Mouse', 'Teclado', 'Headset', 'Webcam'];
     public const PHONE = ['chip_phone' => 'Sim, aparelho + chip', 'chip' => 'Só chip', 'no' => 'Não'];
 
     /** Dias uteis (seg a sex) entre hoje e a data de inicio, sem contar os dois. */
@@ -132,6 +132,9 @@ final class Onboarding
         if (!isset($opts['groups'][$groupId])) {
             $missing[] = 'Setor';
         }
+        if (!isset($opts['locations'][$locationId])) {
+            $missing[] = 'Unidade';
+        }
         if ($missing !== []) {
             throw new \InvalidArgumentException('Preencha: ' . implode(', ', $missing) . '.');
         }
@@ -163,7 +166,8 @@ final class Onboarding
         $stock = self::stock();
         $hasPc = ($p['has_pc'] ?? '') === 'yes';
         $pcType = ($p['pc_type'] ?? '') === 'desktop' ? 'desktop' : 'notebook';
-        $hasMonitor = ($p['monitor'] ?? '') !== 'need';
+        // Quem ja tem computador nao pede monitor adicional
+        $hasMonitor = $hasPc || ($p['monitor'] ?? '') !== 'need';
         $buy = [];
         if (!$hasPc && $stock[$pcType] <= 0) {
             $buy[] = $pcType === 'desktop' ? 'Desktop' : 'Notebook';

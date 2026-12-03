@@ -138,8 +138,8 @@ $yn = ['yes' => 'Sim', 'no' => 'Não'];
                         </select></div>
                 </div>
                 <div class="row">
-                    <div class="f"><label>Unidade</label>
-                        <select class="in" name="location">
+                    <div class="f"><label>Unidade <b>*</b></label>
+                        <select class="in" name="location" required>
                             <option value="">Selecione</option>
                             <?php foreach ($opts['locations'] as $id => $name): ?><option value="<?= (int) $id ?>" <?= (int) $v('location') === $id ? 'selected' : '' ?>><?= $h($name) ?></option><?php endforeach; ?>
                         </select></div>
@@ -170,7 +170,7 @@ $yn = ['yes' => 'Sim', 'no' => 'Não'];
                 <div class="q">Já tem computador disponível?<?= $seg('has_pc', ['yes' => 'Sim', 'no' => 'Não, precisa de um'], $v('has_pc', 'yes')) ?>
                     <div class="note" id="pc-note" hidden></div></div>
                 <div class="q" id="pc-type">Tipo de computador<?= $seg('pc_type', ['notebook' => 'Notebook', 'desktop' => 'Desktop'], $v('pc_type', 'notebook')) ?></div>
-                <div class="q">Monitor adicional<?= $seg('monitor', ['yes' => 'Sim', 'need' => 'Não, precisa de um'], $v('monitor', 'yes')) ?>
+                <div class="q" id="mon-q">Monitor adicional<?= $seg('monitor', ['yes' => 'Sim', 'need' => 'Não, precisa de um'], $v('monitor', 'yes')) ?>
                     <div class="note" id="mon-note" hidden></div></div>
                 <div class="q">Periféricos
                     <div class="chips">
@@ -233,6 +233,13 @@ $yn = ['yes' => 'Sim', 'no' => 'Não'];
                 pcNote.innerHTML = has
                     ? '<i class="fa-solid fa-box"></i> Há ' + stock[type] + ' ' + name + (stock[type] > 1 ? 's' : '') + ' em estoque.'
                     : '<i class="fa-solid fa-box-open"></i> Sem ' + name + ' em estoque: será aberto um chamado em <b>Administrativo › Compras</b> e o prazo passa a ser de <b>' + BUY + ' dias úteis</b>.';
+            }
+            // Ja tem computador: o monitor adicional fica como esta (sem pedir outro)
+            var monQ = document.getElementById('mon-q');
+            monQ.classList.toggle('locked', !needPc);
+            if (!needPc) {
+                var monYes = form.querySelector('input[name=monitor][value=yes]');
+                if (monYes) { monYes.checked = true; }
             }
             var needMon = val('monitor') === 'need', monNote = document.getElementById('mon-note');
             monNote.hidden = !needMon;
