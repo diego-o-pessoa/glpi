@@ -4659,3 +4659,12 @@ a.ac-st-row.is-checked { background: #eef2ff; }
 .ac-tv-vadd .ac-btn { height: 30px; padding: 0 9px; }
 .ac-tv-assume { margin: 10px 0 0; }
 .ac-tv-impgrid [hidden] { display: none !important; }
+/* Detalhes do solicitante ao passar o mouse no nome */
+.ac-ppl-hover { position: relative; cursor: default; }
+.ac-ppl-hover > b { border-bottom: 1px dashed var(--ac-line); }
+.ac-ppl-pop { display: none; position: absolute; left: 0; top: calc(100% + 6px); z-index: 50; min-width: 240px; max-width: 290px; padding: 10px 12px; border-radius: 10px; background: #fff; border: 1px solid var(--ac-line); box-shadow: 0 12px 28px -14px rgba(16,24,40,.35); flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--ac-ink); }
+.ac-ppl-hover:hover .ac-ppl-pop, .ac-ppl-hover:focus-within .ac-ppl-pop { display: flex; }
+.ac-ppl-pop span { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.ac-ppl-pop em { font-style: normal; color: var(--ac-muted); font-weight: 700; font-size: 11px; }
+.ac-ppl-pop i { color: var(--ac-muted); }
+.ac-ppl-pop::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }

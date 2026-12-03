@@ -226,7 +226,13 @@
                     <div class="ac-ppl-lbl">Solicitante <em>aprova a entrega</em></div>
                     {% if requesters is not empty %}
                         {% set r = requesters|first %}
-                        <div class="ac-tv-chip"><span class="ac-tv-avatar is-blue">{{ r.name|slice(0, 1)|upper }}{% if r.avatar %}<img src="{{ r.avatar }}" alt="" onerror="this.remove()">{% endif %}</span><b>{{ r.name }}</b></div>
+                        <div class="ac-tv-chip"><span class="ac-tv-avatar is-blue">{{ r.name|slice(0, 1)|upper }}{% if r.avatar %}<img src="{{ r.avatar }}" alt="" onerror="this.remove()">{% endif %}</span><span class="ac-ppl-hover"><b>{{ r.name }}</b>{% if requester %}
+                            <span class="ac-ppl-pop">
+                                <span><i class="ti ti-building"></i> <em>Setor</em> {{ requester.dept ?: 'Não informado' }}</span>
+                                {% if requester.location %}<span><i class="ti ti-map-pin"></i> <em>Filial</em> {{ requester.location }}</span>{% endif %}
+                                {% if requester.email %}<span><i class="ti ti-mail"></i> <a href="mailto:{{ requester.email }}">{{ requester.email }}</a></span>{% endif %}
+                                {% if requester.phone %}<span><i class="ti ti-phone"></i> {{ requester.phone }}</span>{% endif %}
+                            </span>{% endif %}</span></div>
                     {% else %}
                         <div class="ac-ppl-empty">Sem solicitante</div>
                     {% endif %}
@@ -311,21 +317,6 @@
                 </section>
             {% endif %}
 
-            {% if requester and not improvement %}
-                <section class="ac-panel ac-tv-card">
-                    <h3><i class="ti ti-user"></i> Requerente</h3>
-                    <div class="ac-tv-person">
-                        <span class="ac-tv-avatar is-user">{{ requester.initials }}{% if requester.avatar %}<img src="{{ requester.avatar }}" alt="" onerror="this.remove()">{% endif %}</span>
-                        <div><b>{{ requester.name }}</b></div>
-                    </div>
-                    <ul class="ac-tv-hfacts">
-                        <li><i class="ti ti-building"></i> <span class="ac-tv-fact-label">Setor</span> {{ requester.dept ?: 'Não informado' }}</li>
-                        {% if requester.location %}<li><i class="ti ti-map-pin"></i> <span class="ac-tv-fact-label">Filial</span> {{ requester.location }}</li>{% endif %}
-                        {% if requester.email %}<li><i class="ti ti-mail"></i> <a href="mailto:{{ requester.email }}">{{ requester.email }}</a></li>{% endif %}
-                        {% if requester.phone %}<li><i class="ti ti-phone"></i> {{ requester.phone }}</li>{% endif %}
-                    </ul>
-                </section>
-            {% endif %}
 
 
             {% if not improvement %}
