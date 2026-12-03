@@ -97,7 +97,7 @@ class CertRequests
         Certificates::ensureTables();
         $out = [];
         foreach ($DB->request([
-            'SELECT'    => ['c.id', 'c.name', 'c.date_expiration', 'i.issuer', 'i.issuer_org', 'i.subject_org', 'i.valid_to', 'ct.name AS type'],
+            'SELECT'    => ['c.id', 'c.name', 'c.date_expiration', 'i.issuer', 'i.issuer_org', 'i.subject_org', 'i.valid_to', 'i.file_name', 'ct.name AS type'],
             'FROM'      => 'glpi_certificates AS c',
             'LEFT JOIN' => [
                 Certificates::INFO . ' AS i' => ['ON' => ['i' => 'certificates_id', 'c' => 'id']],
@@ -106,6 +106,10 @@ class CertRequests
             'WHERE'     => ['c.is_deleted' => 0, 'c.is_template' => 0, 'i.registered' => 1],
             'ORDER'     => ['c.name'],
         ]) as $r) {
+            // So os cadastrados com o arquivo do certificado (os antigos vieram marcados como cadastrados sem arquivo)
+            if (!CertRegistry::hasFile((int) $r['id'], (string) ($r['file_name'] ?? ''))) {
+                continue;
+            }
             if (Certificates::excluded(['subject' => $r['name'], 'issuer' => $r['issuer'], 'issuer_org' => $r['issuer_org'], 'subject_org' => $r['subject_org']])) {
                 continue;
             }

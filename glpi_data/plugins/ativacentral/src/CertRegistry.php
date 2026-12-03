@@ -168,6 +168,12 @@ class CertRegistry
         return null;
     }
 
+    /** Tem o arquivo do certificado (.pfx/.cer) cadastrado no GLPI? */
+    public static function hasFile(int $certId, string $fileName): bool
+    {
+        return $fileName !== '' && is_file(self::path($certId));
+    }
+
     private static function dir(): string
     {
         return GLPI_PLUGIN_DOC_DIR . '/ativacentral/certs';
