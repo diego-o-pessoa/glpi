@@ -630,7 +630,11 @@ final class Improvements
         // Numero da melhoria = ID da planilha, quando livre; senao segue a sequencia
         $n = (int) ($fields['number'] ?? 0);
         unset($fields['number']);
-        if ($n > 0 && self::ensureTable() && !count($DB->request(['SELECT' => 'id', 'FROM' => self::TABLE, 'WHERE' => ['number' => $n], 'LIMIT' => 1]))) {
+        if ($n > 0 && self::ensureTable()) {
+            // O ID da planilha tem preferencia: melhoria que ja usava o numero vai para o fim
+            foreach ($DB->request(['SELECT' => 'tickets_id', 'FROM' => self::TABLE, 'WHERE' => ['number' => $n]]) as $r) {
+                $DB->update(self::TABLE, ['number' => self::nextNumber()], ['tickets_id' => (int) $r['tickets_id']]);
+            }
             $fields['number'] = $n;
         }
         self::save($ticketId, $fields);
@@ -643,7 +647,7 @@ final class Improvements
     public static function renumberImported(): void
     {
         global $DB;
-        $mark = 'improvement_import_number_v1';
+        $mark = 'improvement_import_number_v2';
         $cfg = \Config::getConfigurationValues('plugin:ativacentral', [$mark]);
         if (!empty($cfg[$mark]) || !self::ensureTable()) {
             return;
@@ -664,20 +668,25 @@ final class Improvements
             if (!$want) {
                 return;
             }
-            // Numeros usados por melhorias que nao vieram da planilha ficam com elas
-            $taken = [];
-            foreach ($DB->request(['SELECT' => ['tickets_id', 'number'], 'FROM' => self::TABLE]) as $r) {
-                if (!isset($want[(int) $r['tickets_id']])) {
-                    $taken[(int) $r['number']] = true;
-                }
-            }
+            // ID repetido na planilha: so o primeiro fica com ele
             $used = [];
             foreach ($want as $tid => $n) {
-                if (isset($taken[$n]) || isset($used[$n])) {
+                if (isset($used[$n])) {
                     unset($want[$tid]);
                     continue;
                 }
                 $used[$n] = true;
+            }
+            // O ID da planilha tem preferencia: as outras melhorias que usavam esses
+            // numeros (ex.: testes criados antes) vao para depois do maior numero
+            $max = max(array_merge([0], array_values($want)));
+            $row = $DB->request(['SELECT' => ['MAX' => 'number AS n'], 'FROM' => self::TABLE])->current();
+            $next = max($max, (int) ($row['n'] ?? 0)) + 1;
+            foreach ($DB->request(['SELECT' => ['tickets_id', 'number'], 'FROM' => self::TABLE, 'ORDER' => 'number']) as $r) {
+                $tid = (int) $r['tickets_id'];
+                if (!isset($want[$tid]) && isset($used[(int) $r['number']])) {
+                    $want[$tid] = $next++;
+                }
             }
             // Em duas passadas para nao trombar enquanto troca
             foreach ($want as $tid => $n) {
