@@ -16,6 +16,29 @@
         <div class="{{ step == 3 ? 'is-on' : '' }}"><b>3</b> Importado</div>
     </div>
 
+    {% if step == 2 %}
+    <script>
+    // Troca de opcao na conferencia: busca a mesma tela com as opcoes novas e troca so o card, sem recarregar
+    function acImpxOpts(form) {
+        var url = form.action + (form.action.indexOf('?') < 0 ? '?' : '&') + new URLSearchParams(new FormData(form)).toString();
+        var card = document.querySelector('.ac-impx-card');
+        card.classList.add('is-busy');
+        fetch(url, {credentials: 'same-origin'})
+            .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
+            .then(function (html) {
+                var fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('.ac-impx-card');
+                if (!fresh) { throw new Error('sem card'); }
+                var scroll = card.querySelector('.ac-impx-scroll');
+                var top = scroll ? scroll.scrollTop : 0;
+                card.replaceWith(fresh);
+                var s2 = fresh.querySelector('.ac-impx-scroll');
+                if (s2) { s2.scrollTop = top; }
+                history.replaceState(null, '', url);
+            })
+            .catch(function () { location.href = url; });
+    }
+    </script>
+    {% endif %}
     {% if step == 1 %}
         <section class="ac-panel ac-impx-card">
             <form method="post" action="{{ action }}" enctype="multipart/form-data" class="ac-impx-upload">
@@ -54,19 +77,19 @@
                 <div class="is-amber"><small>Com aviso</small><b>{{ counts.warn }}</b></div>
                 <div class="is-red"><small>Ignoradas</small><b>{{ counts.skip }}</b></div>
             </div>
-            <form method="get" action="{{ action }}" class="ac-impx-opts">
+            <form method="get" action="{{ action }}" class="ac-impx-opts" onsubmit="acImpxOpts(this); return false;">
                 <input type="hidden" name="opts" value="1">
                 <div class="ac-impx-opt">
                     <div class="ac-impx-opt-t"><b>Linhas que não são Melhoria</b><small>Serviço, Incidente e Projeto na coluna Característica</small></div>
                     <div class="ac-impx-seg">
                         {% for v, o in {'': ['ti-ban', 'Deixar de fora'], 'imp': ['ti-bulb', 'Importar como Melhoria'], 'ticket': ['ti-ticket', 'Chamado normal']} %}
-                            <label class="{{ opts.other == v ? 'is-on' : '' }}"><input type="radio" name="other" value="{{ v }}" {{ opts.other == v ? 'checked' : '' }} onchange="this.form.submit()"><i class="ti {{ o[0] }}"></i> {{ o[1] }}</label>
+                            <label class="{{ opts.other == v ? 'is-on' : '' }}"><input type="radio" name="other" value="{{ v }}" {{ opts.other == v ? 'checked' : '' }} onchange="acImpxOpts(this.form)"><i class="ti {{ o[0] }}"></i> {{ o[1] }}</label>
                         {% endfor %}
                     </div>
                 </div>
                 <div class="ac-impx-opt">
                     <div class="ac-impx-opt-t"><b>Pular as que já existem</b><small>Mesmo assunto de uma melhoria já cadastrada ou repetida na planilha</small></div>
-                    <label class="ac-impx-sw"><input type="checkbox" name="dups" value="1" {{ opts.dups ? 'checked' : '' }} onchange="this.form.submit()"><span></span></label>
+                    <label class="ac-impx-sw"><input type="checkbox" name="dups" value="1" {{ opts.dups ? 'checked' : '' }} onchange="acImpxOpts(this.form)"><span></span></label>
                 </div>
             </form>
             <div class="ac-impx-scroll">
