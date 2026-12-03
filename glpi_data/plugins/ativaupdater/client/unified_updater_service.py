@@ -29,7 +29,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHand
 
 SERVICE_NAME = "AtivaUnifiedUpdater"
 SERVICE_DISPLAY_NAME = "Ativa Unified Updater"
-UPDATER_VERSION = "1.7.22"
+UPDATER_VERSION = "1.7.23"
 DEFAULT_INTERVAL = 3600
 COMMAND_POLL_SECONDS = 60
 
@@ -2665,6 +2665,14 @@ RUSTDESK_KEY_OPTION = "key"
 RUSTDESK_RELAY_OPTION = "relay-server"
 RUSTDESK_API_OPTION = "api-server"
 REMOTE_RENDEZVOUS_RECHECK_SECONDS = 600
+# Sessao liberada: confere a cada 2 s se o usuario saiu/trocou de conta e
+# regrava a senha da sessao nesses momentos (o RustDesk reinicia na troca).
+REMOTE_GUARD_SECONDS = 2
+REMOTE_GUARD_REAPPLY_DELAYS = (0, 5, 15, 30, 60)
+REMOTE_GUARD_REFRESH_SECONDS = 60
+# So senha: ninguem entra clicando "Aceitar" no RustDesk sem passar pelo GLPI,
+# e a senha da sessao vale tambem na tela de login do Windows.
+RUSTDESK_PASSWORD_MODE = {"approve-mode": "password", "verification-method": "use-permanent-password"}
 RENDEZVOUS_HOST_RE = re.compile(r"^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$")
 RENDEZVOUS_KEY_RE = re.compile(r"^[A-Za-z0-9+/]{43}=$")
 # "rendezvous" ausente na resposta (GLPI antigo): nao mexe no servidor.
@@ -3161,6 +3169,13 @@ class RemoteAgent:
         self.upgrade_attempted_at: float | None = None
         self.rendezvous_applied: Any = RENDEZVOUS_UNCHANGED
         self.rendezvous_checked_at: float | None = None
+        self.password_mode_checked_at: float | None = None
+        # Senha da sessao aberta, so na memoria (regravada quando o usuario sai da conta).
+        self.session_password = ""
+        self.guard_lock = threading.Lock()
+        self.guard_signature: Any = None
+        self.guard_due: list[float] = []
+        self.guard_refreshed_at: float | None = None
 
     # -- state ------------------------------------------------------------------------------
     def _load_state(self) -> dict[str, Any]:
@@ -3277,6 +3292,67 @@ class RemoteAgent:
             return
         self.rendezvous_applied = target
 
+    def ensure_password_mode(self) -> None:
+        """Deixa o RustDesk aceitando so a senha (confere de novo a cada 10 minutos)."""
+        now = self.clock()
+        if self.password_mode_checked_at is not None and now - self.password_mode_checked_at < REMOTE_RENDEZVOUS_RECHECK_SECONDS:
+            return
+        self.password_mode_checked_at = now
+        try:
+            for name, value in RUSTDESK_PASSWORD_MODE.items():
+                if self.read_option(name) != value:
+                    run_rustdesk(RUSTDESK_INSTALLED_EXE, "--option", name, value)
+                    self.logger.info("Ativa Remote: RustDesk com %s=%s.", name, value)
+        except (OSError, subprocess.SubprocessError) as exc:
+            self.logger.warning("Ativa Remote: falha ao configurar o modo de senha do RustDesk: %s", exc)
+            self.password_mode_checked_at = None
+
+    def guard_once(self) -> None:
+        """Mantem a senha da sessao valida quando o usuario sai ou troca de conta.
+
+        Ao sair da conta o RustDesk reinicia e a conexao cai; o app do T.I.
+        reconecta sozinho com a senha da sessao. Para ela continuar valendo
+        (tambem na tela de login), a senha e regravada logo apos a troca e mais
+        algumas vezes enquanto o Windows termina de trocar de sessao.
+        """
+        with self.guard_lock:
+            password = self.session_password if self.session_open else ""
+        if not password:
+            self.guard_signature = None
+            self.guard_due = []
+            self.guard_refreshed_at = None
+            return
+        now = self.clock()
+        try:
+            signature = (console_session_id(), tuple(sorted(
+                session_id for session_id, state in enumerate_sessions() if session_id != 0 and state == WTS_ACTIVE
+            )))
+        except (OSError, AttributeError, ValueError):
+            signature = self.guard_signature
+        if self.guard_signature is not None and signature != self.guard_signature:
+            self.logger.info("Ativa Remote: troca de sessao do Windows; mantendo a senha da sessao.")
+            self.guard_due = [now + delay for delay in REMOTE_GUARD_REAPPLY_DELAYS]
+        self.guard_signature = signature
+        due = [moment for moment in self.guard_due if moment <= now]
+        refresh = self.guard_refreshed_at is None or now - self.guard_refreshed_at >= REMOTE_GUARD_REFRESH_SECONDS
+        if not due and not refresh:
+            return
+        self.guard_due = [moment for moment in self.guard_due if moment > now]
+        self.guard_refreshed_at = now
+        with self.guard_lock:
+            # A sessao pode ter sido encerrada enquanto isso: nao regrava senha velha.
+            if not self.session_open or self.session_password != password:
+                return
+            self.set_password(password)
+
+    def guard_run(self) -> None:
+        while not self.stop_event.is_set():
+            try:
+                self.guard_once()
+            except Exception as exc:  # noqa: BLE001 - a guarda nunca derruba o servico
+                self.logger.warning("Ativa Remote: falha ao manter a senha da sessao: %s", exc)
+            self.stop_event.wait(REMOTE_GUARD_SECONDS)
+
     def read_option(self, name: str) -> str:
         output = run_rustdesk(RUSTDESK_INSTALLED_EXE, "--option", name)
         lines = [line.strip() for line in output.splitlines() if line.strip()]
@@ -3336,9 +3412,12 @@ class RemoteAgent:
                 self.logger.info("Ativa Remote: %s", messages[answer])
                 return {"seq": seq, "status": answer, "message": messages[answer]}
         password = generate_session_password()
-        if not self.set_password(password):
-            return {"seq": seq, "status": "error", "message": "RustDesk nao aceitou a senha da sessao."}
-        self.session_open = True
+        with self.guard_lock:
+            if not self.set_password(password):
+                return {"seq": seq, "status": "error", "message": "RustDesk nao aceitou a senha da sessao."}
+            self.session_open = True
+            self.session_password = password
+            self.guard_refreshed_at = self.clock()
         self.logger.info("Ativa Remote: acesso liberado (#%s).", seq)
         return {
             "seq": seq,
@@ -3348,7 +3427,9 @@ class RemoteAgent:
         }
 
     def close_session(self, seq: int, ready: bool) -> dict[str, Any]:
-        self.session_open = False
+        with self.guard_lock:
+            self.session_open = False
+            self.session_password = ""
         if not ready or not self.rotate_password():
             # poll_once keeps trying until the password is replaced.
             self.password_rotated = False
@@ -3388,6 +3469,7 @@ class RemoteAgent:
         ready = self.rustdesk_ready()
         if ready:
             self.refresh_id()
+            self.ensure_password_mode()
             if not self.password_rotated and not self.session_open:
                 # A password left by an older session must not stay valid after a restart.
                 self.password_rotated = self.rotate_password()
@@ -3402,6 +3484,7 @@ class RemoteAgent:
         return response["poll_after_seconds"]
 
     def run(self) -> None:
+        threading.Thread(target=self.guard_run, name="remote-guard", daemon=True).start()
         while not self.stop_event.is_set():
             delay = REMOTE_POLL_SECONDS
             try:

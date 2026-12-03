@@ -51,8 +51,8 @@ class GuardianMaintenanceTests(unittest.TestCase):
 
 class VersionTests(unittest.TestCase):
     def test_updater_version_is_valid(self) -> None:
-        self.assertEqual(updater.UPDATER_VERSION, "1.7.22")
-        self.assertEqual(updater.version_tuple(updater.UPDATER_VERSION), (1, 7, 22))
+        self.assertEqual(updater.UPDATER_VERSION, "1.7.23")
+        self.assertEqual(updater.version_tuple(updater.UPDATER_VERSION), (1, 7, 23))
         self.assertEqual(updater.COMMAND_POLL_SECONDS, 60)
 
     def test_semantic_version_comparison(self) -> None:
@@ -1468,7 +1468,54 @@ class RemoteAccessTests(unittest.TestCase):
         agent.rustdesk_id = "123456789"
         agent.id_checked_at = time.monotonic()
         agent.set_password = lambda password: self.passwords.append(password) or True
+        agent.ensure_password_mode = lambda: None
         return agent
+
+    def open_for_guard(self, now):
+        clock = {"now": now}
+        self.agent.clock = lambda: clock["now"]
+        self.agent.password_rotated = True
+        api = FakeRemoteApi([{"require_consent": False, "request": {"seq": 7, "action": "open"}}] * 2)
+        self.agent.poll_once(api)
+        self.passwords.clear()
+        return clock
+
+    def test_guard_reapplies_the_session_password_when_the_user_signs_out(self) -> None:
+        clock = self.open_for_guard(100.0)
+        password = self.agent.session_password
+        self.assertTrue(password)
+        sessions = {"list": [(1, 0)], "console": 1}
+        with mock.patch.object(updater, "enumerate_sessions", side_effect=lambda: sessions["list"]), \
+                mock.patch.object(updater, "console_session_id", side_effect=lambda: sessions["console"]):
+            self.agent.guard_once()
+            self.assertEqual(self.passwords, [])
+            # Saiu da conta: tela de login (sem sessao ativa) em outra sessao.
+            sessions["list"], sessions["console"] = [(1, 1)], 2
+            clock["now"] = 102.0
+            self.agent.guard_once()
+            self.assertEqual(self.passwords, [password])
+            clock["now"] = 104.0
+            self.agent.guard_once()
+            self.assertEqual(len(self.passwords), 1)
+            clock["now"] = 107.5
+            self.agent.guard_once()
+            self.assertEqual(self.passwords, [password, password])
+
+    def test_guard_refreshes_periodically_and_stops_after_close(self) -> None:
+        clock = self.open_for_guard(100.0)
+        with mock.patch.object(updater, "enumerate_sessions", return_value=[(1, 0)]), \
+                mock.patch.object(updater, "console_session_id", return_value=1):
+            self.agent.guard_once()
+            self.assertEqual(self.passwords, [])
+            clock["now"] = 161.0
+            self.agent.guard_once()
+            self.assertEqual(len(self.passwords), 1)
+            self.agent.close_session(8, True)
+            self.passwords.clear()
+            self.assertEqual(self.agent.session_password, "")
+            clock["now"] = 400.0
+            self.agent.guard_once()
+            self.assertEqual(self.passwords, [])
 
     def test_remote_api_is_next_to_the_updater_api(self) -> None:
         self.assertEqual(
