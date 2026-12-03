@@ -269,7 +269,7 @@
         menu.className = 'ac-xf-menu';
         menu.hidden = true;
         (document.querySelector('.ac-app.ac-imp') || document.body).appendChild(menu);
-        var openCol = null;
+        var openCol = null, openTh = null;
         function esc(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
         function closeMenu() { menu.hidden = true; openCol = null; }
         function openMenu(th) {
@@ -376,17 +376,22 @@
                 save(); apply(); closeMenu();
             });
             menu.hidden = false;
-            var r = th.getBoundingClientRect();
-            var left = Math.min(r.left, window.innerWidth - menu.offsetWidth - 12);
-            menu.style.left = Math.max(8, left) + 'px';
-            menu.style.top = (r.bottom + 4) + 'px';
+            openTh = th;
+            place();
             search.focus();
         }
         ths.forEach(function (th) { th.querySelector('.ac-xf-btn').addEventListener('click', function (e) { e.stopPropagation(); openMenu(th); }); });
         document.addEventListener('mousedown', function (e) { if (!menu.hidden && !menu.contains(e.target) && !e.target.closest('.ac-xf-btn')) { closeMenu(); } });
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeMenu(); } });
-        window.addEventListener('scroll', function (e) { if (!menu.hidden && !menu.contains(e.target)) { closeMenu(); } }, true);
-        window.addEventListener('resize', closeMenu);
+        // Rolar a pagina nao fecha o menu: ele acompanha o titulo da coluna
+        function place() {
+            if (menu.hidden || !openTh) { return; }
+            var r = openTh.getBoundingClientRect();
+            menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 12)) + 'px';
+            menu.style.top = (r.bottom + 4) + 'px';
+        }
+        window.addEventListener('scroll', function (e) { if (!menu.contains(e.target)) { place(); } }, true);
+        window.addEventListener('resize', place);
 
         if (q) {
             q.value = state.q;
