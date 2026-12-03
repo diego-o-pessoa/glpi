@@ -326,31 +326,196 @@
         }
     }
 
-    /* Atalhos no menu do usuario (no topo e na versao para telas pequenas). */
+    /* Menu do usuario (no topo e na versao para telas pequenas): cabecalho
+     * com perfil e entidade, botao "Trocar para Self-Service" e os itens do
+     * GLPI separados em Conta e Sistema. Os itens nativos sao movidos (nao
+     * copiados), entao continuam funcionando como antes. */
     function userMenus() {
-        Array.prototype.forEach.call(document.querySelectorAll('.user-menu .dropdown-menu'), function (menu) {
-            if (menu.querySelector('.ac-user-item')) {
+        Array.prototype.forEach.call(document.querySelectorAll('.user-menu .dropdown-menu[data-testid="user-menu-dropdown"]'), function (menu) {
+            if (menu.classList.contains('ac-umenu')) {
                 return;
             }
-            var entries = [];
-            if (data.config) {
-                entries.push({ href: data.config, icon: 'ti-layout-dashboard', text: 'Opções do Ativa Central' });
+            try {
+                buildUserMenu(menu);
+            } catch (e) {
+                // Se o GLPI mudar o menu, fica o original
             }
-            if (data.classic) {
-                entries.push({ href: data.classic, icon: 'ti-arrow-back-up', text: 'Usar o visual clássico do GLPI' });
-            }
-            if (!entries.length) {
-                return;
-            }
-            menu.appendChild(el('div', 'dropdown-divider'));
-            entries.forEach(function (entry) {
-                var link = el('a', 'dropdown-item ac-user-item');
-                link.href = entry.href;
-                link.appendChild(icon(entry.icon));
-                link.appendChild(document.createTextNode(' ' + entry.text));
-                menu.appendChild(link);
-            });
         });
+    }
+
+    function textOf(node) {
+        return node ? (node.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    }
+
+    function setLabel(node, iconName, label, right) {
+        while (node.firstChild) { node.removeChild(node.firstChild); }
+        node.appendChild(icon(iconName));
+        node.appendChild(el('span', 'ac-um-txt', label));
+        if (right) {
+            node.appendChild(el('span', 'ac-um-right', right));
+        }
+    }
+
+    function buildUserMenu(menu) {
+        var find = function (sel) { return menu.querySelector(sel); };
+        var header = find('.dropdown-header');
+        var profileBtn = find('button[aria-label][data-bs-toggle="dropdown"]');
+        var profileBox = profileBtn ? profileBtn.closest('.dropdown') : null;
+        var entityLink = find('.entity-dropdown-toggle');
+        var entityBox = entityLink ? entityLink.closest('.dropdown') : null;
+        var entityText = entityBox ? null : (find('.ti-stack') ? find('.ti-stack').closest('.dropdown-item') : null);
+        var debug = find('a[href*="switchdebug"]');
+        var langIcon = find('.ti-language');
+        var lang = langIcon ? langIcon.closest('.dropdown-item') : null;
+        var helpIcon = find('a.dropdown-item .ti-help');
+        var help = helpIcon ? helpIcon.closest('a') : null;
+        var about = find('[data-testid="about-link"]');
+        var prefs = find('a[href*="preference.php"]');
+        var logout = find('a[href*="logout.php"]');
+
+        var toggle = menu.closest('.dropdown') ? menu.closest('.dropdown').querySelector('.user-menu-dropdown-toggle') : null;
+        var lines = toggle ? toggle.querySelectorAll('.pe-2 > div') : [];
+        var profileName = lines[0] ? textOf(lines[0]) : (profileBtn ? textOf(profileBtn) : '');
+        var entityFull = lines[1] ? (lines[1].getAttribute('title') || textOf(lines[1])) : '';
+        var entityShort = entityFull.split('>').pop().trim();
+        entityShort = entityShort.replace(/\(estrutura de árvore\)/i, '(árvore)');
+        var fullName = textOf(header);
+        var company = '';
+        var dash = fullName.indexOf(' - ');
+        if (dash > 0) {
+            company = fullName.slice(dash + 3);
+            fullName = fullName.slice(0, dash);
+        }
+
+        menu.classList.add('ac-umenu');
+
+        // Cabecalho: foto, nome, empresa, perfil e entidade
+        var head = el('div', 'ac-um-head');
+        var picture = toggle ? toggle.querySelector('.avatar') : null;
+        if (picture) {
+            var pic = picture.cloneNode(true);
+            pic.className = (pic.className || '') + ' ac-um-avatar';
+            head.appendChild(pic);
+        }
+        var who = el('div', 'ac-um-who');
+        who.appendChild(el('b', '', fullName));
+        if (company) { who.appendChild(el('small', '', company)); }
+        var chips = el('div', 'ac-um-chips');
+        if (profileName) {
+            var c1 = el('span', 'ac-um-chip');
+            c1.appendChild(icon('ti-shield-check'));
+            c1.appendChild(document.createTextNode(' ' + profileName));
+            chips.appendChild(c1);
+        }
+        if (entityShort) {
+            var c2 = el('span', 'ac-um-chip is-gray');
+            c2.title = entityFull;
+            c2.appendChild(icon('ti-stack'));
+            c2.appendChild(document.createTextNode(' ' + entityShort));
+            chips.appendChild(c2);
+        }
+        who.appendChild(chips);
+        head.appendChild(who);
+
+        var parts = [head];
+
+        // Trocar para Self-Service (so para quem tem esse perfil)
+        if (data.selfService) {
+            var form = el('form', 'ac-um-switchform');
+            form.method = 'post';
+            form.action = data.selfService;
+            var tk = el('input');
+            tk.type = 'hidden';
+            tk.name = '_glpi_csrf_token';
+            tk.value = csrfToken();
+            form.appendChild(tk);
+            var btn = el('button', 'ac-um-switch');
+            btn.type = 'submit';
+            btn.appendChild(icon('ti-arrows-exchange'));
+            var bt = el('span', 'ac-um-switch-txt');
+            bt.appendChild(el('b', '', 'Trocar para Self-Service'));
+            bt.appendChild(el('small', '', 'Ver o portal como os usuários'));
+            btn.appendChild(bt);
+            btn.appendChild(icon('ti-chevron-right'));
+            form.appendChild(btn);
+            form.addEventListener('submit', function () { btn.disabled = true; });
+            parts.push(form);
+        }
+
+        // Conta
+        var account = el('div', 'ac-um-sec');
+        account.appendChild(el('div', 'ac-um-lbl', 'Conta'));
+        if (prefs) { setLabel(prefs, 'ti-user-cog', 'Minhas configurações'); account.appendChild(prefs); }
+        var profileCount = profileBox ? profileBox.querySelectorAll('form').length : 0;
+        // Com 2 perfis o botao acima ja resolve; a lista fica para quem tem mais
+        if (profileBox && (profileCount > 2 || (profileCount > 1 && !data.selfService))) {
+            setLabel(profileBtn, 'ti-users', 'Outros perfis', profileName);
+            account.appendChild(profileBox);
+        } else if (profileBox) {
+            profileBox.remove();
+        }
+        if (entityBox) {
+            setLabel(entityLink, 'ti-stack', 'Entidade', entityShort);
+            account.appendChild(entityBox);
+        } else if (entityText) {
+            setLabel(entityText, 'ti-stack', 'Entidade', entityShort);
+            account.appendChild(entityText);
+        }
+        if (lang) {
+            lang.classList.add('ac-um-lang');
+            var langForm = lang.querySelector('form');
+            while (lang.firstChild) { lang.removeChild(lang.firstChild); }
+            lang.appendChild(icon('ti-language'));
+            lang.appendChild(el('span', 'ac-um-txt', 'Idioma'));
+            if (langForm) { lang.appendChild(langForm); }
+            account.appendChild(lang);
+        }
+        parts.push(account);
+
+        // Sistema
+        var system = el('div', 'ac-um-sec');
+        system.appendChild(el('div', 'ac-um-lbl', 'Sistema'));
+        if (data.config) {
+            var cfg = el('a', 'dropdown-item ac-user-item');
+            cfg.href = data.config;
+            setLabel(cfg, 'ti-layout-dashboard', 'Opções do Ativa Central');
+            system.appendChild(cfg);
+        }
+        if (debug) {
+            var on = debug.classList.contains('bg-red-lt');
+            setLabel(debug, 'ti-bug', 'Modo de depuração', on ? 'Ligado' : 'Desligado');
+            system.appendChild(debug);
+        }
+        if (help || about) {
+            var pair = el('div', 'ac-um-pair');
+            if (help) { setLabel(help, 'ti-help', 'Ajuda'); pair.appendChild(help); }
+            if (about) {
+                var badge = about.querySelector('.badge');
+                setLabel(about, 'ti-info-circle', 'Sobre');
+                if (badge) { about.appendChild(badge); }
+                pair.appendChild(about);
+            }
+            system.appendChild(pair);
+        }
+        if (data.classic) {
+            var cl = el('a', 'dropdown-item ac-user-item');
+            cl.href = data.classic;
+            setLabel(cl, 'ti-arrow-back-up', 'Visual clássico do GLPI');
+            system.appendChild(cl);
+        }
+        parts.push(system);
+
+        if (logout) {
+            var out = el('div', 'ac-um-sec');
+            setLabel(logout, 'ti-logout', 'Sair');
+            logout.classList.add('ac-um-logout');
+            out.appendChild(logout);
+            parts.push(out);
+        }
+
+        // Troca o conteudo (o que sobrou do original sai: titulos e divisorias)
+        while (menu.firstChild) { menu.removeChild(menu.firstChild); }
+        parts.forEach(function (p) { menu.appendChild(p); });
     }
 
     // ------------------------------------------------------------------

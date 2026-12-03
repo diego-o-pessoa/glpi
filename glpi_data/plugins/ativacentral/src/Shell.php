@@ -218,7 +218,26 @@ final class Shell
             'newUrl'    => self::glpiUrl(Hubs::ticketSearchUrl(['status' => \Ticket::INCOMING])),
             'notifUrl'  => NotificationsMenu::url(),
             'dropdownForm' => self::dropdownForm(),
+            'selfService' => self::selfServiceProfileId() > 0 ? self::url('/front/selfservice.php') : '',
         ];
+    }
+
+    /** Perfil Self-Service (interface helpdesk) do usuario logado, 0 se nao tiver. */
+    public static function selfServiceProfileId(): int
+    {
+        global $DB;
+        $ids = array_map('intval', array_keys($_SESSION['glpiprofiles'] ?? []));
+        if ($ids === []) {
+            return 0;
+        }
+        $row = $DB->request([
+            'SELECT' => ['id'],
+            'FROM'   => 'glpi_profiles',
+            'WHERE'  => ['id' => $ids, 'interface' => 'helpdesk'],
+            'ORDER'  => 'id ASC',
+            'LIMIT'  => 1,
+        ])->current();
+        return $row ? (int) $row['id'] : 0;
     }
 
     /**
