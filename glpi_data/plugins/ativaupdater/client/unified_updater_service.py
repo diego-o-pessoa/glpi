@@ -29,7 +29,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHand
 
 SERVICE_NAME = "AtivaUnifiedUpdater"
 SERVICE_DISPLAY_NAME = "Ativa Unified Updater"
-UPDATER_VERSION = "1.7.23"
+UPDATER_VERSION = "1.7.24"
 DEFAULT_INTERVAL = 3600
 COMMAND_POLL_SECONDS = 60
 
@@ -3297,15 +3297,17 @@ class RemoteAgent:
         now = self.clock()
         if self.password_mode_checked_at is not None and now - self.password_mode_checked_at < REMOTE_RENDEZVOUS_RECHECK_SECONDS:
             return
+        # Mesmo com falha so tenta de novo em 10 minutos (nunca segura o pedido de acesso).
         self.password_mode_checked_at = now
+        if not RUSTDESK_INSTALLED_EXE.is_file():
+            return
         try:
             for name, value in RUSTDESK_PASSWORD_MODE.items():
                 if self.read_option(name) != value:
-                    run_rustdesk(RUSTDESK_INSTALLED_EXE, "--option", name, value)
+                    run_rustdesk(RUSTDESK_INSTALLED_EXE, "--option", name, value, timeout=10)
                     self.logger.info("Ativa Remote: RustDesk com %s=%s.", name, value)
         except (OSError, subprocess.SubprocessError) as exc:
             self.logger.warning("Ativa Remote: falha ao configurar o modo de senha do RustDesk: %s", exc)
-            self.password_mode_checked_at = None
 
     def guard_once(self) -> None:
         """Mantem a senha da sessao valida quando o usuario sai ou troca de conta.
@@ -3346,9 +3348,12 @@ class RemoteAgent:
             self.set_password(password)
 
     def guard_run(self) -> None:
+        """Roda separado do pedido de acesso: nada aqui atrasa a resposta ao GLPI."""
         while not self.stop_event.is_set():
             try:
                 self.guard_once()
+                if not self.session_open:
+                    self.ensure_password_mode()
             except Exception as exc:  # noqa: BLE001 - a guarda nunca derruba o servico
                 self.logger.warning("Ativa Remote: falha ao manter a senha da sessao: %s", exc)
             self.stop_event.wait(REMOTE_GUARD_SECONDS)
@@ -3469,7 +3474,6 @@ class RemoteAgent:
         ready = self.rustdesk_ready()
         if ready:
             self.refresh_id()
-            self.ensure_password_mode()
             if not self.password_rotated and not self.session_open:
                 # A password left by an older session must not stay valid after a restart.
                 self.password_rotated = self.rotate_password()
