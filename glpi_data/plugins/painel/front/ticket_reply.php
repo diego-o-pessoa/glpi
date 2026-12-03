@@ -9,6 +9,12 @@ if (isset($_POST['add_reply']) && isset($_POST['tickets_id']) && !empty($_POST['
     $ticket_id = intval($_POST['tickets_id']);
     $content = $_POST['content'];
     $uid = Session::getLoginUserID();
+
+    // Visualizador so acompanha: responde so o solicitante
+    if (countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticket_id, 'users_id' => $uid, 'type' => 1]) === 0) {
+        global $CFG_GLPI;
+        Html::redirect($CFG_GLPI['root_doc'] . '/front/ticket.form.php?id=' . $ticket_id);
+    }
     
     // Identifica qual o perfil ativo NO MOMENTO do envio (para separar Atendente e Usuário na mesma conta)
     if (isset($_SESSION['glpiactiveprofile']) && $_SESSION['glpiactiveprofile']['interface'] == 'central') {

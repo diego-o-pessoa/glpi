@@ -142,6 +142,7 @@ foreach ($tiles as $t) {
             </nav>
         </div>
         <div class="topbar-right">
+            <?php require_once __DIR__ . '/_bell.php'; painel_render_bell(); ?>
             <div class="user-profile">
                 <div class="avatar" style="<?= isset($avatar_url) && $avatar_url ? 'background-image: url('.$avatar_url.');' : '' ?>"><?= isset($avatar_url) && $avatar_url ? '' : '<i class="fa-solid fa-user"></i>' ?></div>
                 <span class="user-name">Olá, <strong><?= htmlspecialchars($primeiro_nome) ?></strong> <i class="fa-solid fa-caret-down" style="font-size: 10px; margin-left: 5px; color: #888;"></i></span>

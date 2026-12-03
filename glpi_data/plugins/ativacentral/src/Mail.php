@@ -25,7 +25,7 @@ use UserEmail;
 final class Mail
 {
     private const VERSION_KEY = 'mail_templates_version';
-    private const VERSION = '6';
+    private const VERSION = '7';
 
     private static function layout(string $title, string $subtitle, string $content, string $button, string $url, string $footer): string
     {
@@ -131,12 +131,13 @@ final class Mail
                     'Seu chamado foi solucionado',
                     '###ticket.id## — ##ticket.title##',
                     '<p>Olá, ##ticket.authors##.</p><p>O T.I. finalizou seu chamado com a solução abaixo:</p>'
-                        . self::box('##ticket.solution.description##'),
-                    'Ver chamado',
+                        . self::box('##ticket.solution.description##')
+                        . '<p>Acesse o chamado para <b>aprovar a entrega</b> ou recusar contando o que faltou. Sem resposta em ' . People::AUTOCLOSE_DAYS . ' dias, a entrega é aprovada automaticamente.</p>',
+                    'Aprovar ou recusar',
                     '##ticket.url##',
                     'Obrigado! Equipe de T.I. — Ativa Locação.'
                 ),
-                'text'    => "Olá, ##ticket.authors##.\n\nO T.I. finalizou seu chamado ###ticket.id## (##ticket.title##):\n##ticket.solution.description##\n\n##ticket.url##",
+                'text'    => "Olá, ##ticket.authors##.\n\nO T.I. finalizou seu chamado ###ticket.id## (##ticket.title##):\n##ticket.solution.description##\n\nAprove a entrega ou recuse em: ##ticket.url##",
             ],
             'closed' => [
                 'name'    => 'Ativa - Chamado encerrado',
@@ -184,10 +185,12 @@ final class Mail
             $ids = array_column(iterator_to_array($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_notifications', 'WHERE' => ['itemtype' => 'Ticket', 'event' => $event]])), 'id');
             if ($ids !== []) {
                 $DB->update('glpi_notifications_notificationtemplates', ['notificationtemplates_id' => $tplId], ['notifications_id' => $ids, 'mode' => 'mailing']);
-                // So quem abriu o chamado (requerente), no e-mail do cadastro dele.
+                // Solicitante e visualizadores (observadores), no e-mail do cadastro.
                 $DB->delete('glpi_notificationtargets', ['notifications_id' => $ids]);
                 foreach ($ids as $nid) {
-                    $DB->insert('glpi_notificationtargets', ['notifications_id' => $nid, 'type' => \Notification::USER_TYPE, 'items_id' => \Notification::AUTHOR]);
+                    foreach ([\Notification::AUTHOR, \Notification::OBSERVER] as $target) {
+                        $DB->insert('glpi_notificationtargets', ['notifications_id' => $nid, 'type' => \Notification::USER_TYPE, 'items_id' => $target]);
+                    }
                 }
             }
         }

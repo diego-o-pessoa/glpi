@@ -159,6 +159,7 @@ if (!function_exists('painel_render_topbar')) {
                 <?php if ($showNewTicket): ?>
                     <a href="<?= htmlspecialchars($root) ?>/front/helpdesk.public.php?create_ticket=1" class="btn-new-ticket">Abrir Chamado</a>
                 <?php endif; ?>
+                <?php require_once __DIR__ . '/_bell.php'; painel_render_bell(); ?>
                 <div class="user-profile">
                     <div class="avatar" style="<?= $avatar !== '' ? 'background-image: url(' . htmlspecialchars($avatar) . ');' : '' ?>">
                         <?= $avatar !== '' ? '' : '<i class="fa-solid fa-user"></i>' ?>
@@ -574,6 +575,18 @@ if (!function_exists('painel_user_projects_data')) {
             }
         }
 
+        // Visualizador do projeto (Ativa Central): so acompanha, sem editar.
+        $viewerOnly = [];
+        if ($DB->tableExists('glpi_plugin_ativacentral_projectviewers')) {
+            foreach ($DB->request(['SELECT' => ['projects_id'], 'FROM' => 'glpi_plugin_ativacentral_projectviewers', 'WHERE' => ['users_id' => $uid]]) as $r) {
+                $pid = (int) ($r['projects_id'] ?? 0);
+                if ($pid > 0 && !isset($linkedIds[$pid])) {
+                    $linkedIds[$pid] = $pid;
+                    $viewerOnly[$pid] = true;
+                }
+            }
+        }
+
         if ($linkedIds === []) {
             return [
                 'kpis' => [
@@ -763,6 +776,7 @@ if (!function_exists('painel_user_projects_data')) {
             $stats = ['total' => $progress[$id]['tasks_total'] ?? 0, 'done' => $progress[$id]['tasks_done'] ?? 0];
             $projects[] = [
                 'id'             => $id,
+                'is_viewer'      => isset($viewerOnly[$id]),
                 'name'           => (string) ($row['name'] ?: 'Projeto #' . $id),
                 'desc'           => painel_excerpt((string) ($row['content'] ?? '')),
                 'priority_label' => $priorityLabel,

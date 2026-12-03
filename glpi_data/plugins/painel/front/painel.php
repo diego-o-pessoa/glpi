@@ -81,6 +81,31 @@ foreach ($iterator as $row) {
     }
 }
 
+// Chamados em que o usuario e visualizador (somente leitura)
+$tickets_acompanhando = [];
+$own_ids = [];
+foreach (array_merge($tickets_abertos, $tickets_fechados) as $r) {
+    $own_ids[(int) $r['id']] = true;
+}
+foreach ($DB->request([
+    'SELECT' => ['t.id', 't.name', 't.status', 't.date'],
+    'FROM'   => 'glpi_tickets AS t',
+    'INNER JOIN' => [
+        'glpi_tickets_users AS tu' => ['ON' => ['tu' => 'tickets_id', 't' => 'id']],
+    ],
+    'WHERE'  => ['tu.users_id' => $uid, 'tu.type' => 3, 't.is_deleted' => 0],
+    'ORDER'  => 't.date DESC',
+]) as $row) {
+    if (isset($own_ids[(int) $row['id']])) {
+        continue;
+    }
+    $st = painel_ticket_status((int) $row['id'], (int) $row['status']);
+    $row['status_display'] = $st['label'];
+    $row['status_class'] = $st['class'];
+    $tickets_acompanhando[(int) $row['id']] = $row;
+}
+$follow_count = count($tickets_acompanhando);
+
 $open_count = count($tickets_abertos);
 $closed_count = count($tickets_fechados);
 $total_active_tickets = $open_count + $solved_closed_count;
@@ -169,6 +194,7 @@ $closed_progress = $total_active_tickets > 0 ? (int) round(100 * $solved_closed_
         .st-green .status-badge { background: #D1FAE5; color: #047857; }
         .st-red .status-badge { background: #FEE2E2; color: #B91C1C; }
         .status-deleted .status-badge { background: #FEE2E2; color: #DC2626; }
+        .viewer-tag { display:inline-flex; align-items:center; gap:4px; margin-left:8px; padding:2px 8px; border-radius:999px; background:#EEF2FF; color:#4338CA; font-size:11px; font-weight:700; vertical-align:middle; }
         .status-answered .status-badge { background: #D1FAE5; color: #059669; }
     </style>
 </head>
@@ -247,6 +273,9 @@ $closed_progress = $total_active_tickets > 0 ? (int) round(100 * $solved_closed_
             <div class="tabs">
                 <div class="tab active" data-target="abertos">ABERTOS (<?= $open_count ?>)</div>
                 <div class="tab" data-target="fechados">FECHADOS (<?= $closed_count ?>)</div>
+                <?php if ($follow_count > 0): ?>
+                <div class="tab" data-target="acompanhando">ACOMPANHANDO (<?= $follow_count ?>)</div>
+                <?php endif; ?>
             </div>
 
             <div class="tab-content active" id="tab-abertos">
@@ -307,6 +336,27 @@ $closed_progress = $total_active_tickets > 0 ? (int) round(100 * $solved_closed_
                     </div>
                 <?php endif; ?>
             </div>
+
+            <?php if ($follow_count > 0): ?>
+            <div class="tab-content" id="tab-acompanhando">
+                <div class="tickets-list">
+                    <div class="ticket-header">
+                        <div class="t-id">ID</div>
+                        <div class="t-title">Título</div>
+                        <div class="t-date">Data de Abertura</div>
+                        <div class="t-status">Status</div>
+                    </div>
+                    <?php foreach ($tickets_acompanhando as $t): ?>
+                        <a href="<?=$CFG_GLPI['root_doc']?>/front/ticket.form.php?id=<?=$t['id']?>" class="ticket-card">
+                            <div class="t-id">#<?=$t['id']?></div>
+                            <div class="t-title"><?=htmlspecialchars($t['name'])?> <span class="viewer-tag"><i class="fa-regular fa-eye"></i> Visualizador</span></div>
+                            <div class="t-date"><?=date('d/m/Y H:i', strtotime($t['date']))?></div>
+                            <div class="t-status <?=$t['status_class']?>"><span class="status-badge"><?=$t['status_display']?></span></div>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <?php endif; ?>
         </div>
     </div>
 

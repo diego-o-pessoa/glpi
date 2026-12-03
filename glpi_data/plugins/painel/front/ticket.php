@@ -13,14 +13,27 @@ if (!$ticket_id) {
     Html::redirect($CFG_GLPI["root_doc"] . "/");
 }
 
-// Verifica se o usuário tem acesso a este chamado (requester)
-$access_check = $DB->request([
-    'FROM' => 'glpi_tickets_users',
-    'WHERE' => ['tickets_id' => $ticket_id, 'users_id' => $uid, 'type' => 1]
-]);
-if (count($access_check) == 0) {
+// Acesso: solicitante (type 1) ou visualizador (type 3, so leitura)
+$is_requester = countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticket_id, 'users_id' => $uid, 'type' => 1]) > 0;
+$is_viewer = !$is_requester && countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticket_id, 'users_id' => $uid, 'type' => 3]) > 0;
+if (!$is_requester && !$is_viewer) {
     // Redireciona de volta ao painel se não tiver acesso
     Html::redirect($CFG_GLPI["root_doc"] . "/");
+}
+$people_ok = class_exists(\GlpiPlugin\Ativacentral\People::class);
+$flash = $_SESSION['painel_ticket_flash'] ?? null;
+unset($_SESSION['painel_ticket_flash']);
+
+// Aceite da entrega (chamado finalizado pelo T.I.): so o solicitante
+if ($is_requester && $people_ok && (isset($_POST['approve_delivery']) || isset($_POST['refuse_delivery']))) {
+    try {
+        $msg = \GlpiPlugin\Ativacentral\People::answerDelivery((int) $ticket_id, (int) $uid, isset($_POST['approve_delivery']), (string) ($_POST['delivery_comment'] ?? ''));
+        $_SESSION['painel_ticket_flash'] = ['ok', $msg];
+    } catch (InvalidArgumentException $e) {
+        $_SESSION['painel_ticket_flash'] = ['error', $e->getMessage()];
+    }
+    header("Location: " . $_SERVER['REQUEST_URI']);
+    exit;
 }
 
 // Pega dados do usuário atual (para a topbar)
@@ -54,8 +67,8 @@ if (isset($_GET['switch_to_admin']) && $has_super_admin) {
     exit();
 }
 
-// Fechar Chamado (Encerrar)
-if (isset($_POST['close_ticket'])) {
+// Fechar Chamado (Encerrar): so o solicitante
+if (isset($_POST['close_ticket']) && $is_requester) {
     $ticket = new Ticket();
     if ($ticket->getFromDB($ticket_id)) {
         // Usuario encerrou antes do atendente concluir: Cancelado.
@@ -309,6 +322,23 @@ if (class_exists(\GlpiPlugin\Ativacentral\TimelineUpdates::class)) {
 }
 
 $is_open = $ticket_data['status'] != 5 && $ticket_data['status'] != 6 && $ticket_data['is_deleted'] == 0;
+// Finalizado pelo T.I. e esperando o solicitante aprovar a entrega
+$awaiting_delivery = (int) $ticket_data['status'] === 5 && $ticket_data['is_deleted'] == 0;
+
+// Pessoas: solicitante, responsavel e visualizadores
+$people_names = static function (int $type) use ($DB, $ticket_id): array {
+    $out = [];
+    foreach ($DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ticket_id, 'type' => $type], 'ORDER' => 'id ASC']) as $r) {
+        $n = trim(str_replace(' - Ativa Locação', '', (string) getUserName((int) $r['users_id'])));
+        if ($n !== '') {
+            $out[] = $n;
+        }
+    }
+    return $out;
+};
+$people_req = $people_names(1);
+$people_resp = $people_names(2);
+$people_view = $people_names(3);
 
 // Departamento: grupo de quem abriu o chamado
 $dept = '';
@@ -481,6 +511,23 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .info-more[hidden] { display: none; }
         .info-toggle[aria-expanded="false"] i { transform: rotate(180deg); }
 
+        /* Pessoas: visualizador e aceite da entrega */
+        .pp-banner { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding: 12px 16px; border-radius: 10px; background: #ede9fe; color: #5b21b6; font-size: 14px; font-weight: 600; }
+        .pp-flash { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 11px 16px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+        .pp-flash.is-ok { background: #d1fae5; color: #047857; }
+        .pp-flash.is-error { background: #fee2e2; color: #b91c1c; }
+        .pp-approve { margin-bottom: 18px; padding: 18px 20px; border: 1.5px solid #c7d7ee; border-radius: 14px; background: #f3f8fe; }
+        .pp-approve-head { display: flex; gap: 14px; align-items: flex-start; }
+        .pp-approve-head > i { font-size: 26px; color: #0b457e; margin-top: 2px; }
+        .pp-approve-head b { display: block; color: #1A1F36; font-size: 16px; margin-bottom: 4px; }
+        .pp-approve-head span { color: #4b5563; font-size: 13.5px; line-height: 1.5; }
+        .pp-approve-form { margin-top: 14px; }
+        .pp-approve-form textarea { width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 10px; font: inherit; font-size: 14px; resize: vertical; background: #fff; }
+        .pp-approve-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; }
+        .pp-btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 9px; border: 0; font-size: 14px; font-weight: 700; cursor: pointer; }
+        .pp-btn.is-approve { background: #059669; color: #fff; }
+        .pp-btn.is-refuse { background: #fff; color: #b91c1c; border: 1.5px solid #fca5a5; }
+
         /* Modal */
         .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 9999; justify-content: center; align-items: center; }
         .modal-overlay.active { display: flex; }
@@ -530,6 +577,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             <div class="search-icon">
                 <i class="fa-solid fa-search"></i>
             </div>
+            <?php require_once __DIR__ . '/_bell.php'; painel_render_bell(); ?>
             <div class="user-profile">
                 <div class="avatar" style="<?= isset($avatar_url) && $avatar_url ? 'background-image: url('.$avatar_url.');' : '' ?>"><?= isset($avatar_url) && $avatar_url ? '' : '<i class="fa-solid fa-user"></i>' ?></div>
                 <span class="user-name">Olá, <strong><?= htmlspecialchars($primeiro_nome) ?></strong> <i class="fa-solid fa-caret-down" style="font-size: 10px; margin-left: 5px; color: #888;"></i></span>
@@ -563,11 +611,30 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             </div>
             <div class="head-actions">
                 <a class="btn-icon" href="<?=$CFG_GLPI['root_doc']?>/" title="Voltar para os chamados"><i class="fa-solid fa-reply"></i></a>
-                <?php if ($is_open): ?>
+                <?php if ($is_open && $is_requester): ?>
                     <button type="button" class="btn-close-ticket" onclick="openCloseModal()">Encerrar Chamado</button>
                 <?php endif; ?>
             </div>
         </div>
+
+        <?php if ($flash): ?>
+            <div class="pp-flash is-<?= $flash[0] === 'ok' ? 'ok' : 'error' ?>"><i class="fa-solid <?= $flash[0] === 'ok' ? 'fa-circle-check' : 'fa-circle-exclamation' ?>"></i> <?= htmlspecialchars((string) $flash[1]) ?></div>
+        <?php endif; ?>
+        <?php if ($is_viewer): ?>
+            <div class="pp-banner"><i class="fa-solid fa-eye"></i> Você foi incluído como visualizador: pode acompanhar este chamado, mas não responder, encerrar ou aprovar.</div>
+        <?php endif; ?>
+        <?php if ($awaiting_delivery && $is_requester && $people_ok): ?>
+            <div class="pp-approve">
+                <div class="pp-approve-head"><i class="fa-solid fa-clipboard-check"></i><div><b>O T.I. finalizou o seu chamado</b><span>Confira a solução na conversa e aprove a entrega. Se faltou algo, recuse contando o motivo e o chamado volta para o T.I. Sem resposta em <?= (int) \GlpiPlugin\Ativacentral\People::AUTOCLOSE_DAYS ?> dias, a entrega é aprovada automaticamente.</span></div></div>
+                <form method="POST" class="pp-approve-form">
+                    <textarea name="delivery_comment" rows="2" placeholder="Comentário (obrigatório para recusar)"></textarea>
+                    <div class="pp-approve-btns">
+                        <button type="submit" name="refuse_delivery" value="1" class="pp-btn is-refuse" onclick="var t=this.form.delivery_comment; if(!t.value.trim()){t.focus(); t.placeholder='Conte o que faltou para recusar'; return false;}"><i class="fa-solid fa-rotate-left"></i> Recusar</button>
+                        <button type="submit" name="approve_delivery" value="1" class="pp-btn is-approve"><i class="fa-solid fa-check"></i> Aprovar entrega</button>
+                    </div>
+                </form>
+            </div>
+        <?php endif; ?>
 
         <div class="ticket-grid">
         <div class="card">
@@ -641,7 +708,13 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             </div>
 
         <!-- Formulário de Resposta -->
-        <?php if ($is_open): ?>
+        <?php if ($is_open && $is_viewer): ?>
+        <div class="closed-box">
+            <i class="fa-solid fa-lock"></i>
+            <b>Somente leitura</b>
+            Respostas, encerramento e aprovação ficam com o solicitante.
+        </div>
+        <?php elseif ($is_open): ?>
         <div class="reply-container">
             <form action="" method="POST" enctype="multipart/form-data">
                 <input type="hidden" name="tickets_id" value="<?=$ticket_id?>">
@@ -840,14 +913,22 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         <?php else: ?>
         <div class="closed-box">
             <i class="fa-solid fa-lock"></i>
+            <?php if ($awaiting_delivery): ?>
+            <b>Aguardando aprovação da entrega</b>
+            O T.I. finalizou o chamado e o solicitante está conferindo a solução.
+            <?php else: ?>
             <b>Chamado encerrado</b>
             Este chamado já foi encerrado e não pode receber novas interações.
+            <?php endif; ?>
         </div>
         <?php endif; ?>
         </div>
 
         <aside class="card info-card">
             <h3>Informações</h3>
+            <div class="info-item"><small>Solicitante</small><span><?=htmlspecialchars($people_req ? $people_req[0] : '—')?></span></div>
+            <div class="info-item"><small>Responsável</small><span><?=htmlspecialchars($people_resp ? $people_resp[0] : 'Aguardando atendente')?></span></div>
+            <?php if ($people_view): ?><div class="info-item"><small>Visualizadores</small><span><?=htmlspecialchars(implode(', ', $people_view))?></span></div><?php endif; ?>
             <div class="info-item"><small>Departamento</small><span><?=htmlspecialchars($dept ?: 'Não informado')?></span></div>
             <?php if (class_exists(\GlpiPlugin\Ativacentral\Statuses::class)):
                 $tkHasTech = countElementsInTable('glpi_tickets_users', ['tickets_id' => (int) $ticket_id, 'type' => 2]) + countElementsInTable('glpi_groups_tickets', ['tickets_id' => (int) $ticket_id, 'type' => 2]) > 0;
@@ -865,7 +946,6 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             <div class="info-more" id="info-more">
                 <div class="info-item"><small>Tipo de Chamado:</small><span><?=htmlspecialchars(painel_ticket_kind_label((int) $ticket_id, (int) $ticket_data['type']))?></span></div>
                 <div class="info-item"><small>Aberto em</small><span><?=date('d/m/Y H:i', strtotime($ticket_data['date']))?></span></div>
-                <?php if ($techs): ?><div class="info-item"><small>Atendente</small><span><?=htmlspecialchars(implode(', ', $techs))?></span></div><?php endif; ?>
             </div>
         </aside>
         </div>

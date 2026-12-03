@@ -37,7 +37,7 @@
             <div class="ac-tv-hfact"><small>Status</small><b><i class="ac-tv-fdot is-{{ status_tone }}"></i> {{ status_label }}</b></div>
             <div class="ac-tv-hfact"><small>Prioridade</small><b class="ac-tv-fprio is-p{{ priority }}"><i class="ti ti-flag-filled"></i> {{ priority_label }}</b></div>
             <div class="ac-tv-hfact"><small>Solicitante</small><b>{{ requester ? requester.name : '—' }}</b></div>
-            <div class="ac-tv-hfact"><small>Atendente</small><b>{{ assigned is not empty ? assigned|map(a => a.name)|join(', ') : 'Sem atendente' }}</b></div>
+            <div class="ac-tv-hfact"><small>Responsável</small><b>{{ assigned is not empty ? (assigned|first).name : 'Sem responsável' }}</b></div>
             <div class="ac-tv-hfact"><small>Aberto em</small><b>{{ date }}</b></div>
         </div>
     </div>
@@ -192,39 +192,91 @@
                     <small>Situação</small>
                     <b><i class="ac-tk-dot is-{{ sit_tone }}"></i> {{ sit_label }}</b>
                 </div>
-                {% for a in assigned %}
-                    <div class="ac-tv-chip">
-                        <span class="ac-tv-avatar">{{ a.name|slice(0, 1)|upper }}{% if a.avatar %}<img src="{{ a.avatar }}" alt="" onerror="this.remove()">{% endif %}</span><b>{{ a.name }}</b>
-                        {% if can_update %}
-                            <form method="post" action="{{ action }}">
-                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                                <input type="hidden" name="link_id" value="{{ a.link_id }}">
-                                <button name="ticket_action" value="unassign" title="Remover"><i class="ti ti-x"></i></button>
-                            </form>
-                        {% endif %}
-                    </div>
-                {% endfor %}
                 {% for g in groups %}<div class="ac-tv-chip"><span class="ac-tv-avatar"><i class="ti ti-users"></i></span><b>{{ g }}</b></div>{% endfor %}
-                {% if can_update and is_open %}
-                    {% if not i_am_assigned %}
-                        <form method="post" action="{{ action }}">
-                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                            <button class="ac-btn is-primary ac-tv-full" name="ticket_action" value="assign_me"><i class="ti ti-user-check"></i> Assumir atendimento</button>
-                        </form>
+                {% if can_update and is_open and not i_am_assigned %}
+                    <form method="post" action="{{ action }}">
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                        <button class="ac-btn is-primary ac-tv-full" name="ticket_action" value="assign_me"><i class="ti ti-user-check"></i> {{ responsible ? 'Assumir (passa a ser o responsável)' : 'Assumir atendimento' }}</button>
+                    </form>
+                {% endif %}
+                {% if awaiting_delivery %}<small class="ac-tv-hint"><i class="ti ti-hourglass"></i> Finalizado: aguardando o solicitante aprovar a entrega.</small>{% endif %}
+            </section>
+            {% endif %}
+
+            {# Pessoas: solicitante (aprova a entrega), responsavel (um so) e visualizadores #}
+            <section class="ac-panel ac-tv-card ac-ppl">
+                <h3><i class="ti ti-users"></i> Pessoas</h3>
+                <div class="ac-ppl-role">
+                    <div class="ac-ppl-lbl">Solicitante <em>aprova a entrega</em></div>
+                    {% if requesters is not empty %}
+                        {% set r = requesters|first %}
+                        <div class="ac-tv-chip"><span class="ac-tv-avatar is-blue">{{ r.name|slice(0, 1)|upper }}{% if r.avatar %}<img src="{{ r.avatar }}" alt="" onerror="this.remove()">{% endif %}</span><b>{{ r.name }}</b></div>
+                    {% else %}
+                        <div class="ac-ppl-empty">Sem solicitante</div>
                     {% endif %}
-                    {% if techs is not empty %}
+                    {% if can_update and requester_picker %}
+                        <details class="ac-ppl-change"><summary>Trocar solicitante</summary>
+                            <form method="post" action="{{ action }}" class="ac-tv-inline">
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                <div class="ac-ppl-pick">{{ requester_picker|raw }}</div>
+                                <button class="ac-btn" name="ticket_action" value="set_requester" title="Salvar"><i class="ti ti-check"></i></button>
+                            </form>
+                        </details>
+                    {% endif %}
+                </div>
+                <div class="ac-ppl-role">
+                    <div class="ac-ppl-lbl">Responsável pela execução <em>só 1</em></div>
+                    {% if responsible %}
+                        <div class="ac-tv-chip"><span class="ac-tv-avatar is-green">{{ responsible.name|slice(0, 1)|upper }}{% if responsible.avatar %}<img src="{{ responsible.avatar }}" alt="" onerror="this.remove()">{% endif %}</span><b>{{ responsible.name }}</b>
+                            {% if can_update and not improvement %}
+                                <form method="post" action="{{ action }}">
+                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                    <input type="hidden" name="link_id" value="{{ responsible.link_id }}">
+                                    <button name="ticket_action" value="unassign" title="Remover"><i class="ti ti-x"></i></button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    {% else %}
+                        <div class="ac-ppl-empty">Ninguém ainda</div>
+                    {% endif %}
+                    {% if improvement %}
+                        <small class="ac-tv-hint">Na melhoria, o responsável é definido no card da melhoria.</small>
+                    {% elseif can_update and is_open and techs is not empty %}
                         <form method="post" action="{{ action }}" class="ac-tv-inline">
                             <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                             <select name="users_id" class="ac-pnew-input" required>
-                                <option value="">Adicionar atendente…</option>
+                                <option value="">{{ responsible ? 'Trocar responsável…' : 'Escolher responsável…' }}</option>
                                 {% for uid, name in techs %}<option value="{{ uid }}">{{ name }}</option>{% endfor %}
                             </select>
-                            <button class="ac-btn" name="ticket_action" value="assign" title="Adicionar"><i class="ti ti-plus"></i></button>
+                            <button class="ac-btn" name="ticket_action" value="assign" title="Salvar"><i class="ti ti-check"></i></button>
                         </form>
                     {% endif %}
-                {% endif %}
+                </div>
+                <div class="ac-ppl-role">
+                    <div class="ac-ppl-lbl">Visualizadores <em>só leitura</em></div>
+                    {% for o in observers %}
+                        <div class="ac-tv-chip"><span class="ac-tv-avatar is-violet">{{ o.name|slice(0, 1)|upper }}{% if o.avatar %}<img src="{{ o.avatar }}" alt="" onerror="this.remove()">{% endif %}</span><b>{{ o.name }}</b>
+                            {% if can_update %}
+                                <form method="post" action="{{ action }}">
+                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                    <input type="hidden" name="link_id" value="{{ o.link_id }}">
+                                    <button name="ticket_action" value="remove_viewer" title="Remover"><i class="ti ti-x"></i></button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    {% else %}
+                        <div class="ac-ppl-empty">Ninguém acompanhando</div>
+                    {% endfor %}
+                    {% if can_update and viewer_picker %}
+                        <form method="post" action="{{ action }}" class="ac-tv-inline">
+                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                            <div class="ac-ppl-pick">{{ viewer_picker|raw }}</div>
+                            <button class="ac-btn" name="ticket_action" value="add_viewer" title="Adicionar"><i class="ti ti-plus"></i></button>
+                        </form>
+                    {% endif %}
+                    <small class="ac-tv-hint">Acompanham pelo portal e recebem os avisos, mas não respondem, não encerram e não aprovam.</small>
+                </div>
             </section>
-            {% endif %}
 
             {% if can_update and is_open %}
                 <section class="ac-panel ac-tv-card">

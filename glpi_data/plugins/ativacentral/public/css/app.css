@@ -4622,3 +4622,17 @@ a.ac-st-row.is-checked { background: #eef2ff; }
 .ac-tk-sit.is-st { padding: 2px 9px; font-size: 11px; }
 .ac-tv-fdot.is-gray { background: #6b7280; } .ac-tv-fdot.is-red { background: #ef4444; }
 .ac-tv-stats button[disabled] { cursor: default; opacity: 1; }
+
+/* Pessoas do chamado/melhoria: solicitante, responsavel e visualizadores */
+.ac-ppl-role { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--ac-line); }
+.ac-ppl-role:first-of-type { padding-top: 0; border-top: 0; }
+.ac-ppl-lbl { display: flex; justify-content: space-between; color: var(--ac-muted); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.ac-ppl-lbl em { font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; color: #9aa2b5; }
+.ac-ppl-empty { color: var(--ac-muted); font-size: 13px; }
+.ac-ppl-change summary { cursor: pointer; color: var(--ac-blue); font-size: 12.5px; font-weight: 600; list-style: none; }
+.ac-ppl-change summary::-webkit-details-marker { display: none; }
+.ac-ppl-change[open] summary { margin-bottom: 4px; }
+.ac-ppl-pick { flex: 1; min-width: 0; }
+.ac-tv-avatar.is-blue { background: #dbeafe; color: #1d4ed8; }
+.ac-tv-avatar.is-green { background: #d1fae5; color: #047857; }
+.ac-tv-avatar.is-violet { background: #ede9fe; color: #6d28d9; }

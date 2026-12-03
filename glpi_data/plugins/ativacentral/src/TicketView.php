@@ -212,6 +212,20 @@ final class TicketView
             'requesters'    => $actors[1],
             'assigned'      => $actors[2],
             'observers'     => $actors[3],
+            'responsible'   => $actors[2][0] ?? null,
+            'awaiting_delivery' => (int) $f['status'] === Ticket::SOLVED,
+            'requester_picker' => $canUpdate ? User::dropdown([
+                'name' => 'users_id', 'value' => (int) ($requesterIds[0] ?? 0), 'right' => 'all',
+                'entity' => (int) $f['entities_id'], 'entity_sons' => true,
+                'used' => PeoplePicker::hidden([(int) ($requesterIds[0] ?? 0)]),
+                'display' => false, 'width' => '100%',
+            ]) : '',
+            'viewer_picker' => $canUpdate ? User::dropdown([
+                'name' => 'users_id', 'value' => 0, 'right' => 'all',
+                'entity' => (int) $f['entities_id'], 'entity_sons' => true,
+                'used' => array_merge(PeoplePicker::hidden(), array_column($actors[1], 'id'), array_column($actors[2], 'id'), array_column($actors[3], 'id')),
+                'display' => false, 'width' => '100%', 'display_emptychoice' => true,
+            ]) : '',
             'groups'        => $groupsAssigned,
             'i_am_assigned' => in_array($me, $assignedIds, true),
             'techs'         => array_diff_key($techs, array_flip($assignedIds)),
@@ -436,10 +450,27 @@ final class TicketView
                 if ($uid <= 0) {
                     throw new \InvalidArgumentException('Escolha o atendente.');
                 }
-                if ((new Ticket_User())->add(['tickets_id' => $id, 'users_id' => $uid, 'type' => 2])) {
-                    Statuses::logEvent($id, self::cleanName((string) getUserName($uid)) . ' está atendendo o chamado');
-                }
-                return $action === 'assign_me' ? 'Chamado atribuído a você.' : 'Atendente adicionado.';
+                // Um responsavel pela execucao: o novo substitui o anterior.
+                People::setResponsible($id, $uid);
+                Statuses::logEvent($id, self::cleanName((string) getUserName($uid)) . ' é o responsável pelo chamado');
+                return $action === 'assign_me' ? 'Você é o responsável pelo chamado.' : 'Responsável definido.';
+
+            case 'set_requester':
+                self::requireUpdate($ticket);
+                $uid = (int) ($post['users_id'] ?? 0);
+                People::setRequester($id, $uid);
+                Statuses::logEvent($id, self::cleanName((string) getUserName($uid)) . ' é o solicitante do chamado');
+                return 'Solicitante trocado.';
+
+            case 'add_viewer':
+                self::requireUpdate($ticket);
+                People::addTicketViewer($id, (int) ($post['users_id'] ?? 0));
+                return 'Visualizador incluído.';
+
+            case 'remove_viewer':
+                self::requireUpdate($ticket);
+                People::removeTicketViewer($id, (int) ($post['link_id'] ?? 0));
+                return 'Visualizador removido.';
 
             case 'unassign':
                 self::requireUpdate($ticket);
@@ -500,9 +531,9 @@ final class TicketView
                     throw new \InvalidArgumentException('Não foi possível finalizar o chamado.');
                 }
                 self::assignIfNobody($ticket, $me);
-                // Atendente encerrou: Concluido.
+                // Atendente finalizou: espera o solicitante aprovar a entrega.
                 Statuses::clearCancelled($id);
-                return 'Chamado concluído.';
+                return 'Chamado finalizado. Aguardando o solicitante aprovar a entrega.';
 
             case 'improvement_details':
                 Improvements::updateDetails($id, $me, $post);

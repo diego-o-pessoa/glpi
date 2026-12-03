@@ -239,6 +239,14 @@ final class NotificationsMenu
         return array_values(array_filter(array_unique($users), static fn (int $u): bool => $u > 0 && $u !== $me));
     }
 
+    /** Aviso solto no sino (ex.: atualizacao do que a pessoa acompanha). */
+    public static function pushFeed(int $userId, string $kind, string $title, string $sub, string $url): void
+    {
+        if ($userId > 0) {
+            self::push($userId, $kind, $title, $sub, $url);
+        }
+    }
+
     private static function push(int $userId, string $kind, string $title, string $sub, string $url): void
     {
         global $DB;
@@ -301,7 +309,7 @@ final class NotificationsMenu
                 $items[] = self::item('feed:' . $r['id'], (string) $r['title'], trim($r['sub'] . ' · ' . self::ago((string) $r['date']), ' ·'), (string) $r['url']);
             }
         }
-        return ['key' => 'feed', 'title' => 'Você foi adicionado', 'icon' => 'ti-user-plus', 'tone' => 'green', 'count' => count($items), 'items' => $items, 'more' => ''];
+        return ['key' => 'feed', 'title' => 'Novidades para você', 'icon' => 'ti-user-plus', 'tone' => 'green', 'count' => count($items), 'items' => $items, 'more' => ''];
     }
 
     /** Chamados meus atrasados (passou do prazo) ou parados ha 3 dias ou mais. */

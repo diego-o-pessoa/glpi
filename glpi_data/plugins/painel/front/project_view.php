@@ -428,6 +428,7 @@ $client_payload = painel_project_client_payload($project);
             .tree-cols { width: 100%; flex-wrap: wrap; justify-content: flex-start; padding-left: 32px; }
             .tree-dates { text-align: left; width: auto; }
         }
+        .viewer-banner { display:flex; align-items:center; gap:10px; margin-top:14px; padding:10px 14px; border-radius:12px; background:#EEF2FF; color:#3730A3; font-size:13px; border:1px solid #E0E7FF; }
     </style>
 </head>
 <body>
@@ -477,6 +478,9 @@ $client_payload = painel_project_client_payload($project);
                     </div>
                     <h1><?= htmlspecialchars($project['name']) ?></h1>
                     <div class="summary-desc <?= mb_strlen($full_desc) > 190 || substr_count($full_desc, "\n") >= 3 ? 'is-clamped' : '' ?>"><?= htmlspecialchars($full_desc) ?></div>
+                    <?php if (!empty($project['is_viewer'])): ?>
+                        <div class="viewer-banner"><i class="fa-regular fa-eye"></i><span>Você é <b>visualizador</b> deste projeto: acompanha o andamento e recebe os avisos, sem editar.</span></div>
+                    <?php endif; ?>
                     <?php if ($project['my_pending'] > 0): ?>
                         <div class="my-banner <?= $project['my_next_due_late'] ? 'is-late' : '' ?>" id="my-banner">
                             <i class="fa-solid fa-list-check"></i>

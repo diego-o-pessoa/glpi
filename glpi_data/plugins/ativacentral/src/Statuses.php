@@ -122,6 +122,9 @@ final class Statuses
             case 4:
                 $r = mb_strtolower($reason);
                 return str_contains($r, 'aprova') ? 'waiting_approval' : (str_contains($r, 'terceiro') ? 'waiting_third' : 'waiting_user');
+            case 5:
+                // Solucionado: espera o solicitante aprovar a entrega
+                return $cancelled ? 'cancelled' : 'waiting_approval';
             default:
                 return $cancelled ? 'cancelled' : 'done';
         }
@@ -130,7 +133,7 @@ final class Statuses
     /** Situacao: finalizado, com atendente ou aguardando atendente. */
     public static function situation(int $status, bool $hasTech): string
     {
-        if ($status >= 5) {
+        if ($status >= 6) {
             return 'finished';
         }
         return $hasTech ? 'in_progress' : 'waiting_tech';

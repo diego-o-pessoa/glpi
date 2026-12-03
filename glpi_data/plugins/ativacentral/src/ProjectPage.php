@@ -148,6 +148,13 @@ final class ProjectPage
                 'used' => PeoplePicker::hidden([(int) $value('requester_id', ProjectClosure::requester($id))]),
                 'display' => false, 'width' => '100%',
             ]),
+            'viewers_html' => User::dropdown([
+                'name' => 'viewer_ids', 'multiple' => true,
+                'values' => isset($old['viewer_ids']) ? array_map('intval', (array) $old['viewer_ids']) : People::projectViewers($id),
+                'right' => 'all', 'entity' => (int) $f['entities_id'], 'entity_sons' => true,
+                'used' => PeoplePicker::hidden([]),
+                'display' => false, 'width' => '100%',
+            ]),
             'group_html'  => Group::dropdown([
                 'name' => 'groups_id', 'value' => (int) $value('groups_id', $f['groups_id']),
                 'entity' => (int) $f['entities_id'], 'condition' => ['is_manager' => 1],
@@ -203,6 +210,11 @@ final class ProjectPage
         // Um solicitante por projeto (quem avalia a entrega no encerramento).
         if (array_key_exists('requester_id', $input)) {
             ProjectClosure::setRequester($project, max(0, (int) $input['requester_id']));
+        }
+
+        // Visualizadores: so leitura, recebem avisos (campo marcador permite limpar todos).
+        if (!empty($input['viewer_ids_sent'])) {
+            People::setProjectViewers($project, (array) ($input['viewer_ids'] ?? []));
         }
 
         $ok = $project->update($fields + [

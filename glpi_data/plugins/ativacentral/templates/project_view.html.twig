@@ -485,6 +485,16 @@
                             <div class="ac-pnew-hint">Só uma pessoa. No fim, ela aprova a entrega (nota de 1 a 5) e o gerente encerra o projeto.</div>
                         </section>
 
+                        <section class="ac-panel ac-pnew-card">
+                            <h2 class="ac-pnew-title"><i class="ti ti-eye"></i> Visualizadores</h2>
+                            <div class="ac-pnew-field">
+                                <span class="ac-pnew-label">Quem acompanha</span>
+                                <input type="hidden" name="viewer_ids_sent" value="1">
+                                <div class="ac-pnew-glpi">{{ viewers_html|raw }}</div>
+                            </div>
+                            <div class="ac-pnew-hint">Só visualizam o projeto no portal e recebem os avisos por e-mail e no sino. Não editam nada.</div>
+                        </section>
+
                         {% if can_update %}
                             <div class="ac-pnew-submit">
                                 {% if can_delete %}

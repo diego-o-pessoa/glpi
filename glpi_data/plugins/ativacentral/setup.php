@@ -44,14 +44,17 @@ function plugin_init_ativacentral(): void
         'ProjectTask'        => [ProjectClosure::class, 'onTaskChange'],
         // Envia os e-mails na hora, sem esperar a acao automatica.
         'QueuedNotification' => [Mail::class, 'onQueued'],
+        // Resposta no chamado: aviso no sino dos visualizadores.
+        'ITILFollowup'       => [\GlpiPlugin\Ativacentral\People::class, 'onFollowupAdd'],
     ];
     // Assunto: sem o prefixo "[GLPI #...]" e com "[Chamado #12]".
     $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['ativacentral'] = ['QueuedNotification' => [Mail::class, 'beforeQueued']];
     // Etapa de encerramento obrigatoria: nao sai do lugar nem pode ser excluida.
     $PLUGIN_HOOKS[Hooks::ITEM_UPDATE]['ativacentral'] = [
-        'ProjectTask' => [ProjectClosure::class, 'onTaskChange'],
-        // Prioridade mudada no chamado acompanha a melhoria
-        'Ticket'      => [\GlpiPlugin\Ativacentral\Improvements::class, 'onTicketUpdate'],
+        // Aceite do projeto + aviso aos visualizadores (People chama ProjectClosure).
+        'ProjectTask' => [\GlpiPlugin\Ativacentral\People::class, 'onTaskUpdate'],
+        // Prioridade na melhoria + status para os visualizadores (People chama Improvements).
+        'Ticket'      => [\GlpiPlugin\Ativacentral\People::class, 'onTicketUpdate'],
     ];
     $PLUGIN_HOOKS[Hooks::PRE_ITEM_UPDATE]['ativacentral'] = [
         'ProjectTask'      => [ProjectClosure::class, 'beforeTaskUpdate'],
@@ -68,6 +71,7 @@ function plugin_init_ativacentral(): void
         try {
             Mail::ensureTemplates();
             Statuses::ensure();
+            \GlpiPlugin\Ativacentral\People::ensure();
             // Alerta do servidor por e-mail (acao automatica, registrada 1x).
             \GlpiPlugin\Ativacentral\ServerHealth::ensureCron();
             // Lembrete diario do aceite do projeto (acao automatica, registrada 1x).
