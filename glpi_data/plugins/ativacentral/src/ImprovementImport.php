@@ -395,6 +395,10 @@ final class ImprovementImport
                 $end = $start;
             }
             $ticket->update(['id' => $id, 'status' => Ticket::CLOSED, 'solvedate' => $end, 'closedate' => $end, '_disablenotif' => true, '_no_message' => true]);
+            // Fim real so com a Data Fim Real da planilha; sem ela fica vazio (o GLPI punha a previsao ou hoje)
+            global $DB;
+            $real = $it['real_end'] !== '' ? max($it['real_end'] . ' 18:00:00', (string) ($ticket->fields['date'] ?? '')) : null;
+            $DB->update('glpi_tickets', ['solvedate' => $real, 'closedate' => $real], ['id' => $id]);
             if ($it['status'] === 'cancelled') {
                 Statuses::markCancelled($id);
             }
@@ -420,25 +424,38 @@ final class ImprovementImport
     }
 
     /**
-     * Uma vez: corrige o Inicio real das ja importadas, lendo a data que ficou
-     * no texto do chamado ("Inicio real: dd/mm/aaaa").
+     * Uma vez: corrige o Inicio real e o Fim real das ja importadas, lendo as
+     * datas que ficaram no texto do chamado ("Inicio real: dd/mm/aaaa").
      */
     public static function fixImportedStarts(): void
     {
         global $DB;
-        $mark = 'improvement_import_start_v1';
+        $mark = 'improvement_import_dates_v2';
         $cfg = Config::getConfigurationValues('plugin:ativacentral', [$mark]);
         if (!empty($cfg[$mark])) {
             return;
         }
         Config::setConfigurationValues('plugin:ativacentral', [$mark => date('Y-m-d H:i:s')]);
         try {
-            foreach ($DB->request(['SELECT' => ['id', 'content'], 'FROM' => 'glpi_tickets', 'WHERE' => ['content' => ['LIKE', '%Importado da planilha%']]]) as $t) {
+            foreach ($DB->request(['SELECT' => ['id', 'content', 'closedate', 'date'], 'FROM' => 'glpi_tickets', 'WHERE' => ['content' => ['LIKE', '%Importado da planilha%']]]) as $t) {
                 $date = '';
                 if (preg_match('~cio real:[^0-9]{0,40}(\d{2})/(\d{2})/(\d{4})~u', (string) $t['content'], $m)) {
                     $date = $m[3] . '-' . $m[2] . '-' . $m[1];
                 }
                 self::setRealStart((int) $t['id'], $date);
+                // Fim real: o da planilha; sem ele, tira a data que a importacao inventou
+                // (so quando o encerramento e ate o dia da importacao, para nao mexer nos fechados depois)
+                if (!empty($t['closedate'])) {
+                    $end = null;
+                    if (preg_match('~Fim real:[^0-9]{0,40}(\d{2})/(\d{2})/(\d{4})~u', (string) $t['content'], $m)) {
+                        $end = max($m[3] . '-' . $m[2] . '-' . $m[1] . ' 18:00:00', (string) $t['date']);
+                    }
+                    $imported = preg_match('~Importado da planilha[^<]*? em (\d{2})/(\d{2})/(\d{4})~u', (string) $t['content'], $m) ? $m[3] . '-' . $m[2] . '-' . $m[1] : '';
+                    $closedDay = substr((string) $t['closedate'], 0, 10);
+                    if ($end !== null || ($imported !== '' && $closedDay <= $imported)) {
+                        $DB->update('glpi_tickets', ['solvedate' => $end, 'closedate' => $end], ['id' => (int) $t['id']]);
+                    }
+                }
             }
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Correcao do inicio real das importadas: ' . $e->getMessage() . "\n");
