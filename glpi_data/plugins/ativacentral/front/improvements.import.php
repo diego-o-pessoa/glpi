@@ -64,11 +64,46 @@ if ($method === 'POST' && isset($_POST['cancel'])) {
     Html::redirect($self);
 }
 
+// Importa em lotes (uma pagina por lote) para nao estourar o tempo da requisicao:
+// a fila com as linhas conferidas fica num arquivo temporario.
 if ($method === 'POST' && isset($_POST['import']) && $path !== '' && is_file($path)) {
     $plan = ImprovementImport::plan(ImprovementImport::read($path, (string) $job['name']), $opts['other'], $opts['dups']);
-    $result = ImprovementImport::run($plan);
+    $queue = array_values(array_filter($plan['items'], static fn (array $it): bool => $it['result'] !== 'skip'));
+    $qfile = 'acimpq_' . bin2hex(random_bytes(8)) . '.json';
+    file_put_contents(GLPI_TMP_DIR . '/' . $qfile, json_encode($queue));
     $drop();
-    $_SESSION['ac_imp_import_done'] = $result;
+    $_SESSION['ac_imp_queue'] = ['file' => $qfile, 'total' => count($queue), 'created' => 0, 'failed' => []];
+    Html::redirect($self . '?run=1');
+}
+
+$q = $_SESSION['ac_imp_queue'] ?? null;
+if (isset($_GET['run']) && is_array($q)) {
+    $qpath = GLPI_TMP_DIR . '/' . basename((string) $q['file']);
+    $queue = is_file($qpath) ? (array) json_decode((string) file_get_contents($qpath), true) : [];
+    @set_time_limit(0);
+    ignore_user_abort(true);
+    $batch = array_splice($queue, 0, 10);
+    if ($batch) {
+        $r = ImprovementImport::run(['items' => $batch]);
+        $q['created'] += $r['created'];
+        $q['failed'] = array_merge($q['failed'], $r['failed']);
+    }
+    if ($queue) {
+        file_put_contents($qpath, json_encode($queue));
+        $_SESSION['ac_imp_queue'] = $q;
+        $GLOBALS['ATIVACENTRAL_SECTION'] = 'improvements';
+        Html::header('Importar melhorias', '', 'ac_improvements');
+        TemplateRenderer::getInstance()->display('@ativacentral/improvements_import.html.twig', [
+            'css_url' => Shell::assetUrl('css/app.css'), 'action' => $self, 'back' => Improvements::url(),
+            'step' => 3, 'labels' => [], 'opts' => $opts,
+            'running' => ['done' => $q['total'] - count($queue), 'total' => $q['total'], 'next' => $self . '?run=1'],
+        ]);
+        Html::footer();
+        return;
+    }
+    @unlink($qpath);
+    unset($_SESSION['ac_imp_queue']);
+    $_SESSION['ac_imp_import_done'] = ['created' => $q['created'], 'failed' => $q['failed'], 'total' => $q['total']];
     Html::redirect($self . '?done=1');
 }
 

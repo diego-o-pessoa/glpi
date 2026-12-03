@@ -288,6 +288,8 @@ final class ImprovementImport
         $created = 0;
         $failed = [];
         self::$running = true;
+        // Os avisos do GLPI de cada chamado criado nao vao para a tela
+        $messages = $_SESSION['MESSAGE_AFTER_REDIRECT'] ?? [];
         try {
             foreach ($plan['items'] as $it) {
                 if ($it['result'] === 'skip') {
@@ -303,6 +305,7 @@ final class ImprovementImport
             }
         } finally {
             self::$running = false;
+            $_SESSION['MESSAGE_AFTER_REDIRECT'] = $messages;
         }
         return ['created' => $created, 'failed' => $failed];
     }
@@ -339,6 +342,7 @@ final class ImprovementImport
             'requesttypes_id'     => 1,
             '_users_id_requester' => $it['requester_id'] ?: $me,
             '_disablenotif'       => true,
+            '_no_message'         => true,
         ];
         if ($it['date_in'] !== '') {
             $input['date'] = $it['date_in'] . ' 08:00:00';
@@ -374,7 +378,12 @@ final class ImprovementImport
         $ticket->getFromDB($id);
         if (in_array($it['status'], ['done', 'cancelled'], true)) {
             $end = ($it['real_end'] ?: ($it['due_final'] ?: date('Y-m-d'))) . ' 18:00:00';
-            $ticket->update(['id' => $id, 'status' => Ticket::CLOSED, 'solvedate' => $end, 'closedate' => $end, '_disablenotif' => true]);
+            // O GLPI recusa encerrar antes da abertura ("Datas invalidas"): fim nunca antes do inicio
+            $start = (string) ($ticket->fields['date'] ?? '');
+            if ($start !== '' && $end < $start) {
+                $end = $start;
+            }
+            $ticket->update(['id' => $id, 'status' => Ticket::CLOSED, 'solvedate' => $end, 'closedate' => $end, '_disablenotif' => true, '_no_message' => true]);
             if ($it['status'] === 'cancelled') {
                 Statuses::markCancelled($id);
             }

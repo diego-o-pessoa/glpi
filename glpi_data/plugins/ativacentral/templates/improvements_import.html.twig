@@ -99,10 +99,19 @@
                 </form>
             </div>
         </section>
+    {% elseif running %}
+        <section class="ac-panel ac-impx-card ac-impx-done">
+            <i class="ti ti-loader-2 ac-impx-spin"></i>
+            <h2>Importando… {{ running.done }} de {{ running.total }}</h2>
+            <div class="ac-impx-bar"><span style="width: {{ running.total ? (running.done * 100 / running.total)|round : 0 }}%"></span></div>
+            <small class="mut">Não feche esta página até terminar.</small>
+            <script>setTimeout(function () { location.replace({{ running.next|json_encode|raw }}); }, 300);</script>
+        </section>
     {% else %}
         <section class="ac-panel ac-impx-card ac-impx-done">
             <i class="ti ti-circle-check"></i>
             <h2>{{ done.created }} {{ done.created == 1 ? 'item importado' : 'itens importados' }}</h2>
+            {% if done.total is defined %}<small class="mut">de {{ done.total }} conferidos</small>{% endif %}
             {% if done.failed is not empty %}
                 <div class="ac-impx-fail"><b>Não importadas ({{ done.failed|length }}):</b>{% for f in done.failed %}<div>{{ f }}</div>{% endfor %}</div>
             {% endif %}
