@@ -4801,3 +4801,10 @@ th.ac-xf.is-filtered .ac-xf-btn i { opacity: 1; background: #dbe4ff; }
 .ac-imp-btn.is-primary { background: var(--ac-blue); border-color: var(--ac-blue); color: #fff; }
 .ac-imp-btn:disabled { opacity: .5; cursor: default; }
 .ac-impx-acts { display: flex; gap: 8px; align-items: center; } .ac-impx-acts form { margin: 0; }
+.ac-xf-g[hidden] { display: none; }
+.ac-xf-gh { display: flex; align-items: center; }
+.ac-xf-gh label { flex: 1; padding-left: 2px; }
+.ac-xf-tg { width: 20px; height: 20px; margin-left: 6px; display: grid; place-items: center; border: 1px solid var(--ac-line); border-radius: 4px; background: #fff; cursor: pointer; padding: 0; color: var(--ac-muted); }
+.ac-xf-tg i { font-size: 11px; }
+.ac-xf-gc { padding-left: 18px; }
+.ac-xf-gc[hidden] { display: none; }

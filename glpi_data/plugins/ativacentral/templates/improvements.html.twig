@@ -293,17 +293,52 @@
                 return type === 'text' ? String(va).localeCompare(String(vb), 'pt-BR', {numeric: true}) : (va < vb ? -1 : (va > vb ? 1 : 0));
             });
             var ex = state.ex[col] || [];
+            function leaf(v, label) { return '<label data-t="' + esc(v.toLowerCase()) + '"><input type="checkbox" value="' + esc(v) + '"' + (ex.indexOf(v) === -1 ? ' checked' : '') + '> <span>' + esc(label) + '</span><small>' + counts[v] + '</small></label>'; }
+            function group(label, n, inner) {
+                return '<div class="ac-xf-g"><div class="ac-xf-gh"><button type="button" class="ac-xf-tg" title="Abrir"><i class="ti ti-plus"></i></button><label><input type="checkbox" data-g> <span>' + esc(label) + '</span><small>' + n + '</small></label></div><div class="ac-xf-gc" hidden>' + inner + '</div></div>';
+            }
+            function listHtml() {
+                if (type !== 'date') { return vals.map(function (v) { return leaf(v, v); }).join(''); }
+                // Datas em arvore, como no Excel: ano > mes > dia
+                var MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+                var tree = {}, order = [], rest = [];
+                vals.forEach(function (v) {
+                    var k = String(sortKey[v] || '');
+                    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(k);
+                    if (!m) { rest.push(v); return; }
+                    if (!tree[m[1]]) { tree[m[1]] = {}; order.push(m[1]); }
+                    (tree[m[1]][m[2]] = tree[m[1]][m[2]] || []).push([v, m[3]]);
+                });
+                return order.map(function (y) {
+                    var ny = 0;
+                    var months = Object.keys(tree[y]).sort().map(function (mm) {
+                        var nm = 0;
+                        var days = tree[y][mm].map(function (d) { nm += counts[d[0]]; return leaf(d[0], d[1]); }).join('');
+                        ny += nm;
+                        return group(MES[Number(mm) - 1], nm, days);
+                    }).join('');
+                    return group(y, ny, months);
+                }).join('') + rest.map(function (v) { return leaf(v, v); }).join('');
+            }
             var lbl = type === 'text' ? ['Classificar de A a Z', 'Classificar de Z a A'] : (type === 'num' ? ['Do menor para o maior', 'Do maior para o menor'] : ['Do mais antigo para o mais novo', 'Do mais novo para o mais antigo']);
             menu.innerHTML = '<button type="button" class="ac-xf-item" data-sort="asc"><i class="ti ti-sort-ascending-letters"></i> ' + lbl[0] + '</button>'
                 + '<button type="button" class="ac-xf-item" data-sort="desc"><i class="ti ti-sort-descending-letters"></i> ' + lbl[1] + '</button>'
                 + '<hr><button type="button" class="ac-xf-item" data-clear' + (ex.length ? '' : ' disabled') + '><i class="ti ti-filter-off"></i> Limpar filtro de "' + esc(th.textContent.trim()) + '"</button>'
                 + '<div class="ac-xf-search"><i class="ti ti-search"></i><input type="search" placeholder="Pesquisar"></div>'
                 + '<div class="ac-xf-list"><label class="is-all"><input type="checkbox" data-all> (Selecionar tudo)</label>'
-                + vals.map(function (v) { return '<label data-t="' + esc(v.toLowerCase()) + '"><input type="checkbox" value="' + esc(v) + '"' + (ex.indexOf(v) === -1 ? ' checked' : '') + '> <span>' + esc(v) + '</span><small>' + counts[v] + '</small></label>'; }).join('')
+                + listHtml()
                 + '</div><div class="ac-xf-foot"><button type="button" class="ac-imp-btn is-sm" data-cancel>Cancelar</button><button type="button" class="ac-imp-btn is-sm is-primary" data-ok>OK</button></div>';
             var boxes = Array.prototype.slice.call(menu.querySelectorAll('.ac-xf-list input[value]'));
             var all = menu.querySelector('[data-all]');
+            var groups = Array.prototype.slice.call(menu.querySelectorAll('[data-g]')).reverse();
+            function leavesOf(g) { return Array.prototype.slice.call(g.closest('.ac-xf-g').querySelectorAll('.ac-xf-gc input[value]')).filter(function (b) { return !b.closest('label').hidden; }); }
             function syncAll() {
+                groups.forEach(function (g) {
+                    var ls = leavesOf(g), on = ls.filter(function (b) { return b.checked; }).length;
+                    g.closest('.ac-xf-g').hidden = ls.length === 0;
+                    g.checked = ls.length > 0 && on === ls.length;
+                    g.indeterminate = on > 0 && on < ls.length;
+                });
                 var vis = boxes.filter(function (b) { return !b.closest('label').hidden; });
                 var on = vis.filter(function (b) { return b.checked; }).length;
                 all.checked = vis.length > 0 && on === vis.length;
@@ -312,11 +347,20 @@
             }
             all.addEventListener('change', function () { boxes.forEach(function (b) { if (!b.closest('label').hidden) { b.checked = all.checked; } }); syncAll(); });
             boxes.forEach(function (b) { b.addEventListener('change', syncAll); });
+            groups.forEach(function (g) { g.addEventListener('change', function () { leavesOf(g).forEach(function (b) { b.checked = g.checked; }); syncAll(); }); });
+            menu.querySelectorAll('.ac-xf-tg').forEach(function (t) {
+                t.addEventListener('click', function () {
+                    var c = t.closest('.ac-xf-g').querySelector('.ac-xf-gc');
+                    c.hidden = !c.hidden;
+                    t.querySelector('i').className = 'ti ' + (c.hidden ? 'ti-plus' : 'ti-minus');
+                });
+            });
             var search = menu.querySelector('.ac-xf-search input');
             search.addEventListener('input', function () {
                 // Pesquisar marca so o que aparece, como no Excel
                 var t = search.value.trim().toLowerCase();
                 boxes.forEach(function (b) { var l = b.closest('label'); l.hidden = !!t && l.getAttribute('data-t').indexOf(t) === -1; if (t) { b.checked = !l.hidden; } });
+                if (t) { menu.querySelectorAll('.ac-xf-gc').forEach(function (c) { c.hidden = false; }); menu.querySelectorAll('.ac-xf-tg i').forEach(function (i) { i.className = 'ti ti-minus'; }); }
                 syncAll();
             });
             search.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); menu.querySelector('[data-ok]').click(); } });

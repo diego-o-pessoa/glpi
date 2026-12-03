@@ -9,6 +9,7 @@ use PhpOffice\PhpSpreadsheet\Reader\Csv;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use Session;
 use Ticket;
+use Config;
 use Toolbox;
 
 /**
@@ -399,12 +400,49 @@ final class ImprovementImport
         } elseif ($it['status'] !== 'backlog' || $it['tech_id'] > 0) {
             TicketView::setStatus($ticket, $it['status'] === 'backlog' ? '' : $it['status']);
         }
+        self::setRealStart($id, $it['real_start']);
         Statuses::logEvent($id, 'Importado da planilha por ' . TaskApproval::userName($me));
     }
 
     // ------------------------------------------------------------------
     // Auxiliares
     // ------------------------------------------------------------------
+
+    /**
+     * Inicio real da planilha vira a data de atendimento do chamado (coluna Inicio
+     * real da lista). Sem ela fica vazio: o GLPI punha o dia da importacao.
+     */
+    private static function setRealStart(int $id, string $date): void
+    {
+        global $DB;
+        $DB->update('glpi_tickets', ['takeintoaccountdate' => $date !== '' ? $date . ' 08:00:00' : null], ['id' => $id]);
+    }
+
+    /**
+     * Uma vez: corrige o Inicio real das ja importadas, lendo a data que ficou
+     * no texto do chamado ("Inicio real: dd/mm/aaaa").
+     */
+    public static function fixImportedStarts(): void
+    {
+        global $DB;
+        $mark = 'improvement_import_start_v1';
+        $cfg = Config::getConfigurationValues('plugin:ativacentral', [$mark]);
+        if (!empty($cfg[$mark])) {
+            return;
+        }
+        Config::setConfigurationValues('plugin:ativacentral', [$mark => date('Y-m-d H:i:s')]);
+        try {
+            foreach ($DB->request(['SELECT' => ['id', 'content'], 'FROM' => 'glpi_tickets', 'WHERE' => ['content' => ['LIKE', '%Importado da planilha%']]]) as $t) {
+                $date = '';
+                if (preg_match('~cio real:[^0-9]{0,40}(\d{2})/(\d{2})/(\d{4})~u', (string) $t['content'], $m)) {
+                    $date = $m[3] . '-' . $m[2] . '-' . $m[1];
+                }
+                self::setRealStart((int) $t['id'], $date);
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Correcao do inicio real das importadas: ' . $e->getMessage() . "\n");
+        }
+    }
 
     /** @return array<int, string> usuarios ativos: id => nome completo */
     private static function people(): array
