@@ -75,10 +75,44 @@ final class TicketCategories
     }
 
     public const MODULES = [
-        '00-Outros', '01-Ativo Fixo', '02-Compras', '04-Estoque / Custos', '05-Faturamento', '06-Financeiro',
-        '07-Gestão de Pessoal', '09-Fiscal', '10-Plan. Contr. Produção', '13-Call Center',
-        '34-Contabilidade Gerencial', '57-PCO', '94-Rental', '95-Manutenção de Ativos',
+        'Outros', 'Ativo Fixo', 'Compras', 'Estoque / Custos', 'Faturamento', 'Financeiro',
+        'Gestão de Pessoal', 'Fiscal', 'Plan. Contr. Produção', 'Call Center',
+        'Contabilidade Gerencial', 'PCO', 'Rental', 'Manutenção de Ativos',
     ];
+
+    /** Nome do modulo sem o numero do Protheus na frente ("05-Faturamento" -> "Faturamento"). */
+    public static function moduleName(string $module): string
+    {
+        return trim((string) preg_replace('/^\s*\d+\s*-\s*/u', '', $module));
+    }
+
+    /** Uma vez: tira o numero dos modulos ja gravados (chamados e melhorias). */
+    public static function stripModuleNumbers(): void
+    {
+        global $DB;
+        $mark = 'module_names_v1';
+        $cfg = \Config::getConfigurationValues('plugin:ativacentral', [$mark]);
+        if (!empty($cfg[$mark])) {
+            return;
+        }
+        \Config::setConfigurationValues('plugin:ativacentral', [$mark => date('Y-m-d H:i:s')]);
+        foreach ([self::MODULE_TABLE, 'glpi_plugin_ativacentral_improvements'] as $table) {
+            try {
+                if (!$DB->tableExists($table) || !$DB->fieldExists($table, 'module')) {
+                    continue;
+                }
+                $key = $table === self::MODULE_TABLE ? 'tickets_id' : 'id';
+                foreach ($DB->request(['SELECT' => [$key, 'module'], 'FROM' => $table, 'WHERE' => ['module' => ['<>', '']]]) as $r) {
+                    $name = self::moduleName((string) $r['module']);
+                    if ($name !== (string) $r['module']) {
+                        $DB->update($table, ['module' => $name], [$key => (int) $r[$key]]);
+                    }
+                }
+            } catch (\Throwable $e) {
+                \Toolbox::logInFile('ativacentral', 'Modulos sem numero (' . $table . '): ' . $e->getMessage() . "\n");
+            }
+        }
+    }
 
     /** Troca as categorias antigas pelas novas (uma vez so). */
     public static function ensure(): void

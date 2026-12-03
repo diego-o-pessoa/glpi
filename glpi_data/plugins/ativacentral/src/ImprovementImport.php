@@ -216,7 +216,7 @@ final class ImprovementImport
             }
 
             $it['tool'] = self::text($raw['tool'] ?? '');
-            $it['module'] = self::text($raw['module'] ?? '');
+            $it['module'] = TicketCategories::moduleName(self::text($raw['module'] ?? ''));
 
             $prioRaw = self::norm((string) ($raw['priority'] ?? ''));
             $it['priority'] = self::PRIORITIES[$prioRaw] ?? 3;

@@ -108,6 +108,7 @@ final class TicketView
     /** @return array<string, mixed> */
     public static function viewData(Ticket $ticket, string $tab): array
     {
+        TicketCategories::stripModuleNumbers();
         global $DB, $CFG_GLPI;
         $id = (int) $ticket->getID();
         $f = $ticket->fields;

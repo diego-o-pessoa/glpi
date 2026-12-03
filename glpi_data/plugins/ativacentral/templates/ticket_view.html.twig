@@ -35,7 +35,7 @@
         <div class="ac-tv-hfacts">
             <div class="ac-tv-hfact"><small>Situação</small><b><i class="ac-tv-fdot is-{{ sit_tone }}"></i> {{ sit_label }}</b></div>
             <div class="ac-tv-hfact"><small>Status</small><b><i class="ac-tv-fdot is-{{ status_tone }}"></i> {{ status_label }}</b></div>
-            <div class="ac-tv-hfact"><small>Prioridade</small><b class="ac-tv-fprio is-p{{ priority }}"><i class="ti ti-flag-filled"></i> {{ priority_label }}</b></div>
+            <div class="ac-tv-hfact"><small>Prioridade</small><b><span class="ac-imp-prio is-p{{ priority < 2 ? 2 : (priority > 5 ? 5 : priority) }}"><i class="ti ti-flag-filled"></i> {{ priority_label }}</span></b></div>
             <div class="ac-tv-hfact"><small>Categoria</small><b>{{ cat_split[0] ?: '—' }}</b></div>
             <div class="ac-tv-hfact"><small>Subcategoria</small><b title="{{ cat_split[1] }}">{{ cat_split[1] ?: '—' }}</b></div>
             <div class="ac-tv-hfact"><small>Solicitante</small><b>{{ requester ? requester.name : '—' }}</b></div>
