@@ -207,7 +207,8 @@ final class TicketView
             'priority_label' => Ticket::getPriorityName((int) $f['priority']),
             'kind'          => $kind,
             'kinds'         => TicketCategories::kindOptions() + ((string) $kind === 'project' ? ['project' => 'Projeto'] : []),
-            'date'          => Html::convDateTime((string) $f['date']),
+            // dd/mm/aaaa hh:mm; importada da planilha nao tem hora real, so a data
+            'date'          => $f['date'] ? date(str_contains((string) $f['content'], 'Importado da planilha') ? 'd/m/Y' : 'd/m/Y H:i', strtotime((string) $f['date'])) : '',
             'requester'     => $requester,
             'requesters'    => $actors[1],
             'assigned'      => $actors[2],
