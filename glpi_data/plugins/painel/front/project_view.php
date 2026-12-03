@@ -191,8 +191,9 @@ $client_payload = painel_project_client_payload($project);
         .drawer-box-text, .ac-modal-text { overflow-wrap: anywhere; word-break: break-word; max-width: 100%; overflow-x: auto; }
         .drawer-box-text *, .ac-modal-text * { max-width: 100%; box-sizing: border-box; white-space: normal !important; min-width: 0 !important; }
         .drawer-box-text pre, .drawer-box-text pre *, .ac-modal-text pre, .ac-modal-text pre * { white-space: pre-wrap !important; }
-        .drawer-box-text table, .ac-modal-text table { width: 100% !important; table-layout: fixed; border-collapse: collapse; }
-        .drawer-box-text td, .drawer-box-text th, .ac-modal-text td, .ac-modal-text th { width: auto !important; padding: 2px 6px; vertical-align: top; overflow-wrap: anywhere; }
+        .drawer-box-text table, .ac-modal-text table { width: 100% !important; height: auto !important; table-layout: auto; border-collapse: collapse; margin: 0 0 8px; background: #fff; }
+        .drawer-box-text td, .drawer-box-text th, .ac-modal-text td, .ac-modal-text th { width: auto !important; height: auto !important; padding: 3px 6px; vertical-align: middle; overflow-wrap: break-word; word-break: normal; border: 1px solid #ccd3e0; font-size: 13px; line-height: 1.45; }
+        .drawer-box-text td:first-child, .ac-modal-text td:first-child { width: 34% !important; }
         .drawer-box-text.is-rich p { margin: 0 0 8px; }
         .drawer-box-text.is-rich ul, .drawer-box-text.is-rich ol { margin: 0 0 8px; padding-left: 22px; }
         .drawer-box-text.is-rich img { max-width: 100%; height: auto; border-radius: 8px; }
@@ -276,7 +277,7 @@ $client_payload = painel_project_client_payload($project);
         /* Gaveta Lateral da Tarefa */
         .drawer-backdrop { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.42); z-index: 1050; justify-content: flex-end; }
         .drawer-backdrop.is-open { display: flex; }
-        .drawer-panel { width: 560px; max-width: 100vw; height: 100%; background: #fff; box-shadow: -12px 0 40px rgba(15, 23, 42, 0.18); display: flex; flex-direction: column; animation: slideIn 0.22s ease; }
+        .drawer-panel { width: 760px; max-width: 100vw; height: 100%; background: #fff; box-shadow: -12px 0 40px rgba(15, 23, 42, 0.18); display: flex; flex-direction: column; animation: slideIn 0.22s ease; }
         @keyframes slideIn { from { transform: translateX(30px); opacity: 0.85; } to { transform: translateX(0); opacity: 1; } }
         .drawer-head { padding: 20px 24px 16px; border-bottom: 1px solid #e9ecf4; display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
         .drawer-trail { font-size: 12px; font-weight: 600; color: #7a85a3; margin-bottom: 6px; }
