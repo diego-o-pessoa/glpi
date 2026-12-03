@@ -51,8 +51,8 @@ class GuardianMaintenanceTests(unittest.TestCase):
 
 class VersionTests(unittest.TestCase):
     def test_updater_version_is_valid(self) -> None:
-        self.assertEqual(updater.UPDATER_VERSION, "1.7.25")
-        self.assertEqual(updater.version_tuple(updater.UPDATER_VERSION), (1, 7, 25))
+        self.assertEqual(updater.UPDATER_VERSION, "1.7.26")
+        self.assertEqual(updater.version_tuple(updater.UPDATER_VERSION), (1, 7, 26))
         self.assertEqual(updater.COMMAND_POLL_SECONDS, 60)
 
     def test_semantic_version_comparison(self) -> None:
@@ -1606,7 +1606,7 @@ class RemoteAccessTests(unittest.TestCase):
                 mock.patch.object(updater, "console_session_id", return_value=1), \
                 mock.patch.object(updater, "ask_user_consent", return_value="rejected") as ask:
             self.agent.poll_once(api)
-        ask.assert_called_once_with(1, "Ana")
+        ask.assert_called_once_with(1, "Ana", logger=self.agent.logger)
         self.assertEqual(api.sent[1][1]["result"]["status"], "rejected")
         self.assertNotIn("password", api.sent[1][1]["result"])
         self.assertEqual(self.passwords, [])

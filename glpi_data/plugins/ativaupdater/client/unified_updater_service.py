@@ -29,7 +29,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHand
 
 SERVICE_NAME = "AtivaUnifiedUpdater"
 SERVICE_DISPLAY_NAME = "Ativa Unified Updater"
-UPDATER_VERSION = "1.7.25"
+UPDATER_VERSION = "1.7.26"
 DEFAULT_INTERVAL = 3600
 COMMAND_POLL_SECONDS = 60
 
@@ -2796,6 +2796,8 @@ def ask_user_consent_box(session_id: int, requester: str, timeout_seconds: int =
 # --consent-ui na sessao do usuario; a resposta volta pelo codigo de saida.
 CONSENT_EXIT_CODES = {"accepted": 20, "rejected": 21, "timeout": 22}
 CONSENT_UI_FAILED = 23
+# Sem Tk no exe (Python do build sem Tcl/Tk): a janela nunca abre.
+CONSENT_UI_NO_TK = 24
 
 
 def consent_initials(name: str) -> str:
@@ -2900,8 +2902,13 @@ def run_in_session_and_wait(session_id: int, executable: Path, arguments: list[s
                 kernel32.CloseHandle(handle)
 
 
-def ask_user_consent(session_id: int, requester: str, timeout_seconds: int = REMOTE_CONSENT_TIMEOUT_SECONDS) -> str:
+def ask_user_consent(
+    session_id: int, requester: str, timeout_seconds: int = REMOTE_CONSENT_TIMEOUT_SECONDS,
+    logger: logging.Logger | None = None,
+) -> str:
     """Pergunta ao usuario na janela propria da Ativa; se ela nao abrir, usa a caixa simples do Windows."""
+    if not getattr(sys, "frozen", False) and logger is not None:
+        logger.warning("Ativa Remote: servico fora do exe; usando a caixa simples do Windows.")
     if getattr(sys, "frozen", False):
         started = time.monotonic()
         try:
@@ -2911,13 +2918,24 @@ def ask_user_consent(session_id: int, requester: str, timeout_seconds: int = REM
                 ["--consent-ui", encode_consent_arg(requester), str(timeout_seconds)],
                 timeout_seconds + 30,
             )
-        except OSError:
+        except OSError as exc:
+            if logger is not None:
+                logger.warning("Ativa Remote: nao foi possivel abrir a janela de autorizacao na sessao %s: %s", session_id, exc)
             code = CONSENT_UI_FAILED
         for answer, value in CONSENT_EXIT_CODES.items():
             if code == value:
                 return answer
         if code is None:
             return "timeout"
+        if logger is not None:
+            reasons = {
+                CONSENT_UI_NO_TK: "o exe foi gerado sem Tcl/Tk (tkinter)",
+                CONSENT_UI_FAILED: "erro ao desenhar a janela",
+            }
+            logger.warning(
+                "Ativa Remote: janela da Ativa falhou (codigo %s: %s); usando a caixa simples do Windows.",
+                code, reasons.get(code, "o exe terminou sem responder"),
+            )
         # Janela falhou: a caixa simples usa o tempo que sobrou (no minimo 30 s).
         remaining = max(30, timeout_seconds - int(time.monotonic() - started))
         return ask_user_consent_box(session_id, requester, remaining)
@@ -2930,7 +2948,7 @@ def run_consent_window(requester: str, timeout_seconds: int) -> int:
         import tkinter as tk
         import tkinter.font as tkfont
     except Exception:  # noqa: BLE001 - sem Tk no build: o servico usa a caixa simples
-        return CONSENT_UI_FAILED
+        return CONSENT_UI_NO_TK
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)  # type: ignore[attr-defined]
     except Exception:  # noqa: BLE001
@@ -3407,7 +3425,7 @@ class RemoteAgent:
             if session_id is None:
                 return {"seq": seq, "status": "no_user", "message": "Nenhum usuario conectado para autorizar."}
             self.logger.info("Ativa Remote: pedindo autorizacao ao usuario (sessao %s).", session_id)
-            answer = ask_user_consent(session_id, requested_by)
+            answer = ask_user_consent(session_id, requested_by, logger=self.logger)
             if answer != "accepted":
                 messages = {
                     "rejected": "O usuario recusou o acesso.",
@@ -3755,9 +3773,21 @@ def main() -> int:
     parser.add_argument("--debug", action="store_true")
     parser.add_argument("--version", action="store_true")
     parser.add_argument("--consent-ui", nargs=2, metavar=("SOLICITANTE", "SEGUNDOS"), help=argparse.SUPPRESS)
+    parser.add_argument("--consent-ui-check", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.version:
         print(UPDATER_VERSION)
+        return 0
+    if args.consent_ui_check:
+        # Usado pelo build: confere se o exe tem Tcl/Tk para a janela de autorizacao.
+        try:
+            import tkinter
+
+            tkinter.Tcl().eval("info patchlevel")
+        except Exception as exc:  # noqa: BLE001
+            print(f"tkinter indisponivel: {exc}")
+            return CONSENT_UI_NO_TK
+        print("tkinter ok")
         return 0
     if args.consent_ui:
         # Aberto pelo servico na sessao do usuario: mostra a janela e devolve a resposta no codigo de saida.
