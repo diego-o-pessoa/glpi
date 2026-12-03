@@ -144,7 +144,6 @@ $yn = ['yes' => 'Sim', 'no' => 'Não'];
                             <?php foreach ($opts['locations'] as $id => $name): ?><option value="<?= (int) $id ?>" <?= (int) $v('location') === $id ? 'selected' : '' ?>><?= $h($name) ?></option><?php endforeach; ?>
                         </select></div>
                 </div>
-                <div class="prev"><small>ASSUNTO DO CHAMADO (automático)</small><span id="f-subject">[Onboarding] …</span></div>
             </section>
 
             <section class="card sec">
@@ -234,7 +233,7 @@ $yn = ['yes' => 'Sim', 'no' => 'Não'];
             }
             // Assunto
             var g = form.group.options[form.group.selectedIndex];
-            document.getElementById('f-subject').textContent = '[Onboarding] ' + (document.getElementById('f-name').value.trim() || '{nome}') + ' – início ' + (fmt(date) || '{data}') + ' – ' + (g && g.value ? g.text : '{setor}');
+            var subj = document.getElementById('f-subject'); if (subj) subj.textContent = '[Onboarding] ' + (document.getElementById('f-name').value.trim() || '{nome}') + ' – início ' + (fmt(date) || '{data}') + ' – ' + (g && g.value ? g.text : '{setor}');
         }
         form.addEventListener('input', refresh);
         form.addEventListener('change', refresh);
