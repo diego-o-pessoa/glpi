@@ -447,12 +447,9 @@
         account.appendChild(el('div', 'ac-um-lbl', 'Conta'));
         if (prefs) { setLabel(prefs, 'ti-user-cog', 'Minhas configurações'); account.appendChild(prefs); }
         var profileCount = profileBox ? profileBox.querySelectorAll('form').length : 0;
-        // Com 2 perfis o botao acima ja resolve; a lista fica para quem tem mais
-        if (profileBox && (profileCount > 2 || (profileCount > 1 && !data.selfService))) {
+        if (profileBox && profileCount > 1) {
             setLabel(profileBtn, 'ti-users', 'Outros perfis', profileName);
             account.appendChild(profileBox);
-        } else if (profileBox) {
-            profileBox.remove();
         }
         if (entityBox) {
             setLabel(entityLink, 'ti-stack', 'Entidade', entityShort);
@@ -486,16 +483,12 @@
             setLabel(debug, 'ti-bug', 'Modo de depuração', on ? 'Ligado' : 'Desligado');
             system.appendChild(debug);
         }
-        if (help || about) {
-            var pair = el('div', 'ac-um-pair');
-            if (help) { setLabel(help, 'ti-help', 'Ajuda'); pair.appendChild(help); }
-            if (about) {
-                var badge = about.querySelector('.badge');
-                setLabel(about, 'ti-info-circle', 'Sobre');
-                if (badge) { about.appendChild(badge); }
-                pair.appendChild(about);
-            }
-            system.appendChild(pair);
+        if (help) { setLabel(help, 'ti-help', 'Ajuda'); system.appendChild(help); }
+        if (about) {
+            var badge = about.querySelector('.badge');
+            setLabel(about, 'ti-info-circle', 'Sobre');
+            if (badge) { about.appendChild(badge); }
+            system.appendChild(about);
         }
         if (data.classic) {
             var cl = el('a', 'dropdown-item ac-user-item');
