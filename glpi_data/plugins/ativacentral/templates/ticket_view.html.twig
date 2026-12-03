@@ -107,14 +107,8 @@
                 <form method="post" action="{{ action }}" class="ac-tv-composer" id="ac-tv-composer">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="ticket_action" value="reply">
-                    {% if improvement %}
-                        <input type="hidden" name="is_private" value="0">
-                    {% else %}
-                    <div class="ac-tv-mode">
-                        <label><input type="radio" name="is_private" value="0" checked><span><i class="ti ti-message"></i> Responder ao usuário</span></label>
-                        <label><input type="radio" name="is_private" value="1"><span><i class="ti ti-lock"></i> Nota interna</span></label>
-                    </div>
-                    {% endif %}
+                    {# Resposta sempre para o usuario (sem nota interna) #}
+                    <input type="hidden" name="is_private" value="0">
                     <div class="ac-pnew-glpi ac-pnew-editor">{{ editor_html|raw }}</div>
                     <div class="ac-tv-composer-foot">
                         <small id="ac-tv-mode-hint">O usuário recebe esta resposta por e-mail e no portal.</small>
