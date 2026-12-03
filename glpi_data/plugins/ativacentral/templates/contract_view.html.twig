@@ -12,7 +12,7 @@
             </div>
         </div>
     {% else %}
-        <div class="ac-panel ac-pview-hero">
+        <div class="ac-panel ac-pview-hero ac-crf-hero">
             <div class="ac-pview-hero-main">
                 <div class="ac-pview-badges">
                     {% if situation.label %}<span class="ac-pview-tag is-{{ situation.tone }}">{{ situation.label }}</span>{% endif %}
@@ -65,69 +65,60 @@
             {% elseif tab == 'suppliers' %}
                 {% include '@ativacentral/contract_suppliers.html.twig' %}
             {% else %}
-                <form method="post" action="{{ action }}" class="ac-pnew-form" autocomplete="off" id="ac-cr-main-form">
+                <form method="post" action="{{ action }}" class="ac-crf" autocomplete="off" id="ac-cr-main-form">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="id" value="{{ id }}">
                     <button type="submit" name="save" value="1" tabindex="-1" aria-hidden="true" style="position: absolute; left: -9999px; width: 1px; height: 1px;"></button>
                     {% set ro = not can_update %}
 
-                    <section class="ac-panel ac-pnew-card">
-                        <h2 class="ac-pnew-title"><i class="ti ti-file-certificate"></i> Dados do contrato</h2>
-                        <label class="ac-pnew-field">
-                            <span class="ac-pnew-label">Nome <b>*</b></span>
-                            <input type="text" name="name" value="{{ f_name }}" class="ac-pnew-input" required maxlength="255" placeholder="Ex.: Suporte anual ERP" {{ ro ? 'readonly' : '' }}>
-                        </label>
-                        <div class="ac-pnew-dates">
-                            <label class="ac-pnew-field">
-                                <span class="ac-pnew-label">Número</span>
-                                <input type="text" name="num" value="{{ f_num }}" class="ac-pnew-input" maxlength="255" placeholder="Ex.: CT-2026-014" {{ ro ? 'readonly' : '' }}>
-                            </label>
-                            <label class="ac-pnew-field">
-                                <span class="ac-pnew-label">Número contábil</span>
-                                <input type="text" name="accounting_number" value="{{ f_accounting_number }}" class="ac-pnew-input" maxlength="255" placeholder="Opcional" {{ ro ? 'readonly' : '' }}>
-                            </label>
-                        </div>
-                        <div class="ac-pnew-dates">
-                            <div class="ac-pnew-field">
-                                <span class="ac-pnew-label">Tipo</span>
-                                <div class="ac-pnew-glpi">{{ types_html|raw }}</div>
+                    {# Dois cards lado a lado com os campos nas mesmas linhas; comentarios embaixo. #}
+                    <div class="ac-crf-cols">
+                        <section class="ac-panel ac-crf-card">
+                            <h2 class="ac-crf-title"><i class="ti ti-file-certificate"></i> Dados do contrato</h2>
+                            <div class="ac-crf-grid">
+                                <label class="ac-pnew-field is-full">
+                                    <span class="ac-pnew-label">Nome <b>*</b></span>
+                                    <input type="text" name="name" value="{{ f_name }}" class="ac-pnew-input" required maxlength="255" placeholder="Ex.: Suporte anual ERP" {{ ro ? 'readonly' : '' }}>
+                                </label>
+                                <label class="ac-pnew-field">
+                                    <span class="ac-pnew-label">Número</span>
+                                    <input type="text" name="num" value="{{ f_num }}" class="ac-pnew-input" maxlength="255" placeholder="Ex.: CT-2026-014" {{ ro ? 'readonly' : '' }}>
+                                </label>
+                                <label class="ac-pnew-field">
+                                    <span class="ac-pnew-label">Número contábil</span>
+                                    <input type="text" name="accounting_number" value="{{ f_accounting_number }}" class="ac-pnew-input" maxlength="255" placeholder="Opcional" {{ ro ? 'readonly' : '' }}>
+                                </label>
+                                <div class="ac-pnew-field">
+                                    <span class="ac-pnew-label">Tipo</span>
+                                    <div class="ac-pnew-glpi">{{ types_html|raw }}</div>
+                                </div>
+                                <div class="ac-pnew-field">
+                                    <span class="ac-pnew-label">Status</span>
+                                    <div class="ac-pnew-glpi">{{ states_html|raw }}</div>
+                                </div>
+                                <div class="ac-pnew-field">
+                                    <span class="ac-pnew-label">Localização</span>
+                                    <div class="ac-pnew-glpi">{{ locations_html|raw }}</div>
+                                </div>
+                                <div class="ac-pnew-field">
+                                    <span class="ac-pnew-label">Fornecedor</span>
+                                    {% if multi_suppliers %}
+                                        <div class="ac-cr-sup-summary">
+                                            {% for s in suppliers %}
+                                                <a href="{{ s.url }}" class="ac-ptask-type"><i class="ti ti-building-store"></i> {{ s.name }}</a>
+                                            {% endfor %}
+                                            <a href="{{ suppliers_tab_url }}" class="ac-cr-sup-manage">Gerenciar…</a>
+                                        </div>
+                                    {% else %}
+                                        <div class="ac-pnew-glpi">{{ supplier_html|raw }}</div>
+                                    {% endif %}
+                                </div>
                             </div>
-                            <div class="ac-pnew-field">
-                                <span class="ac-pnew-label">Status</span>
-                                <div class="ac-pnew-glpi">{{ states_html|raw }}</div>
-                            </div>
-                        </div>
-                        <div class="ac-pnew-dates">
-                            <div class="ac-pnew-field">
-                                <span class="ac-pnew-label">Localização</span>
-                                <div class="ac-pnew-glpi">{{ locations_html|raw }}</div>
-                            </div>
-                            <div class="ac-pnew-field">
-                                <span class="ac-pnew-label">Fornecedor</span>
-                                {% if multi_suppliers %}
-                                    <div class="ac-cr-sup-summary">
-                                        {% for s in suppliers %}
-                                            <a href="{{ s.url }}" class="ac-ptask-type"><i class="ti ti-building-store"></i> {{ s.name }}</a>
-                                        {% endfor %}
-                                        <a href="{{ suppliers_tab_url }}" class="ac-cr-sup-manage">Gerenciar…</a>
-                                    </div>
-                                {% else %}
-                                    <div class="ac-pnew-glpi">{{ supplier_html|raw }}</div>
-                                {% endif %}
-                            </div>
-                        </div>
+                        </section>
 
-                        <h2 class="ac-pnew-title" style="margin-top: 6px;"><i class="ti ti-notes"></i> Observações</h2>
-                        <label class="ac-pnew-field">
-                            <span class="ac-pnew-label">Comentários</span>
-                            <textarea name="comment" rows="4" class="ac-pnew-input" placeholder="Escopo, SLA, condições de reajuste ou observações internas…" {{ ro ? 'readonly' : '' }}>{{ f_comment }}</textarea>
-                        </label>
-                    </section>
-
-                    <div class="ac-pnew-side">
-                        <section class="ac-panel ac-pnew-card">
-                            <h2 class="ac-pnew-title"><i class="ti ti-calendar-event"></i> Vigência e renovação</h2>
-                            <div class="ac-pnew-dates">
+                        <section class="ac-panel ac-crf-card">
+                            <h2 class="ac-crf-title"><i class="ti ti-calendar-event"></i> Vigência, renovação e avisos</h2>
+                            <div class="ac-crf-grid">
                                 <label class="ac-pnew-field">
                                     <span class="ac-pnew-label">Data inicial</span>
                                     <input type="date" name="begin_date" value="{{ f_begin_date }}" class="ac-pnew-input" {{ ro ? 'readonly' : '' }}>
@@ -136,9 +127,6 @@
                                     <span class="ac-pnew-label">Duração (meses)</span>
                                     <input type="number" name="duration" min="0" max="120" value="{{ f_duration }}" class="ac-pnew-input" {{ ro ? 'readonly' : '' }}>
                                 </label>
-                            </div>
-                            <div class="ac-pnew-hint" id="ac-cr-end"></div>
-                            <div class="ac-pnew-dates">
                                 <label class="ac-pnew-field">
                                     <span class="ac-pnew-label">Periodicidade (meses)</span>
                                     <input type="number" name="periodicity" min="0" max="60" value="{{ f_periodicity }}" class="ac-pnew-input" {{ ro ? 'readonly' : '' }}>
@@ -147,51 +135,50 @@
                                     <span class="ac-pnew-label">Faturamento (meses)</span>
                                     <input type="number" name="billing" min="0" max="60" value="{{ f_billing }}" class="ac-pnew-input" {{ ro ? 'readonly' : '' }}>
                                 </label>
-                            </div>
-                            <label class="ac-pnew-field">
-                                <span class="ac-pnew-label">Renovação</span>
-                                <select name="renewal" class="ac-pnew-input" {{ ro ? 'disabled' : '' }}>
-                                    {% for k, v in contract_renewals %}<option value="{{ k }}" {{ f_renewal == k ? 'selected' : '' }}>{{ v }}</option>{% endfor %}
-                                </select>
-                            </label>
-                        </section>
-
-                        <section class="ac-panel ac-pnew-card">
-                            <h2 class="ac-pnew-title"><i class="ti ti-bell"></i> Avisos e limites</h2>
-                            <div class="ac-pnew-dates">
+                                <label class="ac-pnew-field">
+                                    <span class="ac-pnew-label">Renovação</span>
+                                    <select name="renewal" class="ac-pnew-input" {{ ro ? 'disabled' : '' }}>
+                                        {% for k, v in contract_renewals %}<option value="{{ k }}" {{ f_renewal == k ? 'selected' : '' }}>{{ v }}</option>{% endfor %}
+                                    </select>
+                                </label>
                                 <label class="ac-pnew-field">
                                     <span class="ac-pnew-label">Aviso prévio (meses)</span>
                                     <input type="number" name="notice" min="0" max="120" value="{{ f_notice }}" class="ac-pnew-input" {{ ro ? 'readonly' : '' }}>
                                 </label>
                                 <label class="ac-pnew-field">
-                                    <span class="ac-pnew-label">Máx. de itens</span>
+                                    <span class="ac-pnew-label">Avisos por e-mail</span>
+                                    <select name="alert" class="ac-pnew-input" {{ ro ? 'disabled' : '' }}>
+                                        {% for k, v in contract_alerts %}<option value="{{ k }}" {{ f_alert == k ? 'selected' : '' }}>{{ v }}</option>{% endfor %}
+                                    </select>
+                                </label>
+                                <label class="ac-pnew-field">
+                                    <span class="ac-pnew-label">Máx. de itens <em>(0 = sem limite)</em></span>
                                     <input type="number" name="max_links_allowed" min="0" max="200000" value="{{ f_max_links_allowed }}" class="ac-pnew-input" title="0 = ilimitado" {{ ro ? 'readonly' : '' }}>
                                 </label>
                             </div>
-                            <div class="ac-pnew-hint">Deixe "Máx. de itens" em 0 para não limitar.</div>
-                            <label class="ac-pnew-field">
-                                <span class="ac-pnew-label">Avisos por e-mail</span>
-                                <select name="alert" class="ac-pnew-input" {{ ro ? 'disabled' : '' }}>
-                                    {% for k, v in contract_alerts %}<option value="{{ k }}" {{ f_alert == k ? 'selected' : '' }}>{{ v }}</option>{% endfor %}
-                                </select>
-                            </label>
+                            <div class="ac-crf-end" id="ac-cr-end"></div>
                         </section>
+                    </div>
 
+                    <section class="ac-panel ac-crf-card ac-crf-notes">
+                        <h2 class="ac-crf-title"><i class="ti ti-notes"></i> Comentários</h2>
+                        <textarea name="comment" class="ac-pnew-input ac-crf-comment" aria-label="Comentários" placeholder="Escopo, SLA, condições de reajuste ou observações internas…" {{ ro ? 'readonly' : '' }}>{{ f_comment }}</textarea>
                         {% if can_update %}
-                            <div class="ac-pnew-submit">
+                            <div class="ac-crf-foot">
                                 {% if can_delete %}
                                     <button type="submit" name="delete" value="1" class="ac-btn ac-btn-danger" formnovalidate
                                             onclick="return confirm('Mover este contrato para a lixeira?');">
                                         <i class="ti ti-trash"></i> Excluir
                                     </button>
                                 {% endif %}
+                                <span class="ac-crf-gap"></span>
                                 <a class="ac-btn" href="{{ back }}">Cancelar</a>
                                 <button type="submit" name="save" value="1" class="ac-btn is-primary">
                                     <i class="ti ti-check"></i> {{ is_new ? 'Criar contrato' : 'Salvar alterações' }}
                                 </button>
                             </div>
                         {% endif %}
-                    </div>
+                    </section>
                 </form>
                 <script>
                     (function () {
@@ -204,7 +191,7 @@
                             if (!begin || months <= 0) { endHint.textContent = ''; return; }
                             var d = new Date(begin + 'T00:00:00');
                             d.setMonth(d.getMonth() + months);
-                            endHint.textContent = 'Vigente até ' + d.toLocaleDateString('pt-BR') + '.';
+                            endHint.innerHTML = '<i class="ti ti-circle-check"></i> Vigente até ' + d.toLocaleDateString('pt-BR');
                         }
                         if (form.elements.begin_date) { form.elements.begin_date.addEventListener('change', updateEnd); }
                         if (form.elements.duration) { form.elements.duration.addEventListener('input', updateEnd); }
