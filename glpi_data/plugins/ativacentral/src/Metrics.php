@@ -75,6 +75,11 @@ final class Metrics
         $where = ['glpi_tickets.is_deleted' => 0];
         $entities = getEntitiesRestrictCriteria('glpi_tickets');
         $scope = $entities === [] ? [$where] : [$where, $entities];
+        // Melhorias ficam fora dos numeros e da fila de chamados (tem tela propria)
+        $noImprovements = Improvements::excludeCriteria('glpi_tickets');
+        if ($noImprovements !== []) {
+            $scope[] = $noImprovements;
+        }
         if (!Session::haveRight(Ticket::$rightname, Ticket::READALL)) {
             $scope[] = [
                 'glpi_tickets.id' => new QuerySubQuery([
