@@ -45,7 +45,7 @@ final class PeoplePicker
      * @param list<int> $selected
      * @param list<int> $exclude
      */
-    public static function select(string $name, array $selected = [], bool $multiple = false, array $exclude = [], string $placeholder = 'Escolha a pessoa'): string
+    public static function select(string $name, array $selected = [], bool $multiple = false, array $exclude = [], string $placeholder = 'Escolha a pessoa', string $form = ''): string
     {
         global $DB;
         $selected = array_map('intval', $selected);
@@ -69,7 +69,7 @@ final class PeoplePicker
         natcasesort($people);
         $domId = 'acpp_' . mt_rand(100000, 999999);
         $h = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
-        $html = '<select id="' . $domId . '" name="' . $h($name) . ($multiple ? '[]' : '') . '"' . ($multiple ? ' multiple' : '') . ' style="width:100%">';
+        $html = '<select id="' . $domId . '" name="' . $h($name) . ($multiple ? '[]' : '') . '"' . ($multiple ? ' multiple' : '') . ($form !== '' ? ' form="' . $h($form) . '"' : '') . ' style="width:100%">';
         if (!$multiple) {
             $html .= '<option value="0">' . $h($placeholder) . '</option>';
         }

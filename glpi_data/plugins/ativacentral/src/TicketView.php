@@ -214,7 +214,8 @@ final class TicketView
             'observers'     => $actors[3],
             'responsible'   => $actors[2][0] ?? null,
             'awaiting_delivery' => (int) $f['status'] === Ticket::SOLVED,
-            'requester_picker' => $canUpdate ? PeoplePicker::select('users_id', [(int) ($requesterIds[0] ?? 0)]) : '',
+            'requester_picker' => $canUpdate ? PeoplePicker::select('requester_id', [(int) ($requesterIds[0] ?? 0)], false, [], 'Escolha a pessoa', $improvement ? '' : 'ac-tv-details') : '',
+            'tech_all'      => $techs + (isset($actors[2][0]) ? [$actors[2][0]['id'] => $actors[2][0]['name']] : []),
             'viewer_picker' => $canUpdate ? PeoplePicker::select('users_id', [], false,
                 array_merge(array_column($actors[1], 'id'), array_column($actors[2], 'id'), array_column($actors[3], 'id')),
                 'Adicionar visualizador') : '',
@@ -442,26 +443,12 @@ final class TicketView
                 if ($uid <= 0) {
                     throw new \InvalidArgumentException('Escolha o atendente.');
                 }
-                // Um responsavel pela execucao: o novo substitui o anterior.
-                People::setResponsible($id, $uid);
-                // Nao repete o aviso se a mesma pessoa ja foi a ultima registrada como responsavel.
-                $text = self::cleanName((string) getUserName($uid)) . ' é o responsável pelo chamado';
-                $lastResp = '';
-                foreach (Statuses::events($id) as $ev) {
-                    if (preg_match('/ (?:está atendendo o chamado|é o responsável pelo chamado)$/u', $ev['text'])) {
-                        $lastResp = $ev['text'];
-                    }
-                }
-                if ($lastResp !== $text) {
-                    Statuses::logEvent($id, $text);
-                }
+                self::changeResponsible($id, $uid);
                 return $action === 'assign_me' ? 'Você é o responsável pelo chamado.' : 'Responsável definido.';
 
             case 'set_requester':
                 self::requireUpdate($ticket);
-                $uid = (int) ($post['users_id'] ?? 0);
-                People::setRequester($id, $uid);
-                Statuses::logEvent($id, self::cleanName((string) getUserName($uid)) . ' é o solicitante do chamado');
+                self::changeRequester($id, (int) ($post['requester_id'] ?? $post['users_id'] ?? 0));
                 return 'Solicitante trocado.';
 
             case 'add_viewer':
@@ -484,6 +471,21 @@ final class TicketView
 
             case 'details':
                 self::requireUpdate($ticket);
+                // Pessoas no mesmo card: responsavel (0 = nenhum) e solicitante
+                if (isset($post['responsible_id'])) {
+                    $rid = (int) $post['responsible_id'];
+                    $cur = array_map(static fn ($r) => (int) $r['users_id'], iterator_to_array((new Ticket_User())->find(['tickets_id' => $id, 'type' => 2]), false));
+                    if ($rid > 0 && $cur !== [$rid]) {
+                        self::changeResponsible($id, $rid);
+                    } elseif ($rid === 0 && $cur !== []) {
+                        foreach ((new Ticket_User())->find(['tickets_id' => $id, 'type' => 2]) as $row) {
+                            (new Ticket_User())->delete(['id' => (int) $row['id']]);
+                        }
+                    }
+                }
+                if (isset($post['requester_id'])) {
+                    self::changeRequester($id, (int) $post['requester_id']);
+                }
                 $input = ['id' => $id];
                 $prio = (int) ($post['priority'] ?? 0);
                 if ($prio >= 2 && $prio <= 5) {
@@ -539,6 +541,9 @@ final class TicketView
 
             case 'improvement_details':
                 Improvements::updateDetails($id, $me, $post);
+                if (isset($post['requester_id'])) {
+                    self::changeRequester($id, (int) $post['requester_id']);
+                }
                 return 'Dados da melhoria salvos.';
 
             case 'reopen':
@@ -595,5 +600,37 @@ final class TicketView
         $label = Statuses::STATUS[$status][0];
         Statuses::logEvent($id, 'Status definido como "' . $label . '"');
         return 'Status: ' . $label . '.';
+    }
+
+    /** Troca o responsavel e registra o aviso so quando muda de pessoa. */
+    private static function changeResponsible(int $id, int $uid): void
+    {
+        // Um responsavel pela execucao: o novo substitui o anterior.
+        People::setResponsible($id, $uid);
+        // Nao repete o aviso se a mesma pessoa ja foi a ultima registrada como responsavel.
+        $text = self::cleanName((string) getUserName($uid)) . ' é o responsável pelo chamado';
+        $lastResp = '';
+        foreach (Statuses::events($id) as $ev) {
+            if (preg_match('/ (?:está atendendo o chamado|é o responsável pelo chamado)$/u', $ev['text'])) {
+                $lastResp = $ev['text'];
+            }
+        }
+        if ($lastResp !== $text) {
+            Statuses::logEvent($id, $text);
+        }
+    }
+
+    /** Troca o solicitante (so se mudou). */
+    private static function changeRequester(int $id, int $uid): void
+    {
+        if ($uid <= 0) {
+            return;
+        }
+        $cur = array_map(static fn ($r) => (int) $r['users_id'], iterator_to_array((new Ticket_User())->find(['tickets_id' => $id, 'type' => 1]), false));
+        if ($cur === [$uid]) {
+            return;
+        }
+        People::setRequester($id, $uid);
+        Statuses::logEvent($id, self::cleanName((string) getUserName($uid)) . ' é o solicitante do chamado');
     }
 }

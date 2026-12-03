@@ -4636,3 +4636,26 @@ a.ac-st-row.is-checked { background: #eef2ff; }
 .ac-tv-avatar.is-blue { background: #dbeafe; color: #1d4ed8; }
 .ac-tv-avatar.is-green { background: #d1fae5; color: #047857; }
 .ac-tv-avatar.is-violet { background: #ede9fe; color: #6d28d9; }
+
+/* Card unico do chamado (estilo da melhoria): situacao, pessoas e visualizadores */
+.ac-tv-impgrid .ac-tv-sitcell b { display: flex; align-items: center; gap: 6px; }
+.ac-tv-impgrid.is-edit .select2-container { width: 100% !important; }
+.ac-tv-impgrid.is-edit .select2-container .select2-selection--single { height: 28px; border: 1px solid transparent; border-radius: 7px; background: #fff; }
+.ac-tv-impgrid.is-edit .select2-container .select2-selection__rendered { line-height: 28px; padding-left: 8px; font-size: 13px; font-weight: 600; color: var(--ac-ink); }
+.ac-tv-impgrid.is-edit .select2-container .select2-selection__arrow { height: 26px; }
+.ac-tv-viewers { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px; background: var(--ac-track); min-width: 0; grid-column: 1 / -1; }
+.ac-tv-viewers small em { font-style: normal; font-weight: 600; opacity: .75; margin-left: 4px; }
+.ac-tv-vchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ac-tv-vchip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 4px 3px 3px; border-radius: 999px; background: #fff; font-size: 12.5px; font-weight: 600; color: var(--ac-ink); }
+.ac-tv-vchip .ac-tv-avatar { width: 22px; height: 22px; font-size: 11px; }
+.ac-tv-vchip form { margin: 0; display: inline-flex; }
+.ac-tv-vchip button { border: 0; background: none; padding: 0 3px; color: var(--ac-muted); cursor: pointer; line-height: 1; }
+.ac-tv-vchip button:hover { color: #b91c1c; }
+.ac-tv-vnone { font-size: 12.5px; color: var(--ac-muted); }
+.ac-tv-vadd { display: flex; gap: 6px; align-items: center; margin: 0; }
+.ac-tv-vadd .ac-ppl-pick { flex: 1; min-width: 0; }
+.ac-tv-vadd .select2-container .select2-selection--single { height: 30px; border: 1px solid transparent; border-radius: 7px; background: #fff; }
+.ac-tv-vadd .select2-container .select2-selection__rendered { line-height: 30px; font-size: 13px; }
+.ac-tv-vadd .ac-btn { height: 30px; padding: 0 9px; }
+.ac-tv-assume { margin: 10px 0 0; }
+.ac-tv-impgrid [hidden] { display: none !important; }
