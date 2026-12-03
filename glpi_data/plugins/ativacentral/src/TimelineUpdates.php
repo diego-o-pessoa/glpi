@@ -91,7 +91,7 @@ class TimelineUpdates
         if (preg_match('/^Melhoria rejeitada por (.+)$/u', $text, $m)) {
             return $forUser ? [self::make('no', '<span class="ac-tl-what">Sua melhoria</span> <span class="ac-tl-pill is-red">não foi aprovada</span>', $date)] : [];
         }
-        if (preg_match('/^(.+) está atendendo o chamado$/u', $text, $m)) {
+        if (preg_match('/^(.+) (?:está atendendo o chamado|é o responsável pelo chamado)$/u', $text, $m)) {
             return [self::make('tech', '<b>' . self::e($m[1]) . '</b> <span class="ac-tl-what">' . ($forUser ? 'está cuidando do seu pedido' : 'assumiu o atendimento') . '</span>', $date)];
         }
         if (str_starts_with($text, 'Tipo alterado')) {

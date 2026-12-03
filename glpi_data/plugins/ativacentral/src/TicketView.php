@@ -452,7 +452,17 @@ final class TicketView
                 }
                 // Um responsavel pela execucao: o novo substitui o anterior.
                 People::setResponsible($id, $uid);
-                Statuses::logEvent($id, self::cleanName((string) getUserName($uid)) . ' é o responsável pelo chamado');
+                // Nao repete o aviso se a mesma pessoa ja foi a ultima registrada como responsavel.
+                $text = self::cleanName((string) getUserName($uid)) . ' é o responsável pelo chamado';
+                $lastResp = '';
+                foreach (Statuses::events($id) as $ev) {
+                    if (preg_match('/ (?:está atendendo o chamado|é o responsável pelo chamado)$/u', $ev['text'])) {
+                        $lastResp = $ev['text'];
+                    }
+                }
+                if ($lastResp !== $text) {
+                    Statuses::logEvent($id, $text);
+                }
                 return $action === 'assign_me' ? 'Você é o responsável pelo chamado.' : 'Responsável definido.';
 
             case 'set_requester':
