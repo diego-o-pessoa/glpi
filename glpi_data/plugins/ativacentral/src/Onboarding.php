@@ -166,14 +166,9 @@ final class Onboarding
         $stock = self::stock();
         $hasPc = ($p['has_pc'] ?? '') === 'yes';
         $pcType = ($p['pc_type'] ?? '') === 'desktop' ? 'desktop' : 'notebook';
-        // Quem ja tem computador nao pede monitor adicional
-        $hasMonitor = $hasPc || ($p['monitor'] ?? '') !== 'need';
         $buy = [];
         if (!$hasPc && $stock[$pcType] <= 0) {
             $buy[] = $pcType === 'desktop' ? 'Desktop' : 'Notebook';
-        }
-        if (!$hasMonitor && $stock['monitor'] <= 0) {
-            $buy[] = 'Monitor';
         }
         $periph = array_values(array_intersect(self::PERIPHERALS, (array) ($p['peripherals'] ?? [])));
         $equip = [
@@ -182,7 +177,6 @@ final class Onboarding
         if (!$hasPc) {
             $equip['Tipo de computador'] = ($pcType === 'desktop' ? 'Desktop' : 'Notebook') . ($stock[$pcType] > 0 ? ' (há ' . $stock[$pcType] . ' em estoque)' : ' (sem estoque)');
         }
-        $equip['Monitor adicional'] = $hasMonitor ? 'Sim' : 'Não, precisa de um' . ($stock['monitor'] > 0 ? ' (há ' . $stock['monitor'] . ' em estoque)' : ' (sem estoque)');
         $equip['Periféricos'] = $periph !== [] ? implode(', ', $periph) : 'Nenhum';
         $equip['Celular corporativo'] = self::PHONE[(string) ($p['phone'] ?? 'no')] ?? 'Não';
         if ($t('printer') !== '') {

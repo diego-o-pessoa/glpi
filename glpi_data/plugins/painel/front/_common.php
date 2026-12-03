@@ -143,16 +143,6 @@ if (!function_exists('painel_render_topbar')) {
                     <a href="<?= htmlspecialchars(painel_projects_url()) ?>" class="<?= $active === 'projetos' ? 'active' : '' ?>">
                         <i class="fa-solid fa-diagram-project"></i> Projetos
                     </a>
-                    <?php
-                    // Certificados: pedir para instalar; o aprovador ve quantos aguardam.
-                    $certPending = 0;
-                    if (class_exists(\GlpiPlugin\Ativacentral\CertRequests::class) && \GlpiPlugin\Ativacentral\Certificates::canDecide((int) ($ctx['uid'] ?? 0))) {
-                        $certPending = \GlpiPlugin\Ativacentral\CertRequests::countPending();
-                    }
-                    ?>
-                    <a href="<?= htmlspecialchars($root) ?>/plugins/painel/front/certificates.php" class="<?= $active === 'certificados' ? 'active' : '' ?>">
-                        <i class="fa-solid fa-certificate"></i> Certificados<?php if ($certPending > 0): ?><span class="nav-badge" style="display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:6px;padding:0 5px;border-radius:999px;background:#ef4d5a;color:#fff;font-size:11px;font-weight:700;"><?= $certPending ?></span><?php endif; ?>
-                    </a>
                 </nav>
             </div>
             <div class="topbar-right">

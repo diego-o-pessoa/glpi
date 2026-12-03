@@ -28,7 +28,15 @@ foreach ($DB->request([
 }
 $cards = [
     ['icon' => 'fa-user-plus', 'title' => 'Onboarding de Colaborador', 'text' => 'Peça acessos e equipamentos para quem está chegando. Prazo: 3 dias úteis (30 com compra de equipamento).', 'url' => $root . '/plugins/painel/front/onboarding.php', 'button' => 'Iniciar onboarding'],
+    ['icon' => 'fa-certificate', 'title' => 'Solicitar certificado', 'text' => 'Peça a instalação de um certificado digital na sua máquina. Depois de aprovado, ele é instalado sozinho.', 'url' => $root . '/plugins/painel/front/certificates.php', 'button' => 'Solicitar certificado'],
 ];
+// Aprovador de certificados: mostra quantos pedidos aguardam a aprovacao dele
+if (class_exists(\GlpiPlugin\Ativacentral\CertRequests::class) && \GlpiPlugin\Ativacentral\Certificates::canDecide((int) ($ctx['uid'] ?? 0))) {
+    $certPending = \GlpiPlugin\Ativacentral\CertRequests::countPending();
+    if ($certPending > 0) {
+        $cards[1]['badge'] = $certPending . ($certPending === 1 ? ' pedido aguardando sua aprovação' : ' pedidos aguardando sua aprovação');
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -45,6 +53,7 @@ $cards = [
         .ov-card:hover { border-color: #0b457e; transform: translateY(-2px); }
         .ov-card .ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; background: #eaf1f9; color: #0b457e; font-size: 20px; }
         .ov-card b { color: #1A1F36; font-size: 16px; }
+        .ov-badge { align-self: flex-start; padding: 4px 10px; border-radius: 999px; background: #fee2e2; color: #b91c1c; font-size: 12px; font-weight: 700; }
         .ov-card p { color: #6b7280; font-size: 13px; line-height: 1.5; flex: 1; }
         .ov-card .go { align-self: flex-start; padding: 9px 16px; border-radius: 9px; background: #0b457e; color: #fff; font-size: 13px; font-weight: 700; }
         .ov-sec { padding: 20px 22px; }
@@ -75,6 +84,7 @@ $cards = [
                 <a class="card ov-card" href="<?= $h($c['url']) ?>">
                     <span class="ic"><i class="fa-solid <?= $h($c['icon']) ?>"></i></span>
                     <b><?= $h($c['title']) ?></b>
+                    <?php if (!empty($c['badge'])): ?><span class="ov-badge"><i class="fa-solid fa-hourglass-half"></i> <?= $h($c['badge']) ?></span><?php endif; ?>
                     <p><?= $h($c['text']) ?></p>
                     <span class="go"><?= $h($c['button']) ?> <i class="fa-solid fa-arrow-right"></i></span>
                 </a>

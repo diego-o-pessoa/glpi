@@ -202,7 +202,7 @@ if (isset($_GET['progress'])) {
     </style>
 </head>
 <body>
-    <?php painel_render_topbar('certificados', $ctx, true, '?switch_to_admin=1'); ?>
+    <?php painel_render_topbar('visao', $ctx, true, '?switch_to_admin=1'); ?>
 
     <div class="container">
         <div class="header-action">
