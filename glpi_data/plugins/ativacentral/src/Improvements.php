@@ -632,8 +632,8 @@ final class Improvements
         unset($fields['number']);
         if ($n > 0 && self::ensureTable()) {
             // O ID da planilha tem preferencia: melhoria que ja usava o numero vai para o fim
-            foreach ($DB->request(['SELECT' => 'tickets_id', 'FROM' => self::TABLE, 'WHERE' => ['number' => $n]]) as $r) {
-                $DB->update(self::TABLE, ['number' => self::nextNumber()], ['tickets_id' => (int) $r['tickets_id']]);
+            foreach ($DB->request(['SELECT' => 'tickets_id', 'FROM' => self::TABLE, 'WHERE' => ['number' => $n, 'NOT' => ['tickets_id' => $ticketId]]]) as $r) {
+                $DB->update(self::TABLE, ['number' => max(self::nextNumber(), $n + 1)], ['tickets_id' => (int) $r['tickets_id']]);
             }
             $fields['number'] = $n;
         }
@@ -700,7 +700,7 @@ final class Improvements
         }
     }
 
-    /** @return array<string, true> assuntos (normalizados) das melhorias ja cadastradas */
+    /** @return array<string, int> assunto (normalizado) => numero das melhorias ja cadastradas */
     public static function existingSubjects(): array
     {
         global $DB;
@@ -708,13 +708,17 @@ final class Improvements
         if (!self::ensureTable()) {
             return $out;
         }
+        // So melhorias que aparecem em Melhorias (aprovadas ou aguardando), fora da lixeira
         foreach ($DB->request([
-            'SELECT' => ['t.name'],
+            'SELECT' => ['t.name', 'i.number'],
             'FROM'   => self::TABLE . ' AS i',
-            'INNER JOIN' => ['glpi_tickets AS t' => ['ON' => ['i' => 'tickets_id', 't' => 'id']]],
-            'WHERE'  => ['t.is_deleted' => 0],
+            'INNER JOIN' => [
+                'glpi_tickets AS t' => ['ON' => ['i' => 'tickets_id', 't' => 'id']],
+                'glpi_plugin_ativacentral_ticketkinds AS k' => ['ON' => ['k' => 'tickets_id', 't' => 'id']],
+            ],
+            'WHERE'  => ['t.is_deleted' => 0, 'k.kind' => 'improvement', 'i.status' => ['pending', 'approved']],
         ]) as $r) {
-            $out[ImprovementImport::norm((string) $r['name'])] = true;
+            $out[ImprovementImport::norm((string) $r['name'])] = (int) $r['number'];
         }
         return $out;
     }
@@ -1002,7 +1006,13 @@ final class Improvements
     private static function nextNumber(): int
     {
         global $DB;
-        $row = $DB->request(['SELECT' => ['MAX' => 'number AS n'], 'FROM' => self::TABLE])->current();
+        // Melhorias apagadas (chamado excluido ou na lixeira) nao seguram numero
+        $row = $DB->request([
+            'SELECT'     => ['MAX' => 'i.number AS n'],
+            'FROM'       => self::TABLE . ' AS i',
+            'INNER JOIN' => ['glpi_tickets AS t' => ['ON' => ['i' => 'tickets_id', 't' => 'id']]],
+            'WHERE'      => ['t.is_deleted' => 0],
+        ])->current();
         return (int) ($row['n'] ?? 0) + 1;
     }
 

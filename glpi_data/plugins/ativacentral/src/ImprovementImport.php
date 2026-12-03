@@ -271,7 +271,7 @@ final class ImprovementImport
                 $it['reason'] = 'É ' . $it['kind_label'];
             } elseif ($skipDuplicates && (isset($existing[$key]) || isset($seen[$key]))) {
                 $it['result'] = 'skip';
-                $it['reason'] = isset($existing[$key]) ? 'Já existe' : 'Repetida na planilha';
+                $it['reason'] = isset($existing[$key]) ? 'Já existe' . ($existing[$key] > 0 ? ' (melhoria #' . $existing[$key] . ')' : '') : 'Repetida na planilha';
             } else {
                 $it['result'] = $it['warnings'] === [] ? 'ok' : 'warn';
                 $seen[$key] = true;
