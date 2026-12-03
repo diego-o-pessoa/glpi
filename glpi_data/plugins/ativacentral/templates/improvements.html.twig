@@ -70,30 +70,18 @@
         <div class="ac-imp-boxhead">
             <span class="ac-imp-boxic"><i class="ti ti-bulb"></i></span>
             <div><b>Melhorias aprovadas</b><small>Fila de melhorias do T.I., com horas, prazos e andamento.</small></div>
-            <span class="ac-imp-count" id="ac-imp-total">{{ items|length }}</span>
-        </div>
-        <div class="ac-imp-filters">
-            {% set labels = {'tool': 'Ferramenta', 'module': 'Módulo', 'requester': 'Solicitante', 'techs': 'Responsável', 'sit_label': 'Status'} %}
-            {% for key in ['tool', 'module'] %}
-                <label><span>{{ labels[key] }}</span><select data-filter="{{ key }}"><option value="">Todas</option>{% for v in filters[key] %}<option>{{ v }}</option>{% endfor %}</select></label>
-            {% endfor %}
-            <label><span>Prioridade</span><select data-filter="priority"><option value="">Todas</option>{% for v, l in priorities %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
-            {% for key in ['requester', 'techs', 'sit_label'] %}
-                <label><span>{{ labels[key] }}</span><select data-filter="{{ key }}"><option value="">Todos</option>{% for v in filters[key] %}<option>{{ v }}</option>{% endfor %}</select></label>
-            {% endfor %}
-            <label class="ac-imp-search"><span>Buscar</span><input type="search" id="ac-imp-q" placeholder="Assunto ou nº da melhoria"></label>
-            <button type="button" class="ac-imp-btn" id="ac-imp-clear"><i class="ti ti-filter-off"></i> Limpar</button>
+            <span class="ac-imp-count is-hours" id="ac-imp-hours" title="Soma das horas estimadas das melhorias filtradas"><i class="ti ti-clock"></i> <span>0 h</span> estimadas</span>
+            <span class="ac-imp-count" id="ac-imp-total">{{ items|length }} melhorias</span>
+            <label class="ac-imp-qbox"><i class="ti ti-search"></i><input type="search" id="ac-imp-q" placeholder="Buscar assunto ou nº da melhoria"></label>
+            <button type="button" class="ac-imp-btn is-sm" id="ac-imp-clear" hidden title="Tirar todos os filtros"><i class="ti ti-filter-off"></i> Limpar filtros</button>
         </div>
         {% if items is empty %}
             <div class="ac-ptasks-empty"><i class="ti ti-bulb"></i><b>Nenhuma melhoria aprovada ainda</b><span>Depois que o gestor aprova, ela aparece aqui.</span></div>
         {% else %}
             <div class="ac-imp-scroll">
-                <table class="ac-imp-table is-sortable is-compact" id="ac-imp-approved">
+                <table class="ac-imp-table is-compact" id="ac-imp-approved">
                     <thead><tr>{% if can_delete %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}
-                        <th data-sort="num"># Melhoria</th><th data-sort="text">Ferramenta</th><th data-sort="text">Módulo</th><th data-sort="num">Prioridade</th>
-                        <th>Assunto</th><th data-sort="text">Solicitante</th><th data-sort="text">Responsável</th><th data-sort="text">Status</th>
-                        <th data-sort="num" class="num">Horas est.</th><th data-sort="date">Inclusão</th><th data-sort="date">Previsão T.I.</th>
-                        <th data-sort="date">Início real</th><th data-sort="date">Fim real</th><th class="act"></th>
+                        <th class="ac-xf " data-col="num" data-type="num"><button type="button" class="ac-xf-btn"># Melhoria <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="tool" data-type="text"><button type="button" class="ac-xf-btn">Ferramenta <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="module" data-type="text"><button type="button" class="ac-xf-btn">Módulo <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="prio" data-type="num"><button type="button" class="ac-xf-btn">Prioridade <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="subject" data-type="text"><button type="button" class="ac-xf-btn">Assunto <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="requester" data-type="text"><button type="button" class="ac-xf-btn">Solicitante <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="tech" data-type="text"><button type="button" class="ac-xf-btn">Responsável <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="status" data-type="text"><button type="button" class="ac-xf-btn">Status <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf num" data-col="hours" data-type="num"><button type="button" class="ac-xf-btn">Horas est. <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="created" data-type="date"><button type="button" class="ac-xf-btn">Inclusão <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="due" data-type="date"><button type="button" class="ac-xf-btn">Previsão T.I. <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="start" data-type="date"><button type="button" class="ac-xf-btn">Início real <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="end" data-type="date"><button type="button" class="ac-xf-btn">Fim real <i class="ti ti-chevron-down"></i></button></th><th class="act"></th>
                     </tr></thead>
                     <tbody>
                         {% for it in items %}
@@ -110,8 +98,8 @@
                                 <td class="num" data-v="{{ it.hours_raw ?: 0 }}">{{ it.hours ?: '—' }}</td>
                                 <td data-v="{{ it.created_raw }}">{{ it.created }}</td>
                                 <td data-v="{{ it.it_due_raw }}" class="{{ it.late ? 'is-late' : '' }}">{{ it.it_due ?: '—' }}</td>
-                                <td>{{ it.start ?: '—' }}</td>
-                                <td>{{ it.end ?: '—' }}</td>
+                                <td data-v="{{ it.start_raw }}">{{ it.start ?: '—' }}</td>
+                                <td data-v="{{ it.end_raw }}">{{ it.end ?: '—' }}</td>
                                 <td class="act">
                                     <a class="ac-imp-btn is-sm is-view is-icon" href="{{ it.url }}" title="Ver a melhoria"><i class="ti ti-eye"></i></a>
                                     {% if can_edit %}
@@ -124,7 +112,6 @@
                 </table>
             </div>
             <div class="ac-ptasks-empty" id="ac-imp-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outro filtro.</span></div>
-            <div class="ac-imp-total" id="ac-imp-sum"></div>
         {% endif %}
     </section>
 
@@ -216,38 +203,153 @@
             });
         });
 
-        // Filtros das aprovadas.
+        // Aprovadas: filtro e ordenacao no titulo da coluna, como no Excel; busca no topo.
+        // Ordenacao, filtros e busca ficam guardados no navegador (voltam iguais ao sair e entrar).
         var table = document.getElementById('ac-imp-approved');
         var rows = table ? Array.prototype.slice.call(table.tBodies[0].rows) : [];
-        var selects = Array.prototype.slice.call(document.querySelectorAll('.ac-imp-filters select'));
         var q = document.getElementById('ac-imp-q');
         var none = document.getElementById('ac-imp-none');
-        var sum = document.getElementById('ac-imp-sum');
         var total = document.getElementById('ac-imp-total');
-        function hit(row, key, value) {
-            if (!value) { return true; }
-            var v = row.getAttribute('data-' + key) || '';
-            return key === 'requester' || key === 'techs' ? v.split(', ').indexOf(value) !== -1 : v === value;
+        var hoursEl = document.querySelector('#ac-imp-hours span');
+        var clear = document.getElementById('ac-imp-clear');
+        var KEY = 'ac_imp_view_v1';
+        var EMPTY = '(Vazias)';
+        var state = {sort: null, ex: {}, q: ''};
+        try { var saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved) { state.sort = saved.sort || null; state.ex = saved.ex || {}; state.q = saved.q || ''; } } catch (e) {}
+        function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+        var ths = table ? Array.prototype.slice.call(table.querySelectorAll('th.ac-xf')) : [];
+        var colIdx = {};
+        ths.forEach(function (th) { colIdx[th.getAttribute('data-col')] = Array.prototype.indexOf.call(th.parentNode.children, th); });
+        function cellText(r, col) { var c = r.cells[colIdx[col]]; var t = c ? c.textContent.replace(/\s+/g, ' ').trim() : ''; return t === '' || t === '—' ? EMPTY : t; }
+        function cellSort(r, col, type) {
+            var c = r.cells[colIdx[col]];
+            var v = c && c.getAttribute('data-v') !== null ? c.getAttribute('data-v') : cellText(r, col);
+            if (type === 'num') { return Number(v) || 0; }
+            return v === EMPTY ? '' : v;
         }
+        function fmtH(h) { return String(Math.round(h * 100) / 100).replace('.', ','); }
         function apply() {
-            var term = (q && q.value || '').trim().toLowerCase();
+            var term = (state.q || '').trim().toLowerCase();
             var shown = 0, hours = 0;
             rows.forEach(function (r) {
-                var ok = selects.every(function (s) { return hit(r, s.getAttribute('data-filter'), s.value); })
-                    && (!term || r.getAttribute('data-q').indexOf(term) !== -1);
+                var ok = !term || (r.getAttribute('data-q') || '').indexOf(term) !== -1;
+                for (var col in state.ex) {
+                    if (ok && state.ex[col] && state.ex[col].length && colIdx[col] !== undefined && state.ex[col].indexOf(cellText(r, col)) !== -1) { ok = false; }
+                }
                 r.hidden = !ok;
                 if (ok) { shown++; hours += Number(r.getAttribute('data-hours') || 0); }
             });
+            if (state.sort && colIdx[state.sort.col] !== undefined) {
+                var th = table.querySelector('th[data-col="' + state.sort.col + '"]');
+                var type = th.getAttribute('data-type'), dir = state.sort.dir === 'desc' ? -1 : 1;
+                var sorted = rows.slice().sort(function (a, b) {
+                    var va = cellSort(a, state.sort.col, type), vb = cellSort(b, state.sort.col, type);
+                    var r = type === 'text' ? String(va).localeCompare(String(vb), 'pt-BR', {numeric: true}) : (va < vb ? -1 : (va > vb ? 1 : 0));
+                    return r * dir;
+                });
+                sorted.forEach(function (r) { table.tBodies[0].appendChild(r); });
+            }
+            ths.forEach(function (th) {
+                var col = th.getAttribute('data-col');
+                var f = !!(state.ex[col] && state.ex[col].length);
+                th.classList.toggle('is-filtered', f);
+                th.querySelector('.ac-xf-btn i').className = 'ti ' + (f ? 'ti-filter' : 'ti-chevron-down');
+                th.setAttribute('data-dir', state.sort && state.sort.col === col ? state.sort.dir : '');
+            });
             if (none) { none.hidden = shown > 0; }
             if (window.acBulkSync) { window.acBulkSync(); }
-            if (total && table) { total.textContent = shown + (shown === 1 ? ' melhoria' : ' melhorias'); }
-            if (sum) { sum.textContent = shown + (shown === 1 ? ' melhoria' : ' melhorias') + (hours > 0 ? ' · ' + String(Math.round(hours * 100) / 100).replace('.', ',') + ' h estimadas' : ''); }
+            if (total) { total.textContent = shown + (shown === 1 ? ' melhoria' : ' melhorias'); }
+            if (hoursEl) { hoursEl.textContent = fmtH(hours) + ' h'; }
+            var any = !!state.q || Object.keys(state.ex).some(function (k) { return state.ex[k] && state.ex[k].length; });
+            if (clear) { clear.hidden = !any; }
         }
-        selects.forEach(function (s) { s.addEventListener('change', apply); });
-        if (q) { q.addEventListener('input', apply); }
-        var clear = document.getElementById('ac-imp-clear');
-        if (clear) { clear.addEventListener('click', function () { selects.forEach(function (s) { s.value = ''; }); if (q) { q.value = ''; } apply(); }); }
-        apply();
+
+        // Menu da coluna
+        var menu = document.createElement('div');
+        menu.className = 'ac-xf-menu';
+        menu.hidden = true;
+        (document.querySelector('.ac-app.ac-imp') || document.body).appendChild(menu);
+        var openCol = null;
+        function esc(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+        function closeMenu() { menu.hidden = true; openCol = null; }
+        function openMenu(th) {
+            var col = th.getAttribute('data-col'), type = th.getAttribute('data-type');
+            if (openCol === col && !menu.hidden) { closeMenu(); return; }
+            openCol = col;
+            // Valores da coluna nas linhas que passam pelos OUTROS filtros (como no Excel)
+            var counts = {}, sortKey = {};
+            rows.forEach(function (r) {
+                var term = (state.q || '').trim().toLowerCase();
+                if (term && (r.getAttribute('data-q') || '').indexOf(term) === -1) { return; }
+                for (var c in state.ex) { if (c !== col && state.ex[c] && state.ex[c].indexOf(cellText(r, c)) !== -1) { return; } }
+                var t = cellText(r, col);
+                counts[t] = (counts[t] || 0) + 1;
+                sortKey[t] = cellSort(r, col, type);
+            });
+            (state.ex[col] || []).forEach(function (t) { if (!(t in counts)) { counts[t] = 0; sortKey[t] = t; } });
+            var vals = Object.keys(counts).sort(function (a, b) {
+                if (a === EMPTY) { return 1; } if (b === EMPTY) { return -1; }
+                var va = sortKey[a], vb = sortKey[b];
+                return type === 'text' ? String(va).localeCompare(String(vb), 'pt-BR', {numeric: true}) : (va < vb ? -1 : (va > vb ? 1 : 0));
+            });
+            var ex = state.ex[col] || [];
+            var lbl = type === 'text' ? ['Classificar de A a Z', 'Classificar de Z a A'] : (type === 'num' ? ['Do menor para o maior', 'Do maior para o menor'] : ['Do mais antigo para o mais novo', 'Do mais novo para o mais antigo']);
+            menu.innerHTML = '<button type="button" class="ac-xf-item" data-sort="asc"><i class="ti ti-sort-ascending-letters"></i> ' + lbl[0] + '</button>'
+                + '<button type="button" class="ac-xf-item" data-sort="desc"><i class="ti ti-sort-descending-letters"></i> ' + lbl[1] + '</button>'
+                + '<hr><button type="button" class="ac-xf-item" data-clear' + (ex.length ? '' : ' disabled') + '><i class="ti ti-filter-off"></i> Limpar filtro de "' + esc(th.textContent.trim()) + '"</button>'
+                + '<div class="ac-xf-search"><i class="ti ti-search"></i><input type="search" placeholder="Pesquisar"></div>'
+                + '<div class="ac-xf-list"><label class="is-all"><input type="checkbox" data-all> (Selecionar tudo)</label>'
+                + vals.map(function (v) { return '<label data-t="' + esc(v.toLowerCase()) + '"><input type="checkbox" value="' + esc(v) + '"' + (ex.indexOf(v) === -1 ? ' checked' : '') + '> <span>' + esc(v) + '</span><small>' + counts[v] + '</small></label>'; }).join('')
+                + '</div><div class="ac-xf-foot"><button type="button" class="ac-imp-btn is-sm" data-cancel>Cancelar</button><button type="button" class="ac-imp-btn is-sm is-primary" data-ok>OK</button></div>';
+            var boxes = Array.prototype.slice.call(menu.querySelectorAll('.ac-xf-list input[value]'));
+            var all = menu.querySelector('[data-all]');
+            function syncAll() {
+                var vis = boxes.filter(function (b) { return !b.closest('label').hidden; });
+                var on = vis.filter(function (b) { return b.checked; }).length;
+                all.checked = vis.length > 0 && on === vis.length;
+                all.indeterminate = on > 0 && on < vis.length;
+                menu.querySelector('[data-ok]').disabled = !boxes.some(function (b) { return b.checked; });
+            }
+            all.addEventListener('change', function () { boxes.forEach(function (b) { if (!b.closest('label').hidden) { b.checked = all.checked; } }); syncAll(); });
+            boxes.forEach(function (b) { b.addEventListener('change', syncAll); });
+            var search = menu.querySelector('.ac-xf-search input');
+            search.addEventListener('input', function () {
+                // Pesquisar marca so o que aparece, como no Excel
+                var t = search.value.trim().toLowerCase();
+                boxes.forEach(function (b) { var l = b.closest('label'); l.hidden = !!t && l.getAttribute('data-t').indexOf(t) === -1; if (t) { b.checked = !l.hidden; } });
+                syncAll();
+            });
+            search.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); menu.querySelector('[data-ok]').click(); } });
+            syncAll();
+            menu.querySelectorAll('[data-sort]').forEach(function (b) {
+                b.addEventListener('click', function () { state.sort = {col: col, dir: b.getAttribute('data-sort')}; save(); apply(); closeMenu(); });
+            });
+            menu.querySelector('[data-clear]').addEventListener('click', function () { delete state.ex[col]; save(); apply(); closeMenu(); });
+            menu.querySelector('[data-cancel]').addEventListener('click', closeMenu);
+            menu.querySelector('[data-ok]').addEventListener('click', function () {
+                var off = boxes.filter(function (b) { return !b.checked; }).map(function (b) { return b.value; });
+                if (off.length) { state.ex[col] = off; } else { delete state.ex[col]; }
+                save(); apply(); closeMenu();
+            });
+            menu.hidden = false;
+            var r = th.getBoundingClientRect();
+            var left = Math.min(r.left, window.innerWidth - menu.offsetWidth - 12);
+            menu.style.left = Math.max(8, left) + 'px';
+            menu.style.top = (r.bottom + 4) + 'px';
+            search.focus();
+        }
+        ths.forEach(function (th) { th.querySelector('.ac-xf-btn').addEventListener('click', function (e) { e.stopPropagation(); openMenu(th); }); });
+        document.addEventListener('mousedown', function (e) { if (!menu.hidden && !menu.contains(e.target) && !e.target.closest('.ac-xf-btn')) { closeMenu(); } });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeMenu(); } });
+        window.addEventListener('scroll', function (e) { if (!menu.hidden && !menu.contains(e.target)) { closeMenu(); } }, true);
+        window.addEventListener('resize', closeMenu);
+
+        if (q) {
+            q.value = state.q;
+            q.addEventListener('input', function () { state.q = q.value; save(); apply(); });
+        }
+        if (clear) { clear.addEventListener('click', function () { state.ex = {}; state.q = ''; if (q) { q.value = ''; } save(); apply(); }); }
+        if (table) { apply(); }
 
         var dialog = document.getElementById('ac-imp-dialog');
         if (dialog) {

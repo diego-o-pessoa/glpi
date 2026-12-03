@@ -61,10 +61,20 @@
         <section class="ac-panel ac-impx-card">
             <div class="ac-impx-file">
                 <div><b>{{ file_name }}</b> · aba "{{ sheet }}" · cabeçalho na linha {{ header_row }}</div>
-                <form method="post" action="{{ action }}">
-                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                    <button class="ac-btn" name="cancel" value="1"><i class="ti ti-upload"></i> Trocar arquivo</button>
-                </form>
+                <div class="ac-impx-acts">
+                    <form method="post" action="{{ action }}">
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                        <button class="ac-btn" name="cancel" value="1"><i class="ti ti-upload"></i> Trocar arquivo</button>
+                    </form>
+                    <form method="post" action="{{ action }}" onsubmit="if (!confirm('Importar {{ counts.import }} {{ counts.import == 1 ? 'item' : 'itens' }} agora? Eles entram já aprovados e sem e-mail.')) return false; var b=this.querySelector('button'); b.disabled=true; b.textContent='Importando…';">
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                        <input type="hidden" name="import" value="1">
+                        <input type="hidden" name="opts" value="1">
+                        {% if opts.other %}<input type="hidden" name="other" value="{{ opts.other }}">{% endif %}
+                        {% if opts.dups %}<input type="hidden" name="dups" value="1">{% endif %}
+                        <button class="ac-btn is-primary" {{ counts.import == 0 ? 'disabled' : '' }}><i class="ti ti-file-import"></i> Importar {{ counts.import }} {{ counts.import == 1 ? 'item' : 'itens' }}</button>
+                    </form>
+                </div>
             </div>
             <div class="ac-impx-lbl">Colunas reconhecidas</div>
             <div class="ac-impx-chips">
@@ -116,20 +126,6 @@
                     {% endfor %}
                     </tbody>
                 </table>
-            </div>
-            <div class="ac-impx-foot">
-                <form method="post" action="{{ action }}">
-                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                    <button class="ac-btn" name="cancel" value="1">Cancelar</button>
-                </form>
-                <form method="post" action="{{ action }}" onsubmit="if (!confirm('Importar {{ counts.import }} {{ counts.import == 1 ? 'item' : 'itens' }} agora? Eles entram já aprovados e sem e-mail.')) return false; var b=this.querySelector('button'); b.disabled=true; b.textContent='Importando…';">
-                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                    <input type="hidden" name="import" value="1">
-                    <input type="hidden" name="opts" value="1">
-                    {% if opts.other %}<input type="hidden" name="other" value="{{ opts.other }}">{% endif %}
-                    {% if opts.dups %}<input type="hidden" name="dups" value="1">{% endif %}
-                    <button class="ac-btn is-primary" {{ counts.import == 0 ? 'disabled' : '' }}><i class="ti ti-file-import"></i> Importar {{ counts.import }} {{ counts.import == 1 ? 'item' : 'itens' }}</button>
-                </form>
             </div>
         </section>
     {% elseif running %}

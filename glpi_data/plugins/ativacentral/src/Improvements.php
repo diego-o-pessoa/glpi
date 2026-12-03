@@ -784,7 +784,7 @@ final class Improvements
                     'glpi_plugin_ativacentral_ticketkinds AS k' => ['ON' => ['k' => 'tickets_id', 't' => 'id']],
                 ],
                 'WHERE'      => ['t.is_deleted' => 0, 'OR' => ['k.kind' => 'improvement', 'i.status' => 'refused']],
-                'ORDER'      => 't.date DESC',
+                'ORDER'      => ['t.date DESC', 't.id DESC'],
             ]) as $r) {
                 $status = (string) $r['status'];
                 if (isset($counts[$status])) {
@@ -854,6 +854,8 @@ final class Improvements
                 'late'        => !empty($r['it_due_date']) && (int) $r['ticket_status'] < 5 && substr((string) $r['it_due_date'], 0, 10) < date('Y-m-d'),
                 'start'       => self::date((string) ($r['takeintoaccountdate'] ?? '')),
                 'end'         => self::date((string) ($r['solvedate'] ?: $r['closedate'] ?? '')),
+                'start_raw'   => substr((string) ($r['takeintoaccountdate'] ?? ''), 0, 10),
+                'end_raw'     => substr((string) ($r['solvedate'] ?: $r['closedate'] ?? ''), 0, 10),
                 'comment'     => (string) $r['comment'],
                 'refuse_url'  => self::canDecide($id, $me) ? self::approveUrl($id) . '&refuse=1' : '',
             ];
