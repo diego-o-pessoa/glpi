@@ -29,7 +29,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHand
 
 SERVICE_NAME = "AtivaUnifiedUpdater"
 SERVICE_DISPLAY_NAME = "Ativa Unified Updater"
-UPDATER_VERSION = "1.7.24"
+UPDATER_VERSION = "1.7.25"
 DEFAULT_INTERVAL = 3600
 COMMAND_POLL_SECONDS = 60
 
@@ -2670,9 +2670,9 @@ REMOTE_RENDEZVOUS_RECHECK_SECONDS = 600
 REMOTE_GUARD_SECONDS = 2
 REMOTE_GUARD_REAPPLY_DELAYS = (0, 5, 15, 30, 60)
 REMOTE_GUARD_REFRESH_SECONDS = 60
-# So senha: ninguem entra clicando "Aceitar" no RustDesk sem passar pelo GLPI,
-# e a senha da sessao vale tambem na tela de login do Windows.
-RUSTDESK_PASSWORD_MODE = {"approve-mode": "password", "verification-method": "use-permanent-password"}
+# Padrao do RustDesk (senha ou o usuario clica em Aceitar). A versao 1.7.23
+# deixou so senha e o usuario ficou sem o botao Aceitar: volta ao padrao.
+RUSTDESK_PASSWORD_MODE = {"approve-mode": "", "verification-method": ""}
 RENDEZVOUS_HOST_RE = re.compile(r"^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$")
 RENDEZVOUS_KEY_RE = re.compile(r"^[A-Za-z0-9+/]{43}=$")
 # "rendezvous" ausente na resposta (GLPI antigo): nao mexe no servidor.
@@ -3293,7 +3293,7 @@ class RemoteAgent:
         self.rendezvous_applied = target
 
     def ensure_password_mode(self) -> None:
-        """Deixa o RustDesk aceitando so a senha (confere de novo a cada 10 minutos)."""
+        """Mantem o RustDesk no modo padrao de acesso (confere de novo a cada 10 minutos)."""
         now = self.clock()
         if self.password_mode_checked_at is not None and now - self.password_mode_checked_at < REMOTE_RENDEZVOUS_RECHECK_SECONDS:
             return
