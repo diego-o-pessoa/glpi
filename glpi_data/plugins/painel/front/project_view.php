@@ -186,6 +186,13 @@ $client_payload = painel_project_client_payload($project);
         .summary-left h1 { font-size: 26px; font-weight: 800; color: #1a2340; letter-spacing: -0.02em; }
         .summary-desc { margin-top: 10px; color: #52607e; font-size: 14px; line-height: 1.6; white-space: pre-line; }
         .ac-modal-text.is-rich, .drawer-box-text.is-rich { white-space: normal; }
+        /* Texto grande (tabelas, blocos colados do Word/e-mail) quebra dentro da caixa, sem sair da tela */
+        .drawer-box, .drawer-body { min-width: 0; }
+        .drawer-box-text, .ac-modal-text { overflow-wrap: anywhere; word-break: break-word; max-width: 100%; overflow-x: hidden; }
+        .drawer-box-text *, .ac-modal-text * { max-width: 100%; box-sizing: border-box; }
+        .drawer-box-text table, .ac-modal-text table { width: 100% !important; table-layout: fixed; border-collapse: collapse; }
+        .drawer-box-text td, .drawer-box-text th, .ac-modal-text td, .ac-modal-text th { width: auto !important; padding: 2px 6px; vertical-align: top; overflow-wrap: anywhere; }
+        .drawer-box-text pre, .ac-modal-text pre { white-space: pre-wrap; }
         .drawer-box-text.is-rich p { margin: 0 0 8px; }
         .drawer-box-text.is-rich ul, .drawer-box-text.is-rich ol { margin: 0 0 8px; padding-left: 22px; }
         .drawer-box-text.is-rich img { max-width: 100%; height: auto; border-radius: 8px; }
