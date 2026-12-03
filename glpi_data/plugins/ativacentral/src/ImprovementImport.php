@@ -217,8 +217,10 @@ final class ImprovementImport
 
             // Solicitante: nome completo; se nao achar, quem importa (nome vai no texto)
             $it['requester_name'] = self::text($raw['requester'] ?? '');
-            $it['requester_id'] = self::findUser($it['requester_name'], $people);
-            if ($it['requester_name'] !== '' && $it['requester_id'] === 0) {
+            $it['requester_id'] = self::findUser($it['requester_name'], $people, false, $many);
+            if ($it['requester_name'] !== '' && $it['requester_id'] === 0 && $many) {
+                $it['warnings'][] = 'Mais de uma pessoa com o nome "' . $it['requester_name'] . '" (' . implode(', ', $many) . '): vai como você, com o nome no texto';
+            } elseif ($it['requester_name'] !== '' && $it['requester_id'] === 0) {
                 $it['warnings'][] = 'Solicitante "' . $it['requester_name'] . '" não encontrado: vai como você, com o nome no texto';
             }
 
@@ -404,14 +406,22 @@ final class ImprovementImport
     }
 
     /**
-     * Acha o usuario pelo nome: completo (sem o " - Ativa Locação"); se $first,
-     * tambem so pelo primeiro nome, quando um unico bate.
+     * Acha o usuario pelo nome: completo (sem o " - Ativa Locação") ou so pelo
+     * comeco do nome ("Abel"), quando um unico bate; se mais de um, lista em $many.
+     * Nomes em ALIASES sao trocados antes (ex.: Alexandre Lacerda -> Alexandre Santos).
      *
      * @param array<int, string> $people
      */
-    private static function findUser(string $name, array $people, bool $first = false): int
+    // Nomes da planilha que no GLPI estao cadastrados de outro jeito
+    private const ALIASES = [
+        'alexandre lacerda' => 'alexandre santos',
+    ];
+
+    private static function findUser(string $name, array $people, bool $first = false, ?array &$many = null): int
     {
+        $many = [];
         $n = self::norm($name);
+        $n = self::ALIASES[$n] ?? $n;
         if ($n === '') {
             return 0;
         }
@@ -428,9 +438,12 @@ final class ImprovementImport
         $hits = [];
         foreach ($people as $id => $full) {
             $c = self::norm(self::cleanName($full));
-            if (($first || str_contains($n, ' ')) && ($c === $n || str_starts_with($c, $n . ' '))) {
+            if ($c === $n || str_starts_with($c, $n . ' ')) {
                 $hits[] = $id;
             }
+        }
+        if (count($hits) > 1) {
+            $many = array_map(fn($id) => self::cleanName($people[$id]), $hits);
         }
         return count($hits) === 1 ? $hits[0] : 0;
     }
