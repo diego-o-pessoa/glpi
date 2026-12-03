@@ -400,6 +400,56 @@
         if (clear) { clear.addEventListener('click', function () { state.ex = {}; state.q = ''; if (q) { q.value = ''; } save(); apply(); }); }
         if (table) { apply(); }
 
+        // Titulos das colunas acompanham a rolagem, numa faixa fina no topo da tela
+        if (table) {
+            var head = table.tHead, wrap = table.parentNode;
+            var bar = document.createElement('div');
+            bar.className = 'ac-imp-float';
+            bar.hidden = true;
+            var inner = document.createElement('div');
+            inner.className = 'ac-imp-float-in';
+            bar.appendChild(inner);
+            (document.querySelector('.ac-app.ac-imp') || document.body).appendChild(bar);
+            var cells = Array.prototype.slice.call(head.rows[0].cells);
+            var spans = cells.map(function (th) {
+                var sp = document.createElement('span');
+                var b = th.querySelector('.ac-xf-btn');
+                sp.textContent = b ? b.textContent.trim() : '';
+                if (th.classList.contains('num')) { sp.className = 'num'; }
+                if (b) { sp.addEventListener('click', function () { b.click(); }); sp.classList.add('is-click'); }
+                inner.appendChild(sp);
+                return sp;
+            });
+            function topOffset() {
+                // Barra fixa do GLPI no topo (se houver): a faixa fica logo abaixo dela
+                var el = document.elementFromPoint(Math.min(window.innerWidth - 2, 300), 2), off = 0;
+                while (el && el !== document.body) {
+                    var pos = getComputedStyle(el).position;
+                    if ((pos === 'fixed' || pos === 'sticky') && !bar.contains(el)) { off = Math.max(0, el.getBoundingClientRect().bottom); break; }
+                    el = el.parentElement;
+                }
+                return off;
+            }
+            function sync() {
+                var r = table.getBoundingClientRect(), hr = head.getBoundingClientRect(), top = topOffset();
+                var show = hr.bottom < top && r.bottom > top + 40;
+                bar.hidden = !show;
+                if (!show) { return; }
+                var w = wrap.getBoundingClientRect();
+                bar.style.top = top + 'px';
+                bar.style.left = w.left + 'px';
+                bar.style.width = w.width + 'px';
+                inner.style.width = r.width + 'px';
+                inner.style.transform = 'translateX(' + (r.left - w.left) + 'px)';
+                cells.forEach(function (th, i) {
+                    spans[i].style.width = th.getBoundingClientRect().width + 'px';
+                    spans[i].classList.toggle('is-on', th.classList.contains('is-filtered') || !!th.getAttribute('data-dir'));
+                });
+            }
+            window.addEventListener('scroll', sync, true);
+            window.addEventListener('resize', sync);
+        }
+
         var dialog = document.getElementById('ac-imp-dialog');
         if (dialog) {
             document.querySelectorAll('[data-edit]').forEach(function (b) {

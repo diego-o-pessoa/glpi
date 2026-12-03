@@ -4808,3 +4808,11 @@ th.ac-xf.is-filtered .ac-xf-btn i { opacity: 1; background: #dbe4ff; }
 .ac-xf-tg i { font-size: 11px; }
 .ac-xf-gc { padding-left: 18px; }
 .ac-xf-gc[hidden] { display: none; }
+/* Faixa discreta com os titulos das colunas ao rolar as melhorias */
+.ac-imp-float { position: fixed; z-index: 1500; overflow: hidden; background: rgba(248, 250, 252, .96); backdrop-filter: blur(4px); border-bottom: 1px solid var(--ac-line); box-shadow: 0 2px 6px rgba(16, 24, 40, .06); }
+.ac-imp-float[hidden] { display: none; }
+.ac-imp-float-in { display: flex; }
+.ac-imp-float-in span { flex: none; padding: 4px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--ac-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
+.ac-imp-float-in span.num { text-align: right; }
+.ac-imp-float-in span.is-click { cursor: pointer; }
+.ac-imp-float-in span.is-click:hover, .ac-imp-float-in span.is-on { color: var(--ac-blue); }
