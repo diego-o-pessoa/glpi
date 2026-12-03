@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Tela de erro do Self-Service (sem acesso, nao encontrado, envio repetido),
+ * Tela de erro do Self-Service (sem acesso, nao encontrado, pedido invalido),
  * no lugar da pagina padrao do GLPI com logo e menu antigos.
  */
 
@@ -11,7 +11,7 @@ require_once __DIR__ . '/_common.php';
 
 if (!function_exists('painel_error_page')) {
     /**
-     * @param string $kind 'denied'|'csrf'|'notfound'|'invalid'
+     * @param string $kind 'denied'|'notfound'|'invalid'
      */
     function painel_error_page(string $kind, string $detail = ''): string
     {
@@ -29,13 +29,12 @@ if (!function_exists('painel_error_page')) {
         }
 
         $pages = [
-            'denied'   => ['fa-lock', 'Acesso restrito', 'Esta página faz parte da área do T.I. e não está disponível no seu perfil do Self-Service.', 'Se você precisa de algo daqui, abra um chamado que o T.I. ajuda.'],
-            'csrf'     => ['fa-hand', 'Este pedido já foi enviado', 'O botão foi clicado mais de uma vez (ou a página ficou aberta por muito tempo). O primeiro envio já foi feito; o segundo foi ignorado por segurança.', 'Volte e atualize a página para conferir o resultado.'],
+            'denied'   => ['fa-lock', 'Acesso restrito', 'Você não tem permissão para acessar esta página.', 'Se precisar de acesso, abra um chamado para o T.I.'],
             'notfound' => ['fa-magnifying-glass', 'Não encontrado', 'O item que você procurou não existe ou foi removido.', 'Confira o link ou procure pelo item na lista.'],
             'invalid'  => ['fa-triangle-exclamation', 'Não foi possível concluir', $detail !== '' ? $detail : 'O pedido não pôde ser processado.', 'Volte e tente de novo. Se continuar, abra um chamado.'],
         ];
         [$icon, $title, $text, $hint] = $pages[$kind] ?? $pages['invalid'];
-        $tone = $kind === 'csrf' ? 'warn' : ($kind === 'denied' ? 'lock' : 'info');
+        $tone = $kind === 'denied' ? 'lock' : 'info';
 
         ob_start();
         ?>
@@ -53,8 +52,7 @@ if (!function_exists('painel_error_page')) {
         .err-card { width: 100%; max-width: 560px; padding: 40px 36px 34px; text-align: center; }
         .err-ic { display: inline-grid; place-items: center; width: 72px; height: 72px; margin-bottom: 18px; border-radius: 20px; font-size: 30px; }
         .tone-lock .err-ic { background: #eaf1f9; color: #0b457e; }
-        .tone-warn .err-ic { background: #fef3c7; color: #b45309; }
-        .tone-info .err-ic { background: #eef0f3; color: #4b5563; }
+                .tone-info .err-ic { background: #eef0f3; color: #4b5563; }
         .err-card h1 { margin-bottom: 10px; color: #1A1F36; font-size: 22px; font-weight: 800; }
         .err-card p { color: #4b5563; font-size: 14.5px; line-height: 1.6; }
         .err-card p.hint { margin-top: 8px; color: #7a85a3; font-size: 13.5px; }
@@ -74,14 +72,10 @@ if (!function_exists('painel_error_page')) {
             <p><?= $h($text) ?></p>
             <p class="hint"><?= $h($hint) ?></p>
             <div class="err-actions">
-                <?php if ($kind === 'csrf' && $back !== ''): ?>
-                    <a class="err-btn primary" href="<?= $h($back) ?>"><i class="fa-solid fa-rotate-right"></i> Voltar e atualizar</a>
-                <?php else: ?>
                     <a class="err-btn primary" href="<?= $h($root) ?>/plugins/painel/front/overview.php"><i class="fa-solid fa-house"></i> Ir para a Visão Geral</a>
                     <?php if ($back !== ''): ?>
                         <a class="err-btn" href="<?= $h($back) ?>"><i class="fa-solid fa-arrow-left"></i> Voltar</a>
                     <?php endif; ?>
-                <?php endif; ?>
                 <?php if ($kind === 'denied'): ?>
                     <a class="err-btn" href="<?= $h($root) ?>/front/helpdesk.public.php?create_ticket=1"><i class="fa-solid fa-headset"></i> Abrir chamado</a>
                     <?php if (!empty($ctx['has_super_admin'])): ?>

@@ -178,6 +178,15 @@ function plugin_painel_on_exception(\Symfony\Component\HttpKernel\Event\Exceptio
         $code === 404 => 'notfound',
         default       => 'invalid',
     };
+    if ($kind === 'csrf') {
+        // Clique duplo: o primeiro envio ja foi feito (a sessao espera ele
+        // terminar), entao so volta para a pagina, sem repetir a acao.
+        if (empty($_SESSION['MESSAGE_AFTER_REDIRECT'])) {
+            Session::addMessageAfterRedirect('A página estava desatualizada. Confira e tente de novo.', false, WARNING);
+        }
+        $event->setResponse(new \Symfony\Component\HttpFoundation\RedirectResponse(plugin_painel_back_url()));
+        return;
+    }
     $level = ob_get_level();
     try {
         require_once __DIR__ . '/front/_error_page.php';
@@ -190,4 +199,15 @@ function plugin_painel_on_exception(\Symfony\Component\HttpKernel\Event\Exceptio
         }
         Toolbox::logInFile('painel', 'Tela de erro: ' . $t->getMessage() . "\n");
     }
+}
+
+/** Pagina anterior (so se for deste GLPI); senao a Visao Geral. */
+function plugin_painel_back_url(): string {
+    global $CFG_GLPI;
+    $ref = (string) ($_SERVER['HTTP_REFERER'] ?? '');
+    $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+    if ($ref !== '' && $host !== '' && parse_url($ref, PHP_URL_HOST) === parse_url('//' . $host, PHP_URL_HOST)) {
+        return $ref;
+    }
+    return rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/') . '/plugins/painel/front/overview.php';
 }
