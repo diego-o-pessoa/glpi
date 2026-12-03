@@ -41,6 +41,10 @@
             <div class="ac-tv-hfact"><small>Solicitante</small><b>{{ requester ? requester.name : '—' }}</b></div>
             <div class="ac-tv-hfact"><small>Responsável</small><b>{{ assigned is not empty ? (assigned|first).name : 'Sem responsável' }}</b></div>
             <div class="ac-tv-hfact"><small>Aberto em</small><b>{{ date }}</b></div>
+            {% if improvement %}
+                <div class="ac-tv-hfact"><small>Início real</small><b>{{ real_start ?: '—' }}</b></div>
+                <div class="ac-tv-hfact"><small>Fim real</small><b>{{ real_end ?: '—' }}</b></div>
+            {% endif %}
         </div>
     </div>
 

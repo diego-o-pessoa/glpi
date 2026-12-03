@@ -206,6 +206,9 @@ final class TicketView
             'priority'      => (int) $f['priority'],
             'priorities'    => TicketForm::PRIORITIES,
             'priority_label' => Ticket::getPriorityName((int) $f['priority']),
+            // Inicio e fim reais (mostrados no cabecalho da melhoria)
+            'real_start'    => !empty($f['takeintoaccountdate']) ? date('d/m/Y', strtotime((string) $f['takeintoaccountdate'])) : '',
+            'real_end'      => ($f['solvedate'] ?: $f['closedate']) ? date('d/m/Y', strtotime((string) ($f['solvedate'] ?: $f['closedate']))) : '',
             'kind'          => $kind,
             'kinds'         => TicketCategories::kindOptions() + ((string) $kind === 'project' ? ['project' => 'Projeto'] : []),
             // dd/mm/aaaa hh:mm; importada da planilha nao tem hora real, so a data
