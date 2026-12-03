@@ -56,7 +56,13 @@
             </div>
             <form method="get" action="{{ action }}" class="ac-impx-opts">
                 <input type="hidden" name="opts" value="1">
-                <label><input type="checkbox" name="other" value="1" {{ opts.other ? 'checked' : '' }} onchange="this.form.submit()"> Importar também as linhas que não são Melhoria (Serviço, Incidente, Projeto) como chamados normais</label>
+                <label>Linhas que não são Melhoria (Serviço, Incidente, Projeto):
+                    <select name="other" onchange="this.form.submit()">
+                        <option value="" {{ opts.other == '' ? 'selected' : '' }}>Deixar de fora</option>
+                        <option value="imp" {{ opts.other == 'imp' ? 'selected' : '' }}>Importar como Melhoria</option>
+                        <option value="ticket" {{ opts.other == 'ticket' ? 'selected' : '' }}>Importar como chamado normal (vai para Chamados)</option>
+                    </select>
+                </label>
                 <label><input type="checkbox" name="dups" value="1" {{ opts.dups ? 'checked' : '' }} onchange="this.form.submit()"> Pular as que já existem (mesmo assunto)</label>
             </form>
             <div class="ac-impx-scroll">
@@ -66,7 +72,7 @@
                     {% for it in items %}
                         <tr class="{{ it.result == 'skip' ? 'is-skip' : '' }}">
                             <td class="mut">{{ it.line }}{% if it.ext_id %}<br><small>ID {{ it.ext_id }}</small>{% endif %}</td>
-                            <td>{{ it.subject ?: '—' }}{% if it.kind != 'improvement' %}<br><small class="mut">{{ it.kind_label }}</small>{% endif %}</td>
+                            <td>{{ it.subject ?: '—' }}{% if it.kind != 'improvement' %}<br><small class="mut">{{ it.kind_label }} · vai para Chamados</small>{% elseif it.kind_from is defined %}<br><small class="mut">{{ it.kind_from }} na planilha · entra como Melhoria</small>{% endif %}</td>
                             <td>{{ it.tool ?: '—' }}{% if it.module %}<br><small class="mut">{{ it.module }}</small>{% endif %}</td>
                             <td>{{ it.priority_label }}</td>
                             <td>{{ it.requester_id ? it.requester_name : (it.requester_name ?: 'Você') }}</td>
@@ -93,7 +99,7 @@
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="import" value="1">
                     <input type="hidden" name="opts" value="1">
-                    {% if opts.other %}<input type="hidden" name="other" value="1">{% endif %}
+                    {% if opts.other %}<input type="hidden" name="other" value="{{ opts.other }}">{% endif %}
                     {% if opts.dups %}<input type="hidden" name="dups" value="1">{% endif %}
                     <button class="ac-btn is-primary" {{ counts.import == 0 ? 'disabled' : '' }}><i class="ti ti-file-import"></i> Importar {{ counts.import }} {{ counts.import == 1 ? 'item' : 'itens' }}</button>
                 </form>

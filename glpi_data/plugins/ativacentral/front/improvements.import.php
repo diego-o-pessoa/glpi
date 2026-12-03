@@ -21,7 +21,7 @@ $self = Shell::url('/front/improvements.import.php');
 $job = $_SESSION['ac_imp_import'] ?? null;
 $path = is_array($job) ? GLPI_TMP_DIR . '/' . basename((string) $job['file']) : '';
 $opts = [
-    'other' => !empty($_REQUEST['other']),
+    'other' => in_array($_REQUEST['other'] ?? '', ['imp', 'ticket'], true) ? (string) $_REQUEST['other'] : '',
     'dups'  => !isset($_REQUEST['opts']) || !empty($_REQUEST['dups']),
 ];
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';

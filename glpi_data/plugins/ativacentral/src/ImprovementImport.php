@@ -180,7 +180,11 @@ final class ImprovementImport
      *
      * @return array{items: list<array<string, mixed>>, counts: array<string, int>}
      */
-    public static function plan(array $read, bool $includeOther, bool $skipDuplicates): array
+    /**
+     * $other: o que fazer com as linhas que nao sao Melhoria na planilha:
+     * '' = deixar de fora, 'imp' = importar como Melhoria, 'ticket' = chamado normal.
+     */
+    public static function plan(array $read, string $other, bool $skipDuplicates): array
     {
         $people = self::people();
         $team = [];
@@ -204,6 +208,11 @@ final class ImprovementImport
             $kindRaw = self::norm((string) ($raw['kind'] ?? ''));
             $it['kind'] = self::KINDS[$kindRaw] ?? ($kindRaw === '' ? 'improvement' : 'service');
             $it['kind_label'] = Statuses::KINDS[$it['kind']][0];
+            if ($it['kind'] !== 'improvement' && $other === 'imp') {
+                $it['kind_from'] = $it['kind_label'];
+                $it['kind'] = 'improvement';
+                $it['kind_label'] = Statuses::KINDS['improvement'][0];
+            }
 
             $it['tool'] = self::text($raw['tool'] ?? '');
             $it['module'] = self::text($raw['module'] ?? '');
@@ -256,7 +265,7 @@ final class ImprovementImport
             if ($subject === '') {
                 $it['result'] = 'skip';
                 $it['reason'] = 'Sem assunto';
-            } elseif ($it['kind'] !== 'improvement' && !$includeOther) {
+            } elseif ($it['kind'] !== 'improvement' && $other !== 'ticket') {
                 $it['result'] = 'skip';
                 $it['reason'] = 'É ' . $it['kind_label'];
             } elseif ($skipDuplicates && (isset($existing[$key]) || isset($seen[$key]))) {
