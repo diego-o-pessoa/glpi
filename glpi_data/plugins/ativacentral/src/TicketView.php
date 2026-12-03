@@ -539,6 +539,12 @@ final class TicketView
                 Statuses::clearCancelled($id);
                 return 'Chamado finalizado. Aguardando o solicitante aprovar a entrega.';
 
+            case 'improvement_assign':
+                $uid = (int) ($post['users_id'] ?? 0);
+                Improvements::assignTech($id, $me, $uid);
+                self::changeResponsible($id, $uid);
+                return 'Responsável definido.';
+
             case 'improvement_details':
                 Improvements::updateDetails($id, $me, $post);
                 if (isset($post['requester_id'])) {

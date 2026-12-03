@@ -609,6 +609,20 @@ final class Improvements
         }
     }
 
+    /** Troca so o responsavel da melhoria (card Pessoas), sem mexer nos outros dados. */
+    public static function assignTech(int $ticketId, int $userId, int $tech): void
+    {
+        if (!self::canEditApproved($ticketId, $userId)) {
+            throw new \InvalidArgumentException('Só o gestor aprovador pode trocar o responsável da melhoria.');
+        }
+        if (!in_array($tech, array_column(self::techOptions($ticketId), 'id'), true)) {
+            throw new \InvalidArgumentException('Escolha um responsável do T.I.');
+        }
+        if (!in_array($tech, self::actorIds($ticketId, 2), true)) {
+            self::setTech($ticketId, $tech);
+        }
+    }
+
     /** Gancho ITEM_UPDATE de Ticket: prioridade alterada no chamado vai para a melhoria. */
     public static function onTicketUpdate(Ticket $ticket): void
     {

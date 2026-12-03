@@ -283,8 +283,14 @@
                     {% endif %}
                     {% if improvement %}
                         {% if improvement.status == 'approved' and improvement.can_edit %}
-                            <div class="ac-tv-inline"><select name="tech_id" form="ac-tv-impedit" class="ac-pnew-input">{% if not imp.tech_id %}<option value="">—</option>{% endif %}{% for t in imp.tech_options %}<option value="{{ t.id }}" {{ t.id == imp.tech_id ? 'selected' : '' }}>{{ t.name }}</option>{% endfor %}</select></div>
-                            <small class="ac-ppl-note">Depois de trocar, salve no botão do card da melhoria.</small>
+                            <form method="post" action="{{ action }}" class="ac-tv-inline">
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                <select name="users_id" class="ac-pnew-input" required>
+                                    <option value="">{{ responsible ? 'Trocar responsável…' : 'Escolher responsável…' }}</option>
+                                    {% for t in imp.tech_options %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+                                </select>
+                                <button class="ac-btn" name="ticket_action" value="improvement_assign" title="Salvar"><i class="ti ti-check"></i></button>
+                            </form>
                         {% endif %}
                     {% elseif can_update and is_open and techs is not empty %}
                         <form method="post" action="{{ action }}" class="ac-tv-inline">
@@ -394,7 +400,6 @@
             impEdit.addEventListener('input', function () { impSave.hidden = false; });
             impEdit.addEventListener('change', function () { impSave.hidden = false; });
             if (window.jQuery) { window.jQuery(impEdit).on('change', 'select', function () { impSave.hidden = false; }); }
-            document.querySelectorAll('[form="ac-tv-impedit"]').forEach(function (el) { el.addEventListener('change', function () { impSave.hidden = false; }); });
         }
         // Informacoes do chamado: salva ao mudar qualquer campo
         var details = document.getElementById('ac-tv-details');
