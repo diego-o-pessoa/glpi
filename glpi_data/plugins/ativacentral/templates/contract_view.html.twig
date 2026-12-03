@@ -1,5 +1,21 @@
 {# Contrato: novo / tela com abas no estilo de Fornecedores. #}
 <link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{% set crf_actions %}
+    {% if can_update and (tab_url is not defined) and (tab ?? '') != 'suppliers' %}
+        <div class="ac-crf-actions">
+            {% if can_delete and not is_new %}
+                <button type="submit" form="ac-cr-main-form" name="delete" value="1" class="ac-btn ac-btn-danger" formnovalidate
+                        onclick="return confirm('Mover este contrato para a lixeira?');">
+                    <i class="ti ti-trash"></i> Excluir
+                </button>
+            {% endif %}
+            <a class="ac-btn" href="{{ back }}">Cancelar</a>
+            <button type="submit" form="ac-cr-main-form" name="save" value="1" class="ac-btn is-primary">
+                <i class="ti ti-check"></i> {{ is_new ? 'Criar contrato' : 'Salvar alterações' }}
+            </button>
+        </div>
+    {% endif %}
+{% endset %}
 <div class="ac-app ac-pnew ac-pview ac-sup">
     <a class="ac-pview-back" href="{{ back }}"><i class="ti ti-arrow-left"></i> Voltar para Contratos</a>
 
@@ -10,6 +26,7 @@
                 <h1 class="ac-title">Novo contrato</h1>
                 <div class="ac-subtitle">Cadastre o contrato. Documentos, links, custos e itens você adiciona depois, dentro dele.</div>
             </div>
+            {{ crf_actions }}
         </div>
     {% else %}
         <div class="ac-panel ac-pview-hero ac-crf-hero">
@@ -28,6 +45,7 @@
                     {% endfor %}
                 </div>
             </div>
+            {{ crf_actions }}
         </div>
     {% endif %}
 
@@ -163,21 +181,6 @@
                     <section class="ac-panel ac-crf-card ac-crf-notes">
                         <h2 class="ac-crf-title"><i class="ti ti-notes"></i> Comentários</h2>
                         <textarea name="comment" class="ac-pnew-input ac-crf-comment" aria-label="Comentários" placeholder="Escopo, SLA, condições de reajuste ou observações internas…" {{ ro ? 'readonly' : '' }}>{{ f_comment }}</textarea>
-                        {% if can_update %}
-                            <div class="ac-crf-foot">
-                                {% if can_delete %}
-                                    <button type="submit" name="delete" value="1" class="ac-btn ac-btn-danger" formnovalidate
-                                            onclick="return confirm('Mover este contrato para a lixeira?');">
-                                        <i class="ti ti-trash"></i> Excluir
-                                    </button>
-                                {% endif %}
-                                <span class="ac-crf-gap"></span>
-                                <a class="ac-btn" href="{{ back }}">Cancelar</a>
-                                <button type="submit" name="save" value="1" class="ac-btn is-primary">
-                                    <i class="ti ti-check"></i> {{ is_new ? 'Criar contrato' : 'Salvar alterações' }}
-                                </button>
-                            </div>
-                        {% endif %}
                     </section>
                 </form>
                 <script>
