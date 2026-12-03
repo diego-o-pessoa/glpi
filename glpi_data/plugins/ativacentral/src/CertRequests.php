@@ -133,7 +133,14 @@ class CertRequests
         return $out;
     }
 
-    /** "ATIVA LOCACAO LTDA:02580316000125" -> ["ATIVA LOCACAO LTDA", "CNPJ 02.580.316/0001-25"]. */
+    /** Filial de cada CNPJ da Ativa, mostrada ao lado do numero. */
+    private const BRANCHES = [
+        '02580316000125' => 'Matriz',
+        '02580316000206' => 'Limeira',
+        '02580316000397' => 'Uberlândia',
+    ];
+
+    /** "ATIVA LOCACAO LTDA:02580316000125" -> ["ATIVA LOCACAO LTDA", "CNPJ 02.580.316/0001-25 · Matriz"]. */
     public static function splitName(string $name): array
     {
         if (preg_match('/^(.+?):\s*(\d{14}|\d{11})$/', trim($name), $m) === 1) {
@@ -141,6 +148,9 @@ class CertRequests
             $doc = strlen($d) === 14
                 ? 'CNPJ ' . substr($d, 0, 2) . '.' . substr($d, 2, 3) . '.' . substr($d, 5, 3) . '/' . substr($d, 8, 4) . '-' . substr($d, 12, 2)
                 : 'CPF ' . substr($d, 0, 3) . '.' . substr($d, 3, 3) . '.' . substr($d, 6, 3) . '-' . substr($d, 9, 2);
+            if (isset(self::BRANCHES[$d])) {
+                $doc .= ' · ' . self::BRANCHES[$d];
+            }
             return [trim($m[1]), $doc];
         }
         return [trim($name), ''];
