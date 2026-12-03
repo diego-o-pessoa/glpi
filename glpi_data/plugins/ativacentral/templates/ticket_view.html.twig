@@ -153,7 +153,7 @@
                                     <select name="kind">{% for key, label in kinds %}<option value="{{ key }}" {{ key == 'improvement' ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>
                                 <label><small>Prioridade</small>
                                     <select name="priority">{% for value, label in priorities %}<option value="{{ value }}" {{ value == priority or (priority > 5 and value == 5) or (priority < 2 and value == 2) ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>
-                                <label class="is-span2"><small>Categoria</small>
+                                <label><small>Categoria</small>
                                     <select name="itilcategories_id"><option value="0">—</option>{% for dept, items in category_tree %}<optgroup label="{{ dept }}">{% for c in items %}<option value="{{ c.id }}" {{ c.id == categories_id ? 'selected' : '' }}>{{ c.name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
                                 <label><small>Ferramenta</small>
                                     <select name="tool" required>{% for t in imp.tools %}<option value="{{ t }}" {{ t == imp.tool ? 'selected' : '' }}>{{ t }}</option>{% endfor %}</select></label>
@@ -161,9 +161,6 @@
                                     <select name="module" required>{% if imp.module not in imp.modules %}<option value="">Escolha…</option>{% endif %}{% for mo in imp.modules %}<option value="{{ mo }}" {{ mo == imp.module ? 'selected' : '' }}>{{ mo }}</option>{% endfor %}</select></label>
                                 <label><small>Horas estimadas</small><input type="number" name="hours" value="{{ imp.hours_raw }}" min="0.5" step="0.5" required></label>
                                 <label><small>Previsão T.I.</small><input type="date" name="it_due_date" value="{{ imp.it_due_raw }}"></label>
-                                <label><small>Responsável</small>
-                                    <select name="tech_id">{% if not imp.tech_id %}<option value="">—</option>{% endif %}{% for t in imp.tech_options %}<option value="{{ t.id }}" {{ t.id == imp.tech_id ? 'selected' : '' }}>{{ t.name }}</option>{% endfor %}</select></label>
-                                <div><small>Solicitante</small><b>{{ imp.requester ?: '—' }}</b></div>
                                 <button type="submit" class="ac-tv-impsave" hidden><i class="ti ti-device-floppy"></i> Salvar alterações</button>
                             </form>
                         {% else %}
@@ -174,10 +171,8 @@
                             <div><small>Módulo</small><b>{{ imp.module }}</b></div>
                             <div><small>Horas estimadas</small><b>{{ imp.hours }}</b></div>
                             <div><small>Previsão T.I.</small><b>{{ imp.it_due ?: '—' }}</b></div>
-                            <div><small>Responsável</small><b>{{ imp.techs ?: '—' }}</b></div>
-                            <div><small>Solicitante</small><b>{{ imp.requester ?: '—' }}</b></div>
                             <div><small>Prioridade</small><b>{{ priority_label }}</b></div>
-                            <div class="is-span2"><small>Categoria</small><b>{{ category ?: '—' }}</b></div>
+                            <div><small>Categoria</small><b>{{ category ?: '—' }}</b></div>
                         </div>
                         {% endif %}
                         {% if imp.comment %}<div class="ac-tv-impnote"><i class="ti ti-message-2"></i> {{ imp.comment }}</div>{% endif %}
@@ -188,7 +183,7 @@
                         <div class="ac-tv-impgrid">
                             <div class="ac-tv-sitcell"><small>Situação</small><b><i class="ac-tk-dot is-{{ sit_tone }}"></i> {{ sit_label }}</b></div>
                             <div><small>Aberto em</small><b>{{ date }}</b></div>
-                            <div><small>Solicitante</small><b>{{ imp.requester ?: '—' }}</b></div>
+                            <div><small>Tipo</small><b>Melhoria</b></div>
                             <div><small>Prioridade</small><b>{{ priority_label }}</b></div>
                             <div class="is-span2"><small>Categoria</small><b>{{ category ?: '—' }}</b></div>
                         </div>
@@ -287,7 +282,10 @@
                         <div class="ac-ppl-empty">Ninguém ainda</div>
                     {% endif %}
                     {% if improvement %}
-                        <small class="ac-tv-hint">Na melhoria, o responsável é definido no card da melhoria.</small>
+                        {% if improvement.status == 'approved' and improvement.can_edit %}
+                            <div class="ac-tv-inline"><select name="tech_id" form="ac-tv-impedit" class="ac-pnew-input">{% if not imp.tech_id %}<option value="">—</option>{% endif %}{% for t in imp.tech_options %}<option value="{{ t.id }}" {{ t.id == imp.tech_id ? 'selected' : '' }}>{{ t.name }}</option>{% endfor %}</select></div>
+                            <small class="ac-ppl-note">Depois de trocar, salve no botão do card da melhoria.</small>
+                        {% endif %}
                     {% elseif can_update and is_open and techs is not empty %}
                         <form method="post" action="{{ action }}" class="ac-tv-inline">
                             <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
@@ -396,6 +394,7 @@
             impEdit.addEventListener('input', function () { impSave.hidden = false; });
             impEdit.addEventListener('change', function () { impSave.hidden = false; });
             if (window.jQuery) { window.jQuery(impEdit).on('change', 'select', function () { impSave.hidden = false; }); }
+            document.querySelectorAll('[form="ac-tv-impedit"]').forEach(function (el) { el.addEventListener('change', function () { impSave.hidden = false; }); });
         }
         // Informacoes do chamado: salva ao mudar qualquer campo
         var details = document.getElementById('ac-tv-details');

@@ -4696,3 +4696,4 @@ a.ac-st-row.is-checked { background: #eef2ff; }
 .ac-tv.is-imp .ac-tv-impgrid > .is-span2 { grid-column: span 2; }
 .ac-tv-impgrid.is-edit input { box-sizing: border-box; max-width: 100%; }
 @media (max-width: 1280px) { .ac-tv.is-imp .ac-tv-impgrid > .is-span2 { grid-column: 1 / -1; } }
+.ac-ppl-note { color: var(--ac-muted); font-size: 11.5px; }
