@@ -234,6 +234,11 @@ final class Mail
         if (!is_array($item->input) || !isset($item->input['name'])) {
             return;
         }
+        // Importacao em massa (planilha de melhorias): nenhum e-mail sai.
+        if (ImprovementImport::$running) {
+            $item->input = false;
+            return;
+        }
         // "Nova resposta" so quando quem respondeu foi o T.I. (interface de
         // administracao). Resposta do proprio usuario no Self-Service nao gera e-mail.
         if (($item->input['itemtype'] ?? '') === 'Ticket' && ($item->input['event'] ?? '') === 'add_followup'

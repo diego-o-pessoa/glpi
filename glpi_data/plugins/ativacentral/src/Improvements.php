@@ -623,6 +623,31 @@ final class Improvements
         }
     }
 
+    /** Importacao por planilha: grava a melhoria ja aprovada (antes de gravar o tipo, para nao pedir aprovacao). */
+    public static function importRow(int $ticketId, array $fields): void
+    {
+        self::save($ticketId, $fields);
+    }
+
+    /** @return array<string, true> assuntos (normalizados) das melhorias ja cadastradas */
+    public static function existingSubjects(): array
+    {
+        global $DB;
+        $out = [];
+        if (!self::ensureTable()) {
+            return $out;
+        }
+        foreach ($DB->request([
+            'SELECT' => ['t.name'],
+            'FROM'   => self::TABLE . ' AS i',
+            'INNER JOIN' => ['glpi_tickets AS t' => ['ON' => ['i' => 'tickets_id', 't' => 'id']]],
+            'WHERE'  => ['t.is_deleted' => 0],
+        ]) as $r) {
+            $out[ImprovementImport::norm((string) $r['name'])] = true;
+        }
+        return $out;
+    }
+
     /** Gancho ITEM_UPDATE de Ticket: prioridade alterada no chamado vai para a melhoria. */
     public static function onTicketUpdate(Ticket $ticket): void
     {
@@ -876,6 +901,7 @@ final class Improvements
             'delete_url'  => Shell::url('/front/tickets.delete.php'),
             'del_csrf'    => Session::getNewCSRFToken(),
             'css_url'     => Shell::assetUrl('css/app.css'),
+            'import_url'  => Session::haveRight('ticket', CREATE) && Session::haveRight('ticket', UPDATE) ? Shell::url('/front/improvements.import.php') : '',
         ];
     }
 

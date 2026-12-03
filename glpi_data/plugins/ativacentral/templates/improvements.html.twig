@@ -11,6 +11,7 @@
             <h1 class="ac-title">Melhorias</h1>
             <div class="ac-subtitle">Solicitações do tipo Melhoria, com numeração própria. O gestor aprova definindo horas, prioridade, ferramenta e módulo. Clique no número para ver a melhoria.</div>
         </div>
+        {% if import_url %}<div class="ac-actions"><a class="ac-btn" href="{{ import_url }}"><i class="ti ti-file-import"></i> Importar planilha</a></div>{% endif %}
     </div>
 
     {% if approvers_missing %}
