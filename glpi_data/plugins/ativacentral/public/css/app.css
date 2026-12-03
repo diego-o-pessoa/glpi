@@ -3533,7 +3533,7 @@ a.ac-cr-row {
 .ac-tk-list { display: flex; flex-direction: column; }
 .ac-tk-row {
     display: grid;
-    grid-template-columns: minmax(240px, 1fr) 170px 170px 170px 20px;
+    grid-template-columns: minmax(240px, 1fr) 160px 160px 150px 150px 20px;
     align-items: center;
     gap: 16px;
     padding: 13px 20px;
@@ -3573,7 +3573,7 @@ a.ac-tk-row:hover { background: rgba(var(--ac-blue-rgb), 0.05); color: inherit; 
 .ac-tk-foot a { color: var(--ac-blue); font-weight: 600; }
 @media (max-width: 900px) {
     .ac-tk-row { grid-template-columns: minmax(0, 1fr) auto; }
-    .ac-tk-row .ac-tk-person, .ac-tk-row .ac-sup-go, .ac-tk-headrow { display: none; }
+    .ac-tk-row .ac-tk-person, .ac-tk-row .ac-sup-go, .ac-tk-row .ac-tk-stcol, .ac-tk-headrow { display: none; }
 }
 .ac-tk-toolbar .ac-sup-search { flex: 1; max-width: 520px; }
 .ac-tk-toolbar .ac-sup-search input { width: 100%; }
@@ -4243,7 +4243,7 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-btn.ac-btn-del:hover { background: #fef2f2; color: #b91c1c; }
 .ac-chk { display: inline-flex; align-items: center; justify-content: center; margin: 0; cursor: pointer; }
 .ac-chk input { width: 16px; height: 16px; margin: 0; cursor: pointer; accent-color: var(--ac-blue); }
-.ac-tk-row.has-check { grid-template-columns: 22px minmax(240px, 1fr) 170px 170px 170px 20px; }
+.ac-tk-row.has-check { grid-template-columns: 22px minmax(240px, 1fr) 160px 160px 150px 150px 20px; }
 .ac-tk-row.is-checked, .ac-imp-table tr.is-checked td { background: rgba(var(--ac-blue-rgb), 0.07); }
 .ac-imp-table th.chk, .ac-imp-table td.chk { width: 30px; padding-left: 12px; padding-right: 0; }
 .ac-bulk { display: inline-flex; margin: 0 0 0 auto; }
@@ -4615,8 +4615,8 @@ a.ac-st-row.is-checked { background: #eef2ff; }
 .ac-tk-module { padding: 0 7px; border-radius: 6px; background: #fff4e5; color: #a15c07; font-weight: 700; }
 .ac-cat-module[hidden] { display: none !important; }
 
-/* Situacao + Status na lista de chamados */
-.ac-tk-sits { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+/* Situacao e Status em colunas separadas na lista de chamados */
+.ac-tk-sitcol, .ac-tk-stcol { display: flex; align-items: center; min-width: 0; }
 .ac-tk-sit.is-red { background: #fee2e2; color: #b91c1c; }
 .ac-tk-dot.is-red { background: #ef4444; }
 .ac-tk-sit.is-st { padding: 2px 9px; font-size: 11px; }

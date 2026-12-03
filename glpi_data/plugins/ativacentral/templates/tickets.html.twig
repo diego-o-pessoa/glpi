@@ -94,7 +94,7 @@
             <div class="ac-tk-list">
                 <div class="ac-tk-row ac-tk-headrow{{ can_delete ? ' has-check' : '' }}">
                     {% if can_delete %}<label class="ac-chk" title="Selecionar todos os chamados visíveis"><input type="checkbox" class="ac-bulk-all"></label>{% endif %}
-                    <span>Chamado</span><span>Requerente</span><span>Atendente</span><span>Situação · Status</span><span></span>
+                    <span>Chamado</span><span>Requerente</span><span>Atendente</span><span>Situação</span><span>Status</span><span></span>
                 </div>
                 {% for t in tickets %}
                     <a class="ac-tk-row ac-list-row{{ can_delete ? ' has-check' : '' }}" href="{{ t.url }}"
@@ -112,7 +112,8 @@
                         </div>
                         <div class="ac-tk-person">{{ t.requester ?: '—' }}</div>
                         <div class="ac-tk-person {{ t.techs ? '' : 'is-empty' }}">{{ t.techs ?: 'Sem atendente' }}</div>
-                        <span class="ac-tk-sits"><span class="ac-tk-sit is-{{ t.sit_tone }}">{{ t.sit_label }}</span><span class="ac-tk-sit is-{{ t.st_tone }} is-st">{{ t.st_label }}</span></span>
+                        <span class="ac-tk-sitcol"><span class="ac-tk-sit is-{{ t.sit_tone }}">{{ t.sit_label }}</span></span>
+                        <span class="ac-tk-stcol"><span class="ac-tk-sit is-{{ t.st_tone }}">{{ t.st_label }}</span></span>
                         <i class="ti ti-chevron-right ac-sup-go"></i>
                     </a>
                 {% endfor %}
