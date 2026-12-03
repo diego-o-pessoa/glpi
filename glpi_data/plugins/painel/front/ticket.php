@@ -903,5 +903,6 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             document.getElementById('close-modal').classList.remove('active');
         }
     </script>
+<?php include __DIR__ . '/_submit_guard.php'; ?>
 </body>
 </html>

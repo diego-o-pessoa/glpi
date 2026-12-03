@@ -24,6 +24,7 @@ function plugin_painel_pre_item_add_followup(CommonDBTM $fup) {
 
 function plugin_painel_post_init() {
     global $CFG_GLPI;
+    plugin_painel_listen_errors();
     if (isset($_SESSION['glpiactiveprofile']) && $_SESSION['glpiactiveprofile']['interface'] == 'helpdesk') {
         $uri = $_SERVER['REQUEST_URI'];
 
@@ -124,5 +125,69 @@ function plugin_painel_projecttask_changed(CommonDBTM $task) {
         painel_project_recalc($projectId);
     } catch (Throwable $e) {
         Toolbox::logInFile('painel', 'Falha ao recalcular projeto ' . $projectId . ': ' . $e->getMessage() . "\n");
+    }
+}
+
+/**
+ * Troca a tela de erro padrao do GLPI (logo e menu antigos) pela tela do
+ * Self-Service quando quem esta logado usa o perfil Self-Service.
+ */
+function plugin_painel_listen_errors(): void {
+    global $kernel;
+    static $done = false;
+    if ($done || !($kernel instanceof \Glpi\Kernel\Kernel)) {
+        return;
+    }
+    $done = true;
+    try {
+        // Prioridade 0: depois do GLPI tratar sessao expirada (1) e antes da pagina de erro (-128)
+        $kernel->getContainer()->get('event_dispatcher')->addListener(
+            \Symfony\Component\HttpKernel\KernelEvents::EXCEPTION,
+            'plugin_painel_on_exception',
+            0
+        );
+    } catch (Throwable $e) {
+        Toolbox::logInFile('painel', 'Tela de erro: ' . $e->getMessage() . "\n");
+    }
+}
+
+function plugin_painel_on_exception(\Symfony\Component\HttpKernel\Event\ExceptionEvent $event): void {
+    if (!$event->isMainRequest() || $event->hasResponse()) {
+        return;
+    }
+    $request = $event->getRequest();
+    if ($request->isXmlHttpRequest() || $request->getPreferredFormat() !== 'html') {
+        return;
+    }
+    if (Session::getCurrentInterface() !== 'helpdesk' || !Session::getLoginUserID()) {
+        return;
+    }
+    $e = $event->getThrowable();
+    if (!$e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+        return;
+    }
+    $code = $e->getStatusCode();
+    if ($code < 400 || $code >= 500 || $code === 401) {
+        return;
+    }
+    $custom = $e instanceof \Glpi\Exception\Http\HttpExceptionInterface ? (string) ($e->getMessageToDisplay() ?? '') : '';
+    $kind = match (true) {
+        // Token de seguranca ja usado: clique duplo ou pagina antiga
+        $code === 403 && $custom === __('The action you have requested is not allowed.') => 'csrf',
+        $code === 403 => 'denied',
+        $code === 404 => 'notfound',
+        default       => 'invalid',
+    };
+    $level = ob_get_level();
+    try {
+        require_once __DIR__ . '/front/_error_page.php';
+        $html = painel_error_page($kind, $kind === 'invalid' ? $custom : '');
+        $event->setResponse(new \Symfony\Component\HttpFoundation\Response($html, $code));
+    } catch (Throwable $t) {
+        // Se a tela nova falhar, fica a do GLPI
+        while (ob_get_level() > $level) {
+            ob_end_clean();
+        }
+        Toolbox::logInFile('painel', 'Tela de erro: ' . $t->getMessage() . "\n");
     }
 }

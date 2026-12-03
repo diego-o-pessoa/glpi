@@ -175,6 +175,7 @@ if (!function_exists('painel_render_topbar')) {
             </div>
         </div>
         <?php
+        include __DIR__ . '/_submit_guard.php';
     }
 }
 

@@ -277,5 +277,6 @@ $avatar_url = $picture ? $CFG_GLPI['root_doc'] . '/front/document.send.php?file=
             }
         });
     </script>
+<?php include __DIR__ . '/_submit_guard.php'; ?>
 </body>
 </html>
