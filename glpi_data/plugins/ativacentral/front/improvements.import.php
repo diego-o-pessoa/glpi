@@ -64,7 +64,7 @@ if ($method === 'POST' && isset($_POST['cancel'])) {
     Html::redirect($self);
 }
 
-// Importa em lotes (uma pagina por lote) para nao estourar o tempo da requisicao:
+// Importa em lotes (chamadas em sequencia pela pagina) para nao estourar o tempo da requisicao:
 // a fila com as linhas conferidas fica num arquivo temporario.
 if ($method === 'POST' && isset($_POST['import']) && $path !== '' && is_file($path)) {
     $plan = ImprovementImport::plan(ImprovementImport::read($path, (string) $job['name']), $opts['other'], $opts['dups']);
@@ -77,7 +77,8 @@ if ($method === 'POST' && isset($_POST['import']) && $path !== '' && is_file($pa
 }
 
 $q = $_SESSION['ac_imp_queue'] ?? null;
-if (isset($_GET['run']) && is_array($q)) {
+// Lote via fetch (sem recarregar a pagina): processa 10 e responde o andamento em JSON
+if (isset($_GET['batch']) && is_array($q)) {
     $qpath = GLPI_TMP_DIR . '/' . basename((string) $q['file']);
     $queue = is_file($qpath) ? (array) json_decode((string) file_get_contents($qpath), true) : [];
     @set_time_limit(0);
@@ -88,23 +89,29 @@ if (isset($_GET['run']) && is_array($q)) {
         $q['created'] += $r['created'];
         $q['failed'] = array_merge($q['failed'], $r['failed']);
     }
-    if ($queue) {
+    $finished = !$queue;
+    if ($finished) {
+        @unlink($qpath);
+        unset($_SESSION['ac_imp_queue']);
+        $_SESSION['ac_imp_import_done'] = ['created' => $q['created'], 'failed' => $q['failed'], 'total' => $q['total']];
+    } else {
         file_put_contents($qpath, json_encode($queue));
         $_SESSION['ac_imp_queue'] = $q;
-        $GLOBALS['ATIVACENTRAL_SECTION'] = 'improvements';
-        Html::header('Importar melhorias', '', 'ac_improvements');
-        TemplateRenderer::getInstance()->display('@ativacentral/improvements_import.html.twig', [
-            'css_url' => Shell::assetUrl('css/app.css'), 'action' => $self, 'back' => Improvements::url(),
-            'step' => 3, 'labels' => [], 'opts' => $opts,
-            'running' => ['done' => $q['total'] - count($queue), 'total' => $q['total'], 'next' => $self . '?run=1'],
-        ]);
-        Html::footer();
-        return;
     }
-    @unlink($qpath);
-    unset($_SESSION['ac_imp_queue']);
-    $_SESSION['ac_imp_import_done'] = ['created' => $q['created'], 'failed' => $q['failed'], 'total' => $q['total']];
-    Html::redirect($self . '?done=1');
+    header('Content-Type: application/json');
+    echo json_encode(['done' => $q['total'] - count($queue), 'total' => $q['total'], 'created' => $q['created'], 'finished' => $finished]);
+    return;
+}
+if (isset($_GET['run']) && is_array($q)) {
+    $GLOBALS['ATIVACENTRAL_SECTION'] = 'improvements';
+    Html::header('Importar melhorias', '', 'ac_improvements');
+    TemplateRenderer::getInstance()->display('@ativacentral/improvements_import.html.twig', [
+        'css_url' => Shell::assetUrl('css/app.css'), 'action' => $self, 'back' => Improvements::url(),
+        'step' => 3, 'labels' => [], 'opts' => $opts,
+        'running' => ['done' => 0, 'total' => $q['total'], 'batch' => $self . '?batch=1', 'done_url' => $self . '?done=1'],
+    ]);
+    Html::footer();
+    return;
 }
 
 $data = [

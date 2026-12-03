@@ -102,10 +102,29 @@
     {% elseif running %}
         <section class="ac-panel ac-impx-card ac-impx-done">
             <i class="ti ti-loader-2 ac-impx-spin"></i>
-            <h2>Importando… {{ running.done }} de {{ running.total }}</h2>
-            <div class="ac-impx-bar"><span style="width: {{ running.total ? (running.done * 100 / running.total)|round : 0 }}%"></span></div>
-            <small class="mut">Não feche esta página até terminar.</small>
-            <script>setTimeout(function () { location.replace({{ running.next|json_encode|raw }}); }, 300);</script>
+            <h2>Importando… <span id="ac-impx-n">{{ running.done }}</span> de {{ running.total }}</h2>
+            <div class="ac-impx-bar"><span id="ac-impx-bar" style="width: 0%"></span></div>
+            <small class="mut" id="ac-impx-msg">Não feche esta página até terminar.</small>
+            <script>
+            (function () {
+                var total = {{ running.total }}, tries = 0;
+                function step() {
+                    fetch({{ running.batch|json_encode|raw }}, {credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}})
+                        .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
+                        .then(function (d) {
+                            tries = 0;
+                            document.getElementById('ac-impx-n').textContent = d.done;
+                            document.getElementById('ac-impx-bar').style.width = (total ? Math.round(d.done * 100 / total) : 100) + '%';
+                            if (d.finished) { location.replace({{ running.done_url|json_encode|raw }}); } else { step(); }
+                        })
+                        .catch(function () {
+                            // falha de rede: tenta de novo algumas vezes (o lote ja feito nao se repete)
+                            if (++tries <= 5) { setTimeout(step, 2000); } else { document.getElementById('ac-impx-msg').textContent = 'A conexão falhou. Recarregue a página para continuar de onde parou.'; }
+                        });
+                }
+                step();
+            })();
+            </script>
         </section>
     {% else %}
         <section class="ac-panel ac-impx-card ac-impx-done">
