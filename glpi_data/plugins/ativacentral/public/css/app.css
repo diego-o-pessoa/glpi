@@ -4816,3 +4816,29 @@ th.ac-xf.is-filtered .ac-xf-btn i { opacity: 1; background: #dbe4ff; }
 .ac-imp-float-in span.num { text-align: right; }
 .ac-imp-float-in span.is-click { cursor: pointer; }
 .ac-imp-float-in span.is-click:hover, .ac-imp-float-in span.is-on { color: var(--ac-blue); }
+
+/* Lista de contratos: 5 indicadores e filtro por tipo (varios) */
+.ac-sup-kpis.is-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .ac-sup-kpis.is-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .ac-sup-kpis.is-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ac-sup-kpi-icon.is-slate { background: rgba(100, 116, 139, 0.13); color: #64748b; }
+.ac-cr-types { position: relative; }
+.ac-cr-types-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; }
+.ac-cr-types-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-cr-types-menu {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 30;
+    min-width: 240px; max-height: 320px; overflow: auto; padding: 6px;
+    background: var(--ac-surface); border: 1px solid var(--ac-line); border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+.ac-cr-types-opt {
+    display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px;
+    font-size: 13px; color: var(--ac-ink, #1a2340); cursor: pointer; margin: 0;
+}
+.ac-cr-types-opt:hover { background: var(--ac-track); }
+.ac-cr-types-opt span { flex: 1; }
+.ac-cr-types-opt em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--ac-muted); }
+.ac-cr-types-clear {
+    width: 100%; margin-top: 4px; padding: 7px 10px; border: 0; border-top: 1px solid var(--ac-line);
+    background: none; color: var(--ac-blue); font-size: 12.5px; font-weight: 600; text-align: left; cursor: pointer;
+}

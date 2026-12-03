@@ -184,6 +184,7 @@ final class PartnersLists
                 'active'   => $tones['green'] ?? 0,
                 'expiring' => $tones['orange'] ?? 0,
                 'expired'  => $tones['red'] ?? 0,
+                'no_term'  => $tones['muted'] ?? 0,
             ],
             'can_create'         => Contract::canCreate(),
             'new_url'            => Contract::canCreate() ? ContractPage::newUrl() : '',

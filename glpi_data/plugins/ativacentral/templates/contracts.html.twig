@@ -14,11 +14,12 @@
         </div>
     </div>
 
-    <div class="ac-sup-kpis">
+    <div class="ac-sup-kpis is-5">
         <div class="ac-panel ac-sup-kpi"><span class="ac-sup-kpi-icon is-blue"><i class="ti ti-file-certificate"></i></span><div><b>{{ kpis.total }}</b><small>contratos</small></div></div>
         <div class="ac-panel ac-sup-kpi"><span class="ac-sup-kpi-icon is-green"><i class="ti ti-circle-check"></i></span><div><b>{{ kpis.active }}</b><small>vigentes</small></div></div>
         <div class="ac-panel ac-sup-kpi"><span class="ac-sup-kpi-icon is-orange"><i class="ti ti-alarm"></i></span><div><b>{{ kpis.expiring }}</b><small>vencem em 30 dias</small></div></div>
         <div class="ac-panel ac-sup-kpi"><span class="ac-sup-kpi-icon is-red"><i class="ti ti-alert-triangle"></i></span><div><b>{{ kpis.expired }}</b><small>vencidos</small></div></div>
+        <div class="ac-panel ac-sup-kpi"><span class="ac-sup-kpi-icon is-slate"><i class="ti ti-infinity"></i></span><div><b>{{ kpis.no_term }}</b><small>sem prazo</small></div></div>
     </div>
 
     <div class="ac-panel ac-sup-list">
@@ -29,6 +30,21 @@
                 <button type="button" class="ac-sup-filter" data-filter="tone:orange">Vencendo</button>
                 <button type="button" class="ac-sup-filter" data-filter="tone:red">Vencidos</button>
                 <button type="button" class="ac-sup-filter" data-filter="tone:muted">Sem prazo</button>
+                {% set type_counts = {} %}
+                {% for c in contracts %}{% set type_counts = type_counts|merge({(c.type_label ?: '(Sem tipo)'): (type_counts[c.type_label ?: '(Sem tipo)'] ?? 0) + 1}) %}{% endfor %}
+                {% if type_counts is not empty %}
+                    <div class="ac-cr-types" id="ac-cr-types">
+                        <button type="button" class="ac-sup-filter ac-cr-types-btn" aria-haspopup="true" aria-expanded="false">
+                            <i class="ti ti-filter"></i> <span data-types-label>Tipo</span> <i class="ti ti-chevron-down"></i>
+                        </button>
+                        <div class="ac-cr-types-menu" hidden>
+                            {% for label in type_counts|keys|sort %}
+                                <label class="ac-cr-types-opt"><input type="checkbox" value="{{ label }}"> <span>{{ label }}</span> <em>{{ type_counts[label] }}</em></label>
+                            {% endfor %}
+                            <button type="button" class="ac-cr-types-clear">Limpar seleção</button>
+                        </div>
+                    </div>
+                {% endif %}
             </div>
             <label class="ac-sup-search">
                 <i class="ti ti-search"></i>
@@ -41,7 +57,7 @@
         {% else %}
             <div class="ac-cr-list">
                 {% for c in contracts %}
-                    <a class="ac-cr-row ac-list-row" href="{{ c.url }}" data-tone="{{ c.situation.tone }}"
+                    <a class="ac-cr-row ac-list-row" href="{{ c.url }}" data-tone="{{ c.situation.tone }}" data-type="{{ c.type_label ?: '(Sem tipo)' }}"
                        data-search="{{ (c.name ~ ' ' ~ c.num ~ ' ' ~ c.type_label ~ ' ' ~ c.suppliers|map(s => s.name)|join(' '))|lower }}">
                         <span class="ac-sup-kpi-icon is-violet"><i class="ti ti-file-certificate"></i></span>
                         <div class="ac-cr-main">
@@ -71,13 +87,16 @@
         var search = document.getElementById('ac-list-search');
         var none = document.getElementById('ac-list-none');
         var filter = 'all';
+        var types = [];
+        var typeBox = document.getElementById('ac-cr-types');
         function apply() {
             var q = (search && search.value || '').trim().toLowerCase();
             var shown = 0;
             rows.forEach(function (r) {
                 var ok = (!q || r.getAttribute('data-search').indexOf(q) !== -1)
                     && (filter === 'all'
-                        || (filter.indexOf('tone:') === 0 && r.getAttribute('data-tone') === filter.slice(5)));
+                        || (filter.indexOf('tone:') === 0 && r.getAttribute('data-tone') === filter.slice(5)))
+                    && (types.length === 0 || types.indexOf(r.getAttribute('data-type')) !== -1);
                 r.hidden = !ok;
                 shown += ok ? 1 : 0;
             });
@@ -91,5 +110,30 @@
             });
         });
         if (search) { search.addEventListener('input', apply); }
+        // Filtro por tipo: varios tipos marcados ao mesmo tempo.
+        if (typeBox) {
+            var btn = typeBox.querySelector('.ac-cr-types-btn');
+            var menu = typeBox.querySelector('.ac-cr-types-menu');
+            var label = typeBox.querySelector('[data-types-label]');
+            var boxes = Array.prototype.slice.call(menu.querySelectorAll('input[type=checkbox]'));
+            function syncTypes() {
+                types = boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; });
+                label.textContent = types.length === 0 ? 'Tipo' : (types.length === 1 ? types[0] : types.length + ' tipos');
+                btn.classList.toggle('is-active', types.length > 0);
+                apply();
+            }
+            btn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                menu.hidden = !menu.hidden;
+                btn.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
+            });
+            menu.addEventListener('click', function (e) { e.stopPropagation(); });
+            boxes.forEach(function (b) { b.addEventListener('change', syncTypes); });
+            menu.querySelector('.ac-cr-types-clear').addEventListener('click', function () {
+                boxes.forEach(function (b) { b.checked = false; });
+                syncTypes();
+            });
+            document.addEventListener('click', function () { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); });
+        }
     })();
 </script>
