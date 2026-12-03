@@ -56,14 +56,18 @@
             </div>
             <form method="get" action="{{ action }}" class="ac-impx-opts">
                 <input type="hidden" name="opts" value="1">
-                <label>Linhas que não são Melhoria (Serviço, Incidente, Projeto):
-                    <select name="other" onchange="this.form.submit()">
-                        <option value="" {{ opts.other == '' ? 'selected' : '' }}>Deixar de fora</option>
-                        <option value="imp" {{ opts.other == 'imp' ? 'selected' : '' }}>Importar como Melhoria</option>
-                        <option value="ticket" {{ opts.other == 'ticket' ? 'selected' : '' }}>Importar como chamado normal (vai para Chamados)</option>
-                    </select>
-                </label>
-                <label><input type="checkbox" name="dups" value="1" {{ opts.dups ? 'checked' : '' }} onchange="this.form.submit()"> Pular as que já existem (mesmo assunto)</label>
+                <div class="ac-impx-opt">
+                    <div class="ac-impx-opt-t"><b>Linhas que não são Melhoria</b><small>Serviço, Incidente e Projeto na coluna Característica</small></div>
+                    <div class="ac-impx-seg">
+                        {% for v, o in {'': ['ti-ban', 'Deixar de fora'], 'imp': ['ti-bulb', 'Importar como Melhoria'], 'ticket': ['ti-ticket', 'Chamado normal']} %}
+                            <label class="{{ opts.other == v ? 'is-on' : '' }}"><input type="radio" name="other" value="{{ v }}" {{ opts.other == v ? 'checked' : '' }} onchange="this.form.submit()"><i class="ti {{ o[0] }}"></i> {{ o[1] }}</label>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="ac-impx-opt">
+                    <div class="ac-impx-opt-t"><b>Pular as que já existem</b><small>Mesmo assunto de uma melhoria já cadastrada ou repetida na planilha</small></div>
+                    <label class="ac-impx-sw"><input type="checkbox" name="dups" value="1" {{ opts.dups ? 'checked' : '' }} onchange="this.form.submit()"><span></span></label>
+                </div>
             </form>
             <div class="ac-impx-scroll">
                 <table class="ac-impx-table">
