@@ -36,6 +36,8 @@
             <div class="ac-tv-hfact"><small>Situação</small><b><i class="ac-tv-fdot is-{{ sit_tone }}"></i> {{ sit_label }}</b></div>
             <div class="ac-tv-hfact"><small>Status</small><b><i class="ac-tv-fdot is-{{ status_tone }}"></i> {{ status_label }}</b></div>
             <div class="ac-tv-hfact"><small>Prioridade</small><b class="ac-tv-fprio is-p{{ priority }}"><i class="ti ti-flag-filled"></i> {{ priority_label }}</b></div>
+            <div class="ac-tv-hfact"><small>Categoria</small><b>{{ cat_split[0] ?: '—' }}</b></div>
+            <div class="ac-tv-hfact"><small>Subcategoria</small><b title="{{ cat_split[1] }}">{{ cat_split[1] ?: '—' }}</b></div>
             <div class="ac-tv-hfact"><small>Solicitante</small><b>{{ requester ? requester.name : '—' }}</b></div>
             <div class="ac-tv-hfact"><small>Responsável</small><b>{{ assigned is not empty ? (assigned|first).name : 'Sem responsável' }}</b></div>
             <div class="ac-tv-hfact"><small>Aberto em</small><b>{{ date }}</b></div>
@@ -118,6 +120,21 @@
             {% endif %}
         </section>
 
+        {# Status: fica dentro do card do chamado/melhoria #}
+        {% set status_block %}{% if can_update and is_open %}
+                <div class="ac-tv-statusbox">
+                    <small class="ac-tv-sublbl">Status</small>
+                    <form method="post" action="{{ action }}" class="ac-tv-stats">
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                        <input type="hidden" name="ticket_action" value="status">
+                        {% for s in statuses %}
+                            <button type="submit" name="status" value="{{ s.key }}" class="is-{{ s.tone }} {{ s.key == status_key ? 'is-active' : '' }}" title="Definir como {{ s.label }}" {{ s.key == status_key ? 'disabled' : '' }}>
+                                <i class="ac-tk-dot is-{{ s.tone }}"></i><span>{{ s.label }}</span>
+                            </button>
+                        {% endfor %}
+                    </form>
+                </div>
+        {% endif %}{% endset %}
         <aside class="ac-tv-side">
             {% if improvement %}
                 {% set imp = improvement %}
@@ -176,6 +193,7 @@
                             {% endif %}
                         </div>
                     {% endif %}
+                    {{ status_block }}
                 </section>
             {% endif %}
             {% if not improvement %}
@@ -209,6 +227,7 @@
                 </div>
                 <script type="application/json" id="ac-tv-cattree">{{ category_tree|json_encode|raw }}</script>
                 <script type="application/json" id="ac-tv-catsel">{{ {id: categories_id, protheus: protheus}|json_encode|raw }}</script>
+                {{ status_block }}
                 {% if can_update and is_open and not i_am_assigned %}
                     <form method="post" action="{{ action }}" class="ac-tv-assume">
                         <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
@@ -301,21 +320,6 @@
             </section>
 
 
-            {% if can_update and is_open %}
-                <section class="ac-panel ac-tv-card">
-                    <h3><i class="ti ti-progress"></i> Status</h3>
-                    <form method="post" action="{{ action }}" class="ac-tv-stats">
-                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                        <input type="hidden" name="ticket_action" value="status">
-                        {% for s in statuses %}
-                            <button type="submit" name="status" value="{{ s.key }}" class="is-{{ s.tone }} {{ s.key == status_key ? 'is-active' : '' }}" title="Definir como {{ s.label }}" {{ s.key == status_key ? 'disabled' : '' }}>
-                                <i class="ac-tk-dot is-{{ s.tone }}"></i><span>{{ s.label }}</span>
-                            </button>
-                        {% endfor %}
-                    </form>
-                    <small class="ac-tv-hint">O usuário vê o status no portal e um aviso na conversa. Concluído: botão Finalizar. Cancelado: quando o usuário encerra.</small>
-                </section>
-            {% endif %}
 
 
 
