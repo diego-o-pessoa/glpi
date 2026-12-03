@@ -1,34 +1,6 @@
-{% macro viewers_block(observers, can_update, viewer_picker, action, csrf) %}
-    <div class="ac-tv-viewers is-wide">
-        <small>Visualizadores <em>só leitura</em></small>
-        <div class="ac-tv-vchips">
-            {% for o in observers %}
-                <span class="ac-tv-vchip" title="{{ o.name }}"><span class="ac-tv-avatar is-violet">{{ o.name|slice(0, 1)|upper }}{% if o.avatar %}<img src="{{ o.avatar }}" alt="" onerror="this.remove()">{% endif %}</span>{{ o.name }}
-                    {% if can_update %}
-                        <form method="post" action="{{ action }}">
-                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                            <input type="hidden" name="link_id" value="{{ o.link_id }}">
-                            <button name="ticket_action" value="remove_viewer" title="Remover"><i class="ti ti-x"></i></button>
-                        </form>
-                    {% endif %}
-                </span>
-            {% else %}
-                <span class="ac-tv-vnone">Ninguém acompanhando</span>
-            {% endfor %}
-        </div>
-        {% if can_update and viewer_picker %}
-            <form method="post" action="{{ action }}" class="ac-tv-vadd">
-                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                <div class="ac-ppl-pick">{{ viewer_picker|raw }}</div>
-                <button class="ac-btn" name="ticket_action" value="add_viewer" title="Adicionar"><i class="ti ti-plus"></i></button>
-            </form>
-        {% endif %}
-    </div>
-{% endmacro %}
-{% import _self as tvm %}
 {# Tela do chamado para os atendentes. #}
 <link rel="stylesheet" type="text/css" href="{{ css_url }}">
-<div class="ac-app ac-tv {{ improvement ? 'is-imp' : '' }}">
+<div class="ac-app ac-tv is-imp">
     <div class="ac-tv-head ac-tv-hcard">
         <a class="ac-tv-back" href="{{ back }}" title="Voltar para os chamados"><i class="ti ti-arrow-left"></i></a>
         <div class="ac-tv-headmain">
@@ -172,7 +144,7 @@
                                 <label><small>Previsão T.I.</small><input type="date" name="it_due_date" value="{{ imp.it_due_raw }}"></label>
                                 <label><small>Responsável</small>
                                     <select name="tech_id">{% if not imp.tech_id %}<option value="">—</option>{% endif %}{% for t in imp.tech_options %}<option value="{{ t.id }}" {{ t.id == imp.tech_id ? 'selected' : '' }}>{{ t.name }}</option>{% endfor %}</select></label>
-                                <label><small>Solicitante</small>{{ requester_picker|raw }}</label>
+                                <div><small>Solicitante</small><b>{{ imp.requester ?: '—' }}</b></div>
                                 <label><small>Tipo</small>
                                     <select name="kind">{% for key, label in kinds %}<option value="{{ key }}" {{ key == 'improvement' ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>
                                 <label><small>Prioridade</small>
@@ -239,18 +211,7 @@
                             <option value="">— Selecione —</option>
                             {% for m in modules %}<option value="{{ m }}" {{ m == module ? 'selected' : '' }}>{{ m }}</option>{% endfor %}
                         </select></label>
-                    <label><small>Responsável</small>
-                        <select name="responsible_id" form="ac-tv-details" {{ can_update and is_open ? '' : 'disabled' }}>
-                            <option value="0">—</option>
-                            {% for uid, name in tech_all %}<option value="{{ uid }}" {{ responsible and uid == responsible.id ? 'selected' : '' }}>{{ name }}</option>{% endfor %}
-                        </select></label>
-                    {% if can_update and requester_picker %}
-                        <label><small>Solicitante</small>{{ requester_picker|raw }}</label>
-                    {% else %}
-                        <div><small>Solicitante</small><b>{{ (requesters|first).name|default('—') }}</b></div>
-                    {% endif %}
                     {% if groups is not empty %}<div class="is-wide"><small>Grupo</small><b>{{ groups|join(', ') }}</b></div>{% endif %}
-                    {{ tvm.viewers_block(observers, can_update, viewer_picker, action, csrf) }}
                 </div>
                 <script type="application/json" id="ac-tv-cattree">{{ category_tree|json_encode|raw }}</script>
                 <script type="application/json" id="ac-tv-catsel">{{ {id: categories_id, protheus: protheus}|json_encode|raw }}</script>
@@ -262,11 +223,83 @@
                 {% endif %}
                 {% if awaiting_delivery %}<small class="ac-tv-hint"><i class="ti ti-hourglass"></i> Finalizado: aguardando o solicitante aprovar a entrega.</small>{% endif %}
             </section>
-            {% else %}
-            <section class="ac-panel ac-tv-card">
-                <div class="ac-tv-impgrid">{{ tvm.viewers_block(observers, can_update, viewer_picker, action, csrf) }}</div>
-            </section>
             {% endif %}
+
+            {# Pessoas: solicitante (aprova a entrega), responsavel (um so) e visualizadores #}
+            <section class="ac-panel ac-tv-card ac-ppl">
+                <h3><i class="ti ti-users"></i> Pessoas</h3>
+                <div class="ac-ppl-role">
+                    <div class="ac-ppl-lbl">Solicitante <em>aprova a entrega</em></div>
+                    {% if requesters is not empty %}
+                        {% set r = requesters|first %}
+                        <div class="ac-tv-chip"><span class="ac-tv-avatar is-blue">{{ r.name|slice(0, 1)|upper }}{% if r.avatar %}<img src="{{ r.avatar }}" alt="" onerror="this.remove()">{% endif %}</span><b>{{ r.name }}</b></div>
+                    {% else %}
+                        <div class="ac-ppl-empty">Sem solicitante</div>
+                    {% endif %}
+                    {% if can_update and requester_picker %}
+                        <details class="ac-ppl-change"><summary>Trocar solicitante</summary>
+                            <form method="post" action="{{ action }}" class="ac-tv-inline">
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                <div class="ac-ppl-pick">{{ requester_picker|raw }}</div>
+                                <button class="ac-btn" name="ticket_action" value="set_requester" title="Salvar"><i class="ti ti-check"></i></button>
+                            </form>
+                        </details>
+                    {% endif %}
+                </div>
+                <div class="ac-ppl-role">
+                    <div class="ac-ppl-lbl">Responsável pela execução <em>só 1</em></div>
+                    {% if responsible %}
+                        <div class="ac-tv-chip"><span class="ac-tv-avatar is-green">{{ responsible.name|slice(0, 1)|upper }}{% if responsible.avatar %}<img src="{{ responsible.avatar }}" alt="" onerror="this.remove()">{% endif %}</span><b>{{ responsible.name }}</b>
+                            {% if can_update and not improvement %}
+                                <form method="post" action="{{ action }}">
+                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                    <input type="hidden" name="link_id" value="{{ responsible.link_id }}">
+                                    <button name="ticket_action" value="unassign" title="Remover"><i class="ti ti-x"></i></button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    {% else %}
+                        <div class="ac-ppl-empty">Ninguém ainda</div>
+                    {% endif %}
+                    {% if improvement %}
+                        <small class="ac-tv-hint">Na melhoria, o responsável é definido no card da melhoria.</small>
+                    {% elseif can_update and is_open and techs is not empty %}
+                        <form method="post" action="{{ action }}" class="ac-tv-inline">
+                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                            <select name="users_id" class="ac-pnew-input" required>
+                                <option value="">{{ responsible ? 'Trocar responsável…' : 'Escolher responsável…' }}</option>
+                                {% for uid, name in techs %}<option value="{{ uid }}">{{ name }}</option>{% endfor %}
+                            </select>
+                            <button class="ac-btn" name="ticket_action" value="assign" title="Salvar"><i class="ti ti-check"></i></button>
+                        </form>
+                    {% endif %}
+                </div>
+                <div class="ac-ppl-role">
+                    <div class="ac-ppl-lbl">Visualizadores <em>só leitura</em></div>
+                    {% for o in observers %}
+                        <div class="ac-tv-chip"><span class="ac-tv-avatar is-violet">{{ o.name|slice(0, 1)|upper }}{% if o.avatar %}<img src="{{ o.avatar }}" alt="" onerror="this.remove()">{% endif %}</span><b>{{ o.name }}</b>
+                            {% if can_update %}
+                                <form method="post" action="{{ action }}">
+                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                    <input type="hidden" name="link_id" value="{{ o.link_id }}">
+                                    <button name="ticket_action" value="remove_viewer" title="Remover"><i class="ti ti-x"></i></button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    {% else %}
+                        <div class="ac-ppl-empty">Ninguém acompanhando</div>
+                    {% endfor %}
+                    {% if can_update and viewer_picker %}
+                        <form method="post" action="{{ action }}" class="ac-tv-inline">
+                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                            <div class="ac-ppl-pick">{{ viewer_picker|raw }}</div>
+                            <button class="ac-btn" name="ticket_action" value="add_viewer" title="Adicionar"><i class="ti ti-plus"></i></button>
+                        </form>
+                    {% endif %}
+                    <small class="ac-tv-hint">Acompanham pelo portal e recebem os avisos, mas não respondem, não encerram e não aprovam.</small>
+                </div>
+            </section>
+
 
             {% if can_update and is_open %}
                 <section class="ac-panel ac-tv-card">

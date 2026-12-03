@@ -214,7 +214,7 @@ final class TicketView
             'observers'     => $actors[3],
             'responsible'   => $actors[2][0] ?? null,
             'awaiting_delivery' => (int) $f['status'] === Ticket::SOLVED,
-            'requester_picker' => $canUpdate ? PeoplePicker::select('requester_id', [(int) ($requesterIds[0] ?? 0)], false, [], 'Escolha a pessoa', $improvement ? '' : 'ac-tv-details') : '',
+            'requester_picker' => $canUpdate ? PeoplePicker::select('requester_id', [(int) ($requesterIds[0] ?? 0)]) : '',
             'tech_all'      => $techs + (isset($actors[2][0]) ? [$actors[2][0]['id'] => $actors[2][0]['name']] : []),
             'viewer_picker' => $canUpdate ? PeoplePicker::select('users_id', [], false,
                 array_merge(array_column($actors[1], 'id'), array_column($actors[2], 'id'), array_column($actors[3], 'id')),
