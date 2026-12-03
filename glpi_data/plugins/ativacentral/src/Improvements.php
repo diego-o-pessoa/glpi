@@ -626,7 +626,69 @@ final class Improvements
     /** Importacao por planilha: grava a melhoria ja aprovada (antes de gravar o tipo, para nao pedir aprovacao). */
     public static function importRow(int $ticketId, array $fields): void
     {
+        global $DB;
+        // Numero da melhoria = ID da planilha, quando livre; senao segue a sequencia
+        $n = (int) ($fields['number'] ?? 0);
+        unset($fields['number']);
+        if ($n > 0 && self::ensureTable() && !count($DB->request(['SELECT' => 'id', 'FROM' => self::TABLE, 'WHERE' => ['number' => $n], 'LIMIT' => 1]))) {
+            $fields['number'] = $n;
+        }
         self::save($ticketId, $fields);
+    }
+
+    /**
+     * Uma vez: as ja importadas passam a ter o numero = ID da planilha (gravado no
+     * texto "Importado da planilha (ID n)"), quando o numero nao e de outra melhoria.
+     */
+    public static function renumberImported(): void
+    {
+        global $DB;
+        $mark = 'improvement_import_number_v1';
+        $cfg = \Config::getConfigurationValues('plugin:ativacentral', [$mark]);
+        if (!empty($cfg[$mark]) || !self::ensureTable()) {
+            return;
+        }
+        \Config::setConfigurationValues('plugin:ativacentral', [$mark => date('Y-m-d H:i:s')]);
+        try {
+            $want = [];
+            foreach ($DB->request([
+                'SELECT'     => ['i.tickets_id', 't.content'],
+                'FROM'       => self::TABLE . ' AS i',
+                'INNER JOIN' => ['glpi_tickets AS t' => ['ON' => ['i' => 'tickets_id', 't' => 'id']]],
+                'WHERE'      => ['t.content' => ['LIKE', '%Importado da planilha (ID %']],
+            ]) as $r) {
+                if (preg_match('~Importado da planilha \(ID (\d+)\)~', (string) $r['content'], $m) && (int) $m[1] > 0) {
+                    $want[(int) $r['tickets_id']] = (int) $m[1];
+                }
+            }
+            if (!$want) {
+                return;
+            }
+            // Numeros usados por melhorias que nao vieram da planilha ficam com elas
+            $taken = [];
+            foreach ($DB->request(['SELECT' => ['tickets_id', 'number'], 'FROM' => self::TABLE]) as $r) {
+                if (!isset($want[(int) $r['tickets_id']])) {
+                    $taken[(int) $r['number']] = true;
+                }
+            }
+            $used = [];
+            foreach ($want as $tid => $n) {
+                if (isset($taken[$n]) || isset($used[$n])) {
+                    unset($want[$tid]);
+                    continue;
+                }
+                $used[$n] = true;
+            }
+            // Em duas passadas para nao trombar enquanto troca
+            foreach ($want as $tid => $n) {
+                $DB->update(self::TABLE, ['number' => 1000000 + $n], ['tickets_id' => $tid]);
+            }
+            foreach ($want as $tid => $n) {
+                $DB->update(self::TABLE, ['number' => $n], ['tickets_id' => $tid]);
+            }
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativacentral', 'Renumerar melhorias importadas: ' . $e->getMessage() . "\n");
+        }
     }
 
     /** @return array<string, true> assuntos (normalizados) das melhorias ja cadastradas */
@@ -771,6 +833,7 @@ final class Improvements
         $tabs = ['approved' => 'Aprovadas', 'pending' => 'Aguardando aprovação', 'refused' => 'Reprovadas'];
         $tab = isset($tabs[$tab]) ? $tab : 'approved';
         ImprovementImport::fixImportedStarts();
+        self::renumberImported();
         $counts = array_fill_keys(array_keys($tabs), 0);
         $rows = [];
         if (self::ensureTable() && $DB->tableExists('glpi_plugin_ativacentral_ticketkinds')) {

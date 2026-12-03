@@ -366,6 +366,7 @@ final class ImprovementImport
         if ($it['kind'] === 'improvement') {
             // Ja aprovada por quem importou (gravada antes do tipo: nao pede aprovacao)
             Improvements::importRow($id, [
+                'number'       => ctype_digit($it['ext_id']) ? (int) $it['ext_id'] : 0,
                 'status'       => 'approved',
                 'approver_id'  => $me,
                 'hours'        => $it['hours'],
