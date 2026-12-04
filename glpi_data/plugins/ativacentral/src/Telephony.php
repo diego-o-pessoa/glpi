@@ -567,7 +567,7 @@ final class Telephony
         }
         $input = [
             'name'             => self::str($post, 'name') !== '' ? self::str($post, 'name') : self::fmtNumber($number),
-            'caller_num'       => $number,
+            'caller_num'       => self::fmtNumber($number),
             'caller_name'      => self::str($post, 'caller_name'),
             'lineoperators_id' => self::operatorId(self::str($post, 'operator'), (int) ($post['lineoperators_id'] ?? 0)),
             'users_id'         => max(0, (int) ($post['users_id'] ?? 0)),
@@ -659,7 +659,7 @@ final class Telephony
         }
         return (int) (new Line())->add([
             'name'             => self::fmtNumber($number),
-            'caller_num'       => $number,
+            'caller_num'       => self::fmtNumber($number),
             'lineoperators_id' => self::operatorId($operator, 0),
             'users_id'         => max(0, $userId),
             'entities_id'      => (int) ($_SESSION['glpiactive_entity'] ?? 0),

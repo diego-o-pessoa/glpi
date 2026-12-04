@@ -109,7 +109,7 @@ final class PhoneTabs
             }
             $input = [
                 'name'             => self::str($post, 'plan') !== '' ? self::str($post, 'plan') : Telephony::fmtNumber($number),
-                'caller_num'       => $number,
+                'caller_num'       => Telephony::fmtNumber($number),
                 'lineoperators_id' => Telephony::operatorId($operator, 0),
             ];
             if ($lineId > 0) {

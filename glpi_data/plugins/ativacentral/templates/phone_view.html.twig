@@ -141,7 +141,7 @@
                                     <label><input type="radio" name="mode" value="existing" {{ free_lines is empty ? 'disabled' }}><span>Usar uma linha já cadastrada</span></label>
                                 </div>
                                 <div data-mode="new">
-                                    <label class="ac-ph-f"><span>Número <b>*</b></span><input class="ac-pnew-input" name="number" placeholder="(11) 98765-4321" inputmode="tel"></label>
+                                    <label class="ac-ph-f"><span>Número <b>*</b></span><input class="ac-pnew-input" name="number" placeholder="(11) 98765-4321" inputmode="tel" maxlength="16" data-phone-mask></label>
                                     <div class="ac-ph-f"><span>Operadora</span>
                                         <div class="ac-ph-ops">
                                             {% for o in ops %}<label><input type="radio" name="operator" value="{{ o }}"><em>{{ o }}</em></label>{% endfor %}
@@ -445,5 +445,31 @@
         form.addEventListener('change', sync);
         sync();
     });
+})();
+</script>
+
+<script>
+(function () {
+    // Numero de telefone no formato (65) 98118-0115 enquanto digita
+    function fmt(v) {
+        var d = v.replace(/\D/g, '');
+        if (d.length > 11 && d.indexOf('55') === 0) { d = d.slice(2); }
+        d = d.slice(0, 11);
+        if (d.length <= 2) { return d.length ? '(' + d : ''; }
+        var mid = d.length === 11 ? 5 : 4;
+        var out = '(' + d.slice(0, 2) + ') ' + d.slice(2, 2 + mid);
+        if (d.length > 2 + mid) { out += '-' + d.slice(2 + mid); }
+        return out;
+    }
+    document.addEventListener('input', function (e) {
+        var el = e.target;
+        if (!el.matches || !el.matches('[data-phone-mask]')) { return; }
+        if (e.inputType && e.inputType.indexOf('delete') === 0) { return; }
+        el.value = fmt(el.value);
+    });
+    document.addEventListener('blur', function (e) {
+        var el = e.target;
+        if (el.matches && el.matches('[data-phone-mask]') && el.value) { el.value = fmt(el.value); }
+    }, true);
 })();
 </script>

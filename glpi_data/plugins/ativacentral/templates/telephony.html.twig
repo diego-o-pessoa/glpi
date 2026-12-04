@@ -196,7 +196,7 @@
                     <label data-show="chip-new"><span>ICCID do chip novo</span><input class="ac-pnew-input" name="new_iccid" inputmode="numeric" placeholder="8955…"></label>
                     <label data-show="has-chip"><span><i class="ti ti-phone"></i> Linha do chip</span><select class="ac-pnew-input" name="line" data-pick="line"></select></label>
                     <div class="ac-tel-grid" data-show="line-new">
-                        <label><span>Número da linha nova</span><input class="ac-pnew-input" name="new_number" placeholder="(11) 98765-4321"></label>
+                        <label><span>Número da linha nova</span><input class="ac-pnew-input" name="new_number" inputmode="tel" maxlength="16" data-phone-mask placeholder="(11) 98765-4321"></label>
                         <label><span>Operadora</span><input class="ac-pnew-input" name="new_operator" list="ac-tel-ops" placeholder="Vivo"></label>
                     </div>
                 </div>
@@ -219,7 +219,7 @@
                     <label><span><i class="ti ti-device-mobile"></i> Telefone</span><select class="ac-pnew-input" name="phones_id" data-pick="phone"></select></label>
                     <label><span><i class="ti ti-phone"></i> Linha</span><select class="ac-pnew-input" name="line" data-pick="line"></select></label>
                     <div class="ac-tel-grid" data-show="line-new">
-                        <label><span>Número da linha nova</span><input class="ac-pnew-input" name="new_number"></label>
+                        <label><span>Número da linha nova</span><input class="ac-pnew-input" name="new_number" inputmode="tel" maxlength="16" data-phone-mask></label>
                         <label><span>Operadora</span><input class="ac-pnew-input" name="new_operator" list="ac-tel-ops"></label>
                     </div>
                 </div>
@@ -229,7 +229,7 @@
             <fieldset data-kind="line">
                 <h5><i class="ti ti-phone"></i> Linha</h5>
                 <div class="ac-tel-grid">
-                    <label><span>Número <em>*</em></span><input class="ac-pnew-input" name="caller_num" placeholder="(11) 98765-4321"></label>
+                    <label><span>Número <em>*</em></span><input class="ac-pnew-input" name="caller_num" inputmode="tel" maxlength="16" data-phone-mask placeholder="(11) 98765-4321"></label>
                     <label><span>Operadora</span><input class="ac-pnew-input" name="operator" list="ac-tel-ops" placeholder="Vivo"></label>
                     <label><span>Nome / plano</span><input class="ac-pnew-input" name="name" placeholder="Plano Empresa 20GB"></label>
                     <label><span>Nome no identificador</span><input class="ac-pnew-input" name="caller_name"></label>
@@ -409,5 +409,31 @@
     search.addEventListener('input', apply);
     loose.addEventListener('change', apply);
     apply();
+})();
+</script>
+
+<script>
+(function () {
+    // Numero de telefone no formato (65) 98118-0115 enquanto digita
+    function fmt(v) {
+        var d = v.replace(/\D/g, '');
+        if (d.length > 11 && d.indexOf('55') === 0) { d = d.slice(2); }
+        d = d.slice(0, 11);
+        if (d.length <= 2) { return d.length ? '(' + d : ''; }
+        var mid = d.length === 11 ? 5 : 4;
+        var out = '(' + d.slice(0, 2) + ') ' + d.slice(2, 2 + mid);
+        if (d.length > 2 + mid) { out += '-' + d.slice(2 + mid); }
+        return out;
+    }
+    document.addEventListener('input', function (e) {
+        var el = e.target;
+        if (!el.matches || !el.matches('[data-phone-mask]')) { return; }
+        if (e.inputType && e.inputType.indexOf('delete') === 0) { return; }
+        el.value = fmt(el.value);
+    });
+    document.addEventListener('blur', function (e) {
+        var el = e.target;
+        if (el.matches && el.matches('[data-phone-mask]') && el.value) { el.value = fmt(el.value); }
+    }, true);
 })();
 </script>
