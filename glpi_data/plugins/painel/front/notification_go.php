@@ -10,7 +10,10 @@ global $DB, $CFG_GLPI;
 $uid = (int) Session::getLoginUserID();
 $id = (int) ($_GET['id'] ?? 0);
 $root = rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/');
-$target = $root . '/plugins/painel/front/overview.php';
+// Sem aviso (ex.: "mais N novidades" da notificacao do Windows): pagina inicial de cada interface.
+$target = Session::getCurrentInterface() === 'helpdesk'
+    ? $root . '/plugins/painel/front/overview.php'
+    : $root . '/plugins/ativacentral/front/home.php';
 $table = 'glpi_plugin_ativacentral_notifications';
 $has = $DB->tableExists($table);
 
@@ -51,6 +54,10 @@ $portalUrl = static function (string $url) use ($root): string {
     }
     if ($qid > 0 && (str_ends_with($path, '/plugins/ativacentral/front/project.view.php') || str_ends_with($path, '/front/project.form.php'))) {
         return $project($qid);
+    }
+    // Aprovacao de melhoria: no portal fica em Minhas aprovacoes (Visao Geral).
+    if (str_ends_with($path, '/plugins/ativacentral/front/improvement.approve.php')) {
+        return $root . '/plugins/painel/front/overview.php';
     }
     if (str_ends_with($path, '/plugins/ativacentral/front/my_tasks.php')) {
         return $root . '/front/helpdesk.public.php?projects=1';

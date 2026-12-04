@@ -481,6 +481,55 @@ class ActionPollingTests(unittest.TestCase):
         api.report_action.assert_not_called()
 
 
+class NotificationTests(unittest.TestCase):
+    """Avisos do GLPI viram notificacao do Windows para quem esta logado."""
+
+    CONFIG = dict(ConfigurationTests.BASE)
+
+    def test_clean_keeps_only_valid_items(self) -> None:
+        items = [
+            {"title": "Chamado #5", "body": "Ana respondeu", "url": "https://glpi/x?id=1"},
+            {"title": "", "url": "https://glpi/x"},
+            {"title": "Sem link", "url": "javascript:alert(1)"},
+            "texto",
+        ]
+        self.assertEqual(
+            guardian.clean_notifications(items),
+            [{"title": "Chamado #5", "body": "Ana respondeu", "url": "https://glpi/x?id=1"}],
+        )
+        self.assertEqual(guardian.clean_notifications(None), [])
+
+    def test_command_carries_data_encoded(self) -> None:
+        import base64
+
+        cmd = guardian.toast_command([{"title": "Ação <b>", "body": "", "url": "https://glpi/x"}])
+        self.assertIn("powershell.exe", cmd)
+        encoded = cmd.rsplit(" ", 1)[1]
+        script = base64.b64decode(encoded).decode("utf-16-le")
+        self.assertIn("CreateToastNotifier", script)
+        data = re.search(r"FromBase64String\('([^']+)'\)", script).group(1)
+        self.assertEqual(json.loads(base64.b64decode(data).decode("utf-8"))[0]["title"], "Ação <b>")
+
+    def test_run_actions_shows_notifications(self) -> None:
+        runtime = guardian.GuardianRuntime()
+        api = mock.Mock()
+        api.fetch_actions.return_value = []
+        api.notifications = [{"title": "Projeto X", "body": "Você entrou", "url": "https://glpi/go?id=3"}]
+        with mock.patch.object(guardian, "load_json", return_value=dict(self.CONFIG)), \
+             mock.patch.object(guardian, "ApiClient", return_value=api), \
+             mock.patch.object(guardian, "run_as_console_user", return_value=True) as run:
+            runtime.run_actions(quiet_logger(), "maquina-1")
+        run.assert_called_once()
+
+    def test_fetch_sends_logged_user(self) -> None:
+        api = guardian.ApiClient(self.CONFIG)
+        with mock.patch.object(guardian, "logged_on_user", return_value="diego.pessoa"), \
+             mock.patch.object(api, "_json", return_value={"actions": [], "notifications": [{"title": "a"}]}) as call:
+            self.assertEqual(api.fetch_actions("m1"), [])
+        self.assertTrue(call.call_args[0][0].endswith("/actions/m1?user=diego.pessoa"))
+        self.assertEqual(api.notifications, [{"title": "a"}])
+
+
 class RepairSecurityTests(unittest.TestCase):
     """A origem do pacote e local e verificada; nunca vem da acao."""
 

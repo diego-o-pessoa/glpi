@@ -55,7 +55,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
-GUARDIAN_VERSION = "1.6.18"
+GUARDIAN_VERSION = "1.6.19"
 
 SERVICE_NAME = "AtivaGuardian"
 SERVICE_DISPLAY_NAME = "Ativa Guardian"
@@ -319,6 +319,159 @@ def logged_on_user() -> str:
         return user[:255]
     except Exception:  # noqa: BLE001 - nunca derruba o heartbeat
         return ""
+
+
+# ---------------------------------------------------------------------------
+# Notificacoes do GLPI (resposta no chamado, entrada em projeto, aprovacoes...)
+# ---------------------------------------------------------------------------
+
+TOAST_APP_ID = "AtivaLocacao.GLPI"
+TOAST_APP_NAME = "GLPI - Ativa Locação"
+TOAST_MAX_ITEMS = 4
+
+# Roda como o usuario (powershell.exe do Windows, sem janela): registra o nome
+# do aplicativo no HKCU e mostra cada aviso. Clicar abre o link no navegador.
+TOAST_SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+$items = ConvertFrom-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA__')))
+$app = '__APPID__'
+$key = 'HKCU:\Software\Classes\AppUserModelId\' + $app
+if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+Set-ItemProperty -Path $key -Name DisplayName -Value '__APPNAME__'
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+$notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app)
+foreach ($n in @($items)) {
+    $url = [Security.SecurityElement]::Escape([string]$n.url)
+    $title = [Security.SecurityElement]::Escape([string]$n.title)
+    $body = [Security.SecurityElement]::Escape([string]$n.body)
+    $xml = '<toast activationType="protocol" launch="' + $url + '"><visual><binding template="ToastGeneric"><text>' + $title + '</text><text>' + $body + '</text></binding></visual><actions><action content="Abrir no GLPI" activationType="protocol" arguments="' + $url + '"/></actions></toast>'
+    $doc = New-Object Windows.Data.Xml.Dom.XmlDocument
+    $doc.LoadXml($xml)
+    $notifier.Show([Windows.UI.Notifications.ToastNotification]::new($doc))
+    Start-Sleep -Milliseconds 300
+}
+"""
+
+
+def clean_notifications(items: Any) -> list[dict[str, str]]:
+    """Avisos validos vindos do servidor: titulo, texto e link http(s)."""
+    out: list[dict[str, str]] = []
+    if not isinstance(items, list):
+        return out
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title", "")).strip()[:120]
+        body = str(item.get("body", "")).strip()[:200]
+        url = str(item.get("url", "")).strip()[:500]
+        if not title or not re.match(r"^https?://", url, re.IGNORECASE):
+            continue
+        out.append({"title": title, "body": body, "url": url})
+    return out[:TOAST_MAX_ITEMS]
+
+
+def toast_command(items: list[dict[str, str]]) -> str:
+    """Linha de comando do PowerShell que mostra os avisos (dados em base64)."""
+    import base64
+
+    data = base64.b64encode(json.dumps(items, ensure_ascii=False).encode("utf-8")).decode("ascii")
+    script = (
+        TOAST_SCRIPT.replace("__DATA__", data)
+        .replace("__APPID__", TOAST_APP_ID)
+        .replace("__APPNAME__", TOAST_APP_NAME)
+    )
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    return f'"{powershell}" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand {encoded}'
+
+
+def run_as_console_user(command_line: str, logger: logging.Logger) -> bool:
+    """Abre o comando na sessao de console, como o usuario logado e sem janela."""
+    if os.name != "nt":
+        return False
+
+    class STARTUPINFOW(ctypes.Structure):
+        _fields_ = [
+            ("cb", wintypes.DWORD), ("lpReserved", wintypes.LPWSTR),
+            ("lpDesktop", wintypes.LPWSTR), ("lpTitle", wintypes.LPWSTR),
+            ("dwX", wintypes.DWORD), ("dwY", wintypes.DWORD),
+            ("dwXSize", wintypes.DWORD), ("dwYSize", wintypes.DWORD),
+            ("dwXCountChars", wintypes.DWORD), ("dwYCountChars", wintypes.DWORD),
+            ("dwFillAttribute", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+            ("wShowWindow", wintypes.WORD), ("cbReserved2", wintypes.WORD),
+            ("lpReserved2", ctypes.c_void_p), ("hStdInput", wintypes.HANDLE),
+            ("hStdOutput", wintypes.HANDLE), ("hStdError", wintypes.HANDLE),
+        ]
+
+    class PROCESS_INFORMATION(ctypes.Structure):
+        _fields_ = [
+            ("hProcess", wintypes.HANDLE), ("hThread", wintypes.HANDLE),
+            ("dwProcessId", wintypes.DWORD), ("dwThreadId", wintypes.DWORD),
+        ]
+
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        wtsapi32 = ctypes.WinDLL("wtsapi32", use_last_error=True)
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        userenv = ctypes.WinDLL("userenv", use_last_error=True)
+        kernel32.WTSGetActiveConsoleSessionId.restype = wintypes.DWORD
+        wtsapi32.WTSQueryUserToken.argtypes = [wintypes.ULONG, ctypes.POINTER(wintypes.HANDLE)]
+        wtsapi32.WTSQueryUserToken.restype = wintypes.BOOL
+        advapi32.CreateProcessAsUserW.argtypes = [
+            wintypes.HANDLE, wintypes.LPCWSTR, wintypes.LPWSTR, ctypes.c_void_p, ctypes.c_void_p,
+            wintypes.BOOL, wintypes.DWORD, ctypes.c_void_p, wintypes.LPCWSTR,
+            ctypes.POINTER(STARTUPINFOW), ctypes.POINTER(PROCESS_INFORMATION),
+        ]
+        advapi32.CreateProcessAsUserW.restype = wintypes.BOOL
+
+        session = kernel32.WTSGetActiveConsoleSessionId()
+        if session == INVALID_SESSION:
+            return False
+        token = wintypes.HANDLE()
+        if not wtsapi32.WTSQueryUserToken(session, ctypes.byref(token)):
+            logger.debug("Sem usuario logado para a notificacao (erro %s).", ctypes.get_last_error())
+            return False
+        env = ctypes.c_void_p()
+        try:
+            if not userenv.CreateEnvironmentBlock(ctypes.byref(env), token, False):
+                env = ctypes.c_void_p()
+            si = STARTUPINFOW()
+            si.cb = ctypes.sizeof(STARTUPINFOW)
+            si.lpDesktop = "winsta0\\default"
+            pi = PROCESS_INFORMATION()
+            command = ctypes.create_unicode_buffer(command_line)
+            working_dir = str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32")
+            CREATE_UNICODE_ENVIRONMENT = 0x00000400
+            CREATE_NO_WINDOW = 0x08000000
+            if not advapi32.CreateProcessAsUserW(
+                token, None, command, None, None, False,
+                CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
+                env if env.value else None, working_dir,
+                ctypes.byref(si), ctypes.byref(pi),
+            ):
+                logger.warning("Notificacao nao aberta na sessao %s (erro %s).", session, ctypes.get_last_error())
+                return False
+            kernel32.CloseHandle(pi.hProcess)
+            kernel32.CloseHandle(pi.hThread)
+            return True
+        finally:
+            if env.value:
+                userenv.DestroyEnvironmentBlock(env)
+            kernel32.CloseHandle(token)
+    except Exception:  # noqa: BLE001 - aviso nunca derruba o servico
+        logger.exception("Falha ao mostrar a notificacao do GLPI.")
+        return False
+
+
+def show_notifications(items: Any, logger: logging.Logger) -> bool:
+    """Mostra os avisos do GLPI como notificacao do Windows para quem esta logado."""
+    clean = clean_notifications(items)
+    if not clean:
+        return False
+    shown = run_as_console_user(toast_command(clean), logger)
+    logger.info("Notificacoes do GLPI: %d %s.", len(clean), "mostradas" if shown else "nao mostradas")
+    return shown
 
 
 def operating_system() -> str:
@@ -1358,6 +1511,8 @@ class ApiClient:
         self.base_url = str(config["api_url"]).rstrip("/")
         self._token = str(config["api_token"])
         self.opener = build_opener(NoRedirect(), HTTPSHandler(context=ssl.create_default_context()))
+        # Avisos do GLPI que vieram na ultima consulta de acoes.
+        self.notifications: list[Any] = []
 
     def send_heartbeat(self, payload: dict[str, Any], sleep=time.sleep) -> None:
         body = json.dumps(payload).encode("utf-8")
@@ -1412,7 +1567,12 @@ class ApiClient:
 
     def fetch_actions(self, machine_id: str) -> list[dict[str, Any]]:
         """Acoes que o servidor ja reservou para esta maquina."""
-        payload = self._json(f"{self.base_url}/actions/{quote(machine_id, safe='')}", "GET")
+        # Usuario logado vai junto: o servidor devolve os avisos do GLPI dele.
+        user = logged_on_user()
+        query = f"?user={quote(user, safe='')}" if user else ""
+        payload = self._json(f"{self.base_url}/actions/{quote(machine_id, safe='')}{query}", "GET")
+        notes = payload.get("notifications")
+        self.notifications = notes if isinstance(notes, list) else []
         if payload.get("workspace_wake"):
             # Acao do Ativa Workspace na fila: sinal local para ele conferir agora.
             try:
@@ -1514,6 +1674,10 @@ class GuardianRuntime:
         except GuardianError as exc:
             logger.debug("Nao foi possivel consultar acoes: %s", exc)
             return False
+
+        notes = getattr(api, "notifications", None)
+        if isinstance(notes, list) and notes:
+            show_notifications(notes, logger)
 
         executed = False
         for item in actions:

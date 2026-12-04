@@ -408,6 +408,7 @@ final class Improvements
         self::dropOtherValidations($ticketId);
         Statuses::logEvent($ticketId, 'Melhoria aprovada por ' . TaskApproval::userName($userId) . ($tech > 0 ? '; responsável: ' . TaskApproval::userName($tech) : ''));
         self::notify($ticketId, 'approved');
+        DesktopAlerts::improvementDecided($ticketId, true, $userId);
     }
 
     /** @throws \InvalidArgumentException */
@@ -468,6 +469,7 @@ final class Improvements
         self::notify($ticketId, 'refused');
         if ($notifyRequester) {
             self::notify($ticketId, 'refused_requester');
+            DesktopAlerts::improvementDecided($ticketId, false, $userId);
         }
     }
 

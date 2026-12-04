@@ -187,6 +187,8 @@ final class People
     /** Gancho item_add de ITILFollowup: resposta nova vai para o sino dos visualizadores. */
     public static function onFollowupAdd(\ITILFollowup $fup): void
     {
+        // Solicitante: aviso no sino e notificacao do Windows.
+        DesktopAlerts::onFollowupAdd($fup);
         if (($fup->fields['itemtype'] ?? '') !== 'Ticket' || !empty($fup->fields['is_private'])) {
             return;
         }

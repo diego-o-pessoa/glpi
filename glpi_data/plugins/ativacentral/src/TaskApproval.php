@@ -104,6 +104,7 @@ final class TaskApproval
         foreach (self::approvers($project) as $approver) {
             if ($approver !== $userId) {
                 Mail::taskNotice($project, $task, $approver, 'request', self::userName($userId));
+                DesktopAlerts::taskRequested($task, $project, $approver, $userId);
             }
         }
         return false;
@@ -118,6 +119,7 @@ final class TaskApproval
         self::decide((int) $task->getID(), 'approved', $userId, '');
         if ($pending !== null && (int) $pending['requested_by'] !== $userId) {
             Mail::taskNotice($project, $task, (int) $pending['requested_by'], 'approved', self::userName($userId));
+            DesktopAlerts::taskDecided($task, $project, (int) $pending['requested_by'], true, $userId);
         }
     }
 
@@ -145,6 +147,7 @@ final class TaskApproval
         // O motivo fica so no card Aprovacao (nao vai para as atualizacoes).
         if ($pending !== null && (int) $pending['requested_by'] !== $userId) {
             Mail::taskNotice($project, $task, (int) $pending['requested_by'], 'rejected', self::userName($userId), $reason);
+            DesktopAlerts::taskDecided($task, $project, (int) $pending['requested_by'], false, $userId);
         }
     }
 

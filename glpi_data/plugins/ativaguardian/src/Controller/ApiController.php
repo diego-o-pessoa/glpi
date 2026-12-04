@@ -193,7 +193,27 @@ final class ApiController extends AbstractController
             // Acao do Ativa Workspace na fila (ex.: certificado aprovado): o Guardian
             // acorda o Workspace na hora, sem ele precisar consultar o servidor toda hora.
             'workspace_wake'     => $this->workspaceWake($machineId),
+            // Avisos do GLPI para quem esta logado (notificacao do Windows).
+            'notifications'      => $this->notifications($machineId, (string) $request->query->get('user', '')),
         ]);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function notifications(string $machineId, string $user): array
+    {
+        global $DB;
+        $user = mb_substr(trim($user), 0, 255);
+        $class = '\\GlpiPlugin\\Ativacentral\\DesktopAlerts';
+        if ($user === '' || !class_exists($class)) {
+            return [];
+        }
+        try {
+            $row = $DB->request(['SELECT' => ['computers_id'], 'FROM' => MachineRepository::MACHINES_TABLE, 'WHERE' => ['machine_id' => $machineId], 'LIMIT' => 1])->current();
+            return $class::forMachine((int) ($row['computers_id'] ?? 0), $user);
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativaguardian', 'Notificacoes: ' . $e->getMessage() . "\n");
+            return [];
+        }
     }
 
     private function workspaceWake(string $machineId): bool

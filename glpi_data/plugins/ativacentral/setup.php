@@ -52,6 +52,10 @@ function plugin_init_ativacentral(): void
         'QueuedNotification' => [Mail::class, 'onQueued'],
         // Resposta no chamado: aviso no sino dos visualizadores.
         'ITILFollowup'       => [\GlpiPlugin\Ativacentral\People::class, 'onFollowupAdd'],
+        // Notificacao do Windows (Guardian): solucao, atendente e pedido de aprovacao.
+        'ITILSolution'       => [\GlpiPlugin\Ativacentral\DesktopAlerts::class, 'onSolutionAdd'],
+        'Ticket_User'        => [\GlpiPlugin\Ativacentral\DesktopAlerts::class, 'onTicketUserAdd'],
+        'TicketValidation'   => [\GlpiPlugin\Ativacentral\DesktopAlerts::class, 'onValidationAdd'],
     ];
     // Assunto: sem o prefixo "[GLPI #...]" e com "[Chamado #12]".
     $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['ativacentral'] = ['QueuedNotification' => [Mail::class, 'beforeQueued']];

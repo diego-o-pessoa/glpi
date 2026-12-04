@@ -1,6 +1,6 @@
 <?php
 // Sino do portal Self-Service: avisos do feed da Ativa Central
-// (visualizador de chamado/projeto, equipe de projeto/tarefa), separados
+// (resposta no chamado, aprovacoes, visualizador, equipe de projeto/tarefa), separados
 // por tipo como no Super-Admin, com Limpar e X para tirar um aviso.
 if (!function_exists('painel_render_bell')) {
     function painel_bell_ago(string $date): string
@@ -33,6 +33,8 @@ if (!function_exists('painel_render_bell')) {
         }
         // Tipos do feed: titulo, icone e cor do grupo
         $kinds = [
+            'approval' => ['Aprovações', 'fa-solid fa-circle-check', 'amber'],
+            'ticket'  => ['Chamados', 'fa-solid fa-ticket', 'blue'],
             'task'    => ['Tarefas', 'fa-solid fa-list-check', 'violet'],
             'project' => ['Projetos', 'fa-solid fa-diagram-project', 'blue'],
             'view'    => ['Acompanhando', 'fa-regular fa-eye', 'green'],
@@ -81,6 +83,7 @@ if (!function_exists('painel_render_bell')) {
             .pn-bell-title.is-violet i { background: #f1edff; color: #6d28d9; }
             .pn-bell-title.is-blue i { background: #eaf1ff; color: #2563eb; }
             .pn-bell-title.is-green i { background: #e7f8ef; color: #15803d; }
+            .pn-bell-title.is-amber i { background: #fff4e5; color: #b54708; }
             .pn-bell-item { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 9px 34px 9px 10px; border-radius: 12px; text-decoration: none; color: #344054; }
             .pn-bell-item:hover { background: #F5F7FB; }
             .pn-bell-dot { flex: 0 0 8px; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: transparent; }
