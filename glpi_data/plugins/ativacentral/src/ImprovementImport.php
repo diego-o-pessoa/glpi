@@ -493,33 +493,10 @@ final class ImprovementImport
 
     private static function findUser(string $name, array $people, bool $first = false, ?array &$many = null): int
     {
-        $many = [];
         $n = self::norm($name);
-        $n = self::ALIASES[$n] ?? $n;
-        if ($n === '') {
-            return 0;
-        }
-        $hits = [];
-        foreach ($people as $id => $full) {
-            if (self::norm(self::cleanName($full)) === $n) {
-                $hits[] = $id;
-            }
-        }
-        if (count($hits) === 1) {
-            return $hits[0];
-        }
-        // Comeca com o nome informado ("Adriano" -> "Adriano Gomes"), so se for unico
-        $hits = [];
-        foreach ($people as $id => $full) {
-            $c = self::norm(self::cleanName($full));
-            if ($c === $n || str_starts_with($c, $n . ' ')) {
-                $hits[] = $id;
-            }
-        }
-        if (count($hits) > 1) {
-            $many = array_map(fn($id) => self::cleanName($people[$id]), $hits);
-        }
-        return count($hits) === 1 ? $hits[0] : 0;
+        $name = self::ALIASES[$n] ?? $name;
+        // Mesma busca de nomes de todas as importacoes (UserNames::find)
+        return UserNames::find($name, $people, $many);
     }
 
     private static function text(mixed $v): string

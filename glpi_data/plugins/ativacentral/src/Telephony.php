@@ -828,13 +828,9 @@ final class Telephony
                 ?: (($r['serial'] ?? '') !== '' ? ($bySerial[mb_strtoupper((string) $r['serial'])] ?? 0) : 0);
             $userName = (string) ($r['user'] ?? '');
             $userId = 0;
+            $many = [];
             if ($userName !== '') {
-                foreach ($people as $pid => $pname) {
-                    if (ImprovementImport::norm($pname) === ImprovementImport::norm($userName)) {
-                        $userId = $pid;
-                        break;
-                    }
-                }
+                $userId = UserNames::find($userName, $people, $many);
             }
             $item = $r + ['existing' => $existing, 'users_id' => $userId, 'user_name' => $userId > 0 ? $people[$userId] : ''];
             if ($errors !== []) {
@@ -844,7 +840,9 @@ final class Telephony
             } else {
                 $what = $existing > 0 ? 'Já existe · atualizar' : 'Novo';
                 if ($userName !== '' && $userId === 0) {
-                    $warns[] = 'sem usuário (não achei "' . $userName . '")';
+                    $warns[] = $many !== []
+                        ? 'sem usuário ("' . $userName . '" pode ser ' . implode(' ou ', array_slice($many, 0, 3)) . ')'
+                        : 'sem usuário (não achei "' . $userName . '")';
                 }
                 if ($warns !== []) {
                     $item['status'] = 'warn';
