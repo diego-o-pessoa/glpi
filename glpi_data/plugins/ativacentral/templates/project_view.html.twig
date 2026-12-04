@@ -347,6 +347,7 @@
                 {% endif %}
                 {# Encerramento: avaliacao do solicitante e botao do gerente. #}
                 {% set c = closure %}
+                <div class="ac-pmain-top">
                 <div class="ac-panel ac-pclose is-{{ c.status ?: 'waiting' }}">
                     <div class="ac-pclose-ic"><i class="ti {{ {'pending': 'ti-mail-forward', 'expired': 'ti-clock-exclamation', 'rated': 'ti-star', 'closed': 'ti-flag-check'}[c.status] ?? 'ti-flag' }}"></i></div>
                     <div class="ac-pclose-body">
@@ -388,7 +389,19 @@
                         {% endif %}
                     </div>
                 </div>
-                <form method="post" action="{{ action }}" class="ac-pnew-form" autocomplete="off">
+                {% if can_update %}
+                    <div class="ac-pmain-actions">
+                        {% if can_delete %}
+                            <button type="submit" form="ac-pform" name="delete" value="1" class="ac-btn ac-btn-danger" formnovalidate
+                                    onclick="return confirm('Mover este projeto para a lixeira?');">
+                                <i class="ti ti-trash"></i> Excluir
+                            </button>
+                        {% endif %}
+                        <button type="submit" form="ac-pform" name="save" value="1" class="ac-btn is-primary"><i class="ti ti-check"></i> Salvar alterações</button>
+                    </div>
+                {% endif %}
+                </div>
+                <form method="post" action="{{ action }}" class="ac-pnew-form ac-pmain" id="ac-pform" autocomplete="off">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="id" value="{{ id }}">
                     {# Enter salva (o Excluir vem antes do Salvar no HTML). #}
@@ -431,81 +444,59 @@
                     <div class="ac-pnew-side">
                         <section class="ac-panel ac-pnew-card">
                             <h2 class="ac-pnew-title"><i class="ti ti-calendar"></i> Prazos</h2>
-                            <span class="ac-pnew-label">Planejado</span>
                             <div class="ac-pnew-dates">
                                 <label class="ac-pnew-field">
-                                    <span class="ac-pnew-label">Início</span>
+                                    <span class="ac-pnew-label">Início planejado</span>
                                     <input type="date" name="plan_start_date" value="{{ f_start }}" class="ac-pnew-input" {{ ro ? 'readonly' : '' }}>
                                 </label>
                                 <label class="ac-pnew-field">
-                                    <span class="ac-pnew-label">Fim</span>
+                                    <span class="ac-pnew-label">Fim planejado</span>
                                     <input type="date" name="plan_end_date" value="{{ f_end }}" class="ac-pnew-input" {{ ro ? 'readonly' : '' }}>
                                 </label>
                             </div>
-                            <span class="ac-pnew-label">Real</span>
                             {% if is_manager and can_update %}
                                 <div class="ac-pnew-dates">
                                     <label class="ac-pnew-field">
-                                        <span class="ac-pnew-label">Início</span>
+                                        <span class="ac-pnew-label">Início real</span>
                                         <input type="date" name="real_start_date" value="{{ f_real_start }}" class="ac-pnew-input">
                                     </label>
                                     <label class="ac-pnew-field">
-                                        <span class="ac-pnew-label">Fim</span>
+                                        <span class="ac-pnew-label">Fim real</span>
                                         <input type="date" name="real_end_date" value="{{ f_real_end }}" class="ac-pnew-input">
                                     </label>
                                 </div>
                                 <div class="ac-pnew-hint">Preenchidas sozinhas: início quando a primeira tarefa começa e fim quando todas terminam. Como gerente, você pode ajustar.</div>
                             {% else %}
                                 <div class="ac-preal">
-                                    <div><span>Início</span><b>{{ real_start_text ?: '—' }}</b></div>
-                                    <div><span>Fim</span><b>{{ real_end_text ?: '—' }}</b></div>
+                                    <div><span>Início real</span><b>{{ real_start_text ?: '—' }}</b></div>
+                                    <div><span>Fim real</span><b>{{ real_end_text ?: '—' }}</b></div>
                                 </div>
-                                <div class="ac-pnew-hint">{{ real_end_text ? 'Projeto concluído.' : 'O fim aparece quando todas as tarefas forem finalizadas.' }} Só o gerente do projeto pode alterar.</div>
+                                <div class="ac-pnew-hint">{{ real_end_text ? 'Projeto concluído.' : 'O fim real aparece quando todas as tarefas forem finalizadas.' }} Só o gerente do projeto pode alterar.</div>
                             {% endif %}
                         </section>
 
-                        <section class="ac-panel ac-pnew-card">
-                            <h2 class="ac-pnew-title"><i class="ti ti-user-star"></i> Gerente</h2>
-                            <div class="ac-pnew-field">
-                                <span class="ac-pnew-label">Usuário</span>
-                                <div class="ac-pnew-glpi">{{ user_html|raw }}</div>
+                        <section class="ac-panel ac-pnew-card ac-ppl">
+                            <h2 class="ac-pnew-title"><i class="ti ti-users-group"></i> Pessoas</h2>
+                            <div class="ac-ppl-row">
+                                <div class="ac-ppl-who"><span class="ac-ppl-av is-manager"><i class="ti ti-user-star"></i></span><div><b>Gerente</b><small>Aprova as tarefas</small></div></div>
+                                <div class="ac-ppl-two">
+                                    <div class="ac-pnew-field"><span class="ac-pnew-label">Usuário</span><div class="ac-pnew-glpi">{{ user_html|raw }}</div></div>
+                                    <div class="ac-pnew-field"><span class="ac-pnew-label">Grupo</span><div class="ac-pnew-glpi">{{ group_html|raw }}</div></div>
+                                </div>
                             </div>
-                            <div class="ac-pnew-field">
-                                <span class="ac-pnew-label">Grupo</span>
-                                <div class="ac-pnew-glpi">{{ group_html|raw }}</div>
+                            <div class="ac-ppl-row">
+                                <div class="ac-ppl-who"><span class="ac-ppl-av is-requester"><i class="ti ti-user-check"></i></span><div><b>Solicitante</b><small>Aprova a entrega</small></div></div>
+                                <div class="ac-pnew-field"><span class="ac-pnew-label">Quem pediu o projeto</span><div class="ac-pnew-glpi">{{ requester_html|raw }}</div></div>
+                            </div>
+                            <div class="ac-ppl-row">
+                                <div class="ac-ppl-who"><span class="ac-ppl-av is-viewer"><i class="ti ti-eye"></i></span><div><b>Visualizadores</b><small>Só acompanham</small></div></div>
+                                <div class="ac-pnew-field">
+                                    <span class="ac-pnew-label">Quem acompanha</span>
+                                    <input type="hidden" name="viewer_ids_sent" value="1">
+                                    <div class="ac-pnew-glpi">{{ viewers_html|raw }}</div>
+                                </div>
                             </div>
                         </section>
-
-                        <section class="ac-panel ac-pnew-card">
-                            <h2 class="ac-pnew-title"><i class="ti ti-user-check"></i> Solicitante</h2>
-                            <div class="ac-pnew-field">
-                                <span class="ac-pnew-label">Quem pediu o projeto</span>
-                                <div class="ac-pnew-glpi">{{ requester_html|raw }}</div>
-                            </div>
-                            <div class="ac-pnew-hint">Só uma pessoa. No fim, ela aprova a entrega (nota de 1 a 5) e o gerente encerra o projeto.</div>
-                        </section>
-
-                        <section class="ac-panel ac-pnew-card">
-                            <h2 class="ac-pnew-title"><i class="ti ti-eye"></i> Visualizadores</h2>
-                            <div class="ac-pnew-field">
-                                <span class="ac-pnew-label">Quem acompanha</span>
-                                <input type="hidden" name="viewer_ids_sent" value="1">
-                                <div class="ac-pnew-glpi">{{ viewers_html|raw }}</div>
-                            </div>
-                            <div class="ac-pnew-hint">Só visualizam o projeto no portal e recebem os avisos por e-mail e no sino. Não editam nada.</div>
-                        </section>
-
-                        {% if can_update %}
-                            <div class="ac-pnew-submit">
-                                {% if can_delete %}
-                                    <button type="submit" name="delete" value="1" class="ac-btn ac-btn-danger" formnovalidate
-                                            onclick="return confirm('Mover este projeto para a lixeira?');">
-                                        <i class="ti ti-trash"></i> Excluir
-                                    </button>
-                                {% endif %}
-                                <button type="submit" name="save" value="1" class="ac-btn is-primary"><i class="ti ti-check"></i> Salvar alterações</button>
-                            </div>
-                        {% endif %}
                     </div>
                 </form>
             {% endif %}

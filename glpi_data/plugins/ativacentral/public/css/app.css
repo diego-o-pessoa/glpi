@@ -5245,3 +5245,37 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-tform.is-one .ac-tform-docs .ac-docs-head .ac-actions { display: none; }
 
 .ac-tform .ac-pnew-field[hidden] { display: none !important; }
+
+/* Projeto: aba principal numa tela so (Sobre | Prazos + Pessoas), botoes no topo */
+.ac-pmain-top { display: flex; align-items: stretch; gap: 14px; margin-bottom: 16px; }
+.ac-pmain-top .ac-pclose { flex: 1; min-width: 0; margin-bottom: 0; }
+.ac-pmain-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.ac-pmain-actions .ac-btn-danger { margin-right: 0; }
+.ac-pview-content .ac-pnew-form.ac-pmain { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: stretch; }
+.ac-pmain > .ac-pnew-card { display: flex; flex-direction: column; }
+.ac-pmain > .ac-pnew-card > .ac-pnew-field:last-child { flex: 1; display: flex; flex-direction: column; }
+.ac-pmain > .ac-pnew-card .ac-pnew-editor { flex: 1; display: flex; flex-direction: column; }
+.ac-pmain > .ac-pnew-card .ac-pnew-editor > * { flex: 1; }
+.ac-pmain > .ac-pnew-card .ac-pnew-editor .tox-tinymce { height: 100% !important; min-height: 300px !important; }
+.ac-pmain .ac-pnew-side { gap: 16px; }
+.ac-pmain .ac-ppl { flex: 1; }
+.ac-ppl-row { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 14px; align-items: start; padding-top: 12px; border-top: 1px solid var(--ac-line); }
+.ac-ppl-row:first-of-type { border-top: 0; padding-top: 2px; }
+.ac-ppl-who { display: flex; align-items: center; gap: 10px; padding-top: 20px; }
+.ac-ppl-who b { display: block; font-size: 13.5px; }
+.ac-ppl-who small { display: block; font-size: 11.5px; color: var(--ac-muted); }
+.ac-ppl-av { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 17px; }
+.ac-ppl-av.is-manager { background: #eef1ff; color: #5b74f0; }
+.ac-ppl-av.is-requester { background: #e7f8ef; color: #15803d; }
+.ac-ppl-av.is-viewer { background: #fff4e5; color: #c26b00; }
+.ac-ppl-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 1250px) {
+    .ac-pview-content .ac-pnew-form.ac-pmain { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+    .ac-pmain-top { flex-direction: column; }
+    .ac-pmain-actions { justify-content: flex-end; }
+    .ac-ppl-row { grid-template-columns: 1fr; }
+    .ac-ppl-who { padding-top: 0; }
+    .ac-ppl-two { grid-template-columns: 1fr; }
+}
