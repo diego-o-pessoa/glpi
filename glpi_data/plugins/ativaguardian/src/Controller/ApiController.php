@@ -228,12 +228,20 @@ final class ApiController extends AbstractController
         global $DB;
         $user = mb_substr(trim($user), 0, 255);
         $class = '\\GlpiPlugin\\Ativacentral\\DesktopAlerts';
-        if ($user === '' || !class_exists($class)) {
+        if (!class_exists($class)) {
             return [];
         }
         try {
             $row = $DB->request(['SELECT' => ['computers_id'], 'FROM' => MachineRepository::MACHINES_TABLE, 'WHERE' => ['machine_id' => $machineId], 'LIMIT' => 1])->current();
-            return $class::forMachine((int) ($row['computers_id'] ?? 0), $user);
+            $out = $class::forMachine((int) ($row['computers_id'] ?? 0), $user);
+            // Ultima consulta da maquina, para o diagnostico (front/notify_check.php).
+            global $GLPI_CACHE;
+            try {
+                $GLPI_CACHE?->set('ativaguardian_notif_poll_' . md5($machineId), ['at' => date('Y-m-d H:i:s'), 'user' => $user, 'sent' => count($out)], 86400);
+            } catch (\Throwable $e) {
+                // so diagnostico
+            }
+            return $out;
         } catch (\Throwable $e) {
             \Toolbox::logInFile('ativaguardian', 'Notificacoes: ' . $e->getMessage() . "\n");
             return [];

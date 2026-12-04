@@ -620,7 +620,7 @@ class CertRequests
      *
      * @return array{vpn: list<string>, windows: string, seen_ip: string}
      */
-    private static function machineState(int $computersId): array
+    public static function machineState(int $computersId): array
     {
         global $DB;
         $out = ['vpn' => [], 'windows' => '', 'seen_ip' => ''];

@@ -86,7 +86,8 @@ echo "<div class='mb-3' style='max-width:420px'><label class='form-label' for='o
 echo "<div class='mb-3' style='max-width:420px'><label class='form-label' for='notify_interval'>Intervalo das notificações do GLPI no Windows (segundos)</label>"
     . "<input class='form-control' type='number' min='0' max='600' name='notify_interval' id='notify_interval' value='{$notifyInterval}' required>"
     . "<div class='form-text'>De quanto em quanto tempo cada computador pergunta se há aviso novo (resposta no chamado, aprovação...). "
-    . "Menor = chega mais rápido, mais consultas ao servidor. Padrão 12; 30 ou 60 aliviam o servidor; 0 desliga. Vale para todos sem reinstalar.</div></div>";
+    . "Menor = chega mais rápido, mais consultas ao servidor. Padrão 12; 30 ou 60 aliviam o servidor; 0 desliga. Vale para todos sem reinstalar. "
+    . "<a href='notify_check.php'>Diagnóstico: por que alguém não recebe?</a></div></div>";
 echo "<button type='submit' name='update' class='btn btn-primary'><i class='fas fa-save me-2'></i>Salvar</button>";
 echo '</form></div></article>';
 
