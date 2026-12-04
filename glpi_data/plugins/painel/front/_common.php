@@ -595,7 +595,7 @@ if (!function_exists('painel_user_projects_data')) {
         $rows = [];
         foreach ($DB->request([
             'SELECT' => [
-                'id', 'name', 'code', 'priority', 'entities_id', 'projectstates_id',
+                'id', 'name', 'code', 'priority', 'entities_id', 'projectstates_id', 'projecttypes_id',
                 'users_id', 'groups_id', 'plan_start_date', 'plan_end_date',
                 'percent_done', 'content', 'date_mod',
             ],
@@ -726,6 +726,46 @@ if (!function_exists('painel_user_projects_data')) {
             }
         }
 
+        // Fase atual: primeira principal (na ordem das tarefas) ainda nao concluida;
+        // sem principais, a primeira tarefa em aberto. Area = tipo do projeto ou grupo do gerente.
+        $phaseOf = [];
+        if ($projectIds !== []) {
+            $tasksBy = [];
+            foreach ($DB->request(['SELECT' => ['id', 'name', 'projects_id', 'projecttasks_id'], 'FROM' => 'glpi_projecttasks', 'WHERE' => ['projects_id' => $projectIds, 'is_deleted' => 0, 'is_template' => 0], 'ORDER' => 'id ASC']) as $t) {
+                $tasksBy[(int) $t['projects_id']][(int) $t['id']] = $t;
+            }
+            foreach ($tasksBy as $pid => $list) {
+                if (class_exists(\GlpiPlugin\Ativacentral\TaskOrder::class)) {
+                    $list = \GlpiPlugin\Ativacentral\TaskOrder::sort($list);
+                }
+                $nodes = $progress[$pid]['nodes'] ?? [];
+                $parents = $progress[$pid]['parents'] ?? [];
+                $open = static fn (int $tid): bool => !in_array($nodes[$tid]['kind'] ?? 'todo', ['done', 'cancelled'], true);
+                foreach ($list as $tid => $t) {
+                    if ((int) $t['projecttasks_id'] === 0 && isset($parents[$tid]) && $open($tid)) {
+                        $phaseOf[$pid] = (string) $t['name'];
+                        break;
+                    }
+                }
+                if (!isset($phaseOf[$pid])) {
+                    foreach ($list as $tid => $t) {
+                        if (!isset($parents[$tid]) && $open($tid)) {
+                            $phaseOf[$pid] = (string) $t['name'];
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        $typeNames = [];
+        $typeIds = array_values(array_unique(array_filter(array_map(static fn ($r) => (int) ($r['projecttypes_id'] ?? 0), $rows))));
+        if ($typeIds !== []) {
+            foreach ($DB->request(['SELECT' => ['id', 'name'], 'FROM' => 'glpi_projecttypes', 'WHERE' => ['id' => $typeIds]]) as $r) {
+                $typeNames[(int) $r['id']] = (string) $r['name'];
+            }
+        }
+        $mgrGroups = painel_group_names_map(array_values(array_unique(array_filter(array_map(static fn ($r) => (int) ($r['groups_id'] ?? 0), $rows)))));
+
         $projects = [];
         $activeCount = 0;
         $runningCount = 0;
@@ -783,6 +823,10 @@ if (!function_exists('painel_user_projects_data')) {
                 'tasks_done'     => $stats['done'],
                 'start_date'     => painel_format_date((string) ($row['plan_start_date'] ?? '')),
                 'end_date'       => painel_format_date((string) ($row['plan_end_date'] ?? '')),
+                'code'           => trim((string) ($row['code'] ?? '')),
+                'area'           => $typeNames[(int) ($row['projecttypes_id'] ?? 0)] ?? ($mgrGroups[(int) ($row['groups_id'] ?? 0)] ?? ''),
+                'phase'          => $phaseOf[$id] ?? '',
+                'late'           => $bucket !== 'done' && !empty($row['plan_end_date']) && substr((string) $row['plan_end_date'], 0, 10) < date('Y-m-d'),
                 'team'           => $teams[$id] ?? [],
                 'url'            => painel_project_detail_url($id),
                 'progress_nodes' => $progress[$id]['nodes'] ?? [],

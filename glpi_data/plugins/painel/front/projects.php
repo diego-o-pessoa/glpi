@@ -5,25 +5,57 @@ if (!defined('GLPI_ROOT')) {
 
 require_once __DIR__ . '/_common.php';
 
+// Projetos do Self-Service em lista, como Chamados e Melhorias.
 $ctx = painel_user_context('/plugins/ativacentral/front/projects.php');
 $data = painel_user_projects_data($ctx['uid'], $ctx['my_groups']);
 $projects = $data['projects'];
-$kpis = $data['kpis'];
+$h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
 
-$total_count = count($projects);
-$running_count = count(array_filter($projects, static fn (array $p): bool => $p['bucket'] === 'running'));
-$planning_count = count(array_filter($projects, static fn (array $p): bool => $p['bucket'] === 'planning'));
-$done_count = count(array_filter($projects, static fn (array $p): bool => $p['bucket'] === 'done'));
+$active = array_values(array_filter($projects, static fn (array $p): bool => $p['bucket'] !== 'done'));
+$done = array_values(array_filter($projects, static fn (array $p): bool => $p['bucket'] === 'done'));
+$running = array_values(array_filter($active, static fn (array $p): bool => $p['bucket'] === 'running'));
+$waiting = count($active) - count($running);
+$late = count(array_filter($active, static fn (array $p): bool => !empty($p['late'])));
+$total = count($projects);
+$pct = static fn (int $part, int $all): int => $all > 0 ? (int) round(100 * $part / $all) : 0;
 
-$active_val = (int) ($kpis['active']['value'] ?? 0);
-$active_prog = (int) ($kpis['active']['progress'] ?? 0);
-$running_val = (int) ($kpis['running']['value'] ?? 0);
-$running_prog = (int) ($kpis['running']['progress'] ?? 0);
-$my_tasks_val = (int) ($kpis['my_tasks']['value'] ?? 0);
-$my_tasks_total = (int) ($kpis['my_tasks']['total'] ?? 0);
-$my_tasks_prog = (int) ($kpis['my_tasks']['progress'] ?? 0);
-$done_val = (int) ($kpis['done']['value'] ?? 0);
-$done_prog = (int) ($kpis['done']['progress'] ?? 0);
+$renderList = static function (array $rows, string $emptyTitle, string $emptyText) use ($h): void {
+    if ($rows === []) {
+        ?>
+        <div class="empty-state"><h3><?= $h($emptyTitle) ?></h3><p><?= $h($emptyText) ?></p></div>
+        <?php
+        return;
+    }
+    ?>
+    <div class="tickets-list">
+        <div class="ticket-header">
+            <div class="t-id">ID</div>
+            <div class="t-title">Título</div>
+            <div class="t-area">Área</div>
+            <div class="t-phase">Fase atual</div>
+            <div class="t-prog">Progresso</div>
+            <div class="t-date">Prazo</div>
+            <div class="t-status">Status</div>
+        </div>
+        <?php foreach ($rows as $p):
+            $code = $p['code'] !== '' ? $p['code'] : 'P-' . str_pad((string) $p['id'], 2, '0', STR_PAD_LEFT);
+            $tone = $p['bucket'] === 'done' ? 'st-green' : ($p['bucket'] === 'planning' ? 'st-gray' : (preg_match('/aguard/iu', $p['state']) ? 'st-orange' : 'st-blue'));
+            $phase = $p['phase'] !== '' ? $p['phase'] : ($p['bucket'] === 'done' ? 'Concluído' : '—');
+        ?>
+            <a href="<?= $h($p['url']) ?>" class="ticket-card" data-search="<?= $h(mb_strtolower($code . ' ' . $p['id'] . ' ' . $p['name'] . ' ' . $p['area'] . ' ' . $p['phase'])) ?>">
+                <div class="t-id"><?= $h($code) ?></div>
+                <div class="t-title"><?= $h($p['name']) ?><?php if (!empty($p['is_viewer'])): ?> <span class="viewer-tag"><i class="fa-regular fa-eye"></i> Visualizador</span><?php endif; ?></div>
+                <div class="t-area"><?= $h($p['area'] !== '' ? $p['area'] : '—') ?></div>
+                <div class="t-phase" title="<?= $h($phase) ?>"><?= $h($phase) ?></div>
+                <div class="t-prog"><span class="bar"><i style="width: <?= (int) $p['percent'] ?>%"<?= (int) $p['percent'] >= 100 ? ' class="is-done"' : '' ?>></i></span><b><?= (int) $p['percent'] ?>%</b></div>
+                <div class="t-date<?= !empty($p['late']) ? ' is-late' : '' ?>"<?= !empty($p['late']) ? ' title="Prazo vencido"' : '' ?>><?= $h($p['end_date'] !== '' ? $p['end_date'] : '—') ?></div>
+                <div class="t-status <?= $tone ?>"><span class="status-badge"><?= $h($p['state']) ?></span></div>
+            </a>
+        <?php endforeach; ?>
+        <div class="no-match" hidden>Nenhum projeto encontrado para essa busca.</div>
+    </div>
+    <?php
+};
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -34,118 +66,51 @@ $done_prog = (int) ($kpis['done']['progress'] ?? 0);
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
-        body { background-color: #F7F8FA; color: #333; }
-        a { text-decoration: none; color: inherit; }
-
-        .topbar { display: flex; justify-content: space-between; align-items: center; background-color: #FFFFFF; padding: 0 40px; height: 70px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); }
-        .topbar-left { display: flex; align-items: center; }
-        .logo { display: flex; align-items: center; font-weight: 800; font-size: 20px; color: #0b457e; margin-right: 40px; }
-
-        .nav-links { display: flex; gap: 30px; }
-        .nav-links a { display: flex; align-items: center; padding: 24px 0; color: #555; font-weight: 600; font-size: 14px; border-bottom: 2px solid transparent; transition: color 0.2s; }
-        .nav-links a:hover { color: #0b457e; }
-        .nav-links a.active { color: #1A1F36; border-bottom: 2px solid #1A1F36; }
-        .nav-links a i { margin-right: 8px; }
-
-        .topbar-right { display: flex; align-items: center; }
-        .btn-new-ticket { background-color: #0b457e; color: #FFF; padding: 10px 20px; border-radius: 8px; font-weight: 600; font-size: 14px; transition: background 0.2s; margin-right: 20px; }
-        .btn-new-ticket:hover { background-color: #08335e; }
-
-        .user-profile { display: flex; align-items: center; position: relative; cursor: pointer; }
-        .avatar { width: 36px; height: 36px; border-radius: 50%; background-color: #E2E4E8; display: flex; align-items: center; justify-content: center; color: #666; margin-right: 12px; font-size: 14px; background-size: cover; background-position: center; overflow: hidden; }
-        .user-name { font-size: 14px; color: #333; }
-
-        .dropdown-menu { display: none; position: absolute; top: 45px; right: 0; background-color: #fff; box-shadow: 0 4px 15px rgba(0,0,0,0.08); border-radius: 8px; padding: 10px 0; min-width: 220px; z-index: 100; border: 1px solid #EEE; }
-        .dropdown-menu::before { content: ''; position: absolute; top: -20px; left: 0; width: 100%; height: 20px; }
-        .user-profile:hover .dropdown-menu { display: block; }
-        .dropdown-menu a { display: block; padding: 12px 20px; font-size: 14px; color: #444; font-weight: 500; }
-        .dropdown-menu a:hover { background-color: #F7F8FA; color: #0b457e; }
-        .dropdown-menu i { margin-right: 12px; width: 16px; text-align: center; color: #888; }
-
-        .container { max-width: 1300px; margin: 36px auto; padding: 0 30px; }
-        .header-action { margin-bottom: 24px; }
-        .header-action h1 { font-size: 28px; font-weight: 800; color: #1A1F36; letter-spacing: -0.5px; }
-        .header-subtitle { margin-top: 6px; color: #7a85a3; font-size: 14px; }
-
+        <?php include __DIR__ . '/_base_style.php'; ?>
+        .container { max-width: 1300px; }
         <?= painel_kpi_styles() ?>
-
-        .proj-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin-bottom: 18px; }
-        .proj-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-        .proj-pill { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: #7a85a3; cursor: pointer; font-size: 13px; font-weight: 600; transition: all 0.2s; }
-        .proj-pill:hover { background: rgba(74, 108, 247, 0.08); color: #1a2340; }
-        .proj-pill.is-active { border-color: #e9ecf4; background: #ffffff; color: #1a2340; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05); }
-        .proj-pill span { color: #7a85a3; font-weight: 500; }
-
-        .proj-search { position: relative; }
-        .proj-search i { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: #7a85a3; font-size: 14px; pointer-events: none; }
-        .proj-search input { width: 250px; height: 40px; padding: 0 14px 0 38px; border: 1px solid #e9ecf4; border-radius: 12px; background: #ffffff; color: #1a2340; font-size: 13.5px; outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
-        .proj-search input:focus { border-color: rgba(74, 108, 247, 0.55); box-shadow: 0 0 0 4px rgba(74, 108, 247, 0.12); }
-
-        .proj-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-        .proj-card { position: relative; display: flex; flex-direction: column; min-height: 210px; padding: 22px 24px 20px; border: 1px solid #e9ecf4; border-radius: 16px; background: #ffffff; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 30px -20px rgba(16, 24, 40, 0.22); transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s, border-color 0.22s; }
-        .proj-card:hover { border-color: rgba(74, 108, 247, 0.4); box-shadow: 0 2px 4px rgba(16, 24, 40, 0.05), 0 24px 42px -24px rgba(74, 108, 247, 0.55); transform: translateY(-3px); }
-        .proj-card.is-hidden { display: none; }
-
-        .proj-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-        .proj-tag { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; line-height: 1.2; background: #eef1f8; color: #1a2340; }
-        .proj-tag.is-rose { background: rgba(239, 77, 90, 0.12); color: #b93342; }
-        .proj-tag.is-red { background: rgba(239, 77, 90, 0.16); color: #b91c1c; }
-        .proj-tag.is-orange { background: rgba(245, 159, 50, 0.16); color: #a15c07; }
-        .proj-tag.is-blue { background: rgba(74, 108, 247, 0.13); color: #2f4bc7; }
-        .proj-tag.is-green { background: rgba(47, 182, 124, 0.14); color: #167a4d; }
-        .proj-tag.is-muted { background: #eef1f8; color: #7a85a3; }
-
-        .proj-title { margin-top: 14px; color: #1a2340; font-size: 19px; font-weight: 800; letter-spacing: -0.015em; line-height: 1.25; }
-        .proj-desc { flex: 1 1 auto; margin-top: 7px; color: #7a85a3; font-size: 13px; line-height: 1.5; }
-
-        .proj-progress { margin-top: 16px; }
-        .proj-progress-label { color: #7a85a3; font-size: 12.5px; font-weight: 600; }
-        .proj-progress-label b { color: #1a2340; font-weight: 700; }
-        .proj-bar { height: 6px; margin-top: 8px; border-radius: 999px; background: #eef1f8; overflow: hidden; }
-        .proj-bar > span { display: block; height: 100%; border-radius: inherit; background: #4a6cf7; }
-        .proj-card.is-done .proj-bar > span { background: #2fb67c; }
-
-        .proj-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding-top: 14px; border-top: 1px solid #e9ecf4; }
-        .proj-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-        .proj-date { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid #e9ecf4; border-radius: 9px; background: #f8f9fc; color: #1a2340; font-size: 12px; font-weight: 600; }
-        .proj-date i { color: #7a85a3; font-size: 13px; }
-
-        .proj-avatars { display: flex; align-items: center; gap: 5px; }
-        .proj-avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; background: rgba(74, 108, 247, 0.14); color: #4a6cf7; font-size: 11px; font-weight: 800; }
-        .proj-avatar.tone-1 { background: rgba(47, 182, 124, 0.14); color: #2fb67c; }
-        .proj-avatar.tone-2 { background: rgba(245, 159, 50, 0.14); color: #f59f32; }
-        .proj-avatar.tone-3 { background: rgba(139, 108, 246, 0.14); color: #8b6cf6; }
-        .proj-avatar.is-more { background: #eef1f8; color: #7a85a3; position: relative; cursor: default; }
-        /* Equipe: grupo com nome inteiro, pessoa abre o nome no hover, "+N" com balao */
-        /* Equipe: a bolinha cresce para o lado com o nome e empurra as outras; "+N" com balao */
-        .proj-foot, .proj-meta, .proj-avatars { flex-wrap: nowrap; }
-        .proj-meta { min-width: 0; }
-        .proj-foot .proj-date, .proj-foot .proj-cta { flex-shrink: 0; white-space: nowrap; }
-        .proj-foot .proj-cta { transition: opacity 0.2s; }
-        .proj-foot:has(.proj-avatar.is-person:hover) .proj-cta { opacity: 0; }
-        .proj-avatar.is-person { display: inline-flex; align-items: center; width: auto; min-width: 28px; white-space: nowrap; }
-        .proj-avatar .av-short { min-width: 28px; text-align: center; }
-        .proj-avatar .av-full { max-width: 0; overflow: hidden; opacity: 0; transition: max-width 0.3s, opacity 0.2s, padding 0.3s; }
-        .proj-avatar.is-person:hover .av-short { display: none; }
-        .proj-avatar.is-person:hover .av-full { max-width: 160px; text-overflow: ellipsis; padding: 0 12px; opacity: 1; }
-        .proj-avatar .av-pop { position: absolute; bottom: calc(100% + 8px); left: 50%; z-index: 30; display: flex; flex-direction: column; gap: 6px; min-width: 180px; padding: 10px 12px; border: 1px solid #e9ecf4; border-radius: 12px; background: #fff; box-shadow: 0 16px 34px -14px rgba(16, 24, 40, 0.35); color: #1a2340; font-size: 12.5px; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transform: translate(-50%, 4px); transition: opacity 0.18s, transform 0.18s; }
-        .proj-avatar .av-pop::after { content: ''; position: absolute; top: 100%; left: 50%; border: 6px solid transparent; border-top-color: #fff; transform: translateX(-50%); }
-        .proj-avatar.is-more:hover .av-pop { opacity: 1; transform: translate(-50%, 0); }
-        .av-pop-row { display: flex; align-items: center; gap: 8px; }
-        .av-pop-ini { display: grid; place-items: center; flex: 0 0 24px; width: 24px; height: 24px; border-radius: 50%; background: rgba(74, 108, 247, 0.14); color: #3c5ce8; font-size: 10px; font-weight: 800; }
-
-        .proj-cta { display: inline-flex; align-items: center; gap: 6px; color: #4a6cf7; font-size: 13px; font-weight: 700; }
-        .proj-cta i { transition: transform 0.25s; }
-        .proj-card:hover .proj-cta i { transform: translateX(4px); }
-
-        .empty-panel { background: #ffffff; border: 1px solid #e9ecf4; border-radius: 16px; padding: 60px 24px; text-align: center; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04); }
-        .empty-panel h3 { font-size: 19px; font-weight: 700; color: #1A1F36; margin-bottom: 10px; }
-        .empty-panel p { font-size: 14px; color: #7a85a3; line-height: 1.6; }
-
-        @media (max-width: 900px) {
-            .proj-grid { grid-template-columns: minmax(0, 1fr); }
-            .proj-search, .proj-search input { width: 100%; }
+        .list-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+        .tabs { display: flex; gap: 6px; }
+        .tab { padding: 11px 20px; font-size: 13px; font-weight: 700; color: #7a85a3; cursor: pointer; border-radius: 10px; transition: all 0.2s; }
+        .tab:hover { color: #1a2340; background: rgba(74, 108, 247, 0.06); }
+        .tab.active { background-color: #FFFFFF; color: #1a2340; box-shadow: 0 2px 10px rgba(0,0,0,0.04); border: 1px solid #e9ecf4; }
+        .search { margin-left: auto; position: relative; width: 300px; max-width: 100%; }
+        .search i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #98A2B3; font-size: 13px; }
+        .search input { width: 100%; height: 40px; border: 1px solid #e3e7f1; border-radius: 10px; padding: 0 14px 0 36px; font-size: 13.5px; background: #fff; color: #1a2340; outline: none; }
+        .search input:focus { border-color: #8b9cf7; box-shadow: 0 0 0 3px rgba(74, 108, 247, 0.12); }
+        .tab-content { display: none; background-color: #FFFFFF; border-radius: 16px; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 30px -20px rgba(16, 24, 40, 0.22); padding: 24px 28px; min-height: 260px; border: 1px solid #e9ecf4; }
+        .tab-content.active { display: block; }
+        .empty-state { text-align: center; padding: 50px 0; }
+        .empty-state h3 { font-size: 19px; font-weight: 700; color: #1A1F36; margin-bottom: 10px; }
+        .empty-state p { font-size: 14.5px; color: #666; line-height: 1.6; }
+        .ticket-header { display: flex; padding: 12px 16px; border-bottom: 2px solid #F4F5F7; text-transform: uppercase; letter-spacing: 0.5px; gap: 12px; }
+        .ticket-header > div { font-size: 12px; font-weight: 700; color: #6B7280; }
+        .ticket-card { display: flex; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid #F4F5F7; transition: all 0.2s; }
+        .ticket-card:hover { background-color: #FAFBFC; transform: translateX(2px); }
+        .ticket-card[hidden] { display: none; }
+        .t-id { width: 80px; font-weight: 700; color: #3949ab; font-size: 14px; }
+        .t-title { flex: 1; min-width: 0; font-weight: 700; color: #1a2340; font-size: 14.5px; }
+        .t-area { width: 120px; color: #555; font-size: 13.5px; }
+        .t-phase { width: 200px; color: #555; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .t-prog { width: 170px; display: flex; align-items: center; gap: 10px; }
+        .t-prog .bar { flex: 1; height: 6px; border-radius: 999px; background: #E9ECF4; overflow: hidden; }
+        .t-prog .bar i { display: block; height: 100%; border-radius: 999px; background: #1f3b73; }
+        .t-prog .bar i.is-done { background: #059669; }
+        .t-prog b { width: 38px; text-align: right; font-size: 12.5px; font-weight: 600; color: #475467; }
+        .t-date { width: 100px; color: #555; font-size: 13.5px; }
+        .t-date.is-late { color: #B91C1C; font-weight: 700; }
+        .t-status { width: 140px; text-align: right; }
+        .status-badge { display: inline-block; padding: 6px 12px; border-radius: 20px; font-weight: 700; font-size: 11px; background: #F3F4F6; color: #4B5563; }
+        .st-blue .status-badge { background: #E0E7FF; color: #1f3b73; }
+        .st-orange .status-badge { background: #FEF3C7; color: #B45309; }
+        .st-green .status-badge { background: #D1FAE5; color: #047857; }
+        .viewer-tag { display:inline-flex; align-items:center; gap:4px; margin-left:8px; padding:2px 8px; border-radius:999px; background:#EEF2FF; color:#4338CA; font-size:11px; font-weight:700; vertical-align:middle; }
+        .list-foot { margin-top: 12px; font-size: 12px; color: #98A2B3; }
+        .no-match { padding: 24px; text-align: center; color: #98A2B3; font-size: 13.5px; }
+        .no-match[hidden] { display: none; }
+        @media (max-width: 1000px) {
+            .t-area, .t-phase { display: none; }
+            .search { width: 100%; }
         }
     </style>
 </head>
@@ -155,182 +120,86 @@ $done_prog = (int) ($kpis['done']['progress'] ?? 0);
     <div class="container">
         <div class="header-action">
             <h1>Projetos</h1>
-            <p class="header-subtitle">Acompanhe os projetos em que você participa e suas entregas.</p>
+            <p class="header-subtitle">Acompanhe os projetos em que você participa: fases, prazos e progresso.</p>
         </div>
 
         <div class="ac-kpi-grid">
-            <button type="button" class="ac-kpi-card is-blue" data-filter-jump="all">
-                <div class="ac-kpi-top">
-                    <span class="ac-kpi-label">Seus projetos</span>
-                    <span class="ac-kpi-tile"><i class="fa-solid fa-diagram-project"></i></span>
-                </div>
-                <div class="ac-kpi-value"><?= $total_count ?></div>
-                <div class="ac-kpi-note"><?= $active_val ?> <?= $active_val === 1 ? 'ativo no momento' : 'ativos no momento' ?></div>
-                <div class="ac-kpi-bar"><span style="width: <?= $active_prog ?>%"></span></div>
+            <button type="button" class="ac-kpi-card is-blue" data-jump-tab="ativos">
+                <div class="ac-kpi-top"><span class="ac-kpi-label">Meus projetos ativos</span><span class="ac-kpi-tile"><i class="fa-solid fa-diagram-project"></i></span></div>
+                <div class="ac-kpi-value"><?= count($active) ?></div>
+                <div class="ac-kpi-note"><?= count($active) > 0 ? 'em que você participa' : 'nenhum projeto ativo' ?></div>
+                <div class="ac-kpi-bar"><span style="width: <?= $pct(count($active), $total) ?>%"></span></div>
             </button>
-
-            <button type="button" class="ac-kpi-card is-orange" data-filter-jump="running">
-                <div class="ac-kpi-top">
-                    <span class="ac-kpi-label">Em execução</span>
-                    <span class="ac-kpi-tile"><i class="fa-solid fa-play"></i></span>
-                </div>
-                <div class="ac-kpi-value"><?= $running_val ?></div>
-                <div class="ac-kpi-note"><?= $running_val > 0 ? 'em andamento agora' : 'nenhum em andamento' ?></div>
-                <div class="ac-kpi-bar"><span style="width: <?= $running_prog ?>%"></span></div>
+            <button type="button" class="ac-kpi-card is-violet" data-jump-tab="ativos">
+                <div class="ac-kpi-top"><span class="ac-kpi-label">Em andamento</span><span class="ac-kpi-tile"><i class="fa-solid fa-play"></i></span></div>
+                <div class="ac-kpi-value"><?= count($running) ?></div>
+                <div class="ac-kpi-note"><?= $late > 0 ? $late . ($late === 1 ? ' com prazo vencido' : ' com prazo vencido') : (count($running) > 0 ? 'no prazo' : 'nenhum em andamento') ?></div>
+                <div class="ac-kpi-bar"><span style="width: <?= $pct(count($running), count($active)) ?>%"></span></div>
             </button>
-
-            <button type="button" class="ac-kpi-card is-violet" data-filter-jump="all">
-                <div class="ac-kpi-top">
-                    <span class="ac-kpi-label">Minhas tarefas</span>
-                    <span class="ac-kpi-tile"><i class="fa-solid fa-list-check"></i></span>
-                </div>
-                <div class="ac-kpi-value"><?= $my_tasks_val ?></div>
-                <div class="ac-kpi-note"><?= $my_tasks_total > 0 ? 'de ' . $my_tasks_total . ' atribuídas a você' : 'nenhuma tarefa pendente' ?></div>
-                <div class="ac-kpi-bar"><span style="width: <?= $my_tasks_prog ?>%"></span></div>
+            <button type="button" class="ac-kpi-card is-orange" data-jump-tab="ativos">
+                <div class="ac-kpi-top"><span class="ac-kpi-label">Aguardando</span><span class="ac-kpi-tile"><i class="fa-regular fa-hourglass-half"></i></span></div>
+                <div class="ac-kpi-value"><?= $waiting ?></div>
+                <div class="ac-kpi-note"><?= $waiting > 0 ? 'ainda não iniciados' : 'nenhum aguardando' ?></div>
+                <div class="ac-kpi-bar"><span style="width: <?= $pct($waiting, count($active)) ?>%"></span></div>
             </button>
-
-            <button type="button" class="ac-kpi-card is-green" data-filter-jump="done">
-                <div class="ac-kpi-top">
-                    <span class="ac-kpi-label">Concluídos</span>
-                    <span class="ac-kpi-tile"><i class="fa-regular fa-circle-check"></i></span>
-                </div>
-                <div class="ac-kpi-value"><?= $done_val ?></div>
-                <div class="ac-kpi-note"><?= $done_val > 0 ? 'entregas finalizadas' : 'nenhum finalizado ainda' ?></div>
-                <div class="ac-kpi-bar"><span style="width: <?= $done_prog ?>%"></span></div>
+            <button type="button" class="ac-kpi-card is-green" data-jump-tab="concluidos">
+                <div class="ac-kpi-top"><span class="ac-kpi-label">Concluídos</span><span class="ac-kpi-tile"><i class="fa-regular fa-circle-check"></i></span></div>
+                <div class="ac-kpi-value"><?= count($done) ?></div>
+                <div class="ac-kpi-note"><?= $total > 0 ? 'de ' . $total . ($total === 1 ? ' projeto seu' : ' projetos seus') : 'nenhum projeto ainda' ?></div>
+                <div class="ac-kpi-bar"><span style="width: <?= $pct(count($done), $total) ?>%"></span></div>
             </button>
         </div>
 
-        <div class="proj-toolbar">
-            <div class="proj-pills">
-                <button type="button" class="proj-pill is-active" data-filter="all">Todos <span>(<?= $total_count ?>)</span></button>
-                <button type="button" class="proj-pill" data-filter="running">Em execução <span>(<?= $running_count ?>)</span></button>
-                <button type="button" class="proj-pill" data-filter="planning">Planejamento <span>(<?= $planning_count ?>)</span></button>
-                <button type="button" class="proj-pill" data-filter="done">Concluídos <span>(<?= $done_count ?>)</span></button>
+        <div id="proj-box">
+            <div class="list-bar">
+                <div class="tabs">
+                    <div class="tab active" data-target="ativos">ATIVOS (<?= count($active) ?>)</div>
+                    <div class="tab" data-target="concluidos">CONCLUÍDOS (<?= count($done) ?>)</div>
+                </div>
+                <label class="search">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="search" id="proj-search" placeholder="Buscar por nome ou código" autocomplete="off">
+                </label>
             </div>
-            <label class="proj-search">
-                <i class="fa-solid fa-magnifying-glass"></i>
-                <input type="search" id="proj-search-input" placeholder="Filtrar projetos..." aria-label="Filtrar projetos">
-            </label>
+            <div class="tab-content active" id="tab-ativos">
+                <?php $renderList($active, 'Nenhum projeto ativo', 'Quando você fizer parte da equipe ou tiver uma tarefa em algum projeto, ele aparece aqui.'); ?>
+                <?php if ($active !== []): ?><div class="list-foot">Clique no projeto para abrir.</div><?php endif; ?>
+            </div>
+            <div class="tab-content" id="tab-concluidos">
+                <?php $renderList($done, 'Nenhum projeto concluído', 'Os projetos encerrados aparecem aqui.'); ?>
+            </div>
         </div>
-
-        <?php if ($total_count === 0): ?>
-            <div class="empty-panel">
-                <img src="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/logo.php" alt="Ativa Locação" style="max-width: 210px; height: auto; opacity: 0.85; margin-bottom: 18px;">
-                <h3>Nenhum projeto vinculado</h3>
-                <p>Quando você fizer parte da equipe ou tiver uma tarefa atribuída em algum projeto, ele aparecerá aqui.</p>
-            </div>
-        <?php else: ?>
-            <div class="proj-grid" id="proj-grid">
-                <?php foreach ($projects as $p):
-                    $is_done = $p['bucket'] === 'done';
-                    $state_class = $is_done ? 'is-green' : ($p['bucket'] === 'planning' ? 'is-blue' : 'is-orange');
-                    $task_label = $p['tasks_done'] . ' de ' . $p['tasks_total'] . ' ' . ($p['tasks_total'] === 1 ? 'tarefa' : 'tarefas');
-                    $date_text = 'Sem prazo definido';
-                    if ($p['start_date'] !== '' && $p['end_date'] !== '') {
-                        $date_text = $p['start_date'] . ' → ' . $p['end_date'];
-                    } elseif ($p['start_date'] !== '') {
-                        $date_text = $p['start_date'];
-                    } elseif ($p['end_date'] !== '') {
-                        $date_text = 'Até ' . $p['end_date'];
-                    }
-                    $search_blob = mb_strtolower($p['name'] . ' ' . $p['desc'] . ' ' . $p['state']);
-                ?>
-                <a href="<?= htmlspecialchars($p['url']) ?>"
-                   class="proj-card <?= $is_done ? 'is-done' : '' ?>"
-                   data-bucket="<?= htmlspecialchars($p['bucket']) ?>"
-                   data-search="<?= htmlspecialchars($search_blob) ?>">
-                    <div class="proj-tags">
-                        <span class="proj-tag <?= htmlspecialchars($p['priority_tone']) ?>"><?= htmlspecialchars($p['priority_label']) ?></span>
-                        <span class="proj-tag <?= $state_class ?>"
-                              <?= $p['state_color'] !== '' ? 'style="border-left: 3px solid ' . htmlspecialchars($p['state_color']) . ';"' : '' ?>>
-                            <?= htmlspecialchars($p['state']) ?>
-                        </span>
-                    </div>
-
-                    <div class="proj-title"><?= htmlspecialchars($p['name']) ?></div>
-                    <div class="proj-desc"><?= htmlspecialchars($p['desc'] !== '' ? $p['desc'] : 'Sem descrição cadastrada para este projeto.') ?></div>
-
-                    <div class="proj-progress">
-                        <div class="proj-progress-label">
-                            <b><?= (int) $p['percent'] ?>% concluído</b> (<?= htmlspecialchars($task_label) ?>)
-                        </div>
-                        <div class="proj-bar"><span style="width: <?= (int) $p['percent'] ?>%"></span></div>
-                    </div>
-
-                    <div class="proj-foot">
-                        <div class="proj-meta">
-                            <span class="proj-date"><i class="fa-regular fa-calendar"></i> <?= htmlspecialchars($date_text) ?></span>
-                            <?php if (!empty($p['team'])): ?>
-                                <div class="proj-avatars">
-                                    <?php foreach (array_slice($p['team'], 0, 4) as $idx => $member): ?>
-<span class="proj-avatar is-person tone-<?= $idx % 4 ?>">
-                                            <span class="av-short"><?= htmlspecialchars(painel_initials($member['name'])) ?></span>
-                                            <span class="av-full"><?= htmlspecialchars($member['name']) ?></span>
-                                        </span>
-                                    <?php endforeach; ?>
-                                    <?php if (count($p['team']) > 4): ?>
-                                        <span class="proj-avatar is-more">+<?= count($p['team']) - 4 ?>
-                                            <span class="av-pop">
-                                                <?php foreach (array_slice($p['team'], 4) as $member): ?>
-                                                    <span class="av-pop-row">
-                                                        <span class="av-pop-ini"><?= ($member['kind'] ?? 'user') === 'group' ? 'G' : htmlspecialchars(painel_initials($member['name'])) ?></span>
-                                                        <?= htmlspecialchars($member['name']) ?>
-                                                    </span>
-                                                <?php endforeach; ?>
-                                            </span>
-                                        </span>
-                                    <?php endif; ?>
-                                </div>
-                            <?php endif; ?>
-                        </div>
-                        <span class="proj-cta">Abrir projeto <i class="fa-solid fa-arrow-right"></i></span>
-                    </div>
-                </a>
-                <?php endforeach; ?>
-            </div>
-
-            <div class="empty-panel" id="proj-nomatch" style="display: none;">
-                <h3>Nenhum projeto encontrado</h3>
-                <p>Tente limpar a busca ou escolher outro filtro acima.</p>
-            </div>
-        <?php endif; ?>
     </div>
 
     <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const pills = document.querySelectorAll('.proj-pill');
-        const cards = document.querySelectorAll('#proj-grid .proj-card');
-        const search = document.getElementById('proj-search-input');
-        const grid = document.getElementById('proj-grid');
-        const nomatch = document.getElementById('proj-nomatch');
-        let currentFilter = 'all';
-
-        function applyFilters() {
-            if (!grid) return;
-            const term = (search ? search.value : '').trim().toLowerCase();
-            let shown = 0;
-            cards.forEach(card => {
-                const byBucket = currentFilter === 'all' || card.getAttribute('data-bucket') === currentFilter;
-                const byTerm = term === '' || (card.getAttribute('data-search') || '').indexOf(term) !== -1;
-                const visible = byBucket && byTerm;
-                card.classList.toggle('is-hidden', !visible);
-                if (visible) shown++;
+    document.addEventListener('DOMContentLoaded', function () {
+        var tabs = document.querySelectorAll('.tab');
+        var contents = document.querySelectorAll('.tab-content');
+        var search = document.getElementById('proj-search');
+        function activate(target) {
+            tabs.forEach(function (t) { t.classList.toggle('active', t.getAttribute('data-target') === target); });
+            contents.forEach(function (c) { c.classList.toggle('active', c.id === 'tab-' + target); });
+        }
+        tabs.forEach(function (t) { t.addEventListener('click', function () { activate(t.getAttribute('data-target')); }); });
+        document.querySelectorAll('[data-jump-tab]').forEach(function (card) {
+            card.addEventListener('click', function () {
+                activate(card.getAttribute('data-jump-tab'));
+                document.getElementById('proj-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
             });
-            grid.style.display = shown === 0 ? 'none' : '';
-            if (nomatch) nomatch.style.display = shown === 0 ? '' : 'none';
-        }
-
-        function setFilter(next) {
-            currentFilter = next;
-            pills.forEach(p => p.classList.toggle('is-active', p.getAttribute('data-filter') === next));
-            applyFilters();
-        }
-
-        pills.forEach(p => p.addEventListener('click', () => setFilter(p.getAttribute('data-filter'))));
-        document.querySelectorAll('[data-filter-jump]').forEach(btn => {
-            btn.addEventListener('click', () => setFilter(btn.getAttribute('data-filter-jump')));
         });
-        if (search) search.addEventListener('input', applyFilters);
+        search.addEventListener('input', function () {
+            var q = search.value.trim().toLowerCase();
+            document.querySelectorAll('.tickets-list').forEach(function (list) {
+                var shown = 0;
+                list.querySelectorAll('.ticket-card').forEach(function (card) {
+                    var ok = q === '' || card.getAttribute('data-search').indexOf(q) !== -1;
+                    card.hidden = !ok;
+                    shown += ok ? 1 : 0;
+                });
+                var none = list.querySelector('.no-match');
+                if (none) { none.hidden = shown > 0; }
+            });
+        });
     });
     </script>
 </body>
