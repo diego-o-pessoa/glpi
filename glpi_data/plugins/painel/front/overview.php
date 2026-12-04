@@ -112,8 +112,11 @@ $imp = ['total' => 0, 'pending' => 0, 'approved' => 0];
 if ($central && $DB->tableExists('glpi_plugin_ativacentral_ticketkinds') && $DB->tableExists(Improvements::TABLE)) {
     $q = $base;
     $q['INNER JOIN']['glpi_plugin_ativacentral_ticketkinds AS k'] = ['ON' => ['k' => 'tickets_id', 't' => 'id']];
-    $q['LEFT JOIN'] = [Improvements::TABLE . ' AS i' => ['ON' => ['i' => 'tickets_id', 't' => 'id']]];
+    // Mesmo criterio da aba Melhorias: so as com cadastro e numero proprio.
+    $q['INNER JOIN'][Improvements::TABLE . ' AS i'] = ['ON' => ['i' => 'tickets_id', 't' => 'id']];
     $q['WHERE']['k.kind'] = 'improvement';
+    $q['WHERE']['i.status'] = ['pending', 'approved'];
+    $q['WHERE']['i.number'] = ['>', 0];
     foreach ($DB->request(['SELECT' => ['t.id', 'i.status'], 'DISTINCT' => true] + $q) as $r) {
         $imp['total']++;
         $st = (string) ($r['status'] ?? '');

@@ -43,12 +43,20 @@ if (class_exists(Improvements::class) && $DB->tableExists('glpi_plugin_ativacent
             'glpi_tickets_users AS tu' => ['ON' => ['tu' => 'tickets_id', 't' => 'id']],
             'glpi_plugin_ativacentral_ticketkinds AS k' => ['ON' => ['k' => 'tickets_id', 't' => 'id']],
         ],
-        'WHERE'      => ['tu.users_id' => $uid, 'tu.type' => [1, 3], 'k.kind' => 'improvement', 't.is_deleted' => 0],
+        'WHERE'      => ['tu.users_id' => $uid, 'tu.type' => [1, 3], 't.is_deleted' => 0],
         'ORDER'      => 't.date DESC',
     ];
-    if ($hasTable) {
+    // Mesmo criterio da lista do Super-Admin: so melhorias com cadastro (numero
+    // proprio) e status Aguardando/Aprovada/Recusada. Chamado marcado como
+    // Melhoria sem cadastro (ex.: teste antigo) nao aparece.
+    if (!$hasTable) {
+        $q['WHERE'][] = ['k.kind' => '__none__'];
+    } else {
         $q['SELECT'] = array_merge($q['SELECT'], ['i.number', 'i.status AS imp_status', 'i.tool']);
-        $q['LEFT JOIN'] = [Improvements::TABLE . ' AS i' => ['ON' => ['i' => 'tickets_id', 't' => 'id']]];
+        $q['INNER JOIN'][Improvements::TABLE . ' AS i'] = ['ON' => ['i' => 'tickets_id', 't' => 'id']];
+        $q['WHERE'][] = ['OR' => ['k.kind' => 'improvement', 'i.status' => 'refused']];
+        $q['WHERE']['i.status'] = ['pending', 'approved', 'refused'];
+        $q['WHERE']['i.number'] = ['>', 0];
     }
     $seen = [];
     foreach ($DB->request($q) as $r) {
@@ -75,7 +83,7 @@ if (class_exists(Improvements::class) && $DB->tableExists('glpi_plugin_ativacent
         }
         $row = [
             'id'     => $id,
-            'number' => (int) ($r['number'] ?? 0) ?: $id,
+            'number' => (int) ($r['number'] ?? 0),
             'name'   => (string) $r['name'],
             'tool'   => (string) ($r['tool'] ?? ''),
             'stage'  => $stageLabel,
