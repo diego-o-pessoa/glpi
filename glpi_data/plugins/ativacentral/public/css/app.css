@@ -5183,8 +5183,6 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-tform.is-one .ac-tform-docs { grid-area: docs; min-height: 0; margin: 0; overflow: auto; padding: 16px 18px; border: 1px solid var(--ac-line); border-radius: var(--ac-radius); background: var(--ac-surface); box-shadow: var(--ac-shadow); }
 .ac-tform.is-one .ac-tone-right { grid-area: right; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
 .ac-tform.is-one .ac-pnew-title { margin: 0; font-size: 15px; }
-.ac-tform.is-one #ac-type-field { display: none !important; }
-.ac-tform.is-one .ac-tform-row { grid-template-columns: 1fr; }
 /* Descricao ocupa o resto da altura e rola por dentro */
 .ac-tform.is-one .ac-pnew-form > .ac-pnew-card > .ac-pnew-field:last-child { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ac-tform.is-one .ac-pnew-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -5245,3 +5243,5 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-tform.is-one .ac-tform-docs .ac-docs-head .ac-pnew-hint { display: none; }
 .ac-tnotes-add textarea { font-family: inherit; font-size: 13px; }
 .ac-tform.is-one .ac-tform-docs .ac-docs-head .ac-actions { display: none; }
+
+.ac-tform .ac-pnew-field[hidden] { display: none !important; }
