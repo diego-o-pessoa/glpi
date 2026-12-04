@@ -135,9 +135,12 @@ final class TaskApproval
             'id'               => (int) $task->getID(),
             'projectstates_id' => $running,
             'percent_done'     => 0,
-            // Reprovada: a data de fim volta a ficar em branco.
-            'real_end_date'    => 'NULL',
         ]);
+        // Reprovada: a data de fim volta a ficar em branco. Direto no banco: o
+        // GLPI calcula a duracao com new DateTime('NULL') e quebra.
+        global $DB;
+        $DB->update('glpi_projecttasks', ['real_end_date' => null, 'effective_duration' => 0], ['id' => (int) $task->getID()]);
+        $task->getFromDB((int) $task->getID());
         $pending = self::pending((int) $task->getID());
         self::decide((int) $task->getID(), 'rejected', $userId, $reason);
         // Fica registrado nas atualizacoes da tarefa (aparece no Self-Service).

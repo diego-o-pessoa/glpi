@@ -53,10 +53,10 @@ class CertRequests
                     `comment` text,
                     `status` varchar(16) NOT NULL DEFAULT 'pending',
                     `decided_by` int unsigned NOT NULL DEFAULT '0',
-                    `decided_at` datetime DEFAULT NULL,
+                    `decided_at` timestamp NULL DEFAULT NULL,
                     `decision_comment` text,
                     `tickets_id` int unsigned NOT NULL DEFAULT '0',
-                    `date_creation` datetime DEFAULT NULL,
+                    `date_creation` timestamp NULL DEFAULT NULL,
                     PRIMARY KEY (`id`),
                     KEY `status` (`status`),
                     KEY `users_id` (`users_id`),
@@ -66,14 +66,14 @@ class CertRequests
             if (!$DB->fieldExists(self::TABLE, 'computers_id')) {
                 $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `computers_id` int unsigned NOT NULL DEFAULT '0',
                     ADD `windows_user` varchar(190) NOT NULL DEFAULT '', ADD `install_status` varchar(16) NOT NULL DEFAULT '',
-                    ADD `install_message` varchar(255) NOT NULL DEFAULT '', ADD `installed_at` datetime DEFAULT NULL");
+                    ADD `install_message` varchar(255) NOT NULL DEFAULT '', ADD `installed_at` timestamp NULL DEFAULT NULL");
             }
             if (!$DB->fieldExists(self::TABLE, 'checks')) {
                 $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `checks` varchar(255) NOT NULL DEFAULT '',
                     ADD `request_ip` varchar(45) NOT NULL DEFAULT '', ADD `vpn_user` varchar(190) NOT NULL DEFAULT ''");
             }
             if (!$DB->fieldExists(self::TABLE, 'picked_at')) {
-                $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `picked_at` datetime DEFAULT NULL, ADD `last_try_at` datetime DEFAULT NULL");
+                $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `picked_at` timestamp NULL DEFAULT NULL, ADD `last_try_at` timestamp NULL DEFAULT NULL");
             }
             if (!$DB->fieldExists(self::TABLE, 'granted_from')) {
                 // Pedido que reaproveitou uma aprovacao anterior do mesmo certificado
