@@ -4919,15 +4919,18 @@ th.ac-xf.is-filtered .ac-xf-btn i { opacity: 1; background: #dbe4ff; }
 .ac-ctab-form[hidden] { display: none; }
 .ac-ctab-rows .ac-ctab-form { margin: 8px; }
 .ac-ctab-form-title { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 13px; font-weight: 700; color: var(--ac-blue); }
-.ac-ctab-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; }
+.ac-ctab-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; align-items: end; }
+.ac-ctab-grid.is-cost { align-items: stretch; }
 .ac-ctab-grid > label { display: flex; flex-direction: column; gap: 4px; margin: 0; min-width: 0; }
 .ac-ctab-grid > label.is-2 { grid-column: span 2; }
 .ac-ctab-grid > label > span { font-size: 12px; font-weight: 600; color: var(--ac-ink); }
 .ac-ctab-grid > label > span em { color: var(--ac-red); font-style: normal; }
 .ac-ctab .ac-pnew-input { height: 38px; font-size: 13px; box-sizing: border-box; font-family: inherit; }
 .ac-ctab-money { position: relative; display: block; }
-.ac-ctab-money i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-style: normal; font-weight: 600; font-size: 13px; color: var(--ac-muted); }
-.ac-ctab-money .ac-pnew-input { padding-left: 36px; }
+.ac-ctab-money b { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-weight: 600; font-size: 13px; color: var(--ac-muted); pointer-events: none; }
+.ac-ctab .ac-ctab-money .ac-pnew-input { padding-left: 38px !important; }
+.ac-ctab-grid.is-cost > label.is-notes { grid-column: 3 / span 2; grid-row: 1 / span 3; }
+.ac-ctab .ac-ctab-grid.is-cost textarea.ac-pnew-input { flex: 1; height: auto; min-height: 120px; padding: 9px 12px; resize: vertical; line-height: 1.4; }
 .ac-ctab-grid > label.ac-ctab-check { flex-direction: row; align-items: center; gap: 8px; align-self: end; height: 38px; font-size: 13px; }
 .ac-ctab-picker { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .ac-ctab-picker > * { flex: 1 1 260px; min-width: 0; }
@@ -4952,5 +4955,6 @@ th.ac-xf.is-filtered .ac-xf-btn i { opacity: 1; background: #dbe4ff; }
 @media (max-width: 900px) {
     .ac-ctab-kpis { grid-template-columns: 1fr; }
     .ac-ctab-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ac-ctab-grid.is-cost > label.is-notes { grid-column: 1 / -1; grid-row: auto; }
     .ac-ctab-row { flex-wrap: wrap; }
 }

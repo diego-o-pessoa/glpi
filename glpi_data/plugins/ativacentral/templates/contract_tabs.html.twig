@@ -27,9 +27,11 @@
             {{ m.form_head(action, csrf, 'cost_save', tab) }}
             <input type="hidden" name="cost_id" value="0">
             <div class="ac-ctab-form-title"><i class="ti ti-circle-plus"></i> <span data-ctab-title data-new="Novo custo" data-edit="Editar custo">Novo custo</span></div>
-            <div class="ac-ctab-grid">
+            {# Esquerda: nome, custo/orcamento, datas; direita: comentarios na altura toda #}
+            <div class="ac-ctab-grid is-cost">
                 <label class="is-2"><span>Nome <em>*</em></span><input class="ac-pnew-input" name="name" required maxlength="255" placeholder="Ex.: Mensalidade"></label>
-                <label><span>Custo</span><span class="ac-ctab-money"><i>R$</i><input class="ac-pnew-input" name="cost" inputmode="decimal" placeholder="0,00"></span></label>
+                <label class="is-notes"><span>Comentários</span><textarea class="ac-pnew-input" name="comment" placeholder="Opcional"></textarea></label>
+                <label><span>Custo</span><span class="ac-ctab-money"><b>R$</b><input class="ac-pnew-input" name="cost" inputmode="decimal" placeholder="0,00"></span></label>
                 <label><span>Orçamento</span>
                     <select class="ac-pnew-input" name="budgets_id">
                         <option value="0">-----</option>
@@ -38,7 +40,6 @@
                 </label>
                 <label><span>Data inicial</span><input type="date" class="ac-pnew-input" name="begin_date"></label>
                 <label><span>Data final</span><input type="date" class="ac-pnew-input" name="end_date"></label>
-                <label class="is-2"><span>Comentários</span><input class="ac-pnew-input" name="comment" placeholder="Opcional"></label>
             </div>
             <div class="ac-ctab-foot">
                 <button type="button" class="ac-btn" data-ctab-cancel>Cancelar</button>
