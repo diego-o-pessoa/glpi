@@ -5244,3 +5244,4 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-tform.is-one .ac-tform-docs .ac-docs-drop-empty span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ac-tform.is-one .ac-tform-docs .ac-docs-head .ac-pnew-hint { display: none; }
 .ac-tnotes-add textarea { font-family: inherit; font-size: 13px; }
+.ac-tform.is-one .ac-tform-docs .ac-docs-head .ac-actions { display: none; }
