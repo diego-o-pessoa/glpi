@@ -88,7 +88,7 @@ if (isset($_POST['close_ticket']) && $is_requester) {
 $ticket_data = [];
 $t_iterator = $DB->request([
     'SELECT' => [
-        't.id', 't.name', 't.status', 't.date', 't.content', 't.is_deleted', 't.type', 't.priority',
+        't.id', 't.name', 't.status', 't.date', 't.content', 't.is_deleted', 't.type', 't.priority', 't.users_id_recipient',
         'c.completename AS category_name'
     ],
     'FROM' => 'glpi_tickets AS t',
@@ -138,7 +138,8 @@ $timeline[] = [
     'id' => $ticket_data['id'],
     'date' => $ticket_data['date'],
     'content' => $ticket_data['content'],
-    'users_id' => $uid, // Assumindo o requester para a abertura original
+    // Autor da abertura: quem abriu de fato (ex.: robo Jarbas), como na tela do T.I.
+    'users_id' => (int) (($ticket_data['users_id_recipient'] ?? 0) ?: ($requester_id ?: $uid)),
 ];
 
 // 2. Acompanhamentos
@@ -285,7 +286,8 @@ foreach ($timeline as &$item) {
     } else {
         // Fallback para mensagens antigas ou do GLPI nativo
         if ($item['type'] == 'Ticket') {
-            $item['is_requester'] = true;
+            // Abertura feita por outra pessoa (robo, atendente) aparece do lado do atendimento
+            $item['is_requester'] = ($author_id == $requester_id || $author_id == $uid);
         } else {
             $item['is_requester'] = ($author_id == $requester_id);
         }
