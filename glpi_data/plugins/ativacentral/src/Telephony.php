@@ -724,6 +724,34 @@ final class Telephony
         return (int) (new Manufacturer())->add(['name' => $brand]);
     }
 
+    /**
+     * Local (filial) pelo texto da planilha: "LIMEIRA" -> "Limeira" ou
+     * "Filial Limeira" (ultimo nivel). So escolhe quando um unico local bate.
+     *
+     * @param array<int, string> $locations id => completename
+     */
+    private static function locationFind(string $text, array $locations): int
+    {
+        $want = trim((string) preg_replace('/\s+/', ' ', ImprovementImport::norm($text)));
+        if (mb_strlen($want) < 3) {
+            return 0;
+        }
+        $exact = [];
+        $words = [];
+        foreach ($locations as $id => $complete) {
+            $leaf = trim((string) preg_replace('/\s+/', ' ', ImprovementImport::norm(self::leaf($complete))));
+            if ($leaf === $want) {
+                $exact[] = (int) $id;
+            } elseif (preg_match('/(^|[^a-z0-9])' . preg_quote($want, '/') . '([^a-z0-9]|$)/', $leaf) === 1) {
+                $words[] = (int) $id;
+            }
+        }
+        if (count($exact) === 1) {
+            return $exact[0];
+        }
+        return $exact === [] && count($words) === 1 ? $words[0] : 0;
+    }
+
     /** Status pelo nome (ultimo nivel), ex.: "Em estoque", "Em uso". */
     private static function stateByName(array $names): int
     {
@@ -832,6 +860,7 @@ final class Telephony
             }
         }
         $people = self::people();
+        $locations = self::names('glpi_locations', 'completename');
         $items = [];
         $counts = ['new' => 0, 'update' => 0, 'warn' => 0, 'error' => 0];
         $seen = [];
@@ -870,25 +899,39 @@ final class Telephony
             if ($userName !== '') {
                 $userId = UserNames::find($userName, $people, $many);
             }
-            $item = $r + ['existing' => $existing, 'users_id' => $userId, 'user_name' => $userId > 0 ? $people[$userId] : ''];
+            // Sem pessoa: o nome pode ser a filial ("LIMEIRA"); "(LONDRINA)" junto do nome tambem vale
+            $locId = 0;
+            $placeOnly = false;
+            if ($userName !== '') {
+                if ($userId === 0 && $many === []) {
+                    $locId = self::locationFind($userName, $locations);
+                    $placeOnly = $locId > 0;
+                }
+                if ($locId === 0 && preg_match('/\(([^)]+)\)/u', $userName, $pm) === 1) {
+                    $locId = self::locationFind($pm[1], $locations);
+                }
+            }
+            $item = $r + ['existing' => $existing, 'users_id' => $userId, 'user_name' => $userId > 0 ? $people[$userId] : '',
+                'locations_id' => $locId, 'location_name' => $locId > 0 ? self::leaf($locations[$locId]) : ''];
+            $where = $locId > 0 ? ' · filial ' . self::leaf($locations[$locId]) : '';
             if ($errors !== []) {
                 $item['status'] = 'error';
                 $item['note'] = ucfirst(implode('; ', $errors));
                 $counts['error']++;
             } else {
                 $what = $existing > 0 ? 'Já existe · atualizar' : 'Novo';
-                if ($userName !== '' && $userId === 0) {
+                if ($userName !== '' && $userId === 0 && !$placeOnly) {
                     $warns[] = $many !== []
                         ? 'sem usuário ("' . $userName . '" pode ser ' . implode(' ou ', array_slice($many, 0, 3)) . ')'
                         : 'sem usuário (não achei "' . $userName . '")';
                 }
                 if ($warns !== []) {
                     $item['status'] = 'warn';
-                    $item['note'] = $what . ' · ' . implode(' · ', $warns);
+                    $item['note'] = $what . $where . ' · ' . implode(' · ', $warns);
                     $counts['warn']++;
                 } else {
                     $item['status'] = $existing > 0 ? 'update' : 'new';
-                    $item['note'] = $what . ($userId > 0 ? ' · com ' . $people[$userId] : ' · em estoque');
+                    $item['note'] = $what . ($userId > 0 ? ' · com ' . $people[$userId] : ' · em estoque') . $where;
                     $counts[$item['status']]++;
                 }
             }
@@ -941,6 +984,9 @@ final class Telephony
                 }
                 if ($userId > 0) {
                     $input['users_id'] = $userId;
+                }
+                if ((int) ($it['locations_id'] ?? 0) > 0) {
+                    $input['locations_id'] = (int) $it['locations_id'];
                 }
                 $existing = (int) ($it['existing'] ?? 0);
                 if ($existing > 0 && $phone->getFromDB($existing)) {
