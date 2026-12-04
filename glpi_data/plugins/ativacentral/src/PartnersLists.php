@@ -158,19 +158,29 @@ final class PartnersLists
         }
         $suppliers = self::suppliersOf('glpi_contracts_suppliers', 'contracts_id', array_keys($rows));
 
+        // Grupo pelo status pai: "Ativa" (Ativo, Suspenso) ou "Encerrada" (Encerrado, Rescindido, Cancelado)
+        $groups = [];
+        foreach ($DB->request(['SELECT' => ['id', 'completename'], 'FROM' => 'glpi_states']) as $st) {
+            $root = mb_strtolower(trim(explode('>', (string) $st['completename'])[0]));
+            $groups[(int) $st['id']] = str_starts_with($root, 'encerrad') ? 'closed' : (str_starts_with($root, 'ativ') ? 'active' : '');
+        }
         $contracts = [];
         foreach ($rows as $id => $row) {
             $contracts[] = SupplierPage::contractRow($row, $opt['types'], $opt['states'], $opt['locations'], $opt['renewals'])
                 + [
                     'suppliers' => $suppliers[$id] ?? [],
                     'url'       => ContractPage::url($id),
+                    'group'     => $groups[(int) $row['states_id']] ?? '',
                 ];
         }
-        // Vencidos e vencendo primeiro; depois por nome.
+        // Vencidos e vencendo primeiro; depois por nome; encerrados no fim.
         $weight = ['red' => 0, 'orange' => 1, 'green' => 2, 'muted' => 3];
-        usort($contracts, static fn (array $a, array $b): int => [$weight[$a['situation']['tone']], $a['name']] <=> [$weight[$b['situation']['tone']], $b['name']]);
+        usort($contracts, static fn (array $a, array $b): int => [$a['group'] === 'closed', $weight[$a['situation']['tone']], $a['name']] <=> [$b['group'] === 'closed', $weight[$b['situation']['tone']], $b['name']]);
 
-        $tones = array_count_values(array_map(static fn (array $c): string => $c['situation']['tone'], $contracts));
+        // Vigentes/vencendo/vencidos/sem prazo: so os do status pai "Ativa"
+        $active = array_filter($contracts, static fn (array $c): bool => $c['group'] === 'active');
+        $tones = array_count_values(array_map(static fn (array $c): string => $c['situation']['tone'], $active));
+        $closed = count(array_filter($contracts, static fn (array $c): bool => $c['group'] === 'closed'));
         return [
             'contracts'          => $contracts,
             'contract_types'     => $opt['types'],
@@ -185,6 +195,7 @@ final class PartnersLists
                 'expiring' => $tones['orange'] ?? 0,
                 'expired'  => $tones['red'] ?? 0,
                 'no_term'  => $tones['muted'] ?? 0,
+                'closed'   => $closed,
             ],
             'can_create'         => Contract::canCreate(),
             'new_url'            => Contract::canCreate() ? ContractPage::newUrl() : '',

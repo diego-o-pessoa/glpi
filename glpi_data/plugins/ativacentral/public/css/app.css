@@ -4905,3 +4905,7 @@ th.ac-xf.is-filtered .ac-xf-btn i { opacity: 1; background: #dbe4ff; }
 .ac-crf .ac-pnew-glpi .btn, .ac-crf .ac-pnew-glpi .input-group-text { height: 36px; }
 .ac-crf .ac-crf-comment { height: 140px; padding: 8px 12px; font-size: 13.5px; }
 .ac-crf-end { font-size: 12px; }
+
+.ac-sup-kpis.is-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .ac-sup-kpis.is-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .ac-sup-kpis.is-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
