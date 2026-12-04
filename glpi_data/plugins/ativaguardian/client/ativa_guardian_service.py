@@ -55,7 +55,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
-GUARDIAN_VERSION = "1.6.20"
+GUARDIAN_VERSION = "1.6.21"
 
 SERVICE_NAME = "AtivaGuardian"
 SERVICE_DISPLAY_NAME = "Ativa Guardian"
@@ -466,6 +466,9 @@ def run_as_console_user(command_line: str, logger: logging.Logger) -> bool:
 
 NOTIFICATION_POLL_SECONDS = 12
 NOTIFICATION_RETRY_SECONDS = 60
+# Limites do intervalo vindo do GLPI (Ativa Guardian > Configuracoes).
+NOTIFICATION_MIN_SECONDS = 10
+NOTIFICATION_MAX_SECONDS = 600
 
 
 class NotificationPoller(threading.Thread):
@@ -480,21 +483,25 @@ class NotificationPoller(threading.Thread):
         self.stop_event = stop_event
         self.logger = logger
         self.machine_id = machine_id
+        # Ultimo intervalo informado pelo GLPI; vale tambem sem ninguem logado.
+        self.interval = NOTIFICATION_POLL_SECONDS
 
     def poll_once(self) -> float:
         """Uma consulta; devolve quantos segundos esperar ate a proxima."""
         user = logged_on_user()
         if not user:
-            return NOTIFICATION_POLL_SECONDS
+            return self.interval
         try:
             api = ApiClient(validate_config(load_json(CONFIG_PATH)))
-            notes = api.fetch_notifications(self.machine_id, user)
+            notes, wait = api.fetch_notifications(self.machine_id, user)
         except GuardianError as exc:
             self.logger.debug("Notificacoes do GLPI indisponiveis: %s", exc)
-            return NOTIFICATION_RETRY_SECONDS
+            return max(NOTIFICATION_RETRY_SECONDS, self.interval)
+        if wait is not None:
+            self.interval = max(NOTIFICATION_MIN_SECONDS, min(NOTIFICATION_MAX_SECONDS, wait))
         if notes:
             show_notifications(notes, self.logger)
-        return NOTIFICATION_POLL_SECONDS
+        return self.interval
 
     def run(self) -> None:
         while not self.stop_event.is_set():
@@ -1618,11 +1625,17 @@ class ApiClient:
         actions = payload.get("actions")
         return actions if isinstance(actions, list) else []
 
-    def fetch_notifications(self, machine_id: str, user: str) -> list[Any]:
-        """Avisos novos do GLPI para quem esta logado (o servidor acha a pessoa pela VPN)."""
+    def fetch_notifications(self, machine_id: str, user: str) -> tuple[list[Any], int | None]:
+        """Avisos novos do GLPI para quem esta logado (o servidor acha a pessoa pela VPN)
+        e o intervalo ate a proxima consulta definido no GLPI (None = padrao)."""
         url = f"{self.base_url}/notifications/{quote(machine_id, safe='')}?user={quote(user, safe='')}"
-        notes = self._json(url, "GET").get("notifications")
-        return notes if isinstance(notes, list) else []
+        payload = self._json(url, "GET")
+        notes = payload.get("notifications")
+        try:
+            wait = int(payload.get("poll_after_seconds"))
+        except (TypeError, ValueError):
+            wait = None
+        return (notes if isinstance(notes, list) else []), wait
 
     def report_action(self, action_id: int, machine_id: str, success: bool, message: str) -> None:
         self._json(

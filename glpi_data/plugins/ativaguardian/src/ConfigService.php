@@ -64,6 +64,13 @@ class ConfigService
         return $value === false ? $default : (int) $value;
     }
 
+    /** Intervalo das notificacoes do Windows (s): 0 = desligado, senao 10 a 600. Padrao 12. */
+    public static function notifyInterval(): int
+    {
+        $v = self::getInt('notify_interval', 12);
+        return $v === 0 ? 0 : max(10, min(600, $v));
+    }
+
     public static function set(array $values): void
     {
         Config::setConfigurationValues(self::CONTEXT, $values);

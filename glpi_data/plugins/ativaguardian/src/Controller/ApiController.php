@@ -213,9 +213,12 @@ final class ApiController extends AbstractController
         if ($error = $this->checkAuth($request)) {
             return $error;
         }
+        // Intervalo vem das configuracoes do Guardian (0 = desligado: o agente
+        // so volta a perguntar em 5 min, para saber se religaram).
+        $interval = ConfigService::notifyInterval();
         return new JsonResponse([
-            'notifications'      => $this->notifications($machineId, (string) $request->query->get('user', '')),
-            'poll_after_seconds' => 12,
+            'notifications'      => $interval > 0 ? $this->notifications($machineId, (string) $request->query->get('user', '')) : [],
+            'poll_after_seconds' => $interval > 0 ? $interval : 300,
         ]);
     }
 

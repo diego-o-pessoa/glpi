@@ -44,14 +44,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (isset($_POST['update'])) {
         $offline = filter_var($_POST['offline_after_seconds'] ?? null, FILTER_VALIDATE_INT);
         $enabled = isset($_POST['api_enabled']) ? '1' : '0';
-        if ($offline !== false && $offline >= 300 && $offline <= 604800) {
+        $notify = filter_var($_POST['notify_interval'] ?? null, FILTER_VALIDATE_INT);
+        $notifyOk = $notify !== false && ($notify === 0 || ($notify >= 10 && $notify <= 600));
+        if ($offline !== false && $offline >= 300 && $offline <= 604800 && $notifyOk) {
             ConfigService::set([
                 'offline_after_seconds' => (string) $offline,
                 'api_enabled'           => $enabled,
+                'notify_interval'       => (string) $notify,
             ]);
             Session::addMessageAfterRedirect('Configurações salvas.', false, INFO);
         } else {
-            Session::addMessageAfterRedirect('Valor inválido. O limite de offline deve ficar entre 300 e 604800 segundos.', false, ERROR);
+            Session::addMessageAfterRedirect('Valor inválido. O limite de offline deve ficar entre 300 e 604800 segundos e o intervalo das notificações entre 10 e 600 (ou 0 para desligar).', false, ERROR);
         }
     }
 
@@ -64,6 +67,7 @@ $token = (string) ConfigService::get('api_token', '');
 $maskedToken = $token !== '' ? substr($token, 0, 6) . str_repeat('•', 20) . substr($token, -4) : '(vazio)';
 $offline = ConfigService::getInt('offline_after_seconds', 7200);
 $apiEnabled = ConfigService::getBool('api_enabled', true);
+$notifyInterval = ConfigService::notifyInterval();
 $checked = $apiEnabled ? ' checked' : '';
 
 $apiBase = $CFG_GLPI['url_base'] . '/plugins/ativaguardian/api/v1';
@@ -79,6 +83,10 @@ echo "<div class='mb-3'><label class='form-check'>"
 echo "<div class='mb-3' style='max-width:420px'><label class='form-label' for='offline_after_seconds'>Considerar offline após (segundos)</label>"
     . "<input class='form-control' type='number' min='300' max='604800' name='offline_after_seconds' id='offline_after_seconds' value='{$offline}' required>"
     . "<div class='form-text'>7200 segundos = 2 horas sem heartbeat.</div></div>";
+echo "<div class='mb-3' style='max-width:420px'><label class='form-label' for='notify_interval'>Intervalo das notificações do GLPI no Windows (segundos)</label>"
+    . "<input class='form-control' type='number' min='0' max='600' name='notify_interval' id='notify_interval' value='{$notifyInterval}' required>"
+    . "<div class='form-text'>De quanto em quanto tempo cada computador pergunta se há aviso novo (resposta no chamado, aprovação...). "
+    . "Menor = chega mais rápido, mais consultas ao servidor. Padrão 12; 30 ou 60 aliviam o servidor; 0 desliga. Vale para todos sem reinstalar.</div></div>";
 echo "<button type='submit' name='update' class='btn btn-primary'><i class='fas fa-save me-2'></i>Salvar</button>";
 echo '</form></div></article>';
 

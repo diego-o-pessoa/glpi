@@ -517,7 +517,7 @@ class NotificationTests(unittest.TestCase):
 
     def test_poller_shows_notifications_of_logged_user(self) -> None:
         api = mock.Mock()
-        api.fetch_notifications.return_value = [{"title": "Projeto X", "body": "Você entrou", "url": "https://glpi/go?id=3"}]
+        api.fetch_notifications.return_value = ([{"title": "Projeto X", "body": "Você entrou", "url": "https://glpi/go?id=3"}], None)
         with mock.patch.object(guardian, "logged_on_user", return_value="diego"), \
              mock.patch.object(guardian, "load_json", return_value=dict(self.CONFIG)), \
              mock.patch.object(guardian, "ApiClient", return_value=api), \
@@ -538,10 +538,25 @@ class NotificationTests(unittest.TestCase):
              mock.patch.object(guardian, "ApiClient", return_value=failing):
             self.assertEqual(self._poller().poll_once(), guardian.NOTIFICATION_RETRY_SECONDS)
 
+    def test_poller_follows_interval_from_glpi(self) -> None:
+        api = mock.Mock()
+        poller = self._poller()
+        with mock.patch.object(guardian, "logged_on_user", return_value="diego"), \
+             mock.patch.object(guardian, "load_json", return_value=dict(self.CONFIG)), \
+             mock.patch.object(guardian, "ApiClient", return_value=api):
+            api.fetch_notifications.return_value = ([], 60)
+            self.assertEqual(poller.poll_once(), 60)
+            api.fetch_notifications.return_value = ([], 1)
+            self.assertEqual(poller.poll_once(), guardian.NOTIFICATION_MIN_SECONDS)
+            api.fetch_notifications.return_value = ([], 99999)
+            self.assertEqual(poller.poll_once(), guardian.NOTIFICATION_MAX_SECONDS)
+        with mock.patch.object(guardian, "logged_on_user", return_value=""):
+            self.assertEqual(poller.poll_once(), guardian.NOTIFICATION_MAX_SECONDS)
+
     def test_fetch_notifications_url(self) -> None:
         api = guardian.ApiClient(self.CONFIG)
-        with mock.patch.object(api, "_json", return_value={"notifications": [{"title": "a"}]}) as call:
-            self.assertEqual(api.fetch_notifications("m1", "diego.pessoa"), [{"title": "a"}])
+        with mock.patch.object(api, "_json", return_value={"notifications": [{"title": "a"}], "poll_after_seconds": 30}) as call:
+            self.assertEqual(api.fetch_notifications("m1", "diego.pessoa"), ([{"title": "a"}], 30))
         self.assertTrue(call.call_args[0][0].endswith("/notifications/m1?user=diego.pessoa"))
 
 
