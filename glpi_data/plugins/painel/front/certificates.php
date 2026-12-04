@@ -174,6 +174,8 @@ if (isset($_GET['progress'])) {
         .req-form input[type=text]:focus { border-color: rgba(74,108,247,.55); box-shadow: 0 0 0 4px rgba(74,108,247,.12); }
         .inst { display: inline-flex; align-items: center; gap: 6px; }
         .inst:empty { display: none; }
+        .cert-inst { display: flex; min-height: 24px; align-items: center; }
+        .cert-inst:has(.inst:empty) { display: none; }
         .inst .pill i { margin-right: 3px; }
         .inst small { color: #7a85a3; font-size: 11.5px; }
         .req-form .granted { flex: 1 1 auto; align-self: center; color: #1f8a5b; font-size: 12.5px; font-weight: 600; }
@@ -278,8 +280,8 @@ if (isset($_GET['progress'])) {
                                 <?php if ($c['type'] !== ''): ?><span class="chip"><i class="fa-solid fa-tag"></i> <?= $h($c['type']) ?></span><?php endif; ?>
                                 <span class="chip"><i class="fa-regular fa-calendar"></i> Válido até <?= $h($c['valid_to']) ?></span>
                                 <span class="pill is-<?= $h($c['status']['tone']) ?>"><?= $h($c['status']['label']) ?></span>
-                                <?= $instPill((int) $c['id']) ?>
                             </div>
+                            <div class="cert-inst"><?= $instPill((int) $c['id']) ?></div>
                             <?php if ($last !== null && $last['status'] === 'pending'): ?>
                                 <div class="cert-state"><span><i class="fa-regular fa-clock"></i> Pedido enviado em <?= $h($last['date']) ?></span></div>
                                 <?= $block($last) ?>
