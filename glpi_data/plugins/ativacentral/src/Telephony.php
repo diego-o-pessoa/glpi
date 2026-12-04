@@ -117,6 +117,7 @@ final class Telephony
                 'location'     => self::leaf($locations[(int) $l['locations_id']] ?? ''),
                 'comment'      => (string) ($l['comment'] ?? ''),
                 'chip'         => null,
+                'phones_id'    => 0,
             ];
         }
 
@@ -155,6 +156,7 @@ final class Telephony
                 'body'          => (string) ($info['body'] ?? ''),
                 'account_email' => (string) ($info['account_email'] ?? ''),
                 'chips'         => [],
+                'lines'         => [],
             ];
             $phones[$pid]['alert'] = self::alertOf($phones[$pid]);
         }
@@ -192,6 +194,16 @@ final class Telephony
             }
         }
 
+        // Linha ligada direto no telefone, sem chip (Item_Line)
+        foreach ($DB->request(['FROM' => 'glpi_items_lines', 'WHERE' => ['itemtype' => 'Phone']]) as $il) {
+            $lid = (int) $il['lines_id'];
+            $pid = (int) $il['items_id'];
+            if (isset($lines[$lid], $phones[$pid])) {
+                $phones[$pid]['lines'][] = $lid;
+                $lines[$lid]['phones_id'] = $pid;
+            }
+        }
+
         $kpi = [
             'phones'      => count($phones),
             'with_user'   => count(array_filter($phones, static fn ($p) => $p['users_id'] > 0)),
@@ -199,7 +211,7 @@ final class Telephony
             'chips'       => count($chips),
             'chips_free'  => count(array_filter($chips, static fn ($c) => $c['phones_id'] === 0 && $c['other_item'] === '')),
             'lines'       => count($lines),
-            'lines_free'  => count(array_filter($lines, static fn ($l) => $l['chip'] === null)),
+            'lines_free'  => count(array_filter($lines, static fn ($l) => $l['chip'] === null && $l['phones_id'] === 0)),
         ];
 
         return [
@@ -318,7 +330,6 @@ final class Telephony
             'phone_delete' => self::trash(new Phone(), (int) ($post['id'] ?? 0), 'Telefone'),
             'line_delete'  => self::trash(new Line(), (int) ($post['id'] ?? 0), 'Linha'),
             'chip_delete'  => self::chipDelete((int) ($post['id'] ?? 0)),
-            'phone_link'   => self::phoneLink($post),
             'phone_user'   => self::phoneUser($post),
             default      => throw new \InvalidArgumentException('Ação inválida.'),
         };
@@ -422,54 +433,6 @@ final class Telephony
         return $id;
     }
 
-    /**
-     * Tela do celular > Chip e linha. mode: replace (troca o chip old),
-     * add (segundo chip), remove (tira o chip old), line (so a linha do chip old).
-     */
-    private static function phoneLink(array $post): string
-    {
-        $id = self::phoneFor($post);
-        $mode = (string) ($post['mode'] ?? '');
-        $old = (int) ($post['old'] ?? 0);
-        $chip = new Item_DeviceSimcard();
-        if ($old > 0 && (!$chip->getFromDB($old) || (string) $chip->fields['itemtype'] !== 'Phone' || (int) $chip->fields['items_id'] !== $id)) {
-            throw new \InvalidArgumentException('Chip não está neste telefone.');
-        }
-        if ($mode === 'remove' && $old > 0) {
-            $chip->update(['id' => $old, 'items_id' => 0]);
-            return 'Chip retirado do telefone (ficou livre).';
-        }
-        if ($mode === 'line' && $old > 0) {
-            self::applyLineChoice($old, $post);
-            return 'Linha do chip salva.';
-        }
-        if ($mode !== 'replace' && $mode !== 'add') {
-            throw new \InvalidArgumentException('Ação inválida.');
-        }
-        $choice = (string) ($post['chip'] ?? '');
-        $chipId = 0;
-        if ($choice === 'new') {
-            $iccid = self::str($post, 'new_iccid', 64);
-            if ($iccid === '') {
-                throw new \InvalidArgumentException('Informe o ICCID do chip novo.');
-            }
-            $chipId = self::createChip($iccid, 'Phone', $id);
-        } elseif ((int) $choice > 0) {
-            $chipId = (int) $choice;
-            if (!$chip->getFromDB($chipId)) {
-                throw new \InvalidArgumentException('Chip não encontrado.');
-            }
-            $chip->update(['id' => $chipId, 'itemtype' => 'Phone', 'items_id' => $id]);
-        } else {
-            throw new \InvalidArgumentException('Escolha o chip.');
-        }
-        if ($mode === 'replace' && $old > 0 && $old !== $chipId) {
-            $chip->update(['id' => $old, 'items_id' => 0]);
-        }
-        self::applyLineChoice($chipId, $post);
-        return $mode === 'add' ? 'Chip adicionado ao telefone.' : 'Chip trocado.';
-    }
-
     /** Tela do celular > Usuarios: entrega para outra pessoa (ou devolve ao estoque). */
     private static function phoneUser(array $post): string
     {
@@ -526,7 +489,7 @@ final class Telephony
     }
 
     /** Uma linha fica em um chip so: tira dos outros. */
-    private static function detachLine(int $lineId, int $exceptChip): void
+    public static function detachLine(int $lineId, int $exceptChip): void
     {
         global $DB;
         if ($lineId <= 0) {
@@ -661,7 +624,7 @@ final class Telephony
         return (int) (new DeviceSimcard())->add(['designation' => 'Chip SIM', 'entities_id' => 0, 'is_recursive' => 1]);
     }
 
-    private static function createChip(string $iccid, string $itemtype, int $itemId): int
+    public static function createChip(string $iccid, string $itemtype, int $itemId): int
     {
         global $DB;
         $iccid = preg_replace('/\s+/', '', $iccid) ?? $iccid;
@@ -685,7 +648,7 @@ final class Telephony
         return $id;
     }
 
-    private static function createLine(string $number, string $operator, int $userId): int
+    public static function createLine(string $number, string $operator, int $userId): int
     {
         global $DB;
         $digits = preg_replace('/\D/', '', $number) ?? '';
@@ -704,7 +667,7 @@ final class Telephony
         ]);
     }
 
-    private static function operatorId(string $name, int $fallback): int
+    public static function operatorId(string $name, int $fallback): int
     {
         global $DB;
         $name = trim($name);

@@ -45,7 +45,7 @@
         <div class="ac-tel-list" data-list="phones" {{ view != 'phones' ? 'hidden' }}>
             {% for p in phones %}
                 {% set c = p.chips is not empty ? chips[p.chips|first] : null %}
-                {% set l = c and c.lines_id ? lines[c.lines_id] : null %}
+                {% set l = c and c.lines_id ? lines[c.lines_id] : (p.lines is not empty ? lines[p.lines|first] : null) %}
                 <div class="ac-tel-row" data-open="phone" data-id="{{ p.id }}" data-loose="{{ c and l ? 0 : 1 }}"
                      data-search="{{ (p.title ~ ' ' ~ p.model ~ ' ' ~ p.product ~ ' ' ~ p.imei1 ~ ' ' ~ p.imei2 ~ ' ' ~ p.serial ~ ' ' ~ p.user ~ ' ' ~ p.account_email ~ ' ' ~ (c ? c.iccid : '') ~ ' ' ~ (l ? l.number ~ ' ' ~ l.caller_num : ''))|lower }}">
                     <div class="ac-tel-who">
@@ -61,6 +61,8 @@
                             {% else %}
                                 <span class="ac-tel-node is-empty"><i class="ti ti-plus"></i> Ligar linha</span>
                             {% endif %}
+                        {% elseif l %}
+                            <span class="ac-tel-node"><span class="ac-ctab-av is-teal"><i class="ti ti-phone"></i></span><span><b>{{ l.number }}</b><small>{{ l.operator ?: 'Linha' }} · sem chip</small></span></span>
                         {% else %}
                             <span class="ac-tel-node is-empty"><i class="ti ti-plus"></i> Colocar chip</span>
                         {% endif %}
@@ -112,8 +114,9 @@
         <div class="ac-tel-list" data-list="lines" {{ view != 'lines' ? 'hidden' }}>
             {% for l in lines %}
                 {% set c = l.chip ? chips[l.chip] : null %}
-                {% set p = c and c.phones_id ? phones|filter(x => x.id == c.phones_id)|first : null %}
-                <div class="ac-tel-row" data-open="line" data-id="{{ l.id }}" data-loose="{{ c and p ? 0 : 1 }}"
+                {% set pid = c and c.phones_id ? c.phones_id : l.phones_id %}
+                {% set p = pid ? phones|filter(x => x.id == pid)|first : null %}
+                <div class="ac-tel-row" data-open="line" data-id="{{ l.id }}" data-loose="{{ p ? 0 : 1 }}"
                      data-search="{{ (l.number ~ ' ' ~ l.caller_num ~ ' ' ~ l.name ~ ' ' ~ l.operator ~ ' ' ~ l.user ~ ' ' ~ (c ? c.iccid : '') ~ ' ' ~ (p ? p.title ~ ' ' ~ p.user : ''))|lower }}">
                     <div class="ac-tel-who">
                         <span class="ac-ctab-av is-teal"><i class="ti ti-phone"></i></span>
@@ -124,6 +127,7 @@
                             <i class="ti ti-arrow-right ac-tel-arrow"></i>
                             {% if p %}<span class="ac-tel-node"><span class="ac-ctab-av is-blue"><i class="ti ti-device-mobile"></i></span><span><b>{{ p.title }}</b><small>{{ p.model }}</small></span></span>
                             {% else %}<span class="ac-tel-node is-empty"><i class="ti ti-plus"></i> Colocar em um telefone</span>{% endif %}
+                        {% elseif p %}<span class="ac-tel-node"><span class="ac-ctab-av is-blue"><i class="ti ti-device-mobile"></i></span><span><b>{{ p.title }}</b><small>{{ p.model }} · sem chip</small></span></span>
                         {% else %}<span class="ac-tel-node is-empty"><i class="ti ti-plus"></i> Ligar a um chip</span>{% endif %}
                     </div>
                     <div class="ac-tel-user">

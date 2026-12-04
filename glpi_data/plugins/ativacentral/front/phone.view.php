@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Glpi\Application\View\TemplateRenderer;
 use GlpiPlugin\Ativacentral\PhonePage;
+use GlpiPlugin\Ativacentral\PhoneTabs;
 use GlpiPlugin\Ativacentral\Telephony;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -26,9 +27,21 @@ if (!isset(PhonePage::TABS[$tab])) {
     $tab = 'main';
 }
 
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['tab_action'])) {
+    // Chip e linha, Compra e garantia, Contratos
+    if (!$phone->can($id, UPDATE)) {
+        throw new AccessDeniedHttpException();
+    }
+    try {
+        Session::addMessageAfterRedirect(htmlescape(PhoneTabs::action($phone, $_POST)));
+    } catch (InvalidArgumentException $exception) {
+        Session::addMessageAfterRedirect(htmlescape($exception->getMessage()), false, ERROR);
+    }
+    Html::redirect(PhonePage::url($id, $tab));
+}
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['tel_action'])) {
     $action = (string) $_POST['tel_action'];
-    if (!in_array($action, ['phone_save', 'phone_link', 'phone_user', 'phone_delete'], true)) {
+    if (!in_array($action, ['phone_save', 'phone_user', 'phone_delete'], true)) {
         throw new AccessDeniedHttpException();
     }
     $_POST['id'] = $id;
