@@ -82,6 +82,7 @@ final class TaskForm
             // Anexos da tarefa (mesmo painel da aba Documentos de qualquer item).
             'docs_panel'   => $task !== null ? DocumentsPanel::data($task) : null,
             'can_approve'  => $task !== null && TaskApproval::canApprove($project, (int) Session::getLoginUserID()),
+            'can_resubmit' => $task !== null && self::canResubmit($task, $project),
             'approvers'    => implode(', ', array_filter(array_map([TaskApproval::class, 'userName'], TaskApproval::approvers($project)))),
             'statuses'     => self::STATUSES,
             'team'         => array_values($team),
@@ -478,11 +479,32 @@ final class TaskForm
      *
      * @return list<array{author: string, initials: string, date: string, html: string, tone: string}>
      */
+    /**
+     * Pedir a aprovacao de novo e de quem fez a tarefa (quem pediu antes ou
+     * alguem da equipe da tarefa), nunca de quem aprova/reprovou.
+     */
+    public static function canResubmit(ProjectTask $task, Project $project): bool
+    {
+        global $DB;
+        $uid = (int) Session::getLoginUserID();
+        if ($uid <= 0 || TaskApproval::canApprove($project, $uid)) {
+            return false;
+        }
+        $last = $DB->request(['FROM' => 'glpi_plugin_ativacentral_taskapprovals', 'WHERE' => ['projecttasks_id' => (int) $task->getID()], 'ORDER' => 'id DESC', 'LIMIT' => 1])->current();
+        if (!$last || (int) $last['decided_by'] === $uid) {
+            return false;
+        }
+        if ((int) $last['requested_by'] === $uid) {
+            return true;
+        }
+        return countElementsInTable('glpi_projecttaskteams', ['projecttasks_id' => (int) $task->getID(), 'itemtype' => 'User', 'items_id' => $uid]) > 0;
+    }
+
     public static function notes(int $taskId): array
     {
         global $DB;
         $out = [];
-        foreach ($DB->request(['FROM' => 'glpi_notepads', 'WHERE' => ['itemtype' => 'ProjectTask', 'items_id' => $taskId], 'ORDER' => ['date_creation DESC', 'id DESC'], 'LIMIT' => 100]) as $n) {
+        foreach ($DB->request(['FROM' => 'glpi_notepads', 'WHERE' => ['itemtype' => 'ProjectTask', 'items_id' => $taskId], 'ORDER' => ['date_creation ASC', 'id ASC'], 'LIMIT' => 100]) as $n) {
             $author = TaskApproval::userName((int) $n['users_id']);
             $text = trim((string) $n['content']);
             $plain = trim(strip_tags(html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8')));

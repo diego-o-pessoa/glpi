@@ -220,7 +220,7 @@
                             {% for ev in card.events %}<span><i class="ac-tapc-dot is-{{ ev.tone }}"></i> {{ ev.at }} · {{ ev.text }}</span>{% endfor %}
                         </div>
                     {% endif %}
-                    {% if card and card.state == 'rejected' and not approval.pending and status != 'done' and can_save and not can_approve %}
+                    {% if card and card.state == 'rejected' and not approval.pending and status != 'done' and can_save and can_resubmit %}
                         <form method="post" action="{{ action }}" class="ac-tapc-again">
                             <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                             <input type="hidden" name="approval_action" value="resubmit">
@@ -264,6 +264,10 @@
     {% endif %}
 </div>
 <script>
+    (function () {
+        // Atualizacoes: a ultima fica embaixo, ja visivel
+        document.querySelectorAll('.ac-tnotes-list').forEach(function (l) { l.scrollTop = l.scrollHeight; });
+    })();
     (function () {
         var form = document.getElementById('ac-tform');
         var phaseField = document.getElementById('ac-phase-field');
