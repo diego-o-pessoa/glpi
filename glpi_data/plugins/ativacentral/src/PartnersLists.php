@@ -158,11 +158,18 @@ final class PartnersLists
         }
         $suppliers = self::suppliersOf('glpi_contracts_suppliers', 'contracts_id', array_keys($rows));
 
-        // Grupo pelo status pai: "Ativa" (Ativo, Suspenso) ou "Encerrada" (Encerrado, Rescindido, Cancelado)
+        // Grupo pelo status: encerrado (Encerrada/Encerrado, Rescindido, Cancelado) ou ativo (o resto, ex.: "Em uso > Ativo")
         $groups = [];
         foreach ($DB->request(['SELECT' => ['id', 'completename'], 'FROM' => 'glpi_states']) as $st) {
-            $root = mb_strtolower(trim(explode('>', (string) $st['completename'])[0]));
-            $groups[(int) $st['id']] = str_starts_with($root, 'encerrad') ? 'closed' : 'active';
+            // Encerrada pelo pai ou pelo proprio nome (Encerrado, Rescindido, Cancelado)
+            $closed = false;
+            foreach (explode('>', (string) $st['completename']) as $part) {
+                $part = mb_strtolower(trim($part));
+                if (preg_match('/^(encerrad|rescindid|cancelad)/u', $part) === 1) {
+                    $closed = true;
+                }
+            }
+            $groups[(int) $st['id']] = $closed ? 'closed' : 'active';
         }
         $contracts = [];
         foreach ($rows as $id => $row) {
