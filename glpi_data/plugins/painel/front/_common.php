@@ -1110,6 +1110,9 @@ if (!function_exists('painel_project_detail')) {
                 'notes_count'  => count($notes),
                 'approval_by'  => '',
                 'approval_at'  => '',
+                'rejected_by'  => '',
+                'rejected_at'  => '',
+                'rejected_reason' => '',
                 'children'     => [],
             ];
         }
@@ -1205,6 +1208,17 @@ if (!function_exists('painel_project_detail')) {
         // Quem encerrou e quando (tarefas aguardando aprovacao).
         if ($approval) {
             foreach ($nodes as $tid => &$pendingNode) {
+                // Tarefa minha reprovada pelo gestor: mostra o motivo e deixa
+                // pedir a aprovacao de novo depois de corrigir.
+                if ($pendingNode['mine'] && empty($pendingNode['children']) && !in_array($pendingNode['kind'], ['approval', 'done', 'cancelled'], true)) {
+                    $card = \GlpiPlugin\Ativacentral\TaskApproval::card((int) $tid);
+                    if ($card && $card['state'] === 'rejected') {
+                        $pendingNode['rejected_by'] = $card['by'];
+                        $pendingNode['rejected_at'] = $card['at'];
+                        $pendingNode['rejected_reason'] = $card['reason'];
+                    }
+                    continue;
+                }
                 if ($pendingNode['kind'] !== 'approval') {
                     continue;
                 }

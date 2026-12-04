@@ -363,6 +363,13 @@ $client_payload = painel_project_client_payload($project);
         .tree-state.kind-done { background: rgba(47, 182, 124, 0.14); color: #167a4d; }
         .tree-state.kind-approval { background: rgba(139, 92, 246, 0.14); color: #6d28d9; }
         .step-box.is-approval { border-color: rgba(139, 92, 246, 0.4); background: #f7f3ff; }
+        .rejected-box { border: 1px solid #fca5a5; background: #fff5f5; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: #7f1d1d; }
+        .rejected-box[hidden] { display: none; }
+        .rejected-head i { color: #dc2626; }
+        .rejected-head span { color: #9b4b4b; font-size: 12.5px; }
+        .rejected-why { background: #fff; border: 1px solid #fecaca; border-radius: 10px; padding: 8px 10px; white-space: pre-wrap; color: #1a2340; }
+        .rejected-why:empty { display: none; }
+        .rejected-tip { font-size: 12.5px; color: #9b4b4b; }
         .approval-box { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
         .approval-box[hidden], .approval-reject[hidden] { display: none; }
         .approval-actions { display: flex; gap: 8px; }
@@ -656,6 +663,11 @@ $client_payload = painel_project_client_payload($project);
 
                 <div id="drawer-status-wrap">
                     <div class="drawer-sec-title">Andamento</div>
+                    <div class="rejected-box" id="drawer-rejected" hidden>
+                        <div class="rejected-head"><i class="fa-solid fa-circle-xmark"></i> <b>Reprovada pelo gestor</b> <span id="drawer-rejected-who"></span></div>
+                        <div class="rejected-why" id="drawer-rejected-why"></div>
+                        <div class="rejected-tip">Corrija o que foi pedido, conte nas atualizações o que mudou e peça a aprovação de novo.</div>
+                    </div>
                     <div class="step-box" id="drawer-step-box">
                         <div class="step-info" id="drawer-step-info"></div>
                         <button type="button" class="step-btn" id="drawer-step-btn"></button>
@@ -908,6 +920,13 @@ $client_payload = painel_project_client_payload($project);
             task = task || (projectData.tasks || {})[String(currentTaskId)] || {};
             stepBox.className = 'step-box' + (kind === 'running' ? ' is-running' : (kind === 'done' ? ' is-done' : (kind === 'approval' ? ' is-approval' : '')));
             approvalBox.hidden = !(kind === 'approval' && projectData.can_approve);
+            // Reprovada: quem fez a tarefa ve o motivo e pede a aprovacao de novo
+            const rejected = !!task.rejected_by && (kind === 'running' || kind === 'todo') && !projectData.can_approve;
+            $('drawer-rejected').hidden = !rejected;
+            if (rejected) {
+                $('drawer-rejected-who').textContent = (task.rejected_by ? 'por ' + task.rejected_by : '') + (task.rejected_at ? ' em ' + task.rejected_at : '');
+                $('drawer-rejected-why').textContent = task.rejected_reason ? 'Motivo: ' + task.rejected_reason : '';
+            }
             rejectBox.hidden = true;
             rejectOpen.hidden = false;
             stepInfo.innerHTML = '';
@@ -933,7 +952,7 @@ $client_payload = painel_project_client_payload($project);
                 if (task.real_start_dt) line('fa-regular fa-clock', '', 'Iniciada em ' + task.real_start_dt);
                 stepBtn.hidden = false;
                 stepBtn.className = 'step-btn is-finish';
-                stepBtn.innerHTML = '<i class="fa-solid fa-flag-checkered"></i> Finalizar tarefa';
+                stepBtn.innerHTML = rejected ? '<i class="fa-solid fa-paper-plane"></i> Corrigi — pedir aprovação de novo' : '<i class="fa-solid fa-flag-checkered"></i> Finalizar tarefa';
                 stepBtn.setAttribute('data-status', 'done');
             } else {
                 line('fa-regular fa-circle', 'Ainda não iniciada', '');
@@ -1163,7 +1182,9 @@ $client_payload = painel_project_client_payload($project);
             const task = (projectData.tasks || {})[String(currentTaskId)];
             const status = stepBtn.getAttribute('data-status');
             if (!task || !status) return;
-            if (status === 'done' && !confirm(projectData.can_approve ? 'Finalizar esta tarefa? Ela será marcada como concluída agora.' : 'Finalizar esta tarefa? Ela vai para a aprovação do gestor do projeto e fica concluída quando ele aprovar.')) return;
+            if (status === 'done' && task.rejected_by && !projectData.can_approve) {
+                if (!confirm('Pedir a aprovação do gestor de novo? Ele recebe um e-mail para conferir a correção.')) return;
+            } else if (status === 'done' && !confirm(projectData.can_approve ? 'Finalizar esta tarefa? Ela será marcada como concluída agora.' : 'Finalizar esta tarefa? Ela vai para a aprovação do gestor do projeto e fica concluída quando ele aprovar.')) return;
             stepBtn.disabled = true;
             statusFeedback.className = 'drawer-feedback';
             statusFeedback.textContent = 'Salvando...';
