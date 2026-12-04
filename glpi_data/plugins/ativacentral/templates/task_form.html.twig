@@ -1,6 +1,6 @@
 {# Tela simplificada de tarefa do projeto (criar e editar). #}
 <link rel="stylesheet" type="text/css" href="{{ css_url }}">
-<div class="ac-app ac-pnew ac-tform">
+<div class="ac-app ac-pnew ac-tform{{ is_new ? '' : ' is-one' }}">
     <div class="ac-head">
         <div>
             <div class="ac-eyebrow">Projeto · {{ project_name }}</div>
@@ -14,6 +14,15 @@
                 <a class="ac-btn" href="{{ templates_url }}"><i class="ti ti-template"></i> Modelos de tarefa</a>
             {% endif %}
             <a class="ac-btn" href="{{ back }}"><i class="ti ti-arrow-left"></i> Voltar</a>
+            {% if not is_new and can_save %}
+                <span class="ac-tone-sep"></span>
+                {% if can_delete %}
+                    <button type="submit" form="ac-tform" name="delete" value="1" class="ac-btn ac-btn-danger" formnovalidate
+                            onclick="return confirm('Mover esta tarefa para a lixeira?');"><i class="ti ti-trash"></i> Excluir</button>
+                {% endif %}
+                <a class="ac-btn" href="{{ back }}">Cancelar</a>
+                <button type="submit" form="ac-tform" name="save" value="1" class="ac-btn is-primary"><i class="ti ti-check"></i> Salvar alterações</button>
+            {% endif %}
         </div>
     </div>
 
@@ -30,6 +39,7 @@
         </div>
     {% endif %}
 
+    <div class="ac-tone">
     <form method="post" action="{{ action }}" class="ac-tform-form" autocomplete="off" id="ac-tform">
         <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
         <input type="hidden" name="projecttasktemplates_id" value="{{ template_id }}" id="ac-tpl-id">
@@ -107,22 +117,6 @@
                 {% if not is_new %}
                     <section class="ac-panel ac-pnew-card">
                         <h2 class="ac-pnew-title"><i class="ti ti-progress-check"></i> Status</h2>
-                        {% if approval.pending %}
-                            <div class="ac-tapproval">
-                                <b><i class="ti ti-hourglass"></i> Aguardando aprovação</b>
-                                <small>Encerrada{% if approval.requested_by %} por {{ approval.requested_by }}{% endif %}{% if approval.requested_at %} em {{ approval.requested_at }}{% endif %}.{% if not can_approve and approvers %} Quem aprova: {{ approvers }}.{% endif %}</small>
-                                {% if can_approve %}
-                                    <div class="ac-tapproval-actions">
-                                        <button type="submit" form="ac-tapprove" class="ac-btn is-primary"><i class="ti ti-check"></i> Aprovar</button>
-                                        <button type="button" class="ac-btn" id="ac-treject-open"><i class="ti ti-x"></i> Reprovar</button>
-                                    </div>
-                                    <div id="ac-treject" hidden>
-                                        <textarea name="reason" form="ac-treject-form" class="ac-pnew-input" rows="3" placeholder="O que precisa ser ajustado? (quem fez a tarefa recebe por e-mail)"></textarea>
-                                        <button type="submit" form="ac-treject-form" class="ac-btn ac-tapproval-reject"><i class="ti ti-x"></i> Confirmar reprovação</button>
-                                    </div>
-                                {% endif %}
-                            </div>
-                        {% endif %}
                         <div class="ac-tstatus">
                             {% for key, st in statuses %}
                                 <label class="ac-tstatus-opt is-{{ key }}">
@@ -180,7 +174,7 @@
                     </details>
                 </section>
 
-                {% if can_save %}
+                {% if can_save and is_new %}
                     <div class="ac-pnew-submit">
                         {% if can_delete %}
                             <button type="submit" name="delete" value="1" class="ac-btn ac-btn-danger" formnovalidate
@@ -200,6 +194,64 @@
     {% if docs_panel %}
         <div class="ac-tform-docs">{% include '@ativacentral/documents_panel.html.twig' with docs_panel only %}</div>
     {% endif %}
+    {% if not is_new %}
+        <div class="ac-tone-right">
+            {% set card = approval_card %}
+            {% if card or approval.pending %}
+                <section class="ac-panel ac-pnew-card ac-tapc is-{{ card ? card.state : 'pending' }}">
+                    <h2 class="ac-pnew-title"><i class="ti ti-gavel"></i> Aprovação</h2>
+                    {% if card %}
+                        <span class="ac-tapc-tag"><i class="ti {{ card.state == 'approved' ? 'ti-check' : (card.state == 'rejected' ? 'ti-x' : 'ti-hourglass') }}"></i> {{ card.label }}</span>
+                        <div class="ac-tapc-who">{{ card.state == 'pending' ? 'pedida' : '' }} por <b>{{ card.by ?: '—' }}</b>{% if card.at %} em {{ card.at }}{% endif %}{% if card.state == 'pending' and not can_approve and approvers %} · quem aprova: {{ approvers }}{% endif %}</div>
+                        {% if card.reason %}<div class="ac-tapc-why"><b>Motivo:</b> {{ card.reason }}</div>{% endif %}
+                    {% endif %}
+                    {% if approval.pending and can_approve %}
+                        <div class="ac-tapproval-actions">
+                            <button type="submit" form="ac-tapprove" class="ac-btn is-primary"><i class="ti ti-check"></i> Aprovar</button>
+                            <button type="button" class="ac-btn" id="ac-treject-open"><i class="ti ti-x"></i> Reprovar</button>
+                        </div>
+                        <div id="ac-treject" hidden>
+                            <textarea name="reason" form="ac-treject-form" class="ac-pnew-input" rows="3" placeholder="O que precisa ser ajustado? (quem fez a tarefa recebe por e-mail)"></textarea>
+                            <button type="submit" form="ac-treject-form" class="ac-btn ac-tapproval-reject"><i class="ti ti-x"></i> Confirmar reprovação</button>
+                        </div>
+                    {% endif %}
+                    {% if card and card.events %}
+                        <div class="ac-tapc-hist">
+                            {% for ev in card.events %}<span><i class="ac-tapc-dot is-{{ ev.tone }}"></i> {{ ev.at }} · {{ ev.text }}</span>{% endfor %}
+                        </div>
+                    {% endif %}
+                    {% if card and card.state == 'rejected' and not approval.pending and status != 'done' and can_save %}
+                        <form method="post" action="{{ action }}" class="ac-tapc-again">
+                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                            <input type="hidden" name="approval_action" value="resubmit">
+                            <button type="submit" class="ac-btn is-primary" onclick="return confirm('Pedir a aprovação do gestor de novo?');"><i class="ti ti-send"></i> Corrigi — pedir aprovação de novo</button>
+                        </form>
+                    {% endif %}
+                </section>
+            {% endif %}
+            <section class="ac-panel ac-pnew-card ac-tnotes">
+                <h2 class="ac-pnew-title"><i class="ti ti-messages"></i> Atualizações <small>{{ notes|length }}</small></h2>
+                <div class="ac-tnotes-list">
+                    {% for n in notes %}
+                        <div class="ac-tnote {{ n.tone ? 'is-' ~ n.tone : '' }}">
+                            <span class="ac-tnote-av">{% if n.tone == 'no' %}<i class="ti ti-x"></i>{% elseif n.tone == 'ok' %}<i class="ti ti-check"></i>{% else %}{{ n.initials }}{% endif %}</span>
+                            <div class="ac-tnote-box"><b>{{ n.author }}</b><small>{{ n.date }}</small><div>{{ n.html|raw }}</div></div>
+                        </div>
+                    {% else %}
+                        <div class="ac-tnotes-empty"><i class="ti ti-message-off"></i> Nenhuma atualização ainda.</div>
+                    {% endfor %}
+                </div>
+                {% if can_save %}
+                    <form method="post" action="{{ action }}" class="ac-tnotes-add">
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                        <textarea name="note_content" class="ac-pnew-input" rows="1" placeholder="Escrever uma atualização…" required></textarea>
+                        <button type="submit" class="ac-btn is-primary" title="Enviar"><i class="ti ti-send"></i></button>
+                    </form>
+                {% endif %}
+            </section>
+        </div>
+    {% endif %}
+    </div>
     {% if approval.pending and can_approve %}
         <form method="post" action="{{ action }}" id="ac-tapprove"><input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="approval_action" value="approve"></form>
         <form method="post" action="{{ action }}" id="ac-treject-form"><input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="approval_action" value="reject"></form>

@@ -184,6 +184,47 @@ final class TaskApproval
         ];
     }
 
+    /**
+     * Card Aprovacao da tela da tarefa: situacao do ultimo pedido, motivo e
+     * historico (quem pediu, quem aprovou/reprovou). Vazio se nunca pediu.
+     *
+     * @return array{state: string, label: string, by: string, at: string, reason: string, events: list<array{tone: string, at: string, text: string}>}|null
+     */
+    public static function card(int $taskId): ?array
+    {
+        global $DB;
+        if (!self::ensureTable()) {
+            return null;
+        }
+        $rows = iterator_to_array($DB->request(['FROM' => self::TABLE, 'WHERE' => ['projecttasks_id' => $taskId], 'ORDER' => 'id ASC']), false);
+        if ($rows === []) {
+            return null;
+        }
+        $fmt = static fn ($d): string => $d ? date('d/m/Y H:i', strtotime((string) $d)) : '';
+        $events = [];
+        foreach ($rows as $r) {
+            $decided = in_array($r['status'], ['approved', 'rejected'], true) && (int) $r['decided_by'] > 0;
+            // Concluida direto pelo gestor nao tem "pedido"
+            if ((int) $r['requested_by'] > 0 && $r['requested_at'] && !($decided && (int) $r['requested_by'] === (int) $r['decided_by'])) {
+                $events[] = ['tone' => 'wait', 'at' => $fmt($r['requested_at']), 'text' => self::userName((int) $r['requested_by']) . ' pediu aprovação'];
+            }
+            if ($decided) {
+                $events[] = ['tone' => $r['status'] === 'approved' ? 'ok' : 'no', 'at' => $fmt($r['decided_at']),
+                    'text' => self::userName((int) $r['decided_by']) . ($r['status'] === 'approved' ? ' aprovou' : ' reprovou')];
+            }
+        }
+        $last = end($rows);
+        $state = match ((string) $last['status']) { 'approved' => 'approved', 'rejected' => 'rejected', default => 'pending' };
+        return [
+            'state'  => $state,
+            'label'  => ['approved' => 'Aprovada', 'rejected' => 'Reprovada', 'pending' => 'Aguardando aprovação'][$state],
+            'by'     => $state === 'pending' ? self::userName((int) $last['requested_by']) : self::userName((int) $last['decided_by']),
+            'at'     => $fmt($state === 'pending' ? $last['requested_at'] : $last['decided_at']),
+            'reason' => $state === 'rejected' ? (string) $last['comment'] : '',
+            'events' => array_slice($events, -6),
+        ];
+    }
+
     public static function userName(int $id): string
     {
         $user = new \User();

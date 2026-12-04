@@ -50,6 +50,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         Session::addMessageAfterRedirect('Tarefa excluída.');
         Html::redirect(ProjectPage::url((int) $project->getID(), 'tasks'));
     }
+    if ($task !== null && isset($_POST['note_content'])) {
+        try {
+            TaskForm::addNote($task, (string) $_POST['note_content']);
+            Session::addMessageAfterRedirect('Atualização registrada.');
+        } catch (InvalidArgumentException $exception) {
+            Session::addMessageAfterRedirect($exception->getMessage(), false, ERROR);
+        }
+        Html::redirect(TaskForm::editUrl($taskId));
+    }
+    if ($task !== null && ($_POST['approval_action'] ?? '') === 'resubmit') {
+        // Reprovada e corrigida: pede a aprovacao de novo
+        try {
+            $done = GlpiPlugin\Ativacentral\TaskApproval::finish($task, $project, (int) Session::getLoginUserID());
+            Session::addMessageAfterRedirect($done ? 'Tarefa concluída.' : 'Aprovação pedida de novo ao gestor.');
+        } catch (InvalidArgumentException $exception) {
+            Session::addMessageAfterRedirect($exception->getMessage(), false, ERROR);
+        }
+        Html::redirect(TaskForm::editUrl($taskId));
+    }
     if ($task !== null && isset($_POST['approval_action'])) {
         // Gestor aprova ou reprova a tarefa encerrada.
         try {

@@ -77,6 +77,8 @@ final class TaskForm
             'end'          => (string) $value('plan_end_date', self::dateOnly((string) ($f['plan_end_date'] ?? ''))),
             'status'       => (string) $value('status', $task !== null ? self::statusOf($task) : 'todo'),
             'approval'     => $task !== null ? TaskApproval::info($task) : ['pending' => false],
+            'approval_card' => $task !== null ? TaskApproval::card((int) $task->getID()) : null,
+            'notes'        => $task !== null ? self::notes((int) $task->getID()) : [],
             // Anexos da tarefa (mesmo painel da aba Documentos de qualquer item).
             'docs_panel'   => $task !== null ? DocumentsPanel::data($task) : null,
             'can_approve'  => $task !== null && TaskApproval::canApprove($project, (int) Session::getLoginUserID()),
@@ -469,6 +471,49 @@ final class TaskForm
         $parts = preg_split('/\s+/u', trim($name)) ?: [];
         $initials = mb_strtoupper(mb_substr($parts[0] ?? '', 0, 1) . (count($parts) > 1 ? mb_substr((string) end($parts), 0, 1) : ''));
         return ['type' => $type, 'id' => $id, 'key' => $type . ':' . $id, 'name' => $name, 'initials' => $initials ?: '?'];
+    }
+
+    /**
+     * Atualizacoes da tarefa (as mesmas que o usuario escreve no Self-Service), mais novas primeiro.
+     *
+     * @return list<array{author: string, initials: string, date: string, html: string, tone: string}>
+     */
+    public static function notes(int $taskId): array
+    {
+        global $DB;
+        $out = [];
+        foreach ($DB->request(['FROM' => 'glpi_notepads', 'WHERE' => ['itemtype' => 'ProjectTask', 'items_id' => $taskId], 'ORDER' => ['date_creation DESC', 'id DESC'], 'LIMIT' => 100]) as $n) {
+            $author = TaskApproval::userName((int) $n['users_id']);
+            $text = trim((string) $n['content']);
+            $plain = trim(strip_tags(html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+            $tone = preg_match('/^Reprovad/iu', $plain) === 1 ? 'no' : (preg_match('/^Aprovad/iu', $plain) === 1 ? 'ok' : '');
+            $words = preg_split('/\s+/u', $author !== '' ? $author : '?') ?: ['?'];
+            $out[] = [
+                'author'   => $author !== '' ? $author : 'Sistema',
+                'initials' => mb_strtoupper(mb_substr($words[0], 0, 1) . (count($words) > 1 ? mb_substr((string) end($words), 0, 1) : '')),
+                'date'     => $n['date_creation'] ? date('d/m/Y H:i', strtotime((string) $n['date_creation'])) : '',
+                'html'     => nl2br(htmlspecialchars($plain, ENT_QUOTES, 'UTF-8')),
+                'tone'     => $tone,
+            ];
+        }
+        return $out;
+    }
+
+    /** Nova atualizacao escrita na tela da tarefa (Super-Admin). */
+    public static function addNote(ProjectTask $task, string $content): void
+    {
+        $content = trim(strip_tags($content));
+        if (mb_strlen($content) < 2) {
+            throw new \InvalidArgumentException('Escreva a atualização antes de enviar.');
+        }
+        if (!(new \Notepad())->add(['itemtype' => 'ProjectTask', 'items_id' => (int) $task->getID(), 'content' => $content])) {
+            throw new \InvalidArgumentException('Não foi possível registrar a atualização.');
+        }
+    }
+
+    public static function isDone(ProjectTask $task): bool
+    {
+        return self::statusOf($task) === 'done';
     }
 
     private static function statusOf(ProjectTask $task): string
