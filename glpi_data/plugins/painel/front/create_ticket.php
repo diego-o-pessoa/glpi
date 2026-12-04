@@ -137,6 +137,7 @@ foreach ($tiles as $t) {
             <nav class="nav-links">
                 <a href="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/overview.php"><i class="fa-solid fa-house"></i> Visão Geral</a>
                 <a href="<?=$CFG_GLPI['root_doc']?>/"><i class="fa-regular fa-window-maximize"></i> Chamados</a>
+                <a href="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/improvements.php"><i class="fa-regular fa-lightbulb"></i> Melhorias</a>
                 <a href="<?=$CFG_GLPI['root_doc']?>/front/helpdesk.public.php?projects=1"><i class="fa-solid fa-diagram-project"></i> Projetos</a>
                 <a href="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/certificates.php"><i class="fa-solid fa-certificate"></i> Certificados</a>
             </nav>

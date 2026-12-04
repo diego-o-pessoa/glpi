@@ -135,7 +135,7 @@ $summary = [
         'bar' => $pct($tk['total'] - $tk['new'], $tk['total']), 'url' => painel_home_url()],
     ['label' => 'Minhas melhorias abertas', 'icon' => 'fa-solid fa-lightbulb', 'tone' => 'purple', 'value' => $imp['total'],
         'text' => $imp['total'] > 0 ? $imp['pending'] . ' em análise · ' . $plural($imp['approved'], 'aprovada', 'aprovadas') : 'Nenhuma melhoria aberta',
-        'bar' => $pct($imp['approved'], $imp['total']), 'url' => painel_home_url()],
+        'bar' => $pct($imp['approved'], $imp['total']), 'url' => $root . '/plugins/painel/front/improvements.php'],
     ['label' => 'Meus projetos ativos', 'icon' => 'fa-solid fa-diagram-project', 'tone' => 'green', 'value' => $pjActive,
         'text' => $pjActive > 0 ? $pjRunning . ' em andamento · ' . ($pjActive - $pjRunning) . ' aguardando' : 'Nenhum projeto ativo',
         'bar' => $pct($pjRunning, $pjActive), 'url' => painel_projects_url()],

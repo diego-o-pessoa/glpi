@@ -570,7 +570,9 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             </div>
             <nav class="nav-links">
                 <a href="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/overview.php"><i class="fa-solid fa-house"></i> Visão Geral</a>
-                <a href="<?=$CFG_GLPI['root_doc']?>/" class="active"><i class="fa-regular fa-window-maximize"></i> Chamados</a>
+                <?php $painel_is_imp = class_exists(\GlpiPlugin\Ativacentral\Improvements::class) && \GlpiPlugin\Ativacentral\Improvements::isImprovement($ticket_id); ?>
+                <a href="<?=$CFG_GLPI['root_doc']?>/"<?= $painel_is_imp ? '' : ' class="active"' ?>><i class="fa-regular fa-window-maximize"></i> Chamados</a>
+                <a href="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/improvements.php"<?= $painel_is_imp ? ' class="active"' : '' ?>><i class="fa-regular fa-lightbulb"></i> Melhorias</a>
                 <a href="<?=$CFG_GLPI['root_doc']?>/front/helpdesk.public.php?projects=1"><i class="fa-solid fa-diagram-project"></i> Projetos</a>
                 <a href="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/certificates.php"><i class="fa-solid fa-certificate"></i> Certificados</a>
             </nav>

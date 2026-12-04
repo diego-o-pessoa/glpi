@@ -117,7 +117,7 @@ if (!function_exists('painel_project_detail_url')) {
 
 if (!function_exists('painel_render_topbar')) {
     /**
-     * @param 'chamados'|'projetos'|'certificados'|'perfil'|'criar' $active
+     * @param 'chamados'|'melhorias'|'projetos'|'certificados'|'perfil'|'criar' $active
      * @param array<string, mixed> $ctx
      */
     function painel_render_topbar(string $active, array $ctx, bool $showNewTicket = true, string $switchParam = '?switch_to_admin=1'): void
@@ -139,6 +139,9 @@ if (!function_exists('painel_render_topbar')) {
                     </a>
                     <a href="<?= htmlspecialchars(painel_home_url()) ?>" class="<?= $active === 'chamados' ? 'active' : '' ?>">
                         <i class="fa-regular fa-window-maximize"></i> Chamados
+                    </a>
+                    <a href="<?= htmlspecialchars($root) ?>/plugins/painel/front/improvements.php" class="<?= $active === 'melhorias' ? 'active' : '' ?>">
+                        <i class="fa-regular fa-lightbulb"></i> Melhorias
                     </a>
                     <a href="<?= htmlspecialchars(painel_projects_url()) ?>" class="<?= $active === 'projetos' ? 'active' : '' ?>">
                         <i class="fa-solid fa-diagram-project"></i> Projetos

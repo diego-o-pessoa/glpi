@@ -19,6 +19,9 @@ $waiting_user_count = 0;
 $answered_count = 0;
 $solved_closed_count = 0;
 
+// Melhorias ficam na aba Melhorias (improvements.php)
+$no_improvements = class_exists(\GlpiPlugin\Ativacentral\Improvements::class) ? \GlpiPlugin\Ativacentral\Improvements::excludeCriteria('t') : [];
+
 $iterator = $DB->request([
     'SELECT' => ['t.id', 't.name', 't.status', 't.date', 't.date_mod', 't.is_deleted'],
     'FROM'   => 'glpi_tickets AS t',
@@ -33,7 +36,7 @@ $iterator = $DB->request([
     'WHERE'  => [
         'tu.users_id' => $uid,
         'tu.type'     => 1,
-    ],
+    ] + $no_improvements,
     'ORDER'  => 't.date DESC',
 ]);
 
@@ -93,7 +96,7 @@ foreach ($DB->request([
     'INNER JOIN' => [
         'glpi_tickets_users AS tu' => ['ON' => ['tu' => 'tickets_id', 't' => 'id']],
     ],
-    'WHERE'  => ['tu.users_id' => $uid, 'tu.type' => 3, 't.is_deleted' => 0],
+    'WHERE'  => ['tu.users_id' => $uid, 'tu.type' => 3, 't.is_deleted' => 0] + $no_improvements,
     'ORDER'  => 't.date DESC',
 ]) as $row) {
     if (isset($own_ids[(int) $row['id']])) {
