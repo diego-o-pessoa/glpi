@@ -162,7 +162,7 @@ final class PartnersLists
         $groups = [];
         foreach ($DB->request(['SELECT' => ['id', 'completename'], 'FROM' => 'glpi_states']) as $st) {
             $root = mb_strtolower(trim(explode('>', (string) $st['completename'])[0]));
-            $groups[(int) $st['id']] = str_starts_with($root, 'encerrad') ? 'closed' : (str_starts_with($root, 'ativ') ? 'active' : '');
+            $groups[(int) $st['id']] = str_starts_with($root, 'encerrad') ? 'closed' : 'active';
         }
         $contracts = [];
         foreach ($rows as $id => $row) {
@@ -170,7 +170,8 @@ final class PartnersLists
                 + [
                     'suppliers' => $suppliers[$id] ?? [],
                     'url'       => ContractPage::url($id),
-                    'group'     => $groups[(int) $row['states_id']] ?? '',
+                    // Sem status (ou fora de "Encerrada") conta como ativo
+                    'group'     => $groups[(int) $row['states_id']] ?? 'active',
                 ];
         }
         // Vencidos e vencendo primeiro; depois por nome; encerrados no fim.
