@@ -21,21 +21,8 @@ final class MyApprovals
     /** O card so aparece para quem aprova alguma coisa. */
     public static function isApprover(int $uid, array $pending): bool
     {
-        global $DB;
-        if ($pending !== [] || Certificates::canDecide($uid) || in_array($uid, Managers::improvementApprovers(), true)) {
-            return true;
-        }
-        try {
-            if (countElementsInTable('glpi_projects', ['users_id' => $uid, 'is_deleted' => 0]) > 0) {
-                return true;
-            }
-            return countElementsInTable('glpi_ticketvalidations', ['OR' => [
-                ['users_id_validate' => $uid],
-                ['itemtype_target' => 'User', 'items_id_target' => $uid],
-            ]]) > 0;
-        } catch (\Throwable $e) {
-            return false;
-        }
+        // So quem tem algo para decidir agora ou e aprovador fixo (certificados, melhorias)
+        return $pending !== [] || Certificates::canDecide($uid) || in_array($uid, Managers::improvementApprovers(), true);
     }
 
     /** @return list<array<string, mixed>> pendentes, mais novos primeiro */
@@ -74,7 +61,7 @@ final class MyApprovals
             'LEFT JOIN' => ['glpi_certificates AS c' => ['ON' => ['c' => 'id', 'r' => 'certificates_id']]],
             'WHERE'     => ['r.status' => 'pending'],
         ]) as $r) {
-            $out[] = self::item('cert', (int) $r['id'], 'Certificado', CertRequests::nameWithBranch((string) ($r['cert_name'] ?? 'Certificado')),
+            $out[] = self::item('cert', (int) $r['id'], 'Certificado', self::certTitle((string) ($r['cert_name'] ?? 'Certificado')),
                 TaskApproval::userName((int) $r['users_id']), (string) $r['date_creation'], self::portal('/plugins/painel/front/certificates.php'));
         }
         return $out;
@@ -164,7 +151,7 @@ final class MyApprovals
                 foreach ($DB->request(['SELECT' => ['r.id', 'r.users_id', 'r.status', 'r.decided_at', 'c.name AS cert_name'], 'FROM' => CertRequests::TABLE . ' AS r',
                     'LEFT JOIN' => ['glpi_certificates AS c' => ['ON' => ['c' => 'id', 'r' => 'certificates_id']]],
                     'WHERE' => ['r.decided_by' => $uid, 'r.status' => ['approved', 'refused']], 'ORDER' => 'r.decided_at DESC', 'LIMIT' => $limit]) as $r) {
-                    $out[] = self::item('cert', (int) $r['id'], 'Certificado', CertRequests::nameWithBranch((string) ($r['cert_name'] ?? 'Certificado')), TaskApproval::userName((int) $r['users_id']),
+                    $out[] = self::item('cert', (int) $r['id'], 'Certificado', self::certTitle((string) ($r['cert_name'] ?? 'Certificado')), TaskApproval::userName((int) $r['users_id']),
                         (string) $r['decided_at'], self::portal('/plugins/painel/front/certificates.php'), false, $label($r['status'] === 'approved'));
                 }
             }
@@ -226,7 +213,7 @@ final class MyApprovals
                 foreach ($DB->request(['SELECT' => ['r.id', 'r.status', 'r.decided_by', 'r.date_creation', 'r.decided_at', 'c.name AS cert_name'], 'FROM' => CertRequests::TABLE . ' AS r',
                     'LEFT JOIN' => ['glpi_certificates AS c' => ['ON' => ['c' => 'id', 'r' => 'certificates_id']]],
                     'WHERE' => ['r.users_id' => $uid] + $recent('r.'), 'ORDER' => 'r.id DESC', 'LIMIT' => $limit]) as $r) {
-                    $add(self::item('cert', (int) $r['id'], 'Certificado', CertRequests::nameWithBranch((string) ($r['cert_name'] ?? 'Certificado')), '',
+                    $add(self::item('cert', (int) $r['id'], 'Certificado', self::certTitle((string) ($r['cert_name'] ?? 'Certificado')), '',
                         (string) ($r['decided_at'] ?: $r['date_creation']), self::portal('/plugins/painel/front/certificates.php'), false), (string) $r['status'], (int) $r['decided_by']);
                 }
             }
@@ -324,6 +311,14 @@ final class MyApprovals
                 return $approve ? 'Chamado aprovado.' : 'Chamado recusado.';
         }
         throw new \InvalidArgumentException('Aprovação desconhecida.');
+    }
+
+    /** "ATIVA LOCACAO LTDA · Matriz" (sem o CNPJ, que deixa o card comprido). */
+    private static function certTitle(string $name): string
+    {
+        $base = CertRequests::splitName($name)[0];
+        $branch = CertRequests::branchOf($name);
+        return $branch !== '' ? $base . ' · ' . $branch : $base;
     }
 
     private static function prefix(array $or, string $p): array

@@ -122,8 +122,8 @@ $token = static fn (): string => Session::getNewCSRFToken();
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         <?php include __DIR__ . '/_base_style.php'; ?>
-        .container.ov { max-width: 1240px; margin: 28px auto; }
-        .ov-grid { display: grid; grid-template-columns: 220px minmax(0, 1fr) 250px; gap: 20px; align-items: start; }
+        .container.ov { max-width: 1840px; margin: 28px auto; padding: 0 36px; }
+        .ov-grid { display: grid; grid-template-columns: 270px minmax(0, 1fr) 370px; gap: 24px; align-items: start; }
         .ov-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
         .ov-flash { grid-column: 1 / -1; }
         .card { border-radius: 14px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
@@ -156,35 +156,44 @@ $token = static fn (): string => Session::getNewCSRFToken();
         .ov-tile span { display: block; margin-top: 2px; color: #6b7280; font-size: 12px; line-height: 1.4; }
         .ov-none { display: none; padding: 22px; color: #7a85a3; font-size: 14px; text-align: center; }
         /* Busca e aprovacoes */
-        .ov-search { display: flex; align-items: center; gap: 9px; padding: 0 13px; height: 40px; border: 1px solid #dfe3ec; border-radius: 999px; background: #fff; color: #6b7280; }
-        .ov-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 13px; color: #1A1F36; }
+        .ov-search { display: flex; align-items: center; gap: 9px; padding: 0 14px; height: 42px; border: 1px solid #dfe3ec; border-radius: 999px; background: #fff; color: #6b7280; }
+        .ov-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 13.5px; color: #1A1F36; }
         .ov-search:focus-within { border-color: #0b457e; box-shadow: 0 0 0 3px rgba(11,69,126,.1); }
-        .ov-ap { padding: 14px 0 12px; }
-        .ov-ap-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 0 14px; }
-        .ov-ap-head b { color: #1A1F36; font-size: 15px; font-weight: 700; line-height: 1.25; }
+        .ov-ap { padding: 16px 0 8px; }
+        .ov-ap-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 16px; }
+        .ov-ap-head b { color: #1A1F36; font-size: 15.5px; font-weight: 700; }
         .ov-ap-badge { flex: none; padding: 3px 10px; border-radius: 999px; background: #fdebd3; color: #b45309; font-size: 12px; font-weight: 700; }
-        .ov-ap-sub { padding: 4px 14px 10px; color: #6b7280; font-size: 12px; border-bottom: 1px solid #eef0f4; }
-        .ov-ap-item { padding: 11px 14px; border-bottom: 1px solid #eef0f4; }
-        .ov-ap-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; }
-        .ov-ap-meta em { font-style: normal; color: #1d4ed8; font-weight: 700; text-transform: uppercase; letter-spacing: .3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .ov-ap-meta span { flex: none; color: #6b7280; }
-        .ov-ap-item a.tt { display: block; margin-top: 3px; color: #1A1F36; font-size: 13px; font-weight: 700; line-height: 1.35; }
-        .ov-ap-item a.tt:hover { color: #0b457e; }
-        .ov-ap-item small { display: block; margin-top: 3px; color: #4b5563; font-size: 12px; }
-        .ov-ap-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; }
+        .ov-ap-sub { padding: 4px 16px 12px; color: #6b7280; font-size: 12.5px; border-bottom: 1px solid #eef0f4; }
+        .ov-ap-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 12px 16px 6px; padding: 4px; border-radius: 999px; background: #f1f3f7; }
+        .ov-ap-tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 32px; border: 0; border-radius: 999px; background: transparent; color: #4b5563; font: 600 12.5px Inter, sans-serif; cursor: pointer; }
+        .ov-ap-tabs button span { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #e2e6ee; color: #4b5563; font-size: 11px; font-weight: 700; }
+        .ov-ap-tabs button.on { background: #fff; color: #0b457e; box-shadow: 0 1px 3px rgba(16,24,40,.12); }
+        .ov-ap-tabs button.on span { background: #0b457e; color: #fff; }
+        .ov-ap-list[hidden] { display: none; }
+        .ov-it { display: flex; gap: 11px; padding: 11px 16px; border-bottom: 1px solid #f1f2f5; }
+        .ov-it:last-child { border-bottom: 0; }
+        .ov-it:hover { background: #fafbfd; }
+        .ov-k { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; font-size: 13px; }
+        .k-cert { background: #e3f4e8; color: #2f8a4e; } .k-improvement { background: #f1e8fd; color: #8b3fd9; }
+        .k-task { background: #e2f3f1; color: #0f766e; } .k-validation { background: #e7ebfd; color: #4f5bd5; }
+        .ov-it-body { flex: 1; min-width: 0; }
+        .ov-it-top { display: flex; align-items: center; gap: 8px; }
+        .ov-it a.tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1A1F36; font-size: 13px; font-weight: 600; }
+        .ov-it a.tt:hover { color: #0b457e; }
+        .ov-it .meta { margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #7a8193; font-size: 11.5px; }
+        .ov-st { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+        .ov-st.ok { background: #dcf3e3; color: #1f6b35; } .ov-st.no { background: #fde4e4; color: #b91c1c; } .ov-st.wait { background: #fdf1dc; color: #a15c07; }
+        .ov-st i { font-size: 9.5px; }
+        .ov-ap-btns { display: flex; gap: 8px; margin-top: 9px; }
         .ov-ap-btns form { display: contents; }
-        .ov-btn { display: grid; place-items: center; height: 32px; border-radius: 999px; font-size: 12.5px; font-weight: 700; cursor: pointer; border: 1px solid transparent; font-family: inherit; }
+        .ov-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1; height: 30px; border-radius: 999px; font: 700 12px Inter, sans-serif; cursor: pointer; border: 1px solid transparent; }
         .ov-btn.ok { background: #2f7d43; color: #fff; } .ov-btn.ok:hover { background: #256936; }
         .ov-btn.no { background: #fff; color: #b91c1c; border-color: #e5c4c4; } .ov-btn.no:hover { background: #fdf2f2; }
-        .ov-tag { display: inline-block; margin-top: 6px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-        .ov-tag.ok { background: #dcf3e3; color: #1f6b35; } .ov-tag.no { background: #fde4e4; color: #b91c1c; } .ov-tag.wait { background: #fdf1dc; color: #a15c07; }
-        .ov-tag i { font-size: 10px; margin-right: 2px; }
-        .ov-ap-group { padding: 12px 14px 4px; color: #6b7280; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
-        .ov-ap-empty { padding: 18px 14px; color: #6b7280; font-size: 13px; text-align: center; border-bottom: 1px solid #eef0f4; }
+        .ov-ap-empty { padding: 22px 16px; color: #6b7280; font-size: 13px; text-align: center; }
         .ov-ap-empty i { display: block; margin-bottom: 6px; color: #2f8a4e; font-size: 20px; }
-        .ov-ap-foot { display: block; padding: 10px 14px 0; color: #0b457e; font-size: 12.5px; font-weight: 700; }
+        .ov-ap-foot { display: block; margin-top: 4px; padding: 10px 16px 4px; border-top: 1px solid #eef0f4; color: #0b457e; font-size: 12.5px; font-weight: 700; }
         .ov-ap-foot:hover { text-decoration: underline; }
-        @media (max-width: 1100px) { .ov-grid { grid-template-columns: 200px minmax(0, 1fr); } .ov-right { grid-column: 1 / -1; } .ov-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 1250px) { .ov-grid { grid-template-columns: 230px minmax(0, 1fr); } .ov-right { grid-column: 1 / -1; } .ov-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         @media (max-width: 760px) { .container.ov { padding: 0 16px; } .ov-grid { grid-template-columns: minmax(0, 1fr); } .ov-tiles { grid-template-columns: minmax(0, 1fr); } }
     </style>
 </head>
@@ -232,66 +241,86 @@ $token = static fn (): string => Session::getNewCSRFToken();
             <aside class="ov-col ov-right">
                 <label class="ov-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="ov-q" placeholder="Buscar: senha, impressora, VPN..." autocomplete="off"></label>
 
-                <?php if ($showApprovals): ?>
+                <?php if ($showApprovals):
+                    $kindIcon = ['cert' => 'fa-certificate', 'improvement' => 'fa-lightbulb', 'task' => 'fa-diagram-project', 'validation' => 'fa-ticket'];
+                    $tab = $pending !== [] ? 'todo' : 'mine'; ?>
                     <section class="card ov-ap">
                         <div class="ov-ap-head">
                             <b><?= $history ? 'Histórico de aprovações' : 'Minhas aprovações' ?></b>
-                            <?php if (!$history && $pending !== []): ?><span class="ov-ap-badge"><?= count($pending) ?> <?= count($pending) === 1 ? 'pendente' : 'pendentes' ?></span>
-                            <?php elseif (!$history && !$isApprover && $myWaiting > 0): ?><span class="ov-ap-badge"><?= $myWaiting ?> aguardando</span><?php endif; ?>
+                            <?php if (!$history && !$isApprover && $myWaiting > 0): ?><span class="ov-ap-badge"><?= $myWaiting ?> aguardando</span><?php endif; ?>
                         </div>
-                        <div class="ov-ap-sub"><?= $history ? 'Suas últimas decisões.' : ($isApprover ? 'Pedidos da sua equipe aguardando você.' : 'Seus pedidos que passam pela aprovação do gestor.') ?></div>
-
                         <?php if ($history): ?>
-                            <?php if ($decided === []): ?><div class="ov-ap-empty">Nenhuma decisão ainda.</div><?php endif; ?>
-                            <?php foreach ($decided as $a): ?>
-                                <div class="ov-ap-item">
-                                    <div class="ov-ap-meta"><em><?= $h($a['kind']) ?></em><span><?= $h($a['when']) ?></span></div>
-                                    <a class="tt" href="<?= $h($a['url']) ?>"><?= $h($a['title']) ?></a>
-                                    <?php if ($a['who'] !== ''): ?><small>Solicitante: <?= $h($a['who']) ?></small><?php endif; ?>
-                                    <span class="ov-tag <?= $a['extra'] === 'Aprovado' ? 'ok' : 'no' ?>"><?= $h($a['extra']) ?></span>
-                                </div>
-                            <?php endforeach; ?>
-                            <a class="ov-ap-foot" href="<?= $h($self) ?>">← Voltar às pendentes</a>
-                        <?php else: ?>
-                            <?php if ($isApprover && $pending === []): ?><div class="ov-ap-empty"><i class="fa-solid fa-circle-check"></i>Nada aguardando você.</div><?php endif; ?>
-                            <?php foreach ($pending as $a): ?>
-                                <div class="ov-ap-item">
-                                    <div class="ov-ap-meta"><em><?= $h($a['kind']) ?></em><span><?= $h($a['when']) ?></span></div>
-                                    <a class="tt" href="<?= $h($a['url']) ?>"><?= $h($a['title']) ?></a>
-                                    <small>Solicitante: <?= $h($a['who'] !== '' ? $a['who'] : '—') ?><?= $a['extra'] !== '' ? ' · ' . $h($a['extra']) : '' ?></small>
-                                    <div class="ov-ap-btns">
-                                        <?php if ($a['inline']): ?>
-                                            <form method="post" action="<?= $h($self) ?>">
-                                                <input type="hidden" name="_glpi_csrf_token" value="<?= $h($token()) ?>">
-                                                <input type="hidden" name="ov_action" value="approve">
-                                                <input type="hidden" name="type" value="<?= $h($a['type']) ?>">
-                                                <input type="hidden" name="id" value="<?= (int) $a['id'] ?>">
-                                                <button type="submit" class="ov-btn ok" onclick="return confirm('Aprovar este pedido?');">Aprovar</button>
-                                            </form>
-                                        <?php else: ?>
-                                            <a class="ov-btn ok" href="<?= $h($a['url']) ?>">Aprovar</a>
-                                        <?php endif; ?>
-                                        <form method="post" action="<?= $h($self) ?>">
-                                            <input type="hidden" name="_glpi_csrf_token" value="<?= $h($token()) ?>">
-                                            <input type="hidden" name="ov_action" value="refuse">
-                                            <input type="hidden" name="type" value="<?= $h($a['type']) ?>">
-                                            <input type="hidden" name="id" value="<?= (int) $a['id'] ?>">
-                                            <input type="hidden" name="reason" value="">
-                                            <button type="submit" class="ov-btn no" onclick="return ovReason(this);">Recusar</button>
-                                        </form>
+                            <div class="ov-ap-sub">Suas últimas decisões.</div>
+                            <div class="ov-ap-list">
+                                <?php if ($decided === []): ?><div class="ov-ap-empty">Nenhuma decisão ainda.</div><?php endif; ?>
+                                <?php foreach ($decided as $a): $ok = $a['extra'] === 'Aprovado'; ?>
+                                    <div class="ov-it">
+                                        <span class="ov-k k-<?= $h($a['type']) ?>"><i class="fa-solid <?= $h($kindIcon[$a['type']] ?? 'fa-circle') ?>"></i></span>
+                                        <div class="ov-it-body">
+                                            <div class="ov-it-top"><a class="tt" href="<?= $h($a['url']) ?>" title="<?= $h($a['title']) ?>"><?= $h($a['title']) ?></a>
+                                                <span class="ov-st <?= $ok ? 'ok' : 'no' ?>"><i class="fa-solid <?= $ok ? 'fa-check' : 'fa-xmark' ?>"></i> <?= $h($a['extra']) ?></span></div>
+                                            <div class="meta"><?= $h($a['kind']) ?> · <?= $h($a['when']) ?><?= $a['who'] !== '' ? ' · ' . $h($a['who']) : '' ?></div>
+                                        </div>
                                     </div>
+                                <?php endforeach; ?>
+                            </div>
+                            <a class="ov-ap-foot" href="<?= $h($self) ?>">← Voltar</a>
+                        <?php else: ?>
+                            <?php if ($isApprover): ?>
+                                <div class="ov-ap-tabs" role="tablist">
+                                    <button type="button" data-ap-tab="todo" class="<?= $tab === 'todo' ? 'on' : '' ?>">Para aprovar <span><?= count($pending) ?></span></button>
+                                    <button type="button" data-ap-tab="mine" class="<?= $tab === 'mine' ? 'on' : '' ?>">Meus pedidos <span><?= count($myReqs) ?></span></button>
                                 </div>
-                            <?php endforeach; ?>
-                            <?php if ($isApprover && $myReqs !== []): ?><div class="ov-ap-group">Meus pedidos</div><?php endif; ?>
-                            <?php if (!$isApprover && $myReqs === []): ?><div class="ov-ap-empty"><i class="fa-solid fa-circle-check"></i>Nenhum pedido aguardando aprovação.</div><?php endif; ?>
-                            <?php foreach ($myReqs as $a):
-                                $tone = $a['extra'] === 'Aprovado' ? 'ok' : ($a['extra'] === 'Recusado' ? 'no' : 'wait'); ?>
-                                <div class="ov-ap-item">
-                                    <div class="ov-ap-meta"><em><?= $h($a['kind']) ?></em><span><?= $h($a['when']) ?></span></div>
-                                    <a class="tt" href="<?= $h($a['url']) ?>"><?= $h($a['title']) ?></a>
-                                    <span class="ov-tag <?= $tone ?>"><i class="fa-solid <?= $tone === 'ok' ? 'fa-check' : ($tone === 'no' ? 'fa-xmark' : 'fa-hourglass-half') ?>"></i> <?= $h($a['extra']) ?><?= $a['by'] !== '' ? ' por ' . $h($a['by']) : '' ?></span>
+                                <div class="ov-ap-list" data-ap-pane="todo"<?= $tab === 'todo' ? '' : ' hidden' ?>>
+                                    <?php if ($pending === []): ?><div class="ov-ap-empty"><i class="fa-solid fa-circle-check"></i>Nada aguardando você.</div><?php endif; ?>
+                                    <?php foreach ($pending as $a): ?>
+                                        <div class="ov-it">
+                                            <span class="ov-k k-<?= $h($a['type']) ?>"><i class="fa-solid <?= $h($kindIcon[$a['type']] ?? 'fa-circle') ?>"></i></span>
+                                            <div class="ov-it-body">
+                                                <div class="ov-it-top"><a class="tt" href="<?= $h($a['url']) ?>" title="<?= $h($a['title']) ?>"><?= $h($a['title']) ?></a></div>
+                                                <div class="meta"><?= $h($a['kind']) ?> · <?= $h($a['when']) ?> · <?= $h($a['who'] !== '' ? $a['who'] : '—') ?><?= $a['extra'] !== '' ? ' · ' . $h($a['extra']) : '' ?></div>
+                                                <div class="ov-ap-btns">
+                                                    <?php if ($a['inline']): ?>
+                                                        <form method="post" action="<?= $h($self) ?>">
+                                                            <input type="hidden" name="_glpi_csrf_token" value="<?= $h($token()) ?>">
+                                                            <input type="hidden" name="ov_action" value="approve">
+                                                            <input type="hidden" name="type" value="<?= $h($a['type']) ?>">
+                                                            <input type="hidden" name="id" value="<?= (int) $a['id'] ?>">
+                                                            <button type="submit" class="ov-btn ok" onclick="return confirm('Aprovar este pedido?');"><i class="fa-solid fa-check"></i> Aprovar</button>
+                                                        </form>
+                                                    <?php else: ?>
+                                                        <a class="ov-btn ok" href="<?= $h($a['url']) ?>"><i class="fa-solid fa-check"></i> Aprovar</a>
+                                                    <?php endif; ?>
+                                                    <form method="post" action="<?= $h($self) ?>">
+                                                        <input type="hidden" name="_glpi_csrf_token" value="<?= $h($token()) ?>">
+                                                        <input type="hidden" name="ov_action" value="refuse">
+                                                        <input type="hidden" name="type" value="<?= $h($a['type']) ?>">
+                                                        <input type="hidden" name="id" value="<?= (int) $a['id'] ?>">
+                                                        <input type="hidden" name="reason" value="">
+                                                        <button type="submit" class="ov-btn no" onclick="return ovReason(this);"><i class="fa-solid fa-xmark"></i> Recusar</button>
+                                                    </form>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
                                 </div>
-                            <?php endforeach; ?>
+                            <?php else: ?>
+                                <div class="ov-ap-sub">Acompanhe seus pedidos que passam pela aprovação do gestor.</div>
+                            <?php endif; ?>
+                            <div class="ov-ap-list" data-ap-pane="mine"<?= $isApprover && $tab !== 'mine' ? ' hidden' : '' ?>>
+                                <?php if ($myReqs === []): ?><div class="ov-ap-empty"><i class="fa-solid fa-circle-check"></i>Nenhum pedido com aprovação.</div><?php endif; ?>
+                                <?php foreach ($myReqs as $a):
+                                    $tone = $a['extra'] === 'Aprovado' ? 'ok' : ($a['extra'] === 'Recusado' ? 'no' : 'wait'); ?>
+                                    <div class="ov-it">
+                                        <span class="ov-k k-<?= $h($a['type']) ?>"><i class="fa-solid <?= $h($kindIcon[$a['type']] ?? 'fa-circle') ?>"></i></span>
+                                        <div class="ov-it-body">
+                                            <div class="ov-it-top"><a class="tt" href="<?= $h($a['url']) ?>" title="<?= $h($a['title']) ?>"><?= $h($a['title']) ?></a>
+                                                <span class="ov-st <?= $tone ?>"><i class="fa-solid <?= $tone === 'ok' ? 'fa-check' : ($tone === 'no' ? 'fa-xmark' : 'fa-hourglass-half') ?>"></i> <?= $tone === 'wait' ? 'Aguardando' : $h($a['extra']) ?></span></div>
+                                            <div class="meta"><?= $h($a['kind']) ?> · <?= $h($a['when']) ?><?= $a['by'] !== '' ? ' · por ' . $h($a['by']) : '' ?></div>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
                             <?php if ($isApprover): ?><a class="ov-ap-foot" href="<?= $h($self) ?>?hist=1">Histórico de aprovações →</a><?php endif; ?>
                         <?php endif; ?>
                     </section>
@@ -307,6 +336,12 @@ $token = static fn (): string => Session::getNewCSRFToken();
         btn.form.querySelector('[name=reason]').value = r.trim();
         return true;
     }
+    document.querySelectorAll('[data-ap-tab]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            document.querySelectorAll('[data-ap-tab]').forEach(function (x) { x.classList.toggle('on', x === b); });
+            document.querySelectorAll('[data-ap-pane]').forEach(function (p) { p.hidden = p.getAttribute('data-ap-pane') !== b.getAttribute('data-ap-tab'); });
+        });
+    });
     (function () {
         var q = document.getElementById('ov-q');
         if (!q) { return; }
