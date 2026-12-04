@@ -78,6 +78,8 @@ function plugin_init_ativacentral(): void
             Mail::ensureTemplates();
             Statuses::ensure();
             \GlpiPlugin\Ativacentral\People::ensure();
+            // Anexos: qualquer extensao, menos as que executam codigo (1x)
+            \GlpiPlugin\Ativacentral\DocumentTypes::ensure();
             // Alerta do servidor por e-mail (acao automatica, registrada 1x).
             \GlpiPlugin\Ativacentral\ServerHealth::ensureCron();
             // Lembrete diario do aceite do projeto (acao automatica, registrada 1x).
