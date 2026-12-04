@@ -349,7 +349,11 @@
     function close() { drawer.hidden = true; shade.hidden = true; document.body.classList.remove('ac-tel-locked'); }
 
     document.querySelectorAll('.ac-tel-row[data-open]').forEach(function (r) {
-        r.addEventListener('click', function () { open(r.getAttribute('data-open'), parseInt(r.getAttribute('data-id'), 10)); });
+        r.addEventListener('click', function () {
+            // Celular abre a tela propria com abas; chip e linha seguem na gaveta
+            if (r.getAttribute('data-open') === 'phone') { window.location.href = {{ phone_url|json_encode|raw }} + r.getAttribute('data-id'); return; }
+            open(r.getAttribute('data-open'), parseInt(r.getAttribute('data-id'), 10));
+        });
     });
     var newBtn = document.getElementById('ac-tel-new'), newMenu = document.getElementById('ac-tel-new-menu');
     if (newBtn) {

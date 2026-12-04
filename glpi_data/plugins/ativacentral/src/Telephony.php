@@ -219,6 +219,7 @@ final class Telephony
             'can_line'   => Line::canUpdate() && Line::canCreate(),
             'action'     => self::url(),
             'import_url' => self::importUrl(),
+            'phone_url'  => Shell::url('/front/phone.view.php?id='),
             'csrf'       => Session::getNewCSRFToken(),
             'css_url'    => Shell::assetUrl('css/app.css'),
             'back'       => Shell::url('/front/hub.php?s=registers'),
@@ -317,6 +318,8 @@ final class Telephony
             'phone_delete' => self::trash(new Phone(), (int) ($post['id'] ?? 0), 'Telefone'),
             'line_delete'  => self::trash(new Line(), (int) ($post['id'] ?? 0), 'Linha'),
             'chip_delete'  => self::chipDelete((int) ($post['id'] ?? 0)),
+            'phone_link'   => self::phoneLink($post),
+            'phone_user'   => self::phoneUser($post),
             default      => throw new \InvalidArgumentException('Ação inválida.'),
         };
     }
@@ -407,6 +410,78 @@ final class Telephony
             self::applyLineChoice($cur, $post);
         }
         return $msg;
+    }
+
+    private static function phoneFor(array $post): int
+    {
+        $id = (int) ($post['id'] ?? 0);
+        $phone = new Phone();
+        if ($id <= 0 || !$phone->getFromDB($id) || !$phone->can($id, UPDATE)) {
+            throw new \InvalidArgumentException('Telefone não encontrado.');
+        }
+        return $id;
+    }
+
+    /**
+     * Tela do celular > Chip e linha. mode: replace (troca o chip old),
+     * add (segundo chip), remove (tira o chip old), line (so a linha do chip old).
+     */
+    private static function phoneLink(array $post): string
+    {
+        $id = self::phoneFor($post);
+        $mode = (string) ($post['mode'] ?? '');
+        $old = (int) ($post['old'] ?? 0);
+        $chip = new Item_DeviceSimcard();
+        if ($old > 0 && (!$chip->getFromDB($old) || (string) $chip->fields['itemtype'] !== 'Phone' || (int) $chip->fields['items_id'] !== $id)) {
+            throw new \InvalidArgumentException('Chip não está neste telefone.');
+        }
+        if ($mode === 'remove' && $old > 0) {
+            $chip->update(['id' => $old, 'items_id' => 0]);
+            return 'Chip retirado do telefone (ficou livre).';
+        }
+        if ($mode === 'line' && $old > 0) {
+            self::applyLineChoice($old, $post);
+            return 'Linha do chip salva.';
+        }
+        if ($mode !== 'replace' && $mode !== 'add') {
+            throw new \InvalidArgumentException('Ação inválida.');
+        }
+        $choice = (string) ($post['chip'] ?? '');
+        $chipId = 0;
+        if ($choice === 'new') {
+            $iccid = self::str($post, 'new_iccid', 64);
+            if ($iccid === '') {
+                throw new \InvalidArgumentException('Informe o ICCID do chip novo.');
+            }
+            $chipId = self::createChip($iccid, 'Phone', $id);
+        } elseif ((int) $choice > 0) {
+            $chipId = (int) $choice;
+            if (!$chip->getFromDB($chipId)) {
+                throw new \InvalidArgumentException('Chip não encontrado.');
+            }
+            $chip->update(['id' => $chipId, 'itemtype' => 'Phone', 'items_id' => $id]);
+        } else {
+            throw new \InvalidArgumentException('Escolha o chip.');
+        }
+        if ($mode === 'replace' && $old > 0 && $old !== $chipId) {
+            $chip->update(['id' => $old, 'items_id' => 0]);
+        }
+        self::applyLineChoice($chipId, $post);
+        return $mode === 'add' ? 'Chip adicionado ao telefone.' : 'Chip trocado.';
+    }
+
+    /** Tela do celular > Usuarios: entrega para outra pessoa (ou devolve ao estoque). */
+    private static function phoneUser(array $post): string
+    {
+        $id = self::phoneFor($post);
+        $user = max(0, (int) ($post['users_id'] ?? 0));
+        $input = ['id' => $id, 'users_id' => $user];
+        $state = $user > 0 ? self::stateByName(['Em uso', 'Ativo']) : self::stateByName(['Em estoque', 'Estoque']);
+        if ($state > 0) {
+            $input['states_id'] = $state;
+        }
+        (new Phone())->update($input);
+        return $user > 0 ? 'Celular entregue para ' . (self::people()[$user] ?? UserNames::clean((string) getUserName($user))) . '.' : 'Celular devolvido ao estoque.';
     }
 
     /** Primeiro chip instalado no telefone. */

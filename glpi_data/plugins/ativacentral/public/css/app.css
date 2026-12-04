@@ -5070,3 +5070,31 @@ body.ac-tel-locked { overflow: hidden; }
 }
 
 #ac-tel-none[hidden] { display: none; }
+
+/* Telefonia > tela do celular (phone.view.php) */
+.ac-ph .ac-tel-opts label { display: inline-flex; position: relative; cursor: pointer; margin: 0; }
+.ac-ph-comment { min-height: 90px; resize: vertical; }
+.ac-ph-chain { display: grid; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr) 24px minmax(0, 1fr); align-items: stretch; gap: 8px; margin-bottom: 10px; }
+.ac-ph-node { border: 1px solid var(--ac-line); border-radius: 14px; padding: 12px 14px; background: #fff; min-width: 0; }
+.ac-ph-node.is-empty { border-style: dashed; background: transparent; }
+.ac-ph-node h4 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--ac-muted); display: flex; gap: 6px; align-items: center; }
+.ac-ph-node b { display: block; font-size: 15px; color: var(--ac-ink); overflow-wrap: anywhere; }
+.ac-ph-node small { display: block; font-size: 12px; color: var(--ac-muted); }
+.ac-ph-arrow { align-self: center; justify-self: center; color: var(--ac-muted); font-size: 20px; }
+.ac-ph-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ac-ph-btns form { display: contents; }
+.ac-ph-pop { border: 1px solid rgba(var(--ac-blue-rgb), 0.25); background: rgba(var(--ac-blue-rgb), 0.03); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+.ac-ph-pop[hidden] { display: none; }
+.ac-ph-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 12px; align-items: end; }
+.ac-ph-form label > span { display: block; margin-bottom: 4px; font-size: 11.5px; font-weight: 600; color: var(--ac-ink); }
+.ac-ph-form label[hidden] { display: none; }
+.ac-ph-formbar { display: flex; justify-content: flex-end; }
+.ac-ph-add { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.ac-ph-add small { color: var(--ac-muted); }
+.ac-ph-users { list-style: none; margin: 0; padding: 0; }
+.ac-ph-users li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--ac-line); }
+.ac-ph-users li > div { flex: 1; min-width: 0; }
+.ac-ph-users b { display: block; color: var(--ac-ink); }
+.ac-ph-users small { display: block; color: var(--ac-muted); font-size: 12px; }
+.ac-ph-give { align-self: flex-start; }
+@media (max-width: 900px) { .ac-ph-chain { grid-template-columns: 1fr; } .ac-ph-arrow { transform: rotate(90deg); } }

@@ -1,0 +1,256 @@
+{# Telefonia > tela do celular com abas (estilo da tela do contrato). #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{% macro opts(map, sel) %}{% for k, v in map %}<option value="{{ k }}" {{ k == sel ? 'selected' }}>{{ v }}</option>{% endfor %}{% endmacro %}
+{% import _self as m %}
+{% macro chipform(mode, old, free_chips, free_lines, operators, csrf, label, cur_line) %}
+    <form method="post" class="ac-ph-form" autocomplete="off">
+        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="tel_action" value="phone_link">
+        <input type="hidden" name="tab" value="chip">
+        <input type="hidden" name="mode" value="{{ mode }}">
+        <input type="hidden" name="old" value="{{ old }}">
+        {% if mode != 'line' %}
+            <label><span><i class="ti ti-device-sim"></i> Chip</span>
+                <select class="ac-pnew-input" name="chip" data-ph-chip required>
+                    <option value="">Escolha…</option>
+                    <option value="new">+ Chip novo (digitar ICCID)</option>
+                    {% for c in free_chips %}<option value="{{ c.id }}">{{ c.iccid ?: ('Chip #' ~ c.id) }}{{ c.number ? ' · ' ~ c.number }}</option>{% endfor %}
+                </select>
+            </label>
+            <label data-ph-show="new" hidden><span>ICCID do chip novo</span><input class="ac-pnew-input" name="new_iccid" inputmode="numeric" placeholder="8955…"></label>
+        {% endif %}
+        <label><span><i class="ti ti-phone"></i> Linha</span>
+            <select class="ac-pnew-input" name="line" data-ph-line>
+                <option value="keep">{{ mode == 'line' ? 'Manter a atual' : 'Manter a do chip' }}</option>
+                <option value="0">Sem linha</option>
+                <option value="new">+ Linha nova</option>
+                {% for l in free_lines %}<option value="{{ l.id }}">{{ l.number }}{{ l.operator ? ' · ' ~ l.operator }}</option>{% endfor %}
+            </select>
+        </label>
+        <label data-ph-show="line-new" hidden><span>Número da linha nova</span><input class="ac-pnew-input" name="new_number" placeholder="(11) 98765-4321"></label>
+        <label data-ph-show="line-new" hidden><span>Operadora</span><input class="ac-pnew-input" name="new_operator" list="ac-ph-ops" placeholder="Vivo"></label>
+        <div class="ac-ph-formbar"><button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> {{ label }}</button></div>
+    </form>
+{% endmacro %}
+{% import _self as f %}
+<div class="ac-app ac-pnew ac-pview ac-sup ac-crf-page ac-tel ac-ph">
+    <a class="ac-pview-back" href="{{ back }}"><i class="ti ti-arrow-left"></i> Voltar para Telefonia</a>
+
+    <div class="ac-panel ac-pview-hero ac-crf-hero">
+        <div class="ac-pview-hero-main">
+            <div class="ac-pview-badges">
+                {% if p.alert %}<span class="ac-pview-tag is-red">{{ p.alert }}</span>{% endif %}
+                {% if p.state %}<span class="ac-pview-tag is-{{ p.users_id ? 'green' : 'orange' }}">{{ p.state }}</span>{% endif %}
+                {% if manufacturer %}<span class="ac-pview-tag is-state">{{ manufacturer }}</span>{% endif %}
+                {% if first_line %}<span class="ac-pview-tag is-blue">{{ first_line.operator ? first_line.operator ~ ' · ' }}{{ first_line.number }}</span>{% endif %}
+            </div>
+            <h1 class="ac-title">{{ title }}</h1>
+            <div class="ac-pview-meta">
+                <span><i class="ti ti-user"></i> {{ p.user ?: 'Sem usuário (em estoque)' }}</span>
+                {% if p.imei1 %}<span><i class="ti ti-barcode"></i> IMEI {{ p.imei1 }}</span>{% endif %}
+                {% if p.location %}<span><i class="ti ti-map-pin"></i> {{ p.location }}</span>{% endif %}
+            </div>
+        </div>
+        {% if can_update and tab == 'main' %}
+            <div class="ac-crf-actions">
+                {% if can_delete %}
+                    <form method="post" onsubmit="return confirm('Mover este celular para a lixeira?');" style="display:contents">
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                        <input type="hidden" name="tel_action" value="phone_delete">
+                        <button type="submit" class="ac-btn ac-btn-danger"><i class="ti ti-trash"></i> Excluir</button>
+                    </form>
+                {% endif %}
+                <a class="ac-btn" href="{{ back }}">Cancelar</a>
+                <button type="submit" form="ac-ph-main" class="ac-btn is-primary"><i class="ti ti-check"></i> Salvar alterações</button>
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="ac-pview-layout">
+        <nav class="ac-panel ac-pview-nav">
+            {% for t in tabs %}
+                <a href="{{ t.url }}" class="ac-pview-nav-item {{ t.active ? 'is-active' : '' }}">
+                    <i class="ti {{ t.icon }}"></i><span>{{ t.label }}</span>
+                    {% if t.count > 0 %}<b>{{ t.count }}</b>{% endif %}
+                </a>
+            {% endfor %}
+        </nav>
+
+        <div class="ac-pview-content">
+            {% if tab_url is defined %}
+                <div class="ac-panel ac-pview-glpi" id="ac-pview-tab" data-url="{{ tab_url }}">
+                    <div class="ac-pview-loading"><span class="spinner-border spinner-border-sm"></span> Carregando…</div>
+                </div>
+                <script>
+                    (function () {
+                        var box = document.getElementById('ac-pview-tab');
+                        $(box).load(box.getAttribute('data-url'), function (response, status) {
+                            if (status === 'error') {
+                                box.innerHTML = '<div class="ac-pnew-error"><i class="ti ti-alert-circle"></i> Não foi possível carregar esta aba. Atualize a página.</div>';
+                            }
+                        });
+                    })();
+                </script>
+
+            {% elseif tab == 'chip' %}
+                <datalist id="ac-ph-ops">{% for o in operators %}<option value="{{ o }}">{% endfor %}</datalist>
+                <section class="ac-panel ac-crf-card">
+                    <h2 class="ac-crf-title"><i class="ti ti-link"></i> Ligação Telefone → Chip → Linha</h2>
+                    {% for c in chips_on %}
+                        <div class="ac-ph-chain">
+                            <div class="ac-ph-node">
+                                <h4><i class="ti ti-device-mobile"></i> Telefone</h4>
+                                <b>{{ p.model ?: 'Telefone' }}</b><small>{{ p.title }}</small>
+                            </div>
+                            <i class="ti ti-arrow-right ac-ph-arrow"></i>
+                            <div class="ac-ph-node">
+                                <h4><i class="ti ti-device-sim"></i> Chip {{ chips_on|length > 1 ? loop.index }}</h4>
+                                <b>{{ c.iccid ?: 'Chip #' ~ c.id }}</b>
+                                <small>{{ c.pin ? 'PIN ' ~ c.pin }}{{ c.pin and c.puk ? ' · ' }}{{ c.puk ? 'PUK ' ~ c.puk }}{{ not c.pin and not c.puk ? (c.state ?: 'Sem PIN/PUK') }}</small>
+                                {% if can_update %}
+                                    <div class="ac-ph-btns">
+                                        <button type="button" class="ac-btn" data-ph-toggle="swap-{{ c.id }}"><i class="ti ti-switch-horizontal"></i> Trocar chip</button>
+                                        <form method="post" onsubmit="return confirm('Tirar este chip do telefone? Ele fica livre.');">
+                                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                            <input type="hidden" name="tel_action" value="phone_link"><input type="hidden" name="tab" value="chip">
+                                            <input type="hidden" name="mode" value="remove"><input type="hidden" name="old" value="{{ c.id }}">
+                                            <button type="submit" class="ac-btn"><i class="ti ti-unlink"></i> Retirar</button>
+                                        </form>
+                                    </div>
+                                {% endif %}
+                            </div>
+                            <i class="ti ti-arrow-right ac-ph-arrow"></i>
+                            <div class="ac-ph-node {{ c.line ? '' : 'is-empty' }}">
+                                <h4><i class="ti ti-phone"></i> Linha</h4>
+                                {% if c.line %}
+                                    <b>{{ c.line.number }}</b><small>{{ c.line.operator ?: 'Sem operadora' }}{{ c.line.name and c.line.name != c.line.number ? ' · ' ~ c.line.name }}</small>
+                                {% else %}
+                                    <b>Sem linha</b><small>Este chip não tem número ligado.</small>
+                                {% endif %}
+                                {% if can_update %}
+                                    <div class="ac-ph-btns"><button type="button" class="ac-btn" data-ph-toggle="line-{{ c.id }}"><i class="ti ti-switch-horizontal"></i> {{ c.line ? 'Trocar linha' : 'Ligar linha' }}</button></div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% if can_update %}
+                            <div class="ac-ph-pop" id="ac-ph-swap-{{ c.id }}" hidden>{{ f.chipform('replace', c.id, free_chips, free_lines, operators, csrf, 'Trocar chip') }}</div>
+                            <div class="ac-ph-pop" id="ac-ph-line-{{ c.id }}" hidden>{{ f.chipform('line', c.id, free_chips, free_lines, operators, csrf, 'Salvar linha') }}</div>
+                        {% endif %}
+                    {% else %}
+                        <div class="ac-ptasks-empty"><i class="ti ti-device-sim"></i><b>Sem chip</b><span>Este celular ainda não tem chip. Coloque um chip e ligue a linha.</span></div>
+                    {% endfor %}
+                    {% if can_update %}
+                        <div class="ac-ph-add">
+                            <button type="button" class="ac-btn {{ chips_on is empty ? 'is-primary' }}" data-ph-toggle="add"><i class="ti ti-plus"></i> {{ chips_on is empty ? 'Colocar chip' : 'Adicionar segundo chip' }}</button>
+                            {% if chips_on is not empty %}<small>Celular com dois chips? Ligue mais um chip e linha.</small>{% endif %}
+                        </div>
+                        <div class="ac-ph-pop" id="ac-ph-add" hidden>{{ f.chipform('add', 0, free_chips, free_lines, operators, csrf, chips_on is empty ? 'Colocar chip' : 'Adicionar chip') }}</div>
+                    {% endif %}
+                </section>
+
+            {% elseif tab == 'users' %}
+                <section class="ac-panel ac-crf-card">
+                    <h2 class="ac-crf-title"><i class="ti ti-users"></i> Quem já usou este celular</h2>
+                    <ul class="ac-ph-users">
+                        {% for h in history %}
+                            <li>
+                                {% if h.users_id %}
+                                    <span class="ac-tel-av">{{ h.name|split(' ')|first|first }}{{ h.name|split(' ')|length > 1 ? h.name|split(' ')|last|first }}</span>
+                                {% else %}
+                                    <span class="ac-tel-av is-none"><i class="ti ti-package"></i></span>
+                                {% endif %}
+                                <div><b>{{ h.name }}</b>
+                                    <small>{% if h.current %}{{ h.from ? 'desde ' ~ h.from|date('d/m/Y') : 'atual' }}{% else %}{{ h.from ? h.from|date('d/m/Y') : '—' }} → {{ h.to|date('d/m/Y') }}{% endif %}</small>
+                                </div>
+                                {% if h.current %}<span class="ac-pview-tag is-green">Atual</span>{% endif %}
+                                {% if h.users_id %}<a class="ac-btn" href="{{ docs_url }}" title="Termo de responsabilidade em Documentos"><i class="ti ti-file-text"></i> Termo</a>{% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    {% if can_update %}
+                        <button type="button" class="ac-btn is-primary ac-ph-give" data-ph-toggle="give"><i class="ti ti-arrows-exchange"></i> Entregar para outra pessoa</button>
+                        <div class="ac-ph-pop" id="ac-ph-give" hidden>
+                            <form method="post" class="ac-ph-form">
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                <input type="hidden" name="tel_action" value="phone_user"><input type="hidden" name="tab" value="users">
+                                <label><span>Entregar para</span>
+                                    <select class="ac-pnew-input" name="users_id">
+                                        <option value="0">Ninguém — devolver ao estoque</option>
+                                        {{ m.opts(people, p.users_id) }}
+                                    </select>
+                                </label>
+                                <div class="ac-ph-formbar"><button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> Confirmar</button></div>
+                            </form>
+                        </div>
+                    {% endif %}
+                </section>
+
+            {% else %}
+                {% set ro = not can_update %}
+                <form method="post" id="ac-ph-main" autocomplete="off">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <input type="hidden" name="tel_action" value="phone_save">
+                    <div class="ac-crf-cols">
+                        <section class="ac-panel ac-crf-card">
+                            <h2 class="ac-crf-title"><i class="ti ti-device-mobile"></i> Aparelho</h2>
+                            <div class="ac-crf-grid">
+                                {% for k, def in {otherserial: ['Patrimônio', 'TI.04.000081'], serial: ['Nº de série', ''], product: ['Modelo (equipamento)', 'SM-A065M/DS'], model: ['Marca/Modelo', 'Galaxy A06'], imei1: ['IMEI 1', ''], imei2: ['IMEI 2', ''], memory: ['Memória', '4GB'], storage: ['Armazenamento', '128GB']} %}
+                                    <label class="ac-pnew-field">
+                                        <span class="ac-pnew-label">{{ def[0] }}</span>
+                                        <input type="text" name="{{ k }}" value="{{ attribute(p, k) ?? '' }}" class="ac-pnew-input" placeholder="{{ def[1] }}" {{ k starts with 'imei' ? 'inputmode=numeric maxlength=20' }} {{ ro ? 'readonly' }}>
+                                    </label>
+                                {% endfor %}
+                            </div>
+                        </section>
+                        <section class="ac-panel ac-crf-card">
+                            <h2 class="ac-crf-title"><i class="ti ti-user-check"></i> Uso e estado</h2>
+                            <div class="ac-crf-grid">
+                                <label class="ac-pnew-field"><span class="ac-pnew-label">Usuário</span>
+                                    <select class="ac-pnew-input" name="users_id" {{ ro ? 'disabled' }}><option value="0">Sem usuário</option>{{ m.opts(people, p.users_id) }}</select></label>
+                                <label class="ac-pnew-field"><span class="ac-pnew-label">Situação</span>
+                                    <select class="ac-pnew-input" name="states_id" {{ ro ? 'disabled' }}><option value="0">-----</option>{{ m.opts(phone_states, p.states_id) }}</select></label>
+                                <label class="ac-pnew-field"><span class="ac-pnew-label">Local</span>
+                                    <select class="ac-pnew-input" name="locations_id" {{ ro ? 'disabled' }}><option value="0">-----</option>{{ m.opts(locations, p.locations_id) }}</select></label>
+                                <label class="ac-pnew-field"><span class="ac-pnew-label">E-mail da conta do aparelho</span>
+                                    <input type="email" name="account_email" value="{{ p.account_email ?? '' }}" class="ac-pnew-input" {{ ro ? 'readonly' }}></label>
+                                {% for field, def in condition %}
+                                    <div class="ac-pnew-field"><span class="ac-pnew-label">{{ def[0] }}</span>
+                                        <div class="ac-tel-opts">
+                                            {% for val, label in def[1] %}<label><input type="radio" name="{{ field }}" value="{{ val }}" {{ attribute(p, field) == val ? 'checked' }} {{ ro ? 'disabled' }}><em>{{ label }}</em></label>{% endfor %}
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </section>
+                    </div>
+                    <section class="ac-panel ac-crf-card ac-crf-notes">
+                        <h2 class="ac-crf-title"><i class="ti ti-notes"></i> Comentários</h2>
+                        <textarea name="comment" class="ac-pnew-input ac-ph-comment" placeholder="Observações internas…" {{ ro ? 'readonly' }}>{{ p.comment ?? '' }}</textarea>
+                    </section>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    document.querySelectorAll('[data-ph-toggle]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var box = document.getElementById('ac-ph-' + b.getAttribute('data-ph-toggle'));
+            if (!box) { return; }
+            var open = box.hidden;
+            document.querySelectorAll('.ac-ph-pop').forEach(function (x) { x.hidden = true; });
+            box.hidden = !open;
+        });
+    });
+    document.querySelectorAll('.ac-ph-form').forEach(function (form) {
+        function sync() {
+            var chip = form.querySelector('[data-ph-chip]'), line = form.querySelector('[data-ph-line]');
+            form.querySelectorAll('[data-ph-show="new"]').forEach(function (x) { x.hidden = !chip || chip.value !== 'new'; x.querySelector('input').required = !x.hidden; });
+            form.querySelectorAll('[data-ph-show="line-new"]').forEach(function (x) { x.hidden = !line || line.value !== 'new'; });
+        }
+        form.addEventListener('change', sync);
+        sync();
+    });
+})();
+</script>
