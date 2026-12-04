@@ -1393,6 +1393,10 @@ $client_payload = painel_project_client_payload($project);
                 sendNoteBtn.disabled = false;
             }
         });
+
+        // Link do sino (?task=ID) ja abre a tarefa
+        const startTask = new URLSearchParams(location.search).get('task');
+        if (startTask && (projectData.tasks || {})[String(startTask)]) openTask(startTask);
     });
     </script>
 </body>

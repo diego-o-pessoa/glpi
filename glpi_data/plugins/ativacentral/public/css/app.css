@@ -5169,7 +5169,7 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-tform.is-one .ac-head { margin-bottom: 14px; }
 .ac-tform.is-one .ac-tone {
     display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr) minmax(0, 0.85fr);
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-areas: "about side right" "about docs right";
     gap: 16px;
