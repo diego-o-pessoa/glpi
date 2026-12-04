@@ -140,6 +140,19 @@ class CertRequests
         '02580316000397' => 'Uberlândia',
     ];
 
+    /** Filial do certificado pelo CNPJ do nome ("Matriz"), ou vazio. */
+    public static function branchOf(string $name): string
+    {
+        return preg_match('/(\d{14})\s*$/', trim($name), $m) === 1 ? (self::BRANCHES[$m[1]] ?? '') : '';
+    }
+
+    /** Nome do certificado com a filial: "ATIVA LOCACAO LTDA:0258... (Matriz)". */
+    public static function nameWithBranch(string $name): string
+    {
+        $branch = self::branchOf($name);
+        return $branch !== '' ? $name . ' (' . $branch . ')' : $name;
+    }
+
     /** "ATIVA LOCACAO LTDA:02580316000125" -> ["ATIVA LOCACAO LTDA", "CNPJ 02.580.316/0001-25 · Matriz"]. */
     public static function splitName(string $name): array
     {
@@ -839,7 +852,7 @@ class CertRequests
         $approverId = $approverId > 0 ? $approverId : (int) Session::getLoginUserID();
         $requester = $requester > 0 ? $requester : $approverId;
         $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
-        $content = '<p>Instalar o certificado digital <b>' . $e($name) . '</b> na máquina de <b>' . $e(TaskApproval::userName($userId)) . '</b>.</p>'
+        $content = '<p>Instalar o certificado digital <b>' . $e(self::nameWithBranch($name)) . '</b> na máquina de <b>' . $e(TaskApproval::userName($userId)) . '</b>.</p>'
             . ($grant !== null
                 ? '<p>' . $e(TaskApproval::userName($userId)) . ' já tem permissão: ' . $e(self::grantText($grant)) . '</p>'
                 : '<p>Aprovado por ' . $e(TaskApproval::userName($approverId)) . ' em ' . date('d/m/Y H:i') . '.</p>')
@@ -849,7 +862,7 @@ class CertRequests
         try {
             $ticket = new Ticket();
             $id = (int) $ticket->add([
-                'name'                => 'Instalar certificado digital: ' . mb_substr($name, 0, 200),
+                'name'                => 'Instalar certificado digital: ' . mb_substr(self::nameWithBranch($name), 0, 220),
                 'content'             => $content,
                 'type'                => Ticket::DEMAND_TYPE,
                 'entities_id'         => (int) ($cert->fields['entities_id'] ?? 0),
@@ -1014,17 +1027,17 @@ class CertRequests
         $jarbas = self::jarbasId();
         $requester = $requester > 0 ? $requester : $approverId;
         $content = ($grant !== null
-                ? '<p><b>' . $e($who) . '</b> solicitou a instalação do certificado digital <b>' . $e($name) . '</b>'
+                ? '<p><b>' . $e($who) . '</b> solicitou a instalação do certificado digital <b>' . $e(self::nameWithBranch($name)) . '</b>'
                     . ($pc !== '' ? ' na máquina <b>' . $e($pc) . '</b>' : '') . ' em ' . date('d/m/Y H:i') . '.</p>'
                     . '<p>Já tem permissão: ' . $e(self::grantText($grant)) . '</p>'
-                : '<p><b>' . $e(TaskApproval::userName($approverId)) . '</b> aprovou o certificado digital <b>' . $e($name) . '</b> para <b>' . $e($who) . '</b>'
+                : '<p><b>' . $e(TaskApproval::userName($approverId)) . '</b> aprovou o certificado digital <b>' . $e(self::nameWithBranch($name)) . '</b> para <b>' . $e($who) . '</b>'
                     . ($pc !== '' ? ' na máquina <b>' . $e($pc) . '</b>' : '') . ' em ' . date('d/m/Y H:i') . '.</p>')
             . ((string) $row['comment'] !== '' ? '<p>Motivo do pedido: ' . $e((string) $row['comment']) . '</p>' : '')
             . '<p>O Ativa Workspace vai instalar sozinho. Este chamado é fechado automaticamente quando o certificado for instalado.</p>';
         try {
             $ticket = new Ticket();
             $id = (int) $ticket->add([
-                'name'                => 'Instalar certificado digital: ' . mb_substr($name, 0, 200),
+                'name'                => 'Instalar certificado digital: ' . mb_substr(self::nameWithBranch($name), 0, 220),
                 'content'             => $content,
                 'type'                => Ticket::DEMAND_TYPE,
                 'entities_id'         => (int) ($cert->fields['entities_id'] ?? 0),
@@ -1120,7 +1133,8 @@ class CertRequests
         }
         $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
         $link = self::baseUrl() . '/plugins/painel/front/certificates.php';
-        $rows = ['Certificado' => (string) $cert->fields['name'], 'Pedido por' => TaskApproval::userName($by)];
+        $name = self::nameWithBranch((string) $cert->fields['name']);
+        $rows = ['Certificado' => (string) $cert->fields['name'], 'Filial' => self::branchOf((string) $cert->fields['name']) ?: '—', 'Pedido por' => TaskApproval::userName($by)];
         $sector = Certificates::sector($by);
         if ($sector !== '') {
             $rows['Setor'] = $sector;
@@ -1130,13 +1144,13 @@ class CertRequests
         }
         $html = Mail::layoutPublic(
             'Pedido de certificado digital',
-            $e((string) $cert->fields['name']),
+            $e($name),
             '<p>' . $e(TaskApproval::userName($by)) . ' pediu para instalar este certificado digital na máquina. Aprove ou reprove o pedido.</p>' . Mail::tablePublic(array_map($e, $rows)),
             'Ver o pedido',
             $e($link),
             'Ativa Central · Certificados'
         );
-        Mail::queueSystemMail($email, 'Pedido de certificado: ' . $cert->fields['name'], $html, 'Pedido de certificado: ' . $cert->fields['name'] . "\n" . $link, 'certificate_request');
+        Mail::queueSystemMail($email, 'Pedido de certificado: ' . $name, $html, 'Pedido de certificado: ' . $name . "\n" . $link, 'certificate_request');
     }
 
     private static function mailRequester(Certificate $cert, int $userId, bool $approved, string $comment, int $by, bool $auto = false): void
@@ -1147,7 +1161,8 @@ class CertRequests
         }
         $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
         $link = self::baseUrl() . '/plugins/painel/front/certificates.php';
-        $rows = ['Certificado' => (string) $cert->fields['name'], 'Decisão' => $approved ? 'Aprovado' : 'Reprovado', 'Por' => TaskApproval::userName($by)];
+        $name = self::nameWithBranch((string) $cert->fields['name']);
+        $rows = ['Certificado' => (string) $cert->fields['name'], 'Filial' => self::branchOf((string) $cert->fields['name']) ?: '—', 'Decisão' => $approved ? 'Aprovado' : 'Reprovado', 'Por' => TaskApproval::userName($by)];
         if ($comment !== '') {
             $rows['Observação'] = $comment;
         }
@@ -1156,13 +1171,13 @@ class CertRequests
                 : 'Seu pedido foi aprovado. O T.I. vai instalar o certificado na sua máquina.');
         $html = Mail::layoutPublic(
             $approved ? 'Certificado aprovado' : 'Certificado não aprovado',
-            $e((string) $cert->fields['name']),
+            $e($name),
             '<p>' . $e($intro) . '</p>' . Mail::tablePublic(array_map($e, $rows)),
             'Ver meus pedidos',
             $e($link),
             'Ativa Central · Certificados'
         );
-        Mail::queueSystemMail($email, ($approved ? 'Certificado aprovado: ' : 'Certificado não aprovado: ') . $cert->fields['name'], $html, $intro . "\n" . $link, 'certificate_request');
+        Mail::queueSystemMail($email, ($approved ? 'Certificado aprovado: ' : 'Certificado não aprovado: ') . $name, $html, $intro . "\n" . $link, 'certificate_request');
     }
 
     private static function mailInstalled(Certificate $cert, int $userId): void
@@ -1173,9 +1188,11 @@ class CertRequests
         }
         $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
         $link = self::baseUrl() . '/plugins/painel/front/certificates.php';
-        $intro = 'O certificado foi instalado na sua máquina e já pode ser usado.';
-        $html = Mail::layoutPublic('Certificado instalado', $e((string) $cert->fields['name']), '<p>' . $e($intro) . '</p>', 'Ver meus pedidos', $e($link), 'Ativa Central · Certificados');
-        Mail::queueSystemMail($email, 'Certificado instalado: ' . $cert->fields['name'], $html, $intro . "\n" . $link, 'certificate_request');
+        $name = self::nameWithBranch((string) $cert->fields['name']);
+        $branch = self::branchOf((string) $cert->fields['name']);
+        $intro = 'O certificado' . ($branch !== '' ? ' da filial ' . $branch : '') . ' foi instalado na sua máquina e já pode ser usado.';
+        $html = Mail::layoutPublic('Certificado instalado', $e($name), '<p>' . $e($intro) . '</p>', 'Ver meus pedidos', $e($link), 'Ativa Central · Certificados');
+        Mail::queueSystemMail($email, 'Certificado instalado: ' . $name, $html, $intro . "\n" . $link, 'certificate_request');
     }
 
     private static function initials(string $name): string
