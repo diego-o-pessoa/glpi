@@ -536,6 +536,11 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .imp-step.is-cur b { color: #111827; font-weight: 800; }
         .imp-step small { display: block; font-size: 11.5px; color: #9CA3AF; margin-top: 4px; line-height: 1.35; }
         .imp-step.is-cur small { color: #1f3b73; font-weight: 600; }
+        .imp-step.is-no > i { background: #DC2626; }
+        .imp-step.is-no b { color: #B91C1C; font-weight: 800; }
+        .imp-step.is-no small { color: #B91C1C; font-weight: 600; }
+        .imp-steps.is-short { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .imp-why { grid-column: 1 / -1; margin-top: 4px; padding: 10px 12px; border-radius: 10px; background: #FEF2F2; border: 1px solid #FECACA; color: #7F1D1D; font-size: 13px; line-height: 1.45; }
         @media (max-width: 760px) { .imp-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; } }
         .pp-flash { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 11px 16px; border-radius: 10px; font-size: 14px; font-weight: 600; }
         .pp-flash.is-ok { background: #d1fae5; color: #047857; }
@@ -648,7 +653,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         </div>
 
         <?php if ($imp_stages !== null): ?>
-            <div class="imp-steps">
+            <div class="imp-steps<?= count($imp_stages) < 6 ? ' is-short' : '' ?>">
                 <?php foreach ($imp_stages as $step): ?>
                     <div class="imp-step is-<?= htmlspecialchars($step['state']) ?>">
                         <i></i>
@@ -656,6 +661,9 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
                         <small><?= htmlspecialchars($step['sub']) ?></small>
                     </div>
                 <?php endforeach; ?>
+                <?php $imp_last = end($imp_stages); if (($imp_last['state'] ?? '') === 'no' && trim((string) ($imp_last['reason'] ?? '')) !== ''): ?>
+                    <div class="imp-why"><b>Motivo da recusa:</b> <?= htmlspecialchars((string) $imp_last['reason']) ?></div>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
 

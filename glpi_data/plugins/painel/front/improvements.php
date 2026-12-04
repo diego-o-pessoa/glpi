@@ -18,12 +18,16 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
 
 $open = [];
 $closed = [];
+$refused = [];
 $follow = [];
 $kpi = ['pending' => 0, 'approved' => 0];
 
 // Etapa da melhoria (as mesmas da barra na tela da melhoria)
 $stage = static function (string $impStatus, int $status): array {
     $i = Improvements::stageIndex($impStatus, $status);
+    if ($i < 0) {
+        return ['Recusada', 'st-red'];
+    }
     $classes = ['st-gray', 'st-purple', 'st-green', 'st-blue', 'st-orange', 'st-green'];
     return [Improvements::STAGES[$i], $classes[$i]];
 };
@@ -75,6 +79,8 @@ if (class_exists(Improvements::class) && $DB->tableExists('glpi_plugin_ativacent
         ];
         if (!$isOwn) {
             $follow[$id] = $row;
+        } elseif ($impStatus === 'refused') {
+            $refused[$id] = $row;
         } elseif ($status >= 5) {
             $closed[$id] = $row;
         } else {
@@ -91,6 +97,7 @@ if (class_exists(Improvements::class) && $DB->tableExists('glpi_plugin_ativacent
 $openCount = count($open);
 $closedCount = count($closed);
 $followCount = count($follow);
+$refusedCount = count($refused);
 $total = $openCount + $closedCount;
 $pct = static fn (int $part, int $all): int => $all > 0 ? (int) round(100 * $part / $all) : 0;
 
@@ -243,6 +250,9 @@ $renderList = static function (array $rows, string $emptyTitle, string $emptyTex
                 <div class="tabs">
                     <div class="tab active" data-target="abertas">ABERTAS (<?= $openCount ?>)</div>
                     <div class="tab" data-target="concluidas">CONCLUÍDAS (<?= $closedCount ?>)</div>
+                    <?php if ($refusedCount > 0): ?>
+                        <div class="tab" data-target="recusadas">RECUSADAS (<?= $refusedCount ?>)</div>
+                    <?php endif; ?>
                     <?php if ($followCount > 0): ?>
                         <div class="tab" data-target="acompanhando">ACOMPANHANDO (<?= $followCount ?>)</div>
                     <?php endif; ?>
@@ -260,6 +270,11 @@ $renderList = static function (array $rows, string $emptyTitle, string $emptyTex
             <div class="tab-content" id="tab-concluidas">
                 <?php $renderList($closed, 'Nenhuma melhoria concluída', 'As melhorias entregues aparecem aqui.'); ?>
             </div>
+            <?php if ($refusedCount > 0): ?>
+                <div class="tab-content" id="tab-recusadas">
+                    <?php $renderList($refused, '', ''); ?>
+                </div>
+            <?php endif; ?>
             <?php if ($followCount > 0): ?>
                 <div class="tab-content" id="tab-acompanhando">
                     <?php $renderList($follow, '', '', true); ?>

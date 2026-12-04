@@ -21,7 +21,8 @@ use UserEmail;
  *   desse setor recebem outro aviso ("melhoria nova").
  * - O gestor aprova na tela da melhoria (front/improvement.approve.php),
  *   definindo horas estimadas, prioridade, ferramenta e modulo; ou muda o tipo
- *   para Servico, e ela vira um chamado normal (volta para Chamados).
+ *   para Servico, e ela vira um chamado normal (volta para Chamados). Rejeitada
+ *   continua Melhoria, com status refused, e o chamado fica fechado.
  * - Aprovadas aparecem na lista "Melhorias" (front/improvements.php).
  */
 final class Improvements
@@ -229,8 +230,8 @@ final class Improvements
                     }
                     $req = array_values(array_diff($req, [(int) $row['approver_id']]));
                     $send($req, 'Sua solicitação de melhoria não foi aprovada: ' . $subject, 'Melhoria não aprovada',
-                        '<b>' . $e(TaskApproval::userName((int) $row['approver_id'])) . '</b> analisou a sua solicitação de melhoria e ela não foi aprovada como melhoria. O chamado segue como um chamado normal.',
-                        'Ver o chamado', ['Motivo' => nl2br($e($row['comment']))]);
+                        '<b>' . $e(TaskApproval::userName((int) $row['approver_id'])) . '</b> analisou a sua solicitação de melhoria e ela não foi aprovada. A melhoria foi encerrada como recusada.',
+                        'Ver a melhoria', ['Motivo' => nl2br($e($row['comment']))]);
                     break;
                 case 'approved':
                 case 'refused':
@@ -455,20 +456,14 @@ final class Improvements
                 'content'  => '<p><b>Melhoria não aprovada</b> (' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . ').</p><p>' . nl2br(htmlspecialchars($reason, ENT_QUOTES, 'UTF-8')) . '</p>',
                 '_disablenotif' => true,
             ]);
-            // Rejeitada vira chamado normal (Servico) e vai para Chamados.
-            $DB->updateOrInsert('glpi_plugin_ativacentral_ticketkinds', ['kind' => 'service'], ['tickets_id' => $ticketId]);
+            // Rejeitada continua Melhoria (aparece como Recusada para quem pediu) e o chamado e fechado.
             $ticket = new Ticket();
-            if ($ticket->getFromDB($ticketId)) {
+            if ($ticket->getFromDB($ticketId) && (int) $ticket->fields['status'] < Ticket::CLOSED) {
                 \PendingReason_Item::deleteForItem($ticket);
-                $ticket->update(['id' => $ticketId, 'type' => (int) Statuses::KINDS['service'][1], '_disablenotif' => true]);
-                $ticket->getFromDB($ticketId);
-                if ((int) $ticket->fields['status'] === Ticket::WAITING) {
-                    TicketView::setStatus($ticket, '');
-                }
+                $ticket->update(['id' => $ticketId, 'status' => Ticket::CLOSED, '_disablenotif' => true]);
             }
-            Statuses::logEvent($ticketId, 'Tipo alterado de Melhoria para Serviço (melhoria rejeitada)');
         } catch (\Throwable $e) {
-            Toolbox::logInFile('ativacentral', 'Falha ao converter a melhoria rejeitada #' . $ticketId . ': ' . $e->getMessage() . "\n");
+            Toolbox::logInFile('ativacentral', 'Falha ao encerrar a melhoria rejeitada #' . $ticketId . ': ' . $e->getMessage() . "\n");
         }
         self::notify($ticketId, 'refused');
         if ($notifyRequester) {
@@ -1023,6 +1018,9 @@ final class Improvements
     /** Indice da etapa atual pelo status da melhoria e o status do chamado. */
     public static function stageIndex(string $impStatus, int $ticketStatus): int
     {
+        if ($impStatus === 'refused') {
+            return -1;
+        }
         if ($ticketStatus >= 6) {
             return 5;
         }
@@ -1066,6 +1064,15 @@ final class Improvements
             (string) ($t['closedate'] ?? ''),
         ];
         $dm = static fn (string $d): string => $d !== '' ? date('d/m', strtotime($d)) : '';
+        if ($cur === -1) {
+            // Recusada: pedido, analise e a recusa (com quem e o motivo)
+            $by = (int) $row['approver_id'] > 0 ? TaskApproval::userName((int) $row['approver_id']) : '';
+            return [
+                ['label' => 'Solicitada', 'state' => 'done', 'sub' => $dm($dates[0]) ?: '✓'],
+                ['label' => 'Em análise', 'state' => 'done', 'sub' => $dm($dates[1]) ?: '✓'],
+                ['label' => 'Recusada', 'state' => 'no', 'sub' => ($dm($decided) ?: '') . ($by !== '' ? ' · por ' . $by : ''), 'reason' => (string) $row['comment']],
+            ];
+        }
         $out = [];
         foreach (self::STAGES as $i => $label) {
             $state = $i < $cur || ($i === $cur && $cur === 5) ? 'done' : ($i === $cur ? 'cur' : 'todo');
