@@ -35,6 +35,12 @@ function plugin_init_ativacentral(): void
 
     $PLUGIN_HOOKS[Hooks::CONFIG_PAGE]['ativacentral'] = 'front/config.php';
 
+    // Listas de usuarios do GLPI: so "Nome - Ativa Locação", sem o sufixo.
+    $PLUGIN_HOOKS[Hooks::FILTER_ACTORS]['ativacentral'] = [\GlpiPlugin\Ativacentral\UserNames::class, 'filterActors'];
+    if (Session::getLoginUserID() !== false) {
+        \GlpiPlugin\Ativacentral\UserNames::listen();
+    }
+
     // E-mail "voce foi adicionado ao projeto" (o GLPI nao tem esse aviso).
     $PLUGIN_HOOKS[Hooks::ITEM_ADD]['ativacentral'] = [
         // E-mail + aviso no sino ("voce foi adicionado ao projeto/tarefa").
