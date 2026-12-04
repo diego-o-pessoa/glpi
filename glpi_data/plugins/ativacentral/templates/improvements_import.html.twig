@@ -46,11 +46,34 @@
                 <label class="ac-impx-drop">
                     <i class="ti ti-file-spreadsheet"></i>
                     <b>Escolha a planilha</b>
-                    <span id="ac-impx-fname">.xlsx, .xls ou .csv</span>
+                    <span id="ac-impx-fname">Arraste a planilha aqui ou clique · .xlsx, .xls ou .csv</span>
                     <input type="file" name="sheet" accept=".xlsx,.xls,.csv" required onchange="document.getElementById('ac-impx-fname').textContent = this.files[0] ? this.files[0].name : ''">
                 </label>
                 <button class="ac-btn is-primary" name="upload" value="1"><i class="ti ti-upload"></i> Enviar e conferir</button>
             </form>
+            <script>
+            (function () {
+                // Arrastar e soltar a planilha na area
+                function acDropFile(zone, input) {
+        if (!zone || !input) { return; }
+        ['dragenter', 'dragover'].forEach(function (ev) { zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add('is-over'); }); });
+        ['dragleave', 'dragend'].forEach(function (ev) { zone.addEventListener(ev, function (e) { if (!zone.contains(e.relatedTarget)) { zone.classList.remove('is-over'); } }); });
+        zone.addEventListener('drop', function (e) {
+            e.preventDefault();
+            zone.classList.remove('is-over');
+            var f = e.dataTransfer && e.dataTransfer.files;
+            if (!f || !f.length) { return; }
+            if (!/\.(xlsx|xls|csv)$/i.test(f[0].name)) { alert('Envie uma planilha .xlsx, .xls ou .csv.'); return; }
+            var dt = new DataTransfer();
+            dt.items.add(f[0]);
+            input.files = dt.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    }
+                var zone = document.querySelector('.ac-impx-drop');
+                acDropFile(zone, zone ? zone.querySelector('input[type=file]') : null);
+            })();
+            </script>
             <div class="ac-impx-help">
                 <b>Colunas reconhecidas</b>
                 <div class="ac-impx-chips">{% for l in labels %}<span>{{ l }}</span>{% endfor %}</div>

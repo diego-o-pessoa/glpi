@@ -1068,6 +1068,7 @@ final class Telephony
      */
     public static function importRun(array $items): array
     {
+        global $DB;
         self::ensureSchema();
         $inUse = self::stateByName(['Em uso', 'Ativo']);
         $stock = self::stateByName(['Em estoque', 'Estoque']);
@@ -1092,12 +1093,20 @@ final class Telephony
                     $v = ImprovementImport::norm((string) ($it[$k] ?? ''));
                     $post[$k] = strtoupper(strtr($v, ['nao' => 'NAO']));
                 }
-                $input = [
-                    'name'           => $post['otherserial'] !== '' ? $post['otherserial'] : $post['model'],
-                    'otherserial'    => $post['otherserial'],
-                    'serial'         => $post['serial'],
-                    'phonemodels_id' => self::modelId($post['model'], $post['product']),
-                ];
+                // So o que veio preenchido: celular que ja existe e atualizado, nada e apagado
+                $input = [];
+                if ($post['otherserial'] !== '') {
+                    $input['otherserial'] = $post['otherserial'];
+                    $input['name'] = $post['otherserial'];
+                } elseif ($post['model'] !== '') {
+                    $input['name'] = $post['model'];
+                }
+                if ($post['serial'] !== '') {
+                    $input['serial'] = $post['serial'];
+                }
+                if ($post['model'] !== '' || $post['product'] !== '') {
+                    $input['phonemodels_id'] = self::modelId($post['model'], $post['product']);
+                }
                 $manufacturer = self::manufacturerId($post['model']);
                 if ($manufacturer > 0) {
                     $input['manufacturers_id'] = $manufacturer;
@@ -1110,9 +1119,23 @@ final class Telephony
                 }
                 $existing = (int) ($it['existing'] ?? 0);
                 if ($existing > 0 && $phone->getFromDB($existing)) {
+                    if ($post['otherserial'] === '') {
+                        unset($input['name']);
+                    }
+                    // Ganhou pessoa e estava sem: passa para Em uso
+                    if ($userId > 0 && (int) $phone->fields['users_id'] === 0 && $inUse > 0) {
+                        $input['states_id'] = $inUse;
+                    }
                     $phone->update(['id' => $existing] + $input);
                     $id = $existing;
                     $out['updated']++;
+                    // Campos extras vazios na planilha mantem o que ja estava
+                    $old = $DB->request(['FROM' => self::INFO, 'WHERE' => ['phones_id' => $id], 'LIMIT' => 1])->current() ?: [];
+                    foreach ($post as $k => $v) {
+                        if ($v === '' && isset($old[$k])) {
+                            $post[$k] = (string) $old[$k];
+                        }
+                    }
                 } else {
                     $state = $userId > 0 ? $inUse : $stock;
                     $id = (int) $phone->add($input + [

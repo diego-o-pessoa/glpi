@@ -24,7 +24,7 @@
                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                 <i class="ti ti-file-spreadsheet"></i>
                 <b>{{ plan ? plan.file : 'Escolha a planilha' }}</b>
-                <span>.xlsx, .xls ou .csv</span>
+                <span>Arraste a planilha aqui ou escolha · .xlsx, .xls ou .csv</span>
                 <input type="file" name="sheet" accept=".xlsx,.xls,.csv" required id="ac-tel-file">
                 <button type="button" class="ac-btn" onclick="document.getElementById('ac-tel-file').click()"><i class="ti ti-folder-open"></i> {{ plan ? 'Trocar arquivo' : 'Escolher arquivo' }}</button>
             </form>
@@ -81,7 +81,25 @@
 </div>
 <script>
 (function () {
+    // Arrastar e soltar a planilha na area
+    function acDropFile(zone, input) {
+        if (!zone || !input) { return; }
+        ['dragenter', 'dragover'].forEach(function (ev) { zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add('is-over'); }); });
+        ['dragleave', 'dragend'].forEach(function (ev) { zone.addEventListener(ev, function (e) { if (!zone.contains(e.relatedTarget)) { zone.classList.remove('is-over'); } }); });
+        zone.addEventListener('drop', function (e) {
+            e.preventDefault();
+            zone.classList.remove('is-over');
+            var f = e.dataTransfer && e.dataTransfer.files;
+            if (!f || !f.length) { return; }
+            if (!/\.(xlsx|xls|csv)$/i.test(f[0].name)) { alert('Envie uma planilha .xlsx, .xls ou .csv.'); return; }
+            var dt = new DataTransfer();
+            dt.items.add(f[0]);
+            input.files = dt.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    }
     var file = document.getElementById('ac-tel-file');
+    acDropFile(document.getElementById('ac-tel-drop'), file);
     if (file) { file.addEventListener('change', function () { if (file.files.length) { document.getElementById('ac-tel-drop').submit(); } }); }
     var all = document.getElementById('ac-tel-all');
     var boxes = Array.prototype.slice.call(document.querySelectorAll('input[name="rows[]"]:not(:disabled)'));

@@ -5161,3 +5161,5 @@ body.ac-tel-locked { overflow: hidden; }
 @media (max-width: 1100px) { .ac-ph-cols, .ac-ph-fincols { grid-template-columns: 1fr; } .ac-ph-finbar { flex-wrap: wrap; } }
 .ac-ph .ac-ctab-money .ac-pnew-input { padding-left: 38px !important; }
 .ac-sup-kpi-icon.is-red { background: rgba(214, 57, 57, 0.12); color: #d63939; }
+/* Arrastar e soltar planilha */
+.ac-impx-drop.is-over, .ac-tel-drop.is-over { border-color: var(--ac-blue) !important; background: rgba(var(--ac-blue-rgb), 0.06); }
