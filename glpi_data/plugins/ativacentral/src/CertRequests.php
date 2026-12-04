@@ -572,7 +572,7 @@ class CertRequests
      *
      * @return list<string>
      */
-    private static function userNames(\User $user): array
+    public static function userNames(\User $user): array
     {
         $first = (string) $user->fields['firstname'];
         $last = (string) $user->fields['realname'];
