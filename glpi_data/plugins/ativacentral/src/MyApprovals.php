@@ -269,6 +269,7 @@ final class MyApprovals
      */
     public static function decide(string $type, int $id, bool $approve, string $reason, int $uid, array $myGroups): string
     {
+        global $DB;
         $reason = trim(strip_tags($reason));
         switch ($type) {
             case 'cert':
@@ -299,14 +300,28 @@ final class MyApprovals
                 if (!$approve && mb_strlen($reason) < 3) {
                     throw new \InvalidArgumentException('Explique o motivo da recusa.');
                 }
-                $ok = (new TicketValidation())->update([
-                    'id'                 => $id,
-                    'status'             => $approve ? TicketValidation::ACCEPTED : TicketValidation::REFUSED,
-                    'comment_validation' => $reason,
-                    'users_id_validate'  => $uid,
-                ]);
-                if (!$ok) {
-                    throw new \InvalidArgumentException('Não foi possível registrar a decisão.');
+                $val = new TicketValidation();
+                if (!$val->getFromDB($id)) {
+                    throw new \InvalidArgumentException('Aprovação não encontrada.');
+                }
+                $status = $approve ? TicketValidation::ACCEPTED : TicketValidation::REFUSED;
+                $input = ['id' => $id, 'status' => $status, 'comment_validation' => $reason !== '' ? $reason : ($approve ? '' : '-')];
+                // O GLPI so aceita a resposta de quem e o alvo (ou substituto); sem isso some o status
+                $ok = $val->canAnswer() ? $val->update($input) : false;
+                $val->getFromDB($id);
+                if (!$ok || (int) $val->fields['status'] !== $status) {
+                    // Pedido feito a ele (lista acima): grava direto, como o GLPI faria
+                    if ((int) $val->fields['status'] === TicketValidation::WAITING) {
+                        $DB->update('glpi_ticketvalidations', [
+                            'status' => $status, 'comment_validation' => $input['comment_validation'],
+                            'users_id_validate' => $uid, 'validation_date' => date('Y-m-d H:i:s'),
+                        ], ['id' => $id]);
+                        self::refreshTicketValidation((int) $val->fields['tickets_id']);
+                    }
+                    $val->getFromDB($id);
+                    if ((int) $val->fields['status'] !== $status) {
+                        throw new \InvalidArgumentException('Não foi possível registrar a decisão' . self::glpiErrors() . '.');
+                    }
                 }
                 return $approve ? 'Chamado aprovado.' : 'Chamado recusado.';
         }
@@ -528,6 +543,24 @@ final class MyApprovals
         $base = CertRequests::splitName($name)[0];
         $branch = CertRequests::branchOf($name);
         return $branch !== '' ? $base . ' · ' . $branch : $base;
+    }
+
+    /** Recalcula a aprovacao global do chamado depois de gravar direto. */
+    private static function refreshTicketValidation(int $ticketId): void
+    {
+        $ticket = new Ticket();
+        if ($ticketId > 0 && $ticket->getFromDB($ticketId)) {
+            $global = TicketValidation::computeValidationStatus($ticket);
+            $ticket->update(['id' => $ticketId, 'global_validation' => $global, '_disablenotif' => true]);
+        }
+    }
+
+    /** Mensagens de erro que o GLPI deixou na sessao (" : texto"). */
+    private static function glpiErrors(): string
+    {
+        $msgs = (array) ($_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? []);
+        $text = trim(strip_tags(implode(' ', array_map('strval', $msgs))));
+        return $text !== '' ? ': ' . $text : '';
     }
 
     private static function prefix(array $or, string $p): array

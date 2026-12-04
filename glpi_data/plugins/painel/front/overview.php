@@ -27,7 +27,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $central && isset($_POST['o
         $msg = MyApprovals::decide((string) ($_POST['type'] ?? ''), (int) ($_POST['id'] ?? 0), $_POST['ov_action'] === 'approve', (string) ($_POST['reason'] ?? ''), $uid, $myGroups);
         $_SESSION['painel_ov_flash'] = ['ok', $msg];
     } catch (\Throwable $e) {
-        $_SESSION['painel_ov_flash'] = ['err', $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Não foi possível registrar a decisão.'];
+        // Erro inesperado: vai para o log com o lugar exato e aparece na tela
+        Toolbox::logInFile('ativacentral', sprintf("Minhas aprovacoes (%s #%d, %s): %s: %s em %s:%d\n%s\n",
+            (string) ($_POST['type'] ?? ''), (int) ($_POST['id'] ?? 0), (string) $_POST['ov_action'], get_class($e), $e->getMessage(), $e->getFile(), $e->getLine(), $e->getTraceAsString()));
+        $_SESSION['painel_ov_flash'] = ['err', $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Não foi possível registrar a decisão (' . $e->getMessage() . ').'];
     }
     unset($_SESSION['MESSAGE_AFTER_REDIRECT']);
     Html::redirect($self);
