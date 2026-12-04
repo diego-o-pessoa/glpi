@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace GlpiPlugin\Ativacentral;
 
 use Group_User;
-use Notepad;
 use Project;
 use ProjectState;
 use ProjectTask;
@@ -143,12 +142,7 @@ final class TaskApproval
         $task->getFromDB((int) $task->getID());
         $pending = self::pending((int) $task->getID());
         self::decide((int) $task->getID(), 'rejected', $userId, $reason);
-        // Fica registrado nas atualizacoes da tarefa (aparece no Self-Service).
-        (new Notepad())->add([
-            'itemtype' => 'ProjectTask',
-            'items_id' => (int) $task->getID(),
-            'content'  => 'Reprovada por ' . self::userName($userId) . ': ' . $reason,
-        ]);
+        // O motivo fica so no card Aprovacao (nao vai para as atualizacoes).
         if ($pending !== null && (int) $pending['requested_by'] !== $userId) {
             Mail::taskNotice($project, $task, (int) $pending['requested_by'], 'rejected', self::userName($userId), $reason);
         }

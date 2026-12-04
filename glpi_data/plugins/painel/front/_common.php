@@ -946,6 +946,10 @@ if (!function_exists('painel_project_detail')) {
                 ],
                 'ORDER'  => ['date_creation DESC', 'id DESC'],
             ]) as $n) {
+                // Recados antigos de aprovacao/reprovacao nao sao atualizacoes
+                if (preg_match('/^(Reprovad|Aprovad)[ao] por /iu', trim(strip_tags(html_entity_decode((string) $n['content'], ENT_QUOTES | ENT_HTML5, 'UTF-8')))) === 1) {
+                    continue;
+                }
                 $tid = (int) $n['items_id'];
                 $uidAuthor = (int) ($n['users_id'] ?? 0);
                 if ($uidAuthor > 0) {

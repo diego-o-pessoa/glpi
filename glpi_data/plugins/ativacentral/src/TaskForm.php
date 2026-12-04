@@ -508,7 +508,11 @@ final class TaskForm
             $author = TaskApproval::userName((int) $n['users_id']);
             $text = trim((string) $n['content']);
             $plain = trim(strip_tags(html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
-            $tone = preg_match('/^Reprovad/iu', $plain) === 1 ? 'no' : (preg_match('/^Aprovad/iu', $plain) === 1 ? 'ok' : '');
+            // Recados de aprovacao/reprovacao ficam so no card Aprovacao
+            if (preg_match('/^(Reprovad|Aprovad)[ao] por /iu', $plain) === 1) {
+                continue;
+            }
+            $tone = '';
             $words = preg_split('/\s+/u', $author !== '' ? $author : '?') ?: ['?'];
             $out[] = [
                 'author'   => $author !== '' ? $author : 'Sistema',
