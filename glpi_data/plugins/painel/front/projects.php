@@ -38,11 +38,11 @@ $renderList = static function (array $rows, string $emptyTitle, string $emptyTex
             <div class="t-status">Status</div>
         </div>
         <?php foreach ($rows as $p):
-            $code = $p['code'] !== '' ? $p['code'] : 'P-' . str_pad((string) $p['id'], 2, '0', STR_PAD_LEFT);
+            $code = '#' . (int) $p['id'];
             $tone = $p['bucket'] === 'done' ? 'st-green' : ($p['bucket'] === 'planning' ? 'st-gray' : (preg_match('/aguard/iu', $p['state']) ? 'st-orange' : 'st-blue'));
             $phase = $p['phase'] !== '' ? $p['phase'] : ($p['bucket'] === 'done' ? 'Concluído' : '—');
         ?>
-            <a href="<?= $h($p['url']) ?>" class="ticket-card" data-search="<?= $h(mb_strtolower($code . ' ' . $p['id'] . ' ' . $p['name'] . ' ' . $p['area'] . ' ' . $p['phase'])) ?>">
+            <a href="<?= $h($p['url']) ?>" class="ticket-card" data-search="<?= $h(mb_strtolower($code . ' ' . $p['id'] . ' ' . $p['code'] . ' ' . $p['name'] . ' ' . $p['area'] . ' ' . $p['phase'])) ?>">
                 <div class="t-id"><?= $h($code) ?></div>
                 <div class="t-title"><?= $h($p['name']) ?><?php if (!empty($p['is_viewer'])): ?> <span class="viewer-tag"><i class="fa-regular fa-eye"></i> Visualizador</span><?php endif; ?></div>
                 <div class="t-area"><?= $h($p['area'] !== '' ? $p['area'] : '—') ?></div>
