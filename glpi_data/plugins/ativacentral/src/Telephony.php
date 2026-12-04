@@ -798,17 +798,24 @@ final class Telephony
         $counts = ['new' => 0, 'update' => 0, 'warn' => 0, 'error' => 0];
         $seen = [];
         foreach ($rows as $r) {
+            // IMEI como veio (so sem espacos): errado entra assim mesmo, com aviso
             foreach (['imei1', 'imei2'] as $k) {
-                $r[$k] = preg_replace('/\D/', '', (string) ($r[$k] ?? '')) ?? '';
+                $r[$k] = mb_substr(preg_replace('/\s+/u', '', (string) ($r[$k] ?? '')) ?? '', 0, 32);
             }
             $r['otherserial'] = mb_strtoupper((string) ($r['otherserial'] ?? ''));
             $errors = [];
-            if ($r['otherserial'] === '' && $r['imei1'] === '' && ($r['serial'] ?? '') === '') {
-                $errors[] = 'sem patrimônio, IMEI e nº de série';
+            $warns = [];
+            $hasPhone = false;
+            foreach (['model', 'product', 'imei1', 'imei2', 'serial'] as $k) {
+                $hasPhone = $hasPhone || trim((string) ($r[$k] ?? '')) !== '';
+            }
+            if (!$hasPhone) {
+                // So a TAG (patrimonio) sem celular: nao cadastra
+                $errors[] = $r['otherserial'] !== '' ? 'só a TAG, sem celular' : 'linha sem dados do celular';
             }
             foreach (['imei1' => 'IMEI 1', 'imei2' => 'IMEI 2'] as $k => $lbl) {
-                if ($r[$k] !== '' && strlen($r[$k]) !== 15) {
-                    $errors[] = $lbl . ' com ' . strlen($r[$k]) . ' dígitos';
+                if ($r[$k] !== '' && preg_match('/^\d{15}$/D', $r[$k]) !== 1) {
+                    $warns[] = $lbl . ' fora do padrão (' . mb_strlen($r[$k]) . ' caracteres), entra assim mesmo';
                 }
             }
             $key = $r['otherserial'] !== '' ? $r['otherserial'] : ($r['imei1'] !== '' ? $r['imei1'] : (string) ($r['serial'] ?? ''));
@@ -837,8 +844,11 @@ final class Telephony
             } else {
                 $what = $existing > 0 ? 'Já existe · atualizar' : 'Novo';
                 if ($userName !== '' && $userId === 0) {
+                    $warns[] = 'sem usuário (não achei "' . $userName . '")';
+                }
+                if ($warns !== []) {
                     $item['status'] = 'warn';
-                    $item['note'] = $what . ' · sem usuário (não achei "' . $userName . '")';
+                    $item['note'] = $what . ' · ' . implode(' · ', $warns);
                     $counts['warn']++;
                 } else {
                     $item['status'] = $existing > 0 ? 'update' : 'new';
