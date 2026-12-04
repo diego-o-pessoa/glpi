@@ -58,6 +58,8 @@ final class TicketForm
         return [
             'error'      => $error,
             'action'     => self::newUrl(),
+            // Aberto pela aba Chamados do contrato: ja liga o chamado ao contrato
+            'contract'   => self::contractFor((int) ($old['_contracts_id'] ?? $_GET['contracts_id'] ?? 0)),
             'back'       => TicketsList::url(),
             'csrf'       => Session::getNewCSRFToken(),
             'tree_json'  => (string) json_encode($tree, JSON_UNESCAPED_UNICODE),
@@ -97,6 +99,19 @@ final class TicketForm
     }
 
     /** @throws \InvalidArgumentException */
+    /** Contrato que o usuario pode ver (id e nome) ou null. */
+    private static function contractFor(int $id): ?array
+    {
+        if ($id <= 0) {
+            return null;
+        }
+        $contract = new \Contract();
+        if (!$contract->getFromDB($id) || !$contract->can($id, READ)) {
+            return null;
+        }
+        return ['id' => $id, 'name' => (string) $contract->fields['name']];
+    }
+
     public static function create(array $post): int
     {
         $name = trim((string) ($post['name'] ?? ''));
@@ -134,6 +149,10 @@ final class TicketForm
             if (preg_match('/^_(filename|prefix_filename|tag_filename|content|prefix_content|tag_content)$/', (string) $key) === 1) {
                 $input[$key] = $value;
             }
+        }
+        $contract = self::contractFor((int) ($post['_contracts_id'] ?? 0));
+        if ($contract !== null) {
+            $input['_contracts_id'] = $contract['id'];
         }
         $ticket = new Ticket();
         $id = $ticket->add($input);

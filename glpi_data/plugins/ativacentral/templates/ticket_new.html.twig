@@ -18,6 +18,10 @@
 
     <form method="post" action="{{ action }}" class="ac-pnew-form" autocomplete="off" enctype="multipart/form-data">
         <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+        {% if contract %}
+            <input type="hidden" name="_contracts_id" value="{{ contract.id }}">
+            <div class="ac-ctab-note"><i class="ti ti-file-certificate"></i> Este chamado será ligado ao contrato <b>{{ contract.name }}</b>.</div>
+        {% endif %}
 
         <section class="ac-panel ac-pnew-card">
             <h2 class="ac-pnew-title"><i class="ti ti-ticket"></i> Sobre o chamado</h2>

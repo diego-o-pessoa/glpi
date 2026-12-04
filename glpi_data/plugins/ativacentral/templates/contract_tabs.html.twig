@@ -1,0 +1,303 @@
+{# Abas Custos, Itens, Chamados e Links do contrato (ContractTabs). #}
+{% macro form_head(action, csrf, tab_action, tab) %}
+    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="tab_action" value="{{ tab_action }}">
+    <input type="hidden" name="tab" value="{{ tab }}">
+{% endmacro %}
+{% import _self as m %}
+
+<div class="ac-panel ac-ptasks ac-ctab" data-ctab="{{ tab }}">
+{% if tab == 'costs' %}
+    <div class="ac-ptasks-head">
+        <div>
+            <h2 class="ac-pnew-title"><i class="ti ti-currency-dollar"></i> Custos</h2>
+            <div class="ac-pnew-hint">Lançamentos de custo deste contrato</div>
+        </div>
+        {% if can_update %}<button type="button" class="ac-btn is-primary" data-ctab-new><i class="ti ti-plus"></i> Novo custo</button>{% endif %}
+    </div>
+
+    <div class="ac-ctab-kpis">
+        <div class="ac-ctab-kpi"><span class="ac-sup-kpi-icon is-blue"><i class="ti ti-sum"></i></span><div><b>{{ cost_total }}</b><small>custo total</small></div></div>
+        <div class="ac-ctab-kpi"><span class="ac-sup-kpi-icon is-green"><i class="ti ti-receipt"></i></span><div><b>{{ costs|length }}</b><small>{{ costs|length == 1 ? 'lançamento' : 'lançamentos' }}</small></div></div>
+        <div class="ac-ctab-kpi"><span class="ac-sup-kpi-icon is-violet"><i class="ti ti-calendar-dollar"></i></span><div><b>{{ cost_estimate ?: '—' }}</b><small>{{ cost_duration > 0 ? 'estimado na vigência (' ~ cost_duration ~ ' meses)' : 'estimado na vigência (sem duração)' }}</small></div></div>
+    </div>
+
+    {% if can_update %}
+        <form method="post" action="{{ action }}" class="ac-ctab-form" data-ctab-form hidden autocomplete="off">
+            {{ m.form_head(action, csrf, 'cost_save', tab) }}
+            <input type="hidden" name="cost_id" value="0">
+            <div class="ac-ctab-form-title"><i class="ti ti-circle-plus"></i> <span data-ctab-title data-new="Novo custo" data-edit="Editar custo">Novo custo</span></div>
+            <div class="ac-ctab-grid">
+                <label class="is-2"><span>Nome <em>*</em></span><input class="ac-pnew-input" name="name" required maxlength="255" placeholder="Ex.: Mensalidade"></label>
+                <label><span>Custo</span><span class="ac-ctab-money"><i>R$</i><input class="ac-pnew-input" name="cost" inputmode="decimal" placeholder="0,00"></span></label>
+                <label><span>Orçamento</span>
+                    <select class="ac-pnew-input" name="budgets_id">
+                        <option value="0">-----</option>
+                        {% for bid, bname in budgets %}<option value="{{ bid }}">{{ bname }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label><span>Data inicial</span><input type="date" class="ac-pnew-input" name="begin_date"></label>
+                <label><span>Data final</span><input type="date" class="ac-pnew-input" name="end_date"></label>
+                <label class="is-2"><span>Comentários</span><input class="ac-pnew-input" name="comment" placeholder="Opcional"></label>
+            </div>
+            <div class="ac-ctab-foot">
+                <button type="button" class="ac-btn" data-ctab-cancel>Cancelar</button>
+                <button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> <span data-ctab-submit data-new="Adicionar custo" data-edit="Salvar custo">Adicionar custo</span></button>
+            </div>
+        </form>
+    {% endif %}
+
+    {% if costs is empty %}
+        <div class="ac-ptasks-empty"><i class="ti ti-receipt"></i><b>Nenhum custo lançado</b><span>Registre mensalidades, taxas e outros valores do contrato.</span></div>
+    {% else %}
+        <div class="ac-ctab-rows">
+            {% for c in costs %}
+                <div class="ac-ctab-row" data-ctab-row
+                     data-f-cost_id="{{ c.id }}" data-f-name="{{ c.name }}" data-f-cost="{{ c.cost_input }}" data-f-budgets_id="{{ c.budgets_id }}"
+                     data-f-begin_date="{{ c.begin_date }}" data-f-end_date="{{ c.end_date }}" data-f-comment="{{ c.comment }}">
+                    <span class="ac-ctab-av is-green"><i class="ti ti-receipt"></i></span>
+                    <div class="ac-ctab-main">
+                        <b>{{ c.name }}</b>
+                        <small>
+                            <span><i class="ti ti-calendar"></i> {{ c.period ?: 'Sem período' }}</span>
+                            <span class="ac-ptask-type">{{ c.budget ?: 'Sem orçamento' }}</span>
+                            {% if c.comment %}<span class="ac-ctab-cmt" title="{{ c.comment }}"><i class="ti ti-message"></i> {{ c.comment }}</span>{% endif %}
+                        </small>
+                    </div>
+                    <div class="ac-ctab-val">{{ c.cost_text }}</div>
+                    {% if can_update %}
+                        <div class="ac-ctab-acts">
+                            <button type="button" class="ac-docs-btn" data-ctab-edit title="Editar"><i class="ti ti-pencil"></i></button>
+                            <form method="post" action="{{ action }}" onsubmit="return confirm('Excluir este custo?');">
+                                {{ m.form_head(action, csrf, 'cost_delete', tab) }}
+                                <input type="hidden" name="cost_id" value="{{ c.id }}">
+                                <button type="submit" class="ac-docs-btn is-danger" title="Excluir"><i class="ti ti-trash"></i></button>
+                            </form>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+            <div class="ac-ctab-total"><span>Custo total</span><b>{{ cost_total }}</b></div>
+        </div>
+    {% endif %}
+
+{% elseif tab == 'items' %}
+    <div class="ac-ptasks-head">
+        <div>
+            <h2 class="ac-pnew-title"><i class="ti ti-package"></i> Itens</h2>
+            <div class="ac-pnew-hint">{{ items|length }} {{ items|length == 1 ? 'item coberto' : 'itens cobertos' }} · máximo: {{ items_max > 0 ? items_max : 'sem limite' }}</div>
+        </div>
+        {% if can_update and item_picker %}<button type="button" class="ac-btn is-primary" data-ctab-new><i class="ti ti-link"></i> Vincular item</button>{% endif %}
+    </div>
+    {% if can_update and items_full %}
+        <div class="ac-ctab-note"><i class="ti ti-info-circle"></i> O contrato já tem o máximo de {{ items_max }} itens. Aumente o "Máx. de itens" na aba Contrato para vincular mais.</div>
+    {% endif %}
+    {% if can_update and item_picker %}
+        <form method="post" action="{{ action }}" class="ac-ctab-form" data-ctab-form hidden autocomplete="off">
+            {{ m.form_head(action, csrf, 'item_link', tab) }}
+            <div class="ac-ctab-form-title"><i class="ti ti-link"></i> Vincular item</div>
+            <div class="ac-ctab-picker">{{ item_picker|raw }}</div>
+            <div class="ac-ctab-foot">
+                <button type="button" class="ac-btn" data-ctab-cancel>Cancelar</button>
+                <button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> Vincular</button>
+            </div>
+        </form>
+    {% endif %}
+    {% if items is empty %}
+        <div class="ac-ptasks-empty"><i class="ti ti-package"></i><b>Nenhum item vinculado</b><span>Vincule computadores, impressoras, licenças e outros itens cobertos pelo contrato.</span></div>
+    {% else %}
+        <div class="ac-ctab-rows">
+            {% for i in items %}
+                <div class="ac-ctab-row">
+                    <span class="ac-ctab-av is-blue"><i class="{{ i.icon }}"></i></span>
+                    <div class="ac-ctab-main">
+                        {% if i.url %}<a href="{{ i.url }}"><b>{{ i.name }}</b></a>{% else %}<b>{{ i.name }}</b>{% endif %}
+                        <small>
+                            <span class="ac-ptask-type">{{ i.type }}</span>
+                            {% if i.serial %}<span>Série {{ i.serial }}</span>{% endif %}
+                            {% if i.inventory %}<span>Patrimônio {{ i.inventory }}</span>{% endif %}
+                            {% if i.location %}<span><i class="ti ti-map-pin"></i> {{ i.location }}</span>{% endif %}
+                        </small>
+                    </div>
+                    {% if i.state %}<span class="ac-ctab-tag is-green">{{ i.state }}</span>{% endif %}
+                    {% if can_update %}
+                        <div class="ac-ctab-acts">
+                            <form method="post" action="{{ action }}" onsubmit="return confirm('Desvincular este item do contrato? O item continua cadastrado.');">
+                                {{ m.form_head(action, csrf, 'item_unlink', tab) }}
+                                <input type="hidden" name="link_id" value="{{ i.link_id }}">
+                                <button type="submit" class="ac-docs-btn is-danger" title="Desvincular"><i class="ti ti-unlink"></i></button>
+                            </form>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+{% elseif tab == 'tickets' %}
+    <div class="ac-ptasks-head">
+        <div>
+            <h2 class="ac-pnew-title"><i class="ti ti-ticket"></i> Chamados</h2>
+            <div class="ac-pnew-hint">Chamados ligados a este contrato</div>
+        </div>
+        <div class="ac-actions">
+            {% if can_update %}<button type="button" class="ac-btn" data-ctab-new><i class="ti ti-link"></i> Ligar chamado</button>{% endif %}
+            {% if new_ticket_url %}<a class="ac-btn is-primary" href="{{ new_ticket_url }}"><i class="ti ti-plus"></i> Abrir chamado</a>{% endif %}
+        </div>
+    </div>
+    {% if can_update %}
+        <form method="post" action="{{ action }}" class="ac-ctab-form" data-ctab-form hidden autocomplete="off">
+            {{ m.form_head(action, csrf, 'ticket_link', tab) }}
+            <div class="ac-ctab-form-title"><i class="ti ti-link"></i> Ligar chamado existente</div>
+            <div class="ac-ctab-grid">
+                <label><span>Nº do chamado <em>*</em></span><input class="ac-pnew-input" name="tickets_id" required inputmode="numeric" placeholder="Ex.: 482"></label>
+            </div>
+            <div class="ac-ctab-foot">
+                <button type="button" class="ac-btn" data-ctab-cancel>Cancelar</button>
+                <button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> Ligar</button>
+            </div>
+        </form>
+    {% endif %}
+    {% if tickets is empty %}
+        <div class="ac-ptasks-empty"><i class="ti ti-ticket"></i><b>Nenhum chamado ligado</b><span>Abra um chamado já ligado ao contrato ou ligue um que já existe.</span></div>
+    {% else %}
+        <div class="ac-ctab-rows">
+            {% for t in tickets %}
+                <div class="ac-ctab-row">
+                    <span class="ac-ctab-av is-{{ t.tone }}"><i class="ti ti-ticket"></i></span>
+                    <div class="ac-ctab-main">
+                        <a href="{{ t.url }}"><b>#{{ t.id }} · {{ t.name }}</b></a>
+                        <small>
+                            <span>Aberto em {{ t.date }}</span>
+                            <span>{{ t.tech ? 'Responsável: ' ~ t.tech : 'Sem responsável' }}</span>
+                        </small>
+                    </div>
+                    <span class="ac-ctab-tag is-{{ t.tone }}">{{ t.status }}</span>
+                    {% if can_update %}
+                        <div class="ac-ctab-acts">
+                            <form method="post" action="{{ action }}" onsubmit="return confirm('Desligar este chamado do contrato? O chamado continua aberto.');">
+                                {{ m.form_head(action, csrf, 'ticket_unlink', tab) }}
+                                <input type="hidden" name="link_id" value="{{ t.link_id }}">
+                                <button type="submit" class="ac-docs-btn is-danger" title="Desligar"><i class="ti ti-unlink"></i></button>
+                            </form>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+{% elseif tab == 'links' %}
+    <div class="ac-ptasks-head">
+        <div>
+            <h2 class="ac-pnew-title"><i class="ti ti-link"></i> Links</h2>
+            <div class="ac-pnew-hint">Portais, painéis e acessos do contrato</div>
+        </div>
+        {% if can_update %}<button type="button" class="ac-btn is-primary" data-ctab-new><i class="ti ti-plus"></i> Novo link</button>{% endif %}
+    </div>
+    {% if can_update %}
+        <form method="post" action="{{ action }}" class="ac-ctab-form" data-ctab-form hidden autocomplete="off">
+            {{ m.form_head(action, csrf, 'link_save', tab) }}
+            <input type="hidden" name="link_id" value="0">
+            <div class="ac-ctab-form-title"><i class="ti ti-circle-plus"></i> <span data-ctab-title data-new="Novo link" data-edit="Editar link">Novo link</span></div>
+            <div class="ac-ctab-grid">
+                <label><span>Nome <em>*</em></span><input class="ac-pnew-input" name="name" required maxlength="255" placeholder="Ex.: Portal do fornecedor"></label>
+                <label class="is-2"><span>Endereço (URL) <em>*</em></span><input class="ac-pnew-input" name="url" required placeholder="https://"></label>
+                <label><span>Ícone</span>
+                    <select class="ac-pnew-input" name="icon">
+                        <option value="">Padrão</option>
+                        {% for ic, label in link_icons %}<option value="{{ ic }}">{{ label }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label class="is-2"><span>Comentários</span><input class="ac-pnew-input" name="comment" placeholder="Opcional"></label>
+                <label class="is-2 ac-ctab-check"><input type="checkbox" name="open_window" value="1" checked> Abrir em nova aba</label>
+            </div>
+            <div class="ac-ctab-foot">
+                <button type="button" class="ac-btn" data-ctab-cancel>Cancelar</button>
+                <button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> <span data-ctab-submit data-new="Adicionar link" data-edit="Salvar link">Adicionar link</span></button>
+            </div>
+        </form>
+    {% endif %}
+    {% if links is empty %}
+        <div class="ac-ptasks-empty"><i class="ti ti-link"></i><b>Nenhum link</b><span>Guarde aqui o portal do fornecedor, painel de suporte e outros acessos.</span></div>
+    {% else %}
+        <div class="ac-ctab-rows">
+            {% for l in links %}
+                <div class="ac-ctab-row" data-ctab-row
+                     data-f-link_id="{{ l.id }}" data-f-name="{{ l.name }}" data-f-url="{{ l.url }}" data-f-icon="{{ l.icon_value }}"
+                     data-f-comment="{{ l.comment }}" data-f-open_window="{{ l.open_window }}">
+                    <span class="ac-ctab-av is-blue"><i class="ti {{ l.icon }}"></i></span>
+                    <div class="ac-ctab-main">
+                        <a href="{{ l.url }}"{% if l.open_window %} target="_blank" rel="noopener"{% endif %}><b>{{ l.name }}</b></a>
+                        <small><span>{{ l.host }}</span>{% if l.comment %}<span class="ac-ctab-cmt" title="{{ l.comment }}"><i class="ti ti-message"></i> {{ l.comment }}</span>{% endif %}</small>
+                    </div>
+                    <div class="ac-ctab-acts">
+                        <a class="ac-docs-btn" href="{{ l.url }}" target="_blank" rel="noopener" title="Abrir"><i class="ti ti-external-link"></i></a>
+                        {% if can_update %}
+                            <button type="button" class="ac-docs-btn" data-ctab-edit title="Editar"><i class="ti ti-pencil"></i></button>
+                            <form method="post" action="{{ action }}" onsubmit="return confirm('Excluir este link?');">
+                                {{ m.form_head(action, csrf, 'link_delete', tab) }}
+                                <input type="hidden" name="link_id" value="{{ l.id }}">
+                                <button type="submit" class="ac-docs-btn is-danger" title="Excluir"><i class="ti ti-trash"></i></button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+{% endif %}
+</div>
+
+<script>
+    (function () {
+        var box = document.querySelector('.ac-ctab');
+        var form = box && box.querySelector('[data-ctab-form]');
+        if (!form) { return; }
+        var home = form.parentNode, homeNext = form.nextSibling, hiddenRow = null;
+        function label(edit) {
+            form.querySelectorAll('[data-ctab-title], [data-ctab-submit]').forEach(function (el) {
+                el.textContent = el.getAttribute(edit ? 'data-edit' : 'data-new');
+            });
+        }
+        function close() {
+            form.hidden = true;
+            if (hiddenRow) { hiddenRow.hidden = false; hiddenRow = null; }
+            home.insertBefore(form, homeNext);
+        }
+        function open() {
+            form.hidden = false;
+            var first = form.querySelector('input:not([type=hidden]), select');
+            if (first && !first.closest('.ac-ctab-picker')) { first.focus(); }
+        }
+        box.querySelectorAll('[data-ctab-new]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                close();
+                form.reset();
+                form.querySelectorAll('input[name$="_id"][type=hidden]').forEach(function (h) { if (h.name !== 'tab') { h.value = '0'; } });
+                label(false);
+                open();
+            });
+        });
+        // Editar: o formulario aparece preenchido no lugar da linha
+        box.querySelectorAll('[data-ctab-edit]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                var row = b.closest('[data-ctab-row]');
+                close();
+                form.reset();
+                Array.prototype.forEach.call(row.attributes, function (a) {
+                    if (a.name.indexOf('data-f-') !== 0) { return; }
+                    var field = form.elements[a.name.slice(7)];
+                    if (!field) { return; }
+                    if (field.type === 'checkbox') { field.checked = a.value === '1'; } else { field.value = a.value; }
+                });
+                label(true);
+                row.parentNode.insertBefore(form, row);
+                row.hidden = true;
+                hiddenRow = row;
+                open();
+            });
+        });
+        form.querySelectorAll('[data-ctab-cancel]').forEach(function (b) { b.addEventListener('click', close); });
+    })();
+</script>

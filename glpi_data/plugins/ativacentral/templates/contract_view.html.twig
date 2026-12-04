@@ -80,6 +80,8 @@
                         });
                     })();
                 </script>
+            {% elseif tab in ['costs', 'items', 'tickets', 'links'] %}
+                {% include '@ativacentral/contract_tabs.html.twig' %}
             {% elseif tab == 'suppliers' %}
                 {% include '@ativacentral/contract_suppliers.html.twig' %}
             {% else %}

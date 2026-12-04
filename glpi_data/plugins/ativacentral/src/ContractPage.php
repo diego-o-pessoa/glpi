@@ -23,11 +23,11 @@ final class ContractPage
     public const TABS = [
         'main'      => ['Contrato', 'ti-file-certificate', null],
         'suppliers' => ['Fornecedores', 'ti-building-store', null],
-        'costs'     => ['Custos', 'ti-currency-dollar', 'ContractCost$1'],
-        'items'     => ['Itens', 'ti-package', 'Contract_Item$1'],
+        'costs'     => ['Custos', 'ti-currency-dollar', null],
+        'items'     => ['Itens', 'ti-package', null],
         'documents' => ['Documentos', 'ti-files', 'Document_Item$1'],
-        'tickets'   => ['Chamados', 'ti-ticket', 'Ticket_Contract$1'],
-        'links'     => ['Links', 'ti-link', 'ManualLink$1'],
+        'tickets'   => ['Chamados', 'ti-ticket', null],
+        'links'     => ['Links', 'ti-link', null],
     ];
 
     public static function listUrl(): string
@@ -118,6 +118,10 @@ final class ContractPage
                 'id'        => $id,
             ]);
             return $data;
+        }
+        // Custos, Itens, Chamados e Links no estilo novo (ContractTabs)
+        if ($id > 0 && in_array($tab, ContractTabs::TABS, true)) {
+            return $data + ContractTabs::data($contract, $tab) + ['csrf' => Session::getNewCSRFToken()];
         }
         if ($id > 0 && $tab === 'suppliers') {
             return $data + self::suppliersData($contract, $linkedSuppliers);

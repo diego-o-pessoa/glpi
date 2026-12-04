@@ -4909,3 +4909,48 @@ th.ac-xf.is-filtered .ac-xf-btn i { opacity: 1; background: #dbe4ff; }
 .ac-sup-kpis.is-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 @media (max-width: 1100px) { .ac-sup-kpis.is-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .ac-sup-kpis.is-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Abas Custos, Itens, Chamados e Links do contrato (contract_tabs.html.twig) */
+.ac-ctab-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.ac-ctab-kpi { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--ac-line); border-radius: 12px; }
+.ac-ctab-kpi b { display: block; font-size: 17px; color: var(--ac-ink); }
+.ac-ctab-kpi small { color: var(--ac-muted); font-size: 12px; }
+.ac-ctab-form { margin-bottom: 16px; padding: 16px; border: 1px solid rgba(var(--ac-blue-rgb), 0.25); border-radius: 14px; background: rgba(var(--ac-blue-rgb), 0.03); }
+.ac-ctab-form[hidden] { display: none; }
+.ac-ctab-rows .ac-ctab-form { margin: 8px; }
+.ac-ctab-form-title { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 13px; font-weight: 700; color: var(--ac-blue); }
+.ac-ctab-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; }
+.ac-ctab-grid > label { display: flex; flex-direction: column; gap: 4px; margin: 0; min-width: 0; }
+.ac-ctab-grid > label.is-2 { grid-column: span 2; }
+.ac-ctab-grid > label > span { font-size: 12px; font-weight: 600; color: var(--ac-ink); }
+.ac-ctab-grid > label > span em { color: var(--ac-red); font-style: normal; }
+.ac-ctab .ac-pnew-input { height: 38px; font-size: 13px; box-sizing: border-box; font-family: inherit; }
+.ac-ctab-money { position: relative; display: block; }
+.ac-ctab-money i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-style: normal; font-weight: 600; font-size: 13px; color: var(--ac-muted); }
+.ac-ctab-money .ac-pnew-input { padding-left: 36px; }
+.ac-ctab-grid > label.ac-ctab-check { flex-direction: row; align-items: center; gap: 8px; align-self: end; height: 38px; font-size: 13px; }
+.ac-ctab-picker { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.ac-ctab-picker > * { flex: 1 1 260px; min-width: 0; }
+.ac-ctab-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.ac-ctab-rows { border: 1px solid var(--ac-line); border-radius: 12px; overflow: hidden; }
+.ac-ctab-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-top: 1px solid var(--ac-line); }
+.ac-ctab-row:first-child { border-top: 0; }
+.ac-ctab-row[hidden] { display: none; }
+.ac-ctab-av { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; font-size: 18px; color: var(--ac-tone); background: rgba(var(--ac-tone-rgb), 0.12); }
+.ac-ctab-main { flex: 1; min-width: 0; }
+.ac-ctab-main > b, .ac-ctab-main > a { display: block; color: var(--ac-ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-ctab-main > a:hover b { color: var(--ac-blue); }
+.ac-ctab-main small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 3px; color: var(--ac-muted); font-size: 12px; }
+.ac-ctab-cmt { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-ctab-val { min-width: 120px; text-align: right; font-size: 15px; font-weight: 700; color: var(--ac-ink); }
+.ac-ctab-tag { flex: none; padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 600; color: var(--ac-tone); background: rgba(var(--ac-tone-rgb), 0.12); }
+.ac-ctab-acts { display: flex; align-items: center; gap: 4px; }
+.ac-ctab-acts form { margin: 0; }
+.ac-ctab-total { display: flex; justify-content: flex-end; gap: 16px; padding: 12px 14px; border-top: 1px solid var(--ac-line); background: var(--ac-track); font-size: 14px; }
+.ac-ctab-total b { min-width: 120px; text-align: right; }
+.ac-ctab-note { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding: 8px 12px; border-radius: 10px; font-size: 12px; background: rgba(var(--ac-orange-rgb), 0.12); color: #9a5b00; }
+@media (max-width: 900px) {
+    .ac-ctab-kpis { grid-template-columns: 1fr; }
+    .ac-ctab-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ac-ctab-row { flex-wrap: wrap; }
+}

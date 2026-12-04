@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Glpi\Application\View\TemplateRenderer;
 use GlpiPlugin\Ativacentral\ContractPage;
+use GlpiPlugin\Ativacentral\ContractTabs;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -36,6 +37,19 @@ $error = '';
 $old = [];
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     try {
+        if ($contract !== null && isset($_POST['tab_action'])) {
+            // Abas Custos, Itens, Chamados e Links
+            $back = in_array($_POST['tab'] ?? '', ContractTabs::TABS, true) ? (string) $_POST['tab'] : 'main';
+            if (!$contract->can($id, UPDATE)) {
+                throw new AccessDeniedHttpException();
+            }
+            try {
+                Session::addMessageAfterRedirect(htmlescape(ContractTabs::action($contract, $_POST)));
+            } catch (InvalidArgumentException $exception) {
+                Session::addMessageAfterRedirect(htmlescape($exception->getMessage()), false, ERROR);
+            }
+            Html::redirect(ContractPage::url($id, $back));
+        }
         if ($contract !== null && isset($_POST['supplier_action'])) {
             if (!$contract->can($id, UPDATE)) {
                 throw new AccessDeniedHttpException();
