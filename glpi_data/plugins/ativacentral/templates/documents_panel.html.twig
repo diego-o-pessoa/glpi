@@ -92,13 +92,13 @@
                         <a class="ac-docs-btn" href="{{ d.download }}" target="_blank" rel="noopener" title="Baixar / abrir"><i class="ti ti-download"></i></a>
                         <a class="ac-docs-btn" href="{{ d.open }}" title="Detalhes do documento"><i class="ti ti-info-circle"></i></a>
                         {% if can_edit %}
-                            <form method="post" action="{{ action }}" onsubmit="return confirm('Remover este documento deste item? O arquivo continua no GLPI.');">
+                            <form method="post" action="{{ action }}" onsubmit="return confirm('Excluir este anexo?');">
                                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                                 <input type="hidden" name="doc_action" value="unlink">
                                 <input type="hidden" name="itemtype" value="{{ itemtype }}">
                                 <input type="hidden" name="items_id" value="{{ items_id }}">
                                 <input type="hidden" name="link_id" value="{{ d.link_id }}">
-                                <button type="submit" class="ac-docs-btn is-danger" title="Remover deste item"><i class="ti ti-x"></i></button>
+                                <button type="submit" class="ac-docs-btn is-danger" title="Excluir anexo"><i class="ti ti-trash"></i></button>
                             </form>
                         {% endif %}
                     </div>

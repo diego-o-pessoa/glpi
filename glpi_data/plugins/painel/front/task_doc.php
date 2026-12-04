@@ -77,6 +77,31 @@ if ($detail === null || (int) $detail['id'] !== $projectId) {
     $respond(['ok' => false, 'message' => 'Tarefa não encontrada ou sem acesso.'], 404);
     return;
 }
+global $DB;
+// Excluir anexo: quem anexou ou o gerente do projeto
+if ((string) ($_POST['doc_action'] ?? '') === 'delete') {
+    $docId = (int) ($_POST['doc_id'] ?? 0);
+    $doc = new Document();
+    $link = $DB->request(['SELECT' => 'id', 'FROM' => 'glpi_documents_items', 'WHERE' => ['documents_id' => $docId, 'itemtype' => 'ProjectTask', 'items_id' => $taskId], 'LIMIT' => 1])->current();
+    if (!$link || !$doc->getFromDB($docId)) {
+        $respond(['ok' => false, 'message' => 'Anexo não encontrado nesta tarefa.'], 404);
+        return;
+    }
+    if ((int) $doc->fields['users_id'] !== $uid && empty($detail['can_approve'])) {
+        $respond(['ok' => false, 'message' => 'Só quem anexou ou o gerente do projeto pode excluir este arquivo.'], 403);
+        return;
+    }
+    (new Document_Item())->delete(['id' => (int) $link['id']], true);
+    // Arquivo que nao esta em mais nenhum lugar sai de vez
+    if (countElementsInTable('glpi_documents_items', ['documents_id' => $docId]) === 0) {
+        $doc->delete(['id' => $docId], true);
+    }
+    unset($_SESSION['MESSAGE_AFTER_REDIRECT']);
+    $fresh = painel_project_detail($projectId, $uid, $myGroups);
+    $payload = painel_project_client_payload($fresh);
+    $respond(['ok' => true, 'message' => 'Anexo excluído.', 'project' => $payload, 'task' => $payload['tasks'][(string) $taskId] ?? null]);
+    return;
+}
 if (empty($detail['tasks_map'][$taskId]['mine']) && empty($detail['can_approve'])) {
     $respond(['ok' => false, 'message' => 'Só quem está na tarefa ou o gerente do projeto pode anexar arquivos.'], 403);
     return;

@@ -1093,7 +1093,7 @@ if (!function_exists('painel_project_detail')) {
                 'assignees'    => $assignees,
                 'mine'         => $isMine,
                 'notes'        => $notes,
-                'docs'         => array_map(static function (array $d) use ($uNames, $tid, $CFG_GLPI): array {
+                'docs'         => array_map(static function (array $d) use ($uNames, $tid, $CFG_GLPI, $uid, $project): array {
                     $path = GLPI_DOC_DIR . '/' . $d['filepath'];
                     $bytes = ((string) $d['filepath'] !== '' && is_file($path)) ? (int) filesize($path) : 0;
                     return [
@@ -1103,6 +1103,8 @@ if (!function_exists('painel_project_detail')) {
                         'author' => $uNames[(int) $d['users_id']] ?? '',
                         'date'   => !empty($d['date_creation']) ? date('d/m/Y', strtotime((string) $d['date_creation'])) : '',
                         'url'    => rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/') . '/plugins/painel/front/task_doc.php?task=' . $tid . '&doc=' . (int) $d['id'],
+                        // Exclui: quem anexou ou o gerente do projeto
+                        'can_delete' => (int) $d['users_id'] === $uid || !empty($project['can_approve']),
                     ];
                 }, $docsRaw[$tid] ?? []),
                 'notes_count'  => count($notes),

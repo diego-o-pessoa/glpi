@@ -300,6 +300,8 @@ $client_payload = painel_project_client_payload($project);
         .docs-list { display: flex; flex-direction: column; gap: 6px; }
         .docs-item { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid #e9ecf4; border-radius: 10px; background: #fff; text-decoration: none; color: #1a2340; }
         .docs-item:hover { border-color: #b9c8f6; background: #f8faff; }
+        .docs-del { border: 0; background: transparent; color: #a3aac0; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+        .docs-del:hover { color: #d63939; background: #fdecec; }
         .docs-item i.fa-file-lines { color: #4a6cf7; font-size: 16px; }
         .docs-item b { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .docs-item small { color: #8a93ad; font-size: 11.5px; white-space: nowrap; }
@@ -1228,8 +1230,43 @@ $client_payload = painel_project_client_payload($project);
                 s.textContent = [d.size, d.author, d.date].filter(Boolean).join(' · ');
                 a.appendChild(s);
                 const dl = document.createElement('i'); dl.className = 'fa-solid fa-download'; dl.style.color = '#8a93ad'; a.appendChild(dl);
+                if (d.can_delete) {
+                    const del = document.createElement('button');
+                    del.type = 'button';
+                    del.className = 'docs-del';
+                    del.title = 'Excluir anexo';
+                    del.innerHTML = '<i class="fa-regular fa-trash-can"></i>';
+                    del.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); deleteDoc(d); });
+                    a.appendChild(del);
+                }
                 docsList.appendChild(a);
             });
+        }
+        async function deleteDoc(d) {
+            if (!confirm('Excluir o anexo "' + d.name + '"?')) return;
+            const body = new FormData();
+            body.append('doc_action', 'delete');
+            body.append('doc_id', String(d.id));
+            body.append('task_id', String(currentTaskId));
+            body.append('project_id', String(projectData.id));
+            body.append('_glpi_csrf_token', csrfToken);
+            docsFeedback.className = 'drawer-feedback';
+            docsFeedback.textContent = 'Excluindo...';
+            try {
+                const res = await fetch(<?= json_encode(rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/') . '/plugins/painel/front/task_doc.php') ?>, {
+                    method: 'POST', body: body, credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-Glpi-Csrf-Token': csrfToken }
+                });
+                const data = await res.json();
+                if (data && data.csrf) csrfToken = data.csrf;
+                if (data && data.project) updateDomFromProject(data.project);
+                if (data && data.task) renderDocs(data.task, docsCanUpload);
+                docsFeedback.className = 'drawer-feedback ' + (data && data.ok ? 'is-ok' : 'is-err');
+                docsFeedback.textContent = (data && data.message) || 'Não foi possível excluir.';
+            } catch (err) {
+                docsFeedback.className = 'drawer-feedback is-err';
+                docsFeedback.textContent = 'Erro de comunicação ao excluir.';
+            }
         }
         async function uploadDocs(fileList) {
             if (!docsCanUpload || !fileList || !fileList.length) return;

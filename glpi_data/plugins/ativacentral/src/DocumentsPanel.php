@@ -152,8 +152,14 @@ final class DocumentsPanel
             if (!$link->getFromDB($linkId) || (string) $link->fields['itemtype'] !== $itemtype || (int) $link->fields['items_id'] !== $id) {
                 throw new \InvalidArgumentException('Documento não encontrado neste item.');
             }
+            $docId = (int) $link->fields['documents_id'];
             $link->delete(['id' => $linkId], true);
-            return 'Documento removido deste item (o arquivo continua no GLPI).';
+            // Arquivo que nao esta ligado a mais nada sai de vez
+            if ($docId > 0 && countElementsInTable('glpi_documents_items', ['documents_id' => $docId]) === 0) {
+                (new \Document())->delete(['id' => $docId], true);
+                return 'Anexo excluído.';
+            }
+            return 'Anexo removido deste item (ele continua em outro lugar do GLPI).';
         }
 
         if ($action === 'link') {
