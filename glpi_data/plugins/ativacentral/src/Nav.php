@@ -202,6 +202,10 @@ final class Nav
         if (\State::canView()) {
             $system['ac_registers'] = self::link('Cadastros', 'ti ti-clipboard-list', self::hubUrl('registers'));
         }
+        if (\Phone::canView() || \Line::canView()) {
+            // Telefonia: telefones, chips e linhas numa tela so
+            $system['ac_telephony'] = self::link('Telefonia', 'ti ti-device-mobile', Telephony::url());
+        }
         if (self::hasOwnPages($menu['config'] ?? null)) {
             $menu['config']['title'] = 'Configurações';
             $menu['config']['default'] = self::hubUrl('config');

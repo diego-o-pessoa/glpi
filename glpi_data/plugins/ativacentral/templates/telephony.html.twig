@@ -1,0 +1,405 @@
+{# Gestao e sistema > Telefonia: Telefone -> Chip -> Linha numa tela so. #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew ac-imp ac-tel">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Gestão e sistema</div>
+            <h1 class="ac-title">Telefonia</h1>
+            <div class="ac-subtitle">Celulares da empresa com o chip e a linha de cada um.</div>
+        </div>
+        <div class="ac-actions">
+            {% if can_edit %}<a class="ac-btn" href="{{ import_url }}"><i class="ti ti-file-spreadsheet"></i> Importar planilha</a>{% endif %}
+            {% if can_edit or can_line %}
+                <div class="ac-tel-new">
+                    <button type="button" class="ac-btn is-primary" id="ac-tel-new"><i class="ti ti-plus"></i> Novo <i class="ti ti-chevron-down"></i></button>
+                    <div class="ac-tel-menu" id="ac-tel-new-menu" hidden>
+                        {% if can_edit %}<button type="button" data-open="phone"><i class="ti ti-device-mobile"></i> Telefone</button>
+                        <button type="button" data-open="chip"><i class="ti ti-device-sim"></i> Chip</button>{% endif %}
+                        {% if can_line %}<button type="button" data-open="line"><i class="ti ti-phone"></i> Linha</button>{% endif %}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="ac-tel-kpis">
+        <div class="ac-panel ac-sup-kpi"><span class="ac-sup-kpi-icon is-blue"><i class="ti ti-device-mobile"></i></span><div><b>{{ kpi.phones }}</b><small>telefones</small></div></div>
+        <div class="ac-panel ac-sup-kpi"><span class="ac-sup-kpi-icon is-green"><i class="ti ti-user-check"></i></span><div><b>{{ kpi.with_user }}</b><small>com alguém</small></div></div>
+        <div class="ac-panel ac-sup-kpi"><span class="ac-sup-kpi-icon is-orange"><i class="ti ti-package"></i></span><div><b>{{ kpi.stock }}</b><small>sem usuário</small></div></div>
+        <div class="ac-panel ac-sup-kpi"><span class="ac-sup-kpi-icon is-violet"><i class="ti ti-device-sim"></i></span><div><b>{{ kpi.chips }}</b><small>chips · {{ kpi.chips_free }} sem telefone</small></div></div>
+        <div class="ac-panel ac-sup-kpi"><span class="ac-sup-kpi-icon is-teal"><i class="ti ti-phone"></i></span><div><b>{{ kpi.lines }}</b><small>linhas · {{ kpi.lines_free }} sem chip</small></div></div>
+    </div>
+
+    <div class="ac-panel ac-tel-box">
+        <div class="ac-tel-bar">
+            <nav class="ac-tel-seg">
+                <a href="#" data-view="phones" class="{{ view == 'phones' ? 'is-on' }}"><i class="ti ti-device-mobile"></i> Telefones <em>{{ kpi.phones }}</em></a>
+                <a href="#" data-view="chips" class="{{ view == 'chips' ? 'is-on' }}"><i class="ti ti-device-sim"></i> Chips <em>{{ kpi.chips }}</em></a>
+                <a href="#" data-view="lines" class="{{ view == 'lines' ? 'is-on' }}"><i class="ti ti-phone"></i> Linhas <em>{{ kpi.lines }}</em></a>
+            </nav>
+            <label class="ac-tel-toggle"><input type="checkbox" id="ac-tel-loose"> <i class="ti ti-unlink"></i> Sem ligação</label>
+            <div class="ac-st-search ac-tel-search"><i class="ti ti-search"></i><input type="text" id="ac-tel-search" placeholder="Patrimônio, IMEI, número, ICCID, pessoa…" autocomplete="off"></div>
+        </div>
+
+        {# Telefones #}
+        <div class="ac-tel-list" data-list="phones" {{ view != 'phones' ? 'hidden' }}>
+            {% for p in phones %}
+                {% set c = p.chips is not empty ? chips[p.chips|first] : null %}
+                {% set l = c and c.lines_id ? lines[c.lines_id] : null %}
+                <div class="ac-tel-row" data-open="phone" data-id="{{ p.id }}" data-loose="{{ c and l ? 0 : 1 }}"
+                     data-search="{{ (p.title ~ ' ' ~ p.model ~ ' ' ~ p.product ~ ' ' ~ p.imei1 ~ ' ' ~ p.imei2 ~ ' ' ~ p.serial ~ ' ' ~ p.user ~ ' ' ~ p.account_email ~ ' ' ~ (c ? c.iccid : '') ~ ' ' ~ (l ? l.number ~ ' ' ~ l.caller_num : ''))|lower }}">
+                    <div class="ac-tel-who">
+                        <span class="ac-ctab-av is-blue"><i class="ti ti-device-mobile"></i></span>
+                        <div><b>{{ p.title }}</b><small>{{ p.model ?: 'Sem modelo' }}{{ p.product ? ' · ' ~ p.product }}</small></div>
+                    </div>
+                    <div class="ac-tel-chain">
+                        {% if c %}
+                            <span class="ac-tel-node"><span class="ac-ctab-av is-violet"><i class="ti ti-device-sim"></i></span><span><b>Chip {{ c.short }}</b><small>{{ c.operator ?: 'Sem operadora' }}</small></span></span>
+                            <i class="ti ti-arrow-right ac-tel-arrow"></i>
+                            {% if l %}
+                                <span class="ac-tel-node"><span class="ac-ctab-av is-teal"><i class="ti ti-phone"></i></span><span><b>{{ l.number }}</b><small>{{ l.name != l.number ? l.name : (l.operator ?: 'Linha') }}</small></span></span>
+                            {% else %}
+                                <span class="ac-tel-node is-empty"><i class="ti ti-plus"></i> Ligar linha</span>
+                            {% endif %}
+                        {% else %}
+                            <span class="ac-tel-node is-empty"><i class="ti ti-plus"></i> Colocar chip</span>
+                        {% endif %}
+                    </div>
+                    <div class="ac-tel-user">
+                        {% if p.user %}<span class="ac-tel-av">{{ p.user|split(' ')|first|first }}{{ p.user|split(' ')|last|first }}</span><div><b>{{ p.user }}</b><small>{{ p.location ?: '—' }}</small></div>
+                        {% else %}<span class="ac-tel-av is-none"><i class="ti ti-user-question"></i></span><small>Sem usuário</small>{% endif %}
+                    </div>
+                    <div class="ac-tel-tags">
+                        {% if p.alert %}<span class="ac-ctab-tag is-red">{{ p.alert }}</span>{% endif %}
+                        {% if p.state %}<span class="ac-ctab-tag is-{{ p.users_id ? 'green' : 'orange' }}">{{ p.state }}</span>{% endif %}
+                    </div>
+                    <i class="ti ti-chevron-right ac-tel-go"></i>
+                </div>
+            {% else %}
+                <div class="ac-ptasks-empty"><i class="ti ti-device-mobile"></i><b>Nenhum telefone</b><span>Cadastre um telefone ou importe a planilha de celulares.</span></div>
+            {% endfor %}
+        </div>
+
+        {# Chips #}
+        <div class="ac-tel-list" data-list="chips" {{ view != 'chips' ? 'hidden' }}>
+            {% for c in chips %}
+                {% set p = c.phones_id ? phones|filter(x => x.id == c.phones_id)|first : null %}
+                {% set l = c.lines_id ? lines[c.lines_id] : null %}
+                <div class="ac-tel-row" data-open="chip" data-id="{{ c.id }}" data-loose="{{ p and l ? 0 : 1 }}"
+                     data-search="{{ (c.iccid ~ ' ' ~ c.operator ~ ' ' ~ (l ? l.number ~ ' ' ~ l.caller_num : '') ~ ' ' ~ (p ? p.title ~ ' ' ~ p.user : ''))|lower }}">
+                    <div class="ac-tel-who">
+                        <span class="ac-ctab-av is-violet"><i class="ti ti-device-sim"></i></span>
+                        <div><b>Chip {{ c.short }}</b><small>{{ c.iccid ? 'ICCID ' ~ c.iccid : 'Sem ICCID' }}</small></div>
+                    </div>
+                    <div class="ac-tel-chain">
+                        {% if l %}<span class="ac-tel-node"><span class="ac-ctab-av is-teal"><i class="ti ti-phone"></i></span><span><b>{{ l.number }}</b><small>{{ l.operator ?: 'Linha' }}</small></span></span>
+                        {% else %}<span class="ac-tel-node is-empty"><i class="ti ti-plus"></i> Ligar linha</span>{% endif %}
+                        <i class="ti ti-arrow-right ac-tel-arrow"></i>
+                        {% if p %}<span class="ac-tel-node"><span class="ac-ctab-av is-blue"><i class="ti ti-device-mobile"></i></span><span><b>{{ p.title }}</b><small>{{ p.user ?: p.model }}</small></span></span>
+                        {% elseif c.other_item %}<span class="ac-tel-node is-empty"><i class="ti ti-device-laptop"></i> Em outro item ({{ c.other_item }})</span>
+                        {% else %}<span class="ac-tel-node is-empty"><i class="ti ti-plus"></i> Colocar em um telefone</span>{% endif %}
+                    </div>
+                    <div class="ac-tel-user"><small>{{ c.pin ? 'PIN cadastrado' : '' }}</small></div>
+                    <div class="ac-tel-tags">{% if c.state %}<span class="ac-ctab-tag is-blue">{{ c.state }}</span>{% endif %}</div>
+                    <i class="ti ti-chevron-right ac-tel-go"></i>
+                </div>
+            {% else %}
+                <div class="ac-ptasks-empty"><i class="ti ti-device-sim"></i><b>Nenhum chip</b><span>Cadastre um chip pelo botão Novo ou dentro do telefone.</span></div>
+            {% endfor %}
+        </div>
+
+        {# Linhas #}
+        <div class="ac-tel-list" data-list="lines" {{ view != 'lines' ? 'hidden' }}>
+            {% for l in lines %}
+                {% set c = l.chip ? chips[l.chip] : null %}
+                {% set p = c and c.phones_id ? phones|filter(x => x.id == c.phones_id)|first : null %}
+                <div class="ac-tel-row" data-open="line" data-id="{{ l.id }}" data-loose="{{ c and p ? 0 : 1 }}"
+                     data-search="{{ (l.number ~ ' ' ~ l.caller_num ~ ' ' ~ l.name ~ ' ' ~ l.operator ~ ' ' ~ l.user ~ ' ' ~ (c ? c.iccid : '') ~ ' ' ~ (p ? p.title ~ ' ' ~ p.user : ''))|lower }}">
+                    <div class="ac-tel-who">
+                        <span class="ac-ctab-av is-teal"><i class="ti ti-phone"></i></span>
+                        <div><b>{{ l.number }}</b><small>{{ l.operator ?: 'Sem operadora' }}{{ l.name != l.number ? ' · ' ~ l.name }}</small></div>
+                    </div>
+                    <div class="ac-tel-chain">
+                        {% if c %}<span class="ac-tel-node"><span class="ac-ctab-av is-violet"><i class="ti ti-device-sim"></i></span><span><b>Chip {{ c.short }}</b><small>{{ c.iccid ?: 'Sem ICCID' }}</small></span></span>
+                            <i class="ti ti-arrow-right ac-tel-arrow"></i>
+                            {% if p %}<span class="ac-tel-node"><span class="ac-ctab-av is-blue"><i class="ti ti-device-mobile"></i></span><span><b>{{ p.title }}</b><small>{{ p.model }}</small></span></span>
+                            {% else %}<span class="ac-tel-node is-empty"><i class="ti ti-plus"></i> Colocar em um telefone</span>{% endif %}
+                        {% else %}<span class="ac-tel-node is-empty"><i class="ti ti-plus"></i> Ligar a um chip</span>{% endif %}
+                    </div>
+                    <div class="ac-tel-user">
+                        {% set who = l.user ?: (p ? p.user : '') %}
+                        {% if who %}<span class="ac-tel-av">{{ who|split(' ')|first|first }}{{ who|split(' ')|last|first }}</span><div><b>{{ who }}</b><small>{{ l.location ?: '—' }}</small></div>
+                        {% else %}<span class="ac-tel-av is-none"><i class="ti ti-user-question"></i></span><small>Sem usuário</small>{% endif %}
+                    </div>
+                    <div class="ac-tel-tags">{% if l.state %}<span class="ac-ctab-tag is-blue">{{ l.state }}</span>{% endif %}</div>
+                    <i class="ti ti-chevron-right ac-tel-go"></i>
+                </div>
+            {% else %}
+                <div class="ac-ptasks-empty"><i class="ti ti-phone"></i><b>Nenhuma linha</b><span>Cadastre uma linha pelo botão Novo ou dentro do telefone.</span></div>
+            {% endfor %}
+        </div>
+        <div class="ac-ptasks-empty" id="ac-tel-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outro termo ou tire o filtro.</span></div>
+    </div>
+</div>
+
+{# Gaveta: telefone, chip ou linha #}
+{% macro opts(map, sel) %}{% for k, v in map %}<option value="{{ k }}">{{ v }}</option>{% endfor %}{% endmacro %}
+{% import _self as m %}
+<div class="ac-tel-shade" id="ac-tel-shade" hidden></div>
+<aside class="ac-app ac-tel-drawer" id="ac-tel-drawer" hidden>
+    <form method="post" action="{{ action }}" autocomplete="off" id="ac-tel-form">
+        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="tel_action" value="">
+        <input type="hidden" name="view" value="{{ view }}">
+        <input type="hidden" name="id" value="0">
+        <div class="ac-tel-dh">
+            <span class="ac-ctab-av" id="ac-tel-dicon"><i class="ti ti-device-mobile"></i></span>
+            <div><h3 id="ac-tel-dtitle">Telefone</h3><small id="ac-tel-dsub"></small></div>
+            <button type="button" class="ac-docs-btn" data-close title="Fechar"><i class="ti ti-x"></i></button>
+        </div>
+        <div class="ac-tel-db">
+            {# ---- Telefone ---- #}
+            <fieldset data-kind="phone">
+                <h5><i class="ti ti-device-mobile"></i> Aparelho</h5>
+                <div class="ac-tel-grid">
+                    <label><span>Patrimônio</span><input class="ac-pnew-input" name="otherserial" placeholder="TI.04.000081"></label>
+                    <label><span>Nº de série</span><input class="ac-pnew-input" name="serial"></label>
+                    <label><span>Modelo (equipamento)</span><input class="ac-pnew-input" name="product" placeholder="SM-A065M/DS"></label>
+                    <label><span>Marca/Modelo</span><input class="ac-pnew-input" name="model" placeholder="Galaxy A06"></label>
+                    <label><span>IMEI 1</span><input class="ac-pnew-input" name="imei1" inputmode="numeric" maxlength="20"></label>
+                    <label><span>IMEI 2</span><input class="ac-pnew-input" name="imei2" inputmode="numeric" maxlength="20"></label>
+                    <label><span>Memória</span><input class="ac-pnew-input" name="memory" placeholder="4GB"></label>
+                    <label><span>Armazenamento</span><input class="ac-pnew-input" name="storage" placeholder="128GB"></label>
+                </div>
+                <h5><i class="ti ti-shield-check"></i> Estado do aparelho</h5>
+                <div class="ac-tel-cond">
+                    {% for field, def in condition %}
+                        <div><span>{{ def[0] }}</span><div class="ac-tel-opts">
+                            {% for val, label in def[1] %}<label><input type="radio" name="{{ field }}" value="{{ val }}"><em>{{ label }}</em></label>{% endfor %}
+                        </div></div>
+                    {% endfor %}
+                </div>
+                <h5><i class="ti ti-user"></i> Com quem está</h5>
+                <div class="ac-tel-grid">
+                    <label><span>Usuário (opcional)</span><select class="ac-pnew-input" name="users_id"><option value="0">Sem usuário</option>{{ m.opts(people) }}</select></label>
+                    <label><span>Situação</span><select class="ac-pnew-input" name="states_id"><option value="0">-----</option>{{ m.opts(phone_states) }}</select></label>
+                    <label class="is-2"><span>E-mail da conta do aparelho</span><input class="ac-pnew-input" name="account_email" type="email"></label>
+                    <label class="is-2"><span>Local</span><select class="ac-pnew-input" name="locations_id"><option value="0">-----</option>{{ m.opts(locations) }}</select></label>
+                </div>
+                <h5><i class="ti ti-link"></i> Chip e linha</h5>
+                <div class="ac-tel-linkbox">
+                    <label><span><i class="ti ti-device-sim"></i> Chip</span><select class="ac-pnew-input" name="chip" data-pick="chip"></select></label>
+                    <label data-show="chip-new"><span>ICCID do chip novo</span><input class="ac-pnew-input" name="new_iccid" inputmode="numeric" placeholder="8955…"></label>
+                    <label data-show="has-chip"><span><i class="ti ti-phone"></i> Linha do chip</span><select class="ac-pnew-input" name="line" data-pick="line"></select></label>
+                    <div class="ac-tel-grid" data-show="line-new">
+                        <label><span>Número da linha nova</span><input class="ac-pnew-input" name="new_number" placeholder="(11) 98765-4321"></label>
+                        <label><span>Operadora</span><input class="ac-pnew-input" name="new_operator" list="ac-tel-ops" placeholder="Vivo"></label>
+                    </div>
+                </div>
+            </fieldset>
+
+            {# ---- Chip ---- #}
+            <fieldset data-kind="chip">
+                <h5><i class="ti ti-device-sim"></i> Chip</h5>
+                <div class="ac-tel-grid">
+                    <label class="is-2"><span>ICCID (número do chip) <em>*</em></span><input class="ac-pnew-input" name="serial" inputmode="numeric"></label>
+                    <label><span>PIN</span><input class="ac-pnew-input" name="pin"></label>
+                    <label><span>PUK</span><input class="ac-pnew-input" name="puk"></label>
+                    <label><span>PIN 2</span><input class="ac-pnew-input" name="pin2"></label>
+                    <label><span>PUK 2</span><input class="ac-pnew-input" name="puk2"></label>
+                    <label><span>MSIN</span><input class="ac-pnew-input" name="msin"></label>
+                    <label><span>Situação</span><select class="ac-pnew-input" name="states_id"><option value="0">-----</option>{{ m.opts(all_states) }}</select></label>
+                </div>
+                <h5><i class="ti ti-link"></i> Telefone e linha</h5>
+                <div class="ac-tel-linkbox">
+                    <label><span><i class="ti ti-device-mobile"></i> Telefone</span><select class="ac-pnew-input" name="phones_id" data-pick="phone"></select></label>
+                    <label><span><i class="ti ti-phone"></i> Linha</span><select class="ac-pnew-input" name="line" data-pick="line"></select></label>
+                    <div class="ac-tel-grid" data-show="line-new">
+                        <label><span>Número da linha nova</span><input class="ac-pnew-input" name="new_number"></label>
+                        <label><span>Operadora</span><input class="ac-pnew-input" name="new_operator" list="ac-tel-ops"></label>
+                    </div>
+                </div>
+            </fieldset>
+
+            {# ---- Linha ---- #}
+            <fieldset data-kind="line">
+                <h5><i class="ti ti-phone"></i> Linha</h5>
+                <div class="ac-tel-grid">
+                    <label><span>Número <em>*</em></span><input class="ac-pnew-input" name="caller_num" placeholder="(11) 98765-4321"></label>
+                    <label><span>Operadora</span><input class="ac-pnew-input" name="operator" list="ac-tel-ops" placeholder="Vivo"></label>
+                    <label><span>Nome / plano</span><input class="ac-pnew-input" name="name" placeholder="Plano Empresa 20GB"></label>
+                    <label><span>Nome no identificador</span><input class="ac-pnew-input" name="caller_name"></label>
+                    <label><span>Usuário</span><select class="ac-pnew-input" name="users_id"><option value="0">Sem usuário</option>{{ m.opts(people) }}</select></label>
+                    <label><span>Situação</span><select class="ac-pnew-input" name="states_id"><option value="0">-----</option>{{ m.opts(line_states) }}</select></label>
+                    <label class="is-2"><span>Local</span><select class="ac-pnew-input" name="locations_id"><option value="0">-----</option>{{ m.opts(locations) }}</select></label>
+                </div>
+                <h5><i class="ti ti-link"></i> Chip</h5>
+                <div class="ac-tel-linkbox">
+                    <label><span><i class="ti ti-device-sim"></i> Chip da linha</span><select class="ac-pnew-input" name="chip" data-pick="linechip"></select></label>
+                </div>
+            </fieldset>
+
+            <label class="ac-tel-cmt"><span>Comentários</span><textarea class="ac-pnew-input" name="comment" rows="2" placeholder="Opcional"></textarea></label>
+        </div>
+        <div class="ac-tel-df">
+            <button type="button" class="ac-btn is-danger-soft" id="ac-tel-del" hidden><i class="ti ti-trash"></i> Excluir</button>
+            <span style="flex:1"></span>
+            <button type="button" class="ac-btn" data-close>Cancelar</button>
+            {% if can_edit or can_line %}<button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> Salvar</button>{% endif %}
+        </div>
+    </form>
+</aside>
+<datalist id="ac-tel-ops">{% for o in operators %}<option value="{{ o }}">{% endfor %}</datalist>
+
+<script>
+(function () {
+    var DATA = {
+        phone: {{ phones|reduce((acc, p) => acc|merge({('p' ~ p.id): p}), {})|json_encode|raw }},
+        chip: {{ chips|reduce((acc, c) => acc|merge({('c' ~ c.id): c}), {})|json_encode|raw }},
+        line: {{ lines|reduce((acc, l) => acc|merge({('l' ~ l.id): l}), {})|json_encode|raw }}
+    };
+    var PRE = { phone: 'p', chip: 'c', line: 'l' };
+    var list = function (k) { return Object.keys(DATA[k]).map(function (x) { return DATA[k][x]; }); };
+    var drawer = document.getElementById('ac-tel-drawer');
+    var shade = document.getElementById('ac-tel-shade');
+    var form = document.getElementById('ac-tel-form');
+    var del = document.getElementById('ac-tel-del');
+    var kind = 'phone';
+    var TITLES = { phone: ['Telefone', 'ti-device-mobile', 'is-blue'], chip: ['Chip', 'ti-device-sim', 'is-violet'], line: ['Linha', 'ti-phone', 'is-teal'] };
+
+    function opt(sel, value, label, on) {
+        var o = document.createElement('option');
+        o.value = value; o.textContent = label; if (on) { o.selected = true; }
+        sel.appendChild(o);
+    }
+    function chipLabel(c) { return 'Chip ' + c.short + (c.operator ? ' · ' + c.operator : '') + (c.number ? ' · ' + c.number : ''); }
+    function lineLabel(l) { return l.number + (l.operator ? ' · ' + l.operator : ''); }
+    function lineOwner() { var o = {}; list('chip').forEach(function (c) { if (c.lines_id) { o[c.lines_id] = c.id; } }); return o; }
+
+    // Monta as listas de escolha (so o que esta livre + o atual)
+    function fillPicks(fs, item) {
+        var owners = lineOwner();
+        fs.querySelectorAll('[data-pick]').forEach(function (sel) {
+            sel.innerHTML = '';
+            var pick = sel.getAttribute('data-pick');
+            if (pick === 'chip') {
+                var cur = item && item.chips && item.chips.length ? item.chips[0] : 0;
+                opt(sel, '0', 'Sem chip', !cur);
+                list('chip').forEach(function (c) { if (c.id === cur || (!c.phones_id && !c.other_item)) { opt(sel, c.id, chipLabel(c), c.id === cur); } });
+                opt(sel, 'new', '+ Cadastrar chip novo');
+            } else if (pick === 'line') {
+                var chip = kind === 'chip' ? item : (item && item.chips && item.chips.length ? DATA.chip['c' + item.chips[0]] : null);
+                var curL = chip ? chip.lines_id : 0;
+                opt(sel, '0', 'Sem linha', !curL);
+                list('line').forEach(function (l) { if (l.id === curL || !owners[l.id]) { opt(sel, l.id, lineLabel(l), l.id === curL); } });
+                opt(sel, 'new', '+ Cadastrar linha nova');
+            } else if (pick === 'phone') {
+                var curP = item ? item.phones_id : 0;
+                opt(sel, '0', 'Sem telefone (chip guardado)', !curP);
+                list('phone').forEach(function (p) { if (p.id === curP || !p.chips.length) { opt(sel, p.id, p.title + (p.user ? ' · ' + p.user : ''), p.id === curP); } });
+            } else if (pick === 'linechip') {
+                var curC = item ? item.chip : 0;
+                opt(sel, '0', 'Sem chip', !curC);
+                list('chip').forEach(function (c) { if (c.id === curC || !c.lines_id) { opt(sel, c.id, chipLabel(c), c.id === curC); } });
+            }
+        });
+        toggles(fs);
+    }
+    function toggles(fs) {
+        var chip = fs.querySelector('[name=chip]');
+        var line = fs.querySelector('[name=line]');
+        fs.querySelectorAll('[data-show]').forEach(function (el) {
+            var w = el.getAttribute('data-show');
+            var on = (w === 'chip-new' && chip && chip.value === 'new')
+                || (w === 'has-chip' && chip && chip.value !== '0')
+                || (w === 'line-new' && line && line.value === 'new' && (!chip || chip.value !== '0' || kind !== 'phone'));
+            el.hidden = !on;
+        });
+    }
+
+    function open(k, id) {
+        kind = k;
+        var item = id ? DATA[k][PRE[k] + id] : null;
+        form.reset();
+        form.querySelectorAll('fieldset').forEach(function (fs) {
+            var on = fs.getAttribute('data-kind') === k;
+            fs.hidden = !on; fs.disabled = !on;
+        });
+        var fs = form.querySelector('fieldset[data-kind="' + k + '"]');
+        form.elements.tel_action.value = k + '_save';
+        form.elements.id.value = item ? item.id : 0;
+        var map = Object.assign({}, item || {});
+        if (k === 'line' && item) { map.operator = item.operator; }
+        fs.querySelectorAll('input, select, textarea').forEach(function (f) {
+            if (f.type === 'radio') { f.checked = map[f.name] === f.value; return; }
+            if (f.hasAttribute('data-pick') || !(f.name in map)) { return; }
+            f.value = map[f.name] == null ? '' : map[f.name];
+        });
+        form.elements.comment.value = item ? (item.comment || '') : '';
+        fillPicks(fs, item);
+        var t = TITLES[k];
+        document.getElementById('ac-tel-dtitle').textContent = item ? (k === 'phone' ? item.title : (k === 'chip' ? 'Chip ' + item.short : item.number)) : (k === 'line' ? 'Nova linha' : 'Novo ' + t[0].toLowerCase());
+        document.getElementById('ac-tel-dsub').textContent = item ? (k === 'phone' ? (item.model || '') : (k === 'chip' ? (item.iccid || '') : (item.operator || ''))) : t[0];
+        var ic = document.getElementById('ac-tel-dicon');
+        ic.className = 'ac-ctab-av ' + t[2]; ic.innerHTML = '<i class="ti ' + t[1] + '"></i>';
+        del.hidden = !item;
+        drawer.hidden = false; shade.hidden = false;
+        document.body.classList.add('ac-tel-locked');
+    }
+    function close() { drawer.hidden = true; shade.hidden = true; document.body.classList.remove('ac-tel-locked'); }
+
+    document.querySelectorAll('.ac-tel-row[data-open]').forEach(function (r) {
+        r.addEventListener('click', function () { open(r.getAttribute('data-open'), parseInt(r.getAttribute('data-id'), 10)); });
+    });
+    var newBtn = document.getElementById('ac-tel-new'), newMenu = document.getElementById('ac-tel-new-menu');
+    if (newBtn) {
+        newBtn.addEventListener('click', function (e) { e.stopPropagation(); newMenu.hidden = !newMenu.hidden; });
+        document.addEventListener('click', function () { newMenu.hidden = true; });
+        newMenu.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { open(b.getAttribute('data-open'), 0); }); });
+    }
+    drawer.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', close); });
+    shade.addEventListener('click', close);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !drawer.hidden) { close(); } });
+    form.addEventListener('change', function (e) { if (e.target.name === 'chip' || e.target.name === 'line') { toggles(e.target.closest('fieldset')); } });
+    del.addEventListener('click', function () {
+        var what = { phone: 'este telefone (vai para a lixeira)', chip: 'este chip', line: 'esta linha (vai para a lixeira)' }[kind];
+        if (!confirm('Excluir ' + what + '?')) { return; }
+        form.elements.tel_action.value = kind + '_delete';
+        form.querySelectorAll('fieldset').forEach(function (fs) { fs.disabled = true; });
+        form.submit();
+    });
+
+    // Abas, busca e filtro "Sem ligacao"
+    var view = '{{ view }}';
+    var search = document.getElementById('ac-tel-search');
+    var loose = document.getElementById('ac-tel-loose');
+    var none = document.getElementById('ac-tel-none');
+    function apply() {
+        var q = (search.value || '').trim().toLowerCase();
+        var shown = 0;
+        document.querySelectorAll('.ac-tel-list').forEach(function (l) {
+            var on = l.getAttribute('data-list') === view;
+            l.hidden = !on;
+            if (!on) { return; }
+            l.querySelectorAll('.ac-tel-row').forEach(function (r) {
+                var ok = (!q || r.getAttribute('data-search').indexOf(q) !== -1) && (!loose.checked || r.getAttribute('data-loose') === '1');
+                r.hidden = !ok; shown += ok ? 1 : 0;
+            });
+            none.hidden = shown > 0 || !l.querySelector('.ac-tel-row');
+        });
+        form.elements.view.value = view;
+    }
+    document.querySelectorAll('.ac-tel-seg a').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+            e.preventDefault();
+            view = a.getAttribute('data-view');
+            document.querySelectorAll('.ac-tel-seg a').forEach(function (x) { x.classList.toggle('is-on', x === a); });
+            try { history.replaceState(null, '', '?view=' + view); } catch (err) {}
+            apply();
+        });
+    });
+    search.addEventListener('input', apply);
+    loose.addEventListener('change', apply);
+    apply();
+})();
+</script>

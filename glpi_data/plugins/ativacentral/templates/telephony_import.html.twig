@@ -1,0 +1,96 @@
+{# Telefonia > Importar planilha de celulares: enviar, conferir e importar. #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew ac-imp ac-tel">
+    <a class="ac-pview-back" href="{{ back }}"><i class="ti ti-arrow-left"></i> Voltar para Telefonia</a>
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Telefonia</div>
+            <h1 class="ac-title">Importar planilha de celulares</h1>
+            <div class="ac-subtitle">Nada é gravado antes de você conferir. Quem já existe (mesmo patrimônio, IMEI ou nº de série) é atualizado.</div>
+        </div>
+    </div>
+
+    <div class="ac-tel-steps">
+        <div class="{{ plan ? 'is-done' : 'is-on' }}"><i class="ti {{ plan ? 'ti-circle-check' : 'ti-upload' }}"></i> 1. Enviar planilha</div>
+        <div class="{{ plan ? 'is-on' }}"><i class="ti ti-list-check"></i> 2. Conferir</div>
+        <div><i class="ti ti-cloud-upload"></i> 3. Importar</div>
+    </div>
+
+    {% if error %}<div class="ac-pnew-error"><i class="ti ti-alert-circle"></i> {{ error }}</div>{% endif %}
+
+    <div class="ac-tel-imp">
+        <div class="ac-panel ac-tel-impside">
+            <form method="post" action="{{ action }}" enctype="multipart/form-data" class="ac-tel-drop" id="ac-tel-drop">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <i class="ti ti-file-spreadsheet"></i>
+                <b>{{ plan ? plan.file : 'Escolha a planilha' }}</b>
+                <span>.xlsx, .xls ou .csv</span>
+                <input type="file" name="sheet" accept=".xlsx,.xls,.csv" required id="ac-tel-file">
+                <button type="button" class="ac-btn" onclick="document.getElementById('ac-tel-file').click()"><i class="ti ti-folder-open"></i> {{ plan ? 'Trocar arquivo' : 'Escolher arquivo' }}</button>
+            </form>
+            <h5>Colunas reconhecidas</h5>
+            <div class="ac-tel-cols">
+                {% set labels = {otherserial: 'Patrimônio', product: 'Equipamento', model: 'Marca/Modelo', imei1: 'IMEI 1', imei2: 'IMEI 2', serial: 'N/S', memory: 'Memória', storage: 'Armazenamento', has_case: 'Capa', has_film: 'Película', screen: 'Tela', body: 'Carcaça', account_email: 'E-mail usuário', user: 'Usuário'} %}
+                {% for k, lbl in labels %}
+                    <span class="{{ plan and k in plan.columns ? 'is-on' : '' }}"><i class="ti {{ plan and k in plan.columns ? 'ti-check' : 'ti-minus' }}"></i> {{ lbl }}</span>
+                {% endfor %}
+            </div>
+            <small class="ac-tel-hint">Em qualquer ordem, pelo nome da coluna. O nome do usuário pode vir na coluna "Usuário" ou logo depois do e-mail, sem título. Sem usuário, o telefone entra como em estoque.</small>
+        </div>
+
+        <div class="ac-panel ac-tel-impmain">
+            {% if not plan %}
+                <div class="ac-ptasks-empty"><i class="ti ti-table-import"></i><b>Envie a planilha para conferir</b><span>Você vai ver linha por linha o que será criado ou atualizado antes de importar.</span></div>
+            {% else %}
+                <div class="ac-tel-sum">
+                    <div><b class="is-green">{{ plan.counts.new }}</b><small>novos</small></div>
+                    <div><b class="is-blue">{{ plan.counts.update }}</b><small>já existem (atualizar)</small></div>
+                    <div><b class="is-orange">{{ plan.counts.warn }}</b><small>usuário não encontrado</small></div>
+                    <div><b class="is-red">{{ plan.counts.error }}</b><small>com erro (ficam de fora)</small></div>
+                </div>
+                <form method="post" action="{{ action }}" id="ac-tel-run">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <input type="hidden" name="run" value="1">
+                    <div class="ac-tel-tablewrap">
+                        <table class="ac-tel-table">
+                            <thead><tr><th><input type="checkbox" id="ac-tel-all" checked></th><th>Linha</th><th>Patrimônio</th><th>Modelo</th><th>IMEI 1</th><th>Usuário</th><th>O que vai acontecer</th></tr></thead>
+                            <tbody>
+                            {% for it in plan.items %}
+                                {% set tone = {new: 'green', update: 'blue', warn: 'orange', error: 'red'}[it.status] %}
+                                <tr class="{{ it.status == 'error' ? 'is-off' }}">
+                                    <td><input type="checkbox" name="rows[]" value="{{ loop.index0 }}" {{ it.status == 'error' ? 'disabled' : 'checked' }}></td>
+                                    <td>{{ it._line }}</td>
+                                    <td><b>{{ it.otherserial ?: '—' }}</b></td>
+                                    <td>{{ it.model ?: '—' }}{% if it.product %}<small> · {{ it.product }}</small>{% endif %}</td>
+                                    <td>{{ it.imei1 ?: '—' }}</td>
+                                    <td>{{ it.user_name ?: (it.user ?? '') ?: '—' }}</td>
+                                    <td><span class="ac-ctab-tag is-{{ tone }}">{{ it.note }}</span></td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="ac-tel-runbar">
+                        <a class="ac-btn" href="{{ back }}">Cancelar</a>
+                        <button type="submit" class="ac-btn is-primary"><i class="ti ti-cloud-upload"></i> Importar <span id="ac-tel-n"></span> telefones</button>
+                    </div>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    var file = document.getElementById('ac-tel-file');
+    if (file) { file.addEventListener('change', function () { if (file.files.length) { document.getElementById('ac-tel-drop').submit(); } }); }
+    var all = document.getElementById('ac-tel-all');
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('input[name="rows[]"]:not(:disabled)'));
+    var n = document.getElementById('ac-tel-n');
+    function count() { if (n) { n.textContent = boxes.filter(function (b) { return b.checked; }).length; } }
+    if (all) { all.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = all.checked; }); count(); }); }
+    boxes.forEach(function (b) { b.addEventListener('change', count); });
+    count();
+    var run = document.getElementById('ac-tel-run');
+    if (run) { run.addEventListener('submit', function () { var b = run.querySelector('button[type=submit]'); b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Importando…'; }); }
+})();
+</script>
