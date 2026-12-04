@@ -510,24 +510,39 @@ class NotificationTests(unittest.TestCase):
         data = re.search(r"FromBase64String\('([^']+)'\)", script).group(1)
         self.assertEqual(json.loads(base64.b64decode(data).decode("utf-8"))[0]["title"], "Ação <b>")
 
-    def test_run_actions_shows_notifications(self) -> None:
-        runtime = guardian.GuardianRuntime()
+    def _poller(self):
+        import threading
+
+        return guardian.NotificationPoller(threading.Event(), quiet_logger(), "maquina-1")
+
+    def test_poller_shows_notifications_of_logged_user(self) -> None:
         api = mock.Mock()
-        api.fetch_actions.return_value = []
-        api.notifications = [{"title": "Projeto X", "body": "Você entrou", "url": "https://glpi/go?id=3"}]
-        with mock.patch.object(guardian, "load_json", return_value=dict(self.CONFIG)), \
+        api.fetch_notifications.return_value = [{"title": "Projeto X", "body": "Você entrou", "url": "https://glpi/go?id=3"}]
+        with mock.patch.object(guardian, "logged_on_user", return_value="diego"), \
+             mock.patch.object(guardian, "load_json", return_value=dict(self.CONFIG)), \
              mock.patch.object(guardian, "ApiClient", return_value=api), \
              mock.patch.object(guardian, "run_as_console_user", return_value=True) as run:
-            runtime.run_actions(quiet_logger(), "maquina-1")
+            self.assertEqual(self._poller().poll_once(), guardian.NOTIFICATION_POLL_SECONDS)
+        api.fetch_notifications.assert_called_once_with("maquina-1", "diego")
         run.assert_called_once()
 
-    def test_fetch_sends_logged_user(self) -> None:
+    def test_poller_skips_when_nobody_logged_and_waits_when_offline(self) -> None:
+        with mock.patch.object(guardian, "logged_on_user", return_value=""), \
+             mock.patch.object(guardian, "ApiClient") as client:
+            self.assertEqual(self._poller().poll_once(), guardian.NOTIFICATION_POLL_SECONDS)
+        client.assert_not_called()
+        failing = mock.Mock()
+        failing.fetch_notifications.side_effect = guardian.GuardianError("offline")
+        with mock.patch.object(guardian, "logged_on_user", return_value="diego"), \
+             mock.patch.object(guardian, "load_json", return_value=dict(self.CONFIG)), \
+             mock.patch.object(guardian, "ApiClient", return_value=failing):
+            self.assertEqual(self._poller().poll_once(), guardian.NOTIFICATION_RETRY_SECONDS)
+
+    def test_fetch_notifications_url(self) -> None:
         api = guardian.ApiClient(self.CONFIG)
-        with mock.patch.object(guardian, "logged_on_user", return_value="diego.pessoa"), \
-             mock.patch.object(api, "_json", return_value={"actions": [], "notifications": [{"title": "a"}]}) as call:
-            self.assertEqual(api.fetch_actions("m1"), [])
-        self.assertTrue(call.call_args[0][0].endswith("/actions/m1?user=diego.pessoa"))
-        self.assertEqual(api.notifications, [{"title": "a"}])
+        with mock.patch.object(api, "_json", return_value={"notifications": [{"title": "a"}]}) as call:
+            self.assertEqual(api.fetch_notifications("m1", "diego.pessoa"), [{"title": "a"}])
+        self.assertTrue(call.call_args[0][0].endswith("/notifications/m1?user=diego.pessoa"))
 
 
 class RepairSecurityTests(unittest.TestCase):

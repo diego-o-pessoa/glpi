@@ -657,6 +657,53 @@ class CertRequests
     }
 
     /**
+     * Usuario do GLPI pelo perfil da VPN da maquina (agente ou Ativa Rede).
+     * So devolve quando uma unica pessoa bate com o nome da VPN; senao 0.
+     */
+    public static function userByVpn(int $computersId): int
+    {
+        global $DB;
+        if ($computersId <= 0) {
+            return 0;
+        }
+        $vpns = [];
+        foreach (self::machineState($computersId)['vpn'] as $profile) {
+            $v = self::vpnUser($profile);
+            if ($v !== '') {
+                $vpns[$v] = true;
+            }
+        }
+        if ($vpns === []) {
+            return 0;
+        }
+        $found = [];
+        foreach ($DB->request([
+            'SELECT' => ['id', 'name', 'firstname', 'realname'],
+            'FROM'   => 'glpi_users',
+            'WHERE'  => ['is_active' => 1, 'is_deleted' => 0],
+        ]) as $u) {
+            $first = (string) $u['firstname'];
+            $last = (string) $u['realname'];
+            $names = [
+                self::norm((string) preg_replace('/@.*$/', '', (string) $u['name'])),
+                self::norm(trim($first . ' ' . $last)),
+                self::norm(trim($last . ' ' . $first)),
+            ];
+            $tokens = array_values(array_filter(preg_split('/\s+/u', trim($first . ' ' . $last)) ?: []));
+            for ($i = 1; $i < count($tokens); $i++) {
+                $names[] = self::norm($tokens[0] . ' ' . $tokens[$i]);
+            }
+            foreach ($names as $n) {
+                if ($n !== '' && isset($vpns[$n])) {
+                    $found[(int) $u['id']] = true;
+                    break;
+                }
+            }
+        }
+        return count($found) === 1 ? (int) array_key_first($found) : 0;
+    }
+
+    /**
      * Confere a maquina contra quem pediu: VPN e conta do Windows tem de ser da
      * mesma pessoa. Devolve o que bateu e o que nao bateu.
      *

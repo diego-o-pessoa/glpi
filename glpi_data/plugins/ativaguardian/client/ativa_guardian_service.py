@@ -55,7 +55,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
-GUARDIAN_VERSION = "1.6.19"
+GUARDIAN_VERSION = "1.6.20"
 
 SERVICE_NAME = "AtivaGuardian"
 SERVICE_DISPLAY_NAME = "Ativa Guardian"
@@ -462,6 +462,48 @@ def run_as_console_user(command_line: str, logger: logging.Logger) -> bool:
     except Exception:  # noqa: BLE001 - aviso nunca derruba o servico
         logger.exception("Falha ao mostrar a notificacao do GLPI.")
         return False
+
+
+NOTIFICATION_POLL_SECONDS = 12
+NOTIFICATION_RETRY_SECONDS = 60
+
+
+class NotificationPoller(threading.Thread):
+    """Consulta so os avisos do GLPI a cada ~12 s (quase na hora, como o e-mail).
+
+    Sem ninguem logado no Windows nao consulta: os avisos ficam no servidor.
+    Sem rede, espera 1 minuto antes de tentar de novo.
+    """
+
+    def __init__(self, stop_event: threading.Event, logger: logging.Logger, machine_id: str) -> None:
+        super().__init__(name="glpi-notifications", daemon=True)
+        self.stop_event = stop_event
+        self.logger = logger
+        self.machine_id = machine_id
+
+    def poll_once(self) -> float:
+        """Uma consulta; devolve quantos segundos esperar ate a proxima."""
+        user = logged_on_user()
+        if not user:
+            return NOTIFICATION_POLL_SECONDS
+        try:
+            api = ApiClient(validate_config(load_json(CONFIG_PATH)))
+            notes = api.fetch_notifications(self.machine_id, user)
+        except GuardianError as exc:
+            self.logger.debug("Notificacoes do GLPI indisponiveis: %s", exc)
+            return NOTIFICATION_RETRY_SECONDS
+        if notes:
+            show_notifications(notes, self.logger)
+        return NOTIFICATION_POLL_SECONDS
+
+    def run(self) -> None:
+        while not self.stop_event.is_set():
+            try:
+                wait = self.poll_once()
+            except Exception:  # noqa: BLE001 - a thread nunca morre
+                self.logger.exception("Falha inesperada nas notificacoes do GLPI.")
+                wait = NOTIFICATION_RETRY_SECONDS
+            self.stop_event.wait(wait)
 
 
 def show_notifications(items: Any, logger: logging.Logger) -> bool:
@@ -1511,8 +1553,6 @@ class ApiClient:
         self.base_url = str(config["api_url"]).rstrip("/")
         self._token = str(config["api_token"])
         self.opener = build_opener(NoRedirect(), HTTPSHandler(context=ssl.create_default_context()))
-        # Avisos do GLPI que vieram na ultima consulta de acoes.
-        self.notifications: list[Any] = []
 
     def send_heartbeat(self, payload: dict[str, Any], sleep=time.sleep) -> None:
         body = json.dumps(payload).encode("utf-8")
@@ -1567,12 +1607,7 @@ class ApiClient:
 
     def fetch_actions(self, machine_id: str) -> list[dict[str, Any]]:
         """Acoes que o servidor ja reservou para esta maquina."""
-        # Usuario logado vai junto: o servidor devolve os avisos do GLPI dele.
-        user = logged_on_user()
-        query = f"?user={quote(user, safe='')}" if user else ""
-        payload = self._json(f"{self.base_url}/actions/{quote(machine_id, safe='')}{query}", "GET")
-        notes = payload.get("notifications")
-        self.notifications = notes if isinstance(notes, list) else []
+        payload = self._json(f"{self.base_url}/actions/{quote(machine_id, safe='')}", "GET")
         if payload.get("workspace_wake"):
             # Acao do Ativa Workspace na fila: sinal local para ele conferir agora.
             try:
@@ -1582,6 +1617,12 @@ class ApiClient:
                 pass
         actions = payload.get("actions")
         return actions if isinstance(actions, list) else []
+
+    def fetch_notifications(self, machine_id: str, user: str) -> list[Any]:
+        """Avisos novos do GLPI para quem esta logado (o servidor acha a pessoa pela VPN)."""
+        url = f"{self.base_url}/notifications/{quote(machine_id, safe='')}?user={quote(user, safe='')}"
+        notes = self._json(url, "GET").get("notifications")
+        return notes if isinstance(notes, list) else []
 
     def report_action(self, action_id: int, machine_id: str, success: bool, message: str) -> None:
         self._json(
@@ -1674,10 +1715,6 @@ class GuardianRuntime:
         except GuardianError as exc:
             logger.debug("Nao foi possivel consultar acoes: %s", exc)
             return False
-
-        notes = getattr(api, "notifications", None)
-        if isinstance(notes, list) and notes:
-            show_notifications(notes, logger)
 
         executed = False
         for item in actions:
@@ -1824,6 +1861,10 @@ class GuardianRuntime:
         except Exception:  # noqa: BLE001 - nunca impede o servico de subir
             logger.exception("Falha ao retomar o reparo pendente.")
         self.start_network_reporter(logger, machine_id)
+        try:
+            NotificationPoller(self.stop_event, logger, machine_id).start()
+        except Exception:  # noqa: BLE001 - o restante do Guardian segue normal
+            logger.exception("Nao foi possivel iniciar as notificacoes do GLPI.")
         next_heartbeat = 0.0
 
         # As verificacoes sao locais e baratas, entao rodam a cada

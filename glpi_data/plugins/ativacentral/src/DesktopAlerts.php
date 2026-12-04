@@ -158,7 +158,11 @@ class DesktopAlerts
         if (!self::ensureColumn()) {
             return [];
         }
-        $userId = self::userOnMachine($computersId, $windowsUser);
+        // Ninguem logado no Windows: guarda os avisos para quando entrar.
+        if (trim($windowsUser) === '') {
+            return [];
+        }
+        $userId = self::userOnMachine($computersId);
         if ($userId <= 0) {
             return [];
         }
@@ -206,67 +210,32 @@ class DesktopAlerts
     }
 
     /**
-     * Usuario do GLPI de quem esta na maquina. Pela conta do Windows (login do
-     * GLPI igual, com ou sem dominio de e-mail); senao, o usuario do computador
-     * no GLPI, se o nome da conta do Windows for dele. Ninguem bate = nada.
+     * Usuario do GLPI de quem esta na maquina: o dono do perfil da VPN dela
+     * (mesma checagem dos certificados). Guardado 10 min para a consulta
+     * frequente do agente nao varrer os usuarios toda vez.
      */
-    public static function userOnMachine(int $computersId, string $windowsUser): int
+    public static function userOnMachine(int $computersId): int
     {
-        global $DB;
-        $raw = mb_strtolower(trim((string) preg_replace('/^.*\\\\/', '', $windowsUser)));
-        $win = self::norm($raw);
-        if ($win === '' || in_array($win, ['administrador', 'administrator', 'admin', 'suporte', 'ti', 'usuario', 'user'], true)) {
-            return 0;
-        }
-        $found = [];
-        foreach ($DB->request([
-            'SELECT' => ['id', 'name'],
-            'FROM'   => 'glpi_users',
-            'WHERE'  => ['is_active' => 1, 'is_deleted' => 0, 'OR' => [['name' => $raw], ['name' => ['LIKE', $raw . '@%']], ['name' => $win], ['name' => ['LIKE', $win . '@%']]]],
-            'LIMIT'  => 200,
-        ]) as $u) {
-            if (self::norm((string) preg_replace('/@.*$/', '', (string) $u['name'])) === $win) {
-                $found[] = (int) $u['id'];
-            }
-        }
-        if (count($found) === 1) {
-            return $found[0];
-        }
-
+        global $GLPI_CACHE;
         if ($computersId <= 0) {
             return 0;
         }
-        $pc = $DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_computers', 'WHERE' => ['id' => $computersId], 'LIMIT' => 1])->current();
-        $owner = (int) ($pc['users_id'] ?? 0);
-        if ($owner <= 0) {
-            return 0;
+        $key = 'ativacentral_notif_user_' . $computersId;
+        try {
+            $cached = $GLPI_CACHE?->get($key);
+            if (is_int($cached)) {
+                return $cached;
+            }
+        } catch (\Throwable $e) {
+            // sem cache: calcula
         }
-        $u = $DB->request(['SELECT' => ['name', 'firstname', 'realname'], 'FROM' => 'glpi_users', 'WHERE' => ['id' => $owner, 'is_active' => 1], 'LIMIT' => 1])->current();
-        if (!$u) {
-            return 0;
+        $uid = CertRequests::userByVpn($computersId);
+        try {
+            $GLPI_CACHE?->set($key, $uid, 600);
+        } catch (\Throwable $e) {
+            // segue
         }
-        $first = self::norm((string) $u['firstname']);
-        $last = self::norm((string) $u['realname']);
-        $lastWords = preg_split('/\s+/', trim(mb_strtolower((string) $u['realname']))) ?: [];
-        $keys = array_filter([
-            self::norm((string) preg_replace('/@.*$/', '', (string) $u['name'])),
-            $first . $last,
-            $last . $first,
-            $first . self::norm((string) ($lastWords[0] ?? '')),
-            $first . self::norm((string) end($lastWords)),
-        ]);
-        if (in_array($win, $keys, true) || ($first !== '' && $win === $first)) {
-            return $owner;
-        }
-        return 0;
-    }
-
-    /** Minusculas, sem acento e so letras/numeros ("Diego.Pessoa" = "diegopessoa"). */
-    private static function norm(string $s): string
-    {
-        $s = mb_strtolower(trim($s));
-        $t = function_exists('iconv') ? @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s) : $s;
-        return (string) preg_replace('/[^a-z0-9]/', '', $t !== false ? $t : $s);
+        return $uid;
     }
 
     /** Coluna toasted_at no feed (criada na hora, uma vez). */

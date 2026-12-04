@@ -198,6 +198,27 @@ final class ApiController extends AbstractController
         ]);
     }
 
+    /**
+     * Consulta leve so dos avisos do GLPI (o agente chama a cada ~12 s), para a
+     * notificacao do Windows chegar quase na hora, como o e-mail.
+     */
+    #[Route(
+        '/api/v1/notifications/{machineId}',
+        name: 'ativaguardian_api_notifications',
+        requirements: ['machineId' => '[A-Za-z0-9._-]{1,128}'],
+        methods: ['GET']
+    )]
+    public function notificationsPoll(Request $request, string $machineId): Response
+    {
+        if ($error = $this->checkAuth($request)) {
+            return $error;
+        }
+        return new JsonResponse([
+            'notifications'      => $this->notifications($machineId, (string) $request->query->get('user', '')),
+            'poll_after_seconds' => 12,
+        ]);
+    }
+
     /** @return list<array<string, mixed>> */
     private function notifications(string $machineId, string $user): array
     {
