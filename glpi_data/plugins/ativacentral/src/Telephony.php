@@ -725,6 +725,108 @@ final class Telephony
     }
 
     /**
+     * Nomes de filiais conhecidos (ultimo nivel dos locais e das entidades,
+     * normalizados) e, por usuario, o texto com local, unidades e grupos dele.
+     *
+     * @param array<int, string> $locations
+     * @return array{0: list<string>, 1: array<int, string>}
+     */
+    private static function placesData(array $locations): array
+    {
+        global $DB;
+        $entities = self::names('glpi_entities', 'completename');
+        $groups = self::names('glpi_groups', 'completename');
+        $norm = static fn (string $t): string => trim((string) preg_replace('/[^a-z0-9]+/', ' ', ImprovementImport::norm($t)));
+        $places = [];
+        foreach ($locations + [] as $c) {
+            $places[] = $norm(self::leaf($c));
+        }
+        foreach ($entities as $id => $c) {
+            if ($id > 0) {
+                $places[] = $norm(self::leaf($c));
+            }
+        }
+        $places = array_values(array_unique(array_filter($places, static fn ($p) => mb_strlen($p) >= 3)));
+        $per = [];
+        $add = static function (int $uid, string $text) use (&$per, $norm): void {
+            if ($text !== '') {
+                $per[$uid] = ($per[$uid] ?? '') . ' | ' . $norm($text);
+            }
+        };
+        foreach ($DB->request(['SELECT' => ['id', 'locations_id', 'entities_id'], 'FROM' => 'glpi_users', 'WHERE' => ['is_deleted' => 0]]) as $u) {
+            $add((int) $u['id'], $locations[(int) $u['locations_id']] ?? '');
+            if ((int) $u['entities_id'] > 0) {
+                $add((int) $u['id'], $entities[(int) $u['entities_id']] ?? '');
+            }
+        }
+        foreach ($DB->request(['SELECT' => ['users_id', 'entities_id'], 'FROM' => 'glpi_profiles_users', 'WHERE' => ['entities_id' => ['>', 0]]]) as $pu) {
+            $add((int) $pu['users_id'], $entities[(int) $pu['entities_id']] ?? '');
+        }
+        foreach ($DB->request(['SELECT' => ['users_id', 'groups_id'], 'FROM' => 'glpi_groups_users']) as $gu) {
+            $add((int) $gu['users_id'], $groups[(int) $gu['groups_id']] ?? '');
+        }
+        return [$places, $per];
+    }
+
+    /**
+     * Separa a filial do nome: parenteses ("OSMAR (ARACATUBA)") ou as ultimas
+     * palavras quando sao uma filial conhecida ("Osmar Aracatuba").
+     *
+     * @param list<string> $places
+     * @return array{0: string, 1: string} [nome da pessoa, filial como veio]
+     */
+    private static function splitBranch(string $text, array $places): array
+    {
+        $norm = static fn (string $t): string => trim((string) preg_replace('/[^a-z0-9]+/', ' ', ImprovementImport::norm($t)));
+        $isPlace = static function (string $t) use ($places, $norm): bool {
+            $t = $norm($t);
+            if (mb_strlen($t) < 3) {
+                return false;
+            }
+            foreach ($places as $p) {
+                if ($p === $t || preg_match('/(^| )' . preg_quote($t, '/') . '( |$)/', $p) === 1) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        if (preg_match('/^(.*?)\(([^)]*)\)?(.*)$/u', $text, $m) === 1 && $isPlace($m[2])) {
+            return [trim($m[1] . ' ' . $m[3]), trim($m[2])];
+        }
+        if ($isPlace($text)) {
+            return ['', trim($text)];
+        }
+        $words = preg_split('/\s+/u', trim((string) preg_replace('/\(.*?(\)|$)/u', ' ', $text))) ?: [];
+        for ($k = min(2, count($words) - 1); $k >= 1; $k--) {
+            $tail = implode(' ', array_slice($words, -$k));
+            if ($isPlace($tail)) {
+                return [implode(' ', array_slice($words, 0, -$k)), $tail];
+            }
+        }
+        return [$text, ''];
+    }
+
+    /** Pessoa com exatamente esse nome (sem acento, maiusculas), ou 0. */
+    private static function exactPerson(string $name, array $people): int
+    {
+        $norm = static fn (string $t): string => trim((string) preg_replace('/[^a-z0-9]+/', ' ', ImprovementImport::norm($t)));
+        $want = $norm($name);
+        $hits = array_keys(array_filter($people, static fn ($n) => $norm((string) $n) === $want));
+        return count($hits) === 1 ? (int) $hits[0] : 0;
+    }
+
+    /** A pessoa e da filial? Sem local/unidade/grupo cadastrado: so com nome e sobrenome. */
+    private static function isFrom(int $uid, string $branch, array $userPlaces, string $personName): bool
+    {
+        $b = trim((string) preg_replace('/[^a-z0-9]+/', ' ', ImprovementImport::norm($branch)));
+        $have = $userPlaces[$uid] ?? '';
+        if ($have === '') {
+            return count(preg_split('/\s+/u', trim($personName)) ?: []) >= 2;
+        }
+        return preg_match('/(^| )' . preg_quote($b, '/') . '( |$)/', $have) === 1;
+    }
+
+    /**
      * Local (filial) pelo texto da planilha: "LIMEIRA" -> "Limeira" ou
      * "Filial Limeira" (ultimo nivel). So escolhe quando um unico local bate.
      *
@@ -861,6 +963,7 @@ final class Telephony
         }
         $people = self::people();
         $locations = self::names('glpi_locations', 'completename');
+        [$places, $userPlaces] = self::placesData($locations);
         $items = [];
         $counts = ['new' => 0, 'update' => 0, 'warn' => 0, 'error' => 0];
         $seen = [];
@@ -896,19 +999,34 @@ final class Telephony
             $userName = (string) ($r['user'] ?? '');
             $userId = 0;
             $many = [];
-            if ($userName !== '') {
-                $userId = UserNames::find($userName, $people, $many);
-            }
-            // Sem pessoa: o nome pode ser a filial ("LIMEIRA"); "(LONDRINA)" junto do nome tambem vale
             $locId = 0;
             $placeOnly = false;
+            $wrongPlace = '';
             if ($userName !== '') {
-                if ($userId === 0 && $many === []) {
-                    $locId = self::locationFind($userName, $locations);
-                    $placeOnly = $locId > 0;
+                // Filial junto do nome: "OSMAR (ARACATUBA)", "Osmar Aracatuba"
+                [$personName, $branch] = self::splitBranch($userName, $places);
+                // Sobrenome igual ao nome de uma cidade ("Luiz Franca"): a pessoa com o nome inteiro vence
+                if ($branch !== '' && !str_contains($userName, '(') && self::exactPerson($userName, $people) > 0) {
+                    [$personName, $branch] = [$userName, ''];
                 }
-                if ($locId === 0 && preg_match('/\(([^)]+)\)/u', $userName, $pm) === 1) {
-                    $locId = self::locationFind($pm[1], $locations);
+                if ($branch !== '') {
+                    $locId = self::locationFind($branch, $locations);
+                }
+                if ($personName === '') {
+                    // So a filial ("LIMEIRA"): vira o local, sem pessoa
+                    $placeOnly = $locId > 0;
+                } elseif ($branch === '') {
+                    $userId = UserNames::find($personName, $people, $many);
+                } else {
+                    // So vale a pessoa que e dessa filial (local, unidade ou grupo)
+                    $here = array_filter($people, static fn ($n, $uid) => self::isFrom((int) $uid, $branch, $userPlaces, $personName), ARRAY_FILTER_USE_BOTH);
+                    $userId = UserNames::find($personName, $here, $many);
+                    if ($userId === 0 && $many === []) {
+                        $other = UserNames::find($personName, $people);
+                        if ($other > 0) {
+                            $wrongPlace = 'sem usuário (achei ' . $people[$other] . ', mas não é de ' . $branch . ')';
+                        }
+                    }
                 }
             }
             $item = $r + ['existing' => $existing, 'users_id' => $userId, 'user_name' => $userId > 0 ? $people[$userId] : '',
@@ -920,7 +1038,9 @@ final class Telephony
                 $counts['error']++;
             } else {
                 $what = $existing > 0 ? 'Já existe · atualizar' : 'Novo';
-                if ($userName !== '' && $userId === 0 && !$placeOnly) {
+                if ($wrongPlace !== '') {
+                    $warns[] = $wrongPlace;
+                } elseif ($userName !== '' && $userId === 0 && !$placeOnly) {
                     $warns[] = $many !== []
                         ? 'sem usuário ("' . $userName . '" pode ser ' . implode(' ou ', array_slice($many, 0, 3)) . ')'
                         : 'sem usuário (não achei "' . $userName . '")';
