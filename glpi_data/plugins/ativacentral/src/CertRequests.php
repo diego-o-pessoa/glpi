@@ -204,6 +204,8 @@ class CertRequests
                 'ticket_url'  => (int) $r['tickets_id'] > 0 ? TicketView::url((int) $r['tickets_id']) : '',
                 'computer'    => (string) ($r['computer_name'] ?? ''),
                 'install_status'  => (string) ($r['install_status'] ?? ''),
+                'computers_id'    => (int) ($r['computers_id'] ?? 0),
+                'installed_raw'   => (string) ($r['installed_at'] ?? ''),
                 'checks'      => json_decode((string) ($r['checks'] ?? ''), true) ?: ['ip' => false, 'vpn' => false],
                 'vpn_user'    => (string) ($r['vpn_user'] ?? ''),
                 'checks_ok'   => self::checksOk(json_decode((string) ($r['checks'] ?? ''), true) ?: []),
@@ -227,6 +229,70 @@ class CertRequests
     public static function forCertificate(int $certId): array
     {
         return self::rows(['r.certificates_id' => $certId], 'r.id DESC', 50);
+    }
+
+    /**
+     * Se o certificado esta instalado para a pessoa, pelo inventario do Ativa
+     * Workspace (certinstalls: conta do perfil ou da maquina). Com o computador
+     * de onde a pessoa acessa identificado (IP do agente), vale o desse computador.
+     * Durante a instalacao nao mostra nada (o andamento ja aparece).
+     *
+     * @param list<int> $certIds
+     * @param array<int, array<string, mixed>> $lastByCert ultimo pedido por certificado
+     * @return array<int, array{label: string, tone: string, hint: string, busy: bool}>
+     */
+    public static function installStatus(int $userId, array $certIds, array $lastByCert, int $here = -1): array
+    {
+        global $DB;
+        $out = [];
+        if ($userId <= 0 || $certIds === []) {
+            return $out;
+        }
+        if ($here < 0) {
+            $v = self::verifyRequest($userId);
+            $here = !empty($v['checks']['ip']) ? (int) $v['computers_id'] : 0;
+        }
+        // certId => [computers_id => nome]
+        $mine = [];
+        $onHere = [];
+        if (Certificates::ensureTables() && $DB->tableExists(Certificates::INSTALLS)) {
+            foreach ($DB->request([
+                'SELECT'    => ['x.certificates_id', 'x.computers_id', 'x.account', 'x.users_id', 'pc.name AS computer'],
+                'FROM'      => Certificates::INSTALLS . ' AS x',
+                'LEFT JOIN' => ['glpi_computers AS pc' => ['ON' => ['pc' => 'id', 'x' => 'computers_id']]],
+                'WHERE'     => ['x.certificates_id' => $certIds, 'OR' => [['x.users_id' => $userId], ['x.computers_id' => max(1, $here), 'x.account' => '']]],
+            ]) as $r) {
+                $cid = (int) $r['certificates_id'];
+                $pc = (int) $r['computers_id'];
+                if ($here > 0 && $pc === $here) {
+                    $onHere[$cid] = true;
+                }
+                if ((int) $r['users_id'] === $userId || ($here > 0 && $pc === $here)) {
+                    $mine[$cid][$pc] = (string) ($r['computer'] ?? '');
+                }
+            }
+        }
+        foreach ($certIds as $cid) {
+            $last = $lastByCert[$cid] ?? null;
+            $st = $last !== null && $last['status'] === 'approved' ? (string) ($last['install_status'] ?? '') : '';
+            if (in_array($st, ['queued', 'installing', 'waiting'], true)) {
+                $out[$cid] = ['label' => '', 'tone' => '', 'hint' => '', 'busy' => true];
+                continue;
+            }
+            // Acabou de instalar e o inventario ainda nao passou (a cada 5 min).
+            $fresh = $st === 'installed' && $last['installed_raw'] !== '' && strtotime($last['installed_raw']) > time() - 30 * 60
+                && ($here <= 0 || (int) $last['computers_id'] === $here);
+            $where = array_values(array_filter($mine[$cid] ?? []));
+            if ($fresh || ($here > 0 ? isset($onHere[$cid]) : $where !== [])) {
+                $hint = $here > 0 ? 'Neste computador' : ($where !== [] ? 'Em ' . implode(', ', array_slice($where, 0, 2)) : '');
+                $out[$cid] = ['label' => 'Instalado', 'tone' => 'green', 'hint' => $hint, 'busy' => false];
+            } elseif ($here > 0 && $where !== []) {
+                $out[$cid] = ['label' => 'Não instalado neste computador', 'tone' => 'gray', 'hint' => 'Instalado em ' . implode(', ', array_slice($where, 0, 2)), 'busy' => false];
+            } else {
+                $out[$cid] = ['label' => 'Não instalado', 'tone' => 'gray', 'hint' => '', 'busy' => false];
+            }
+        }
+        return $out;
     }
 
     public static function countPending(): int
@@ -292,10 +358,7 @@ class CertRequests
         if (countElementsInTable(self::TABLE, ['certificates_id' => $certId, 'users_id' => $userId, 'status' => 'pending']) > 0) {
             throw new \InvalidArgumentException('Você já pediu este certificado; aguarde a aprovação.');
         }
-        $grant = self::grant($certId, $userId);
-        if ($grant !== null) {
-            return self::reinstall($certId, $userId, $comment, $grant);
-        }
+        // Toda instalacao (inclusive de novo) passa pela aprovacao do gestor.
         $approver = Certificates::approverId();
         if ($approver <= 0) {
             throw new \InvalidArgumentException('Nenhum aprovador de certificados configurado. Fale com o T.I.');
@@ -364,45 +427,6 @@ class CertRequests
             return 'Pedido de ' . $who . ' reprovado.';
         }
         return $auto ? 'Aprovado: o certificado vai ser instalado sozinho na máquina de ' . $who . '.' : 'Aprovado: o T.I. vai instalar para ' . $who . '.';
-    }
-
-    /**
-     * Ja tem permissao (aprovada antes pelo gestor): nao passa de novo pela
-     * aprovacao. O pedido nasce aprovado em nome de quem aprovou da primeira
-     * vez e o chamado tem como requerente o proprio usuario.
-     */
-    private static function reinstall(int $certId, int $userId, string $comment, array $grant): string
-    {
-        global $DB;
-        $v = self::verifyRequest($userId);
-        $approverId = (int) $grant['decided_by'];
-        $first = (int) ($grant['granted_from'] ?? 0) > 0 ? (int) $grant['granted_from'] : (int) $grant['id'];
-        $note = 'Permissão já concedida por ' . TaskApproval::userName($approverId)
-            . ($grant['decided_at'] ? ' em ' . date('d/m/Y', strtotime((string) $grant['decided_at'])) : '') . '.';
-        $DB->insert(self::TABLE, [
-            'certificates_id'  => $certId,
-            'users_id'         => $userId,
-            'computers_id'     => $v['computers_id'],
-            'windows_user'     => mb_substr($v['windows_user'], 0, 190),
-            'vpn_user'         => mb_substr($v['vpn_user'], 0, 190),
-            'request_ip'       => mb_substr($v['ip'], 0, 45),
-            'checks'           => (string) json_encode($v['checks']),
-            'comment'          => mb_substr(trim($comment), 0, 2000),
-            'status'           => 'approved',
-            'decided_by'       => $approverId,
-            'decided_at'       => date('Y-m-d H:i:s'),
-            'decision_comment' => $note,
-            'granted_from'     => $first,
-            'date_creation'    => date('Y-m-d H:i:s'),
-        ]);
-        $row = $DB->request(['FROM' => self::TABLE, 'WHERE' => ['id' => (int) $DB->insertId()], 'LIMIT' => 1])->current();
-        $cert = new Certificate();
-        if (!$row || !$cert->getFromDB($certId)) {
-            throw new \InvalidArgumentException('Não foi possível registrar o pedido.');
-        }
-        return self::startInstall($row, $cert, $userId, $note, $grant)
-            ? 'Instalação solicitada: você já tem permissão para este certificado. Ele vai ser instalado sozinho neste computador em 1 a 2 minutos (com você logado).'
-            : 'Instalação solicitada: você já tem permissão, mas não consegui confirmar que este computador é seu (' . self::checksText($v['checks']) . '); o T.I. vai instalar.';
     }
 
     /**

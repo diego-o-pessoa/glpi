@@ -37,14 +37,14 @@ if ($enabled && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 $available = $enabled ? CertRequests::available() : [];
 $mine = $enabled ? CertRequests::mine($uid) : [];
 $toDecide = $isApprover ? CertRequests::pending() : [];
-// Ja aprovados antes para o usuario: so solicita a instalacao, sem nova aprovacao
-$granted = $enabled ? CertRequests::grantedCerts($uid) : [];
 $approverName = $enabled && Certificates::approverId() > 0 ? GlpiPlugin\Ativacentral\TaskApproval::userName(Certificates::approverId()) : '';
 // Ultimo pedido do usuario por certificado (para o botao mostrar o andamento)
 $lastByCert = [];
 foreach ($mine as $r) {
     $lastByCert[$r['cert_id']] ??= $r;
 }
+// Instalado ou nao para a pessoa (inventario do Ativa Workspace); some durante a instalacao
+$installed = $enabled ? CertRequests::installStatus($uid, array_column($available, 'id'), $lastByCert) : [];
 $messages = $_SESSION['MESSAGE_AFTER_REDIRECT'] ?? [];
 $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
 $csrf = Session::getNewCSRFToken();
@@ -71,14 +71,28 @@ $block = static function (array $r) use ($h, $progress): string {
     }
     return $out . '</div>';
 };
+$instPill = static function (int $certId) use ($h, $installed): string {
+    $i = $installed[$certId] ?? null;
+    if ($i === null || $i['busy']) {
+        return '<span class="inst" data-cert="' . $certId . '"></span>';
+    }
+    return '<span class="inst" data-cert="' . $certId . '"><span class="pill is-' . $h($i['tone']) . '"'
+        . ($i['hint'] !== '' ? ' title="' . $h($i['hint']) . '"' : '') . '><i class="fa-solid '
+        . ($i['tone'] === 'green' ? 'fa-circle-check' : 'fa-circle-minus') . '"></i> ' . $h($i['label']) . '</span>'
+        . ($i['hint'] !== '' ? '<small>' . $h($i['hint']) . '</small>' : '') . '</span>';
+};
 if (isset($_GET['progress'])) {
     $out = [];
     foreach ($mine as $r) {
         $out[$r['id']] = $block($r);
     }
+    $inst = [];
+    foreach ($available as $c) {
+        $inst[$c['id']] = $instPill((int) $c['id']);
+    }
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
-    echo json_encode(['html' => $out]);
+    echo json_encode(['html' => $out, 'inst' => $inst]);
     exit;
 }
 ?>
@@ -158,6 +172,10 @@ if (isset($_GET['progress'])) {
         .req-form { display: flex; gap: 8px; }
         .req-form input[type=text] { flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid #e9ecf4; border-radius: 10px; font-size: 13.5px; outline: none; }
         .req-form input[type=text]:focus { border-color: rgba(74,108,247,.55); box-shadow: 0 0 0 4px rgba(74,108,247,.12); }
+        .inst { display: inline-flex; align-items: center; gap: 6px; }
+        .inst:empty { display: none; }
+        .inst .pill i { margin-right: 3px; }
+        .inst small { color: #7a85a3; font-size: 11.5px; }
         .req-form .granted { flex: 1 1 auto; align-self: center; color: #1f8a5b; font-size: 12.5px; font-weight: 600; }
         .btn { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 16px; border: 0; border-radius: 10px; cursor: pointer; font-size: 13.5px; font-weight: 700; white-space: nowrap; }
         .btn-primary { background: #4a6cf7; color: #fff; }
@@ -260,6 +278,7 @@ if (isset($_GET['progress'])) {
                                 <?php if ($c['type'] !== ''): ?><span class="chip"><i class="fa-solid fa-tag"></i> <?= $h($c['type']) ?></span><?php endif; ?>
                                 <span class="chip"><i class="fa-regular fa-calendar"></i> Válido até <?= $h($c['valid_to']) ?></span>
                                 <span class="pill is-<?= $h($c['status']['tone']) ?>"><?= $h($c['status']['label']) ?></span>
+                                <?= $instPill((int) $c['id']) ?>
                             </div>
                             <?php if ($last !== null && $last['status'] === 'pending'): ?>
                                 <div class="cert-state"><span><i class="fa-regular fa-clock"></i> Pedido enviado em <?= $h($last['date']) ?></span></div>
@@ -272,13 +291,8 @@ if (isset($_GET['progress'])) {
                                 <form method="post" action="<?= $h($self) ?>" class="req-form">
                                     <input type="hidden" name="_glpi_csrf_token" value="<?= $h($csrf) ?>">
                                     <input type="hidden" name="certificates_id" value="<?= (int) $c['id'] ?>">
-                                    <?php if (isset($granted[$c['id']])): ?>
-                                        <small class="granted"><i class="fa-solid fa-circle-check"></i> Você já tem permissão: instala sem nova aprovação.</small>
-                                        <button class="btn btn-primary" name="request_cert" value="1"><i class="fa-solid fa-download"></i> Solicitar instalação</button>
-                                    <?php else: ?>
-                                        <input type="text" name="comment" maxlength="500" placeholder="Para que você precisa? (opcional)">
-                                        <button class="btn btn-primary" name="request_cert" value="1"><i class="fa-solid fa-paper-plane"></i> Pedir para instalar</button>
-                                    <?php endif; ?>
+                                    <input type="text" name="comment" maxlength="500" placeholder="Para que você precisa? (opcional)">
+                                    <button class="btn btn-primary" name="request_cert" value="1"><i class="fa-solid fa-paper-plane"></i> <?= $last !== null && $last['status'] === 'approved' ? 'Pedir para instalar de novo' : 'Pedir para instalar' ?></button>
                                 </form>
                             <?php endif; ?>
                         </div>
@@ -315,6 +329,10 @@ if (isset($_GET['progress'])) {
                         if (d && d.html) {
                             document.querySelectorAll('.req-live').forEach(function (el) {
                                 var html = d.html[el.getAttribute('data-req')];
+                                if (html) { el.outerHTML = html; }
+                            });
+                            document.querySelectorAll('.inst[data-cert]').forEach(function (el) {
+                                var html = d.inst && d.inst[el.getAttribute('data-cert')];
                                 if (html) { el.outerHTML = html; }
                             });
                         }
