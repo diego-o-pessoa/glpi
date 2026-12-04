@@ -32,6 +32,60 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $central && isset($_POST['o
     unset($_SESSION['MESSAGE_AFTER_REDIRECT']);
     Html::redirect($self);
 }
+// Janela "Detalhes" de um pedido pendente (fragmento HTML carregado por fetch)
+if ($central && isset($_GET['detail'])) {
+    $d = MyApprovals::details((string) ($_GET['type'] ?? ''), (int) ($_GET['id'] ?? 0), $uid, $myGroups);
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-store');
+    if ($d === null) {
+        http_response_code(404);
+        echo '<div class="md-body"><div class="ov-ap-empty">Este pedido não está mais aguardando você.</div></div>';
+        exit;
+    }
+    $icons = ['cert' => ['fa-certificate', 'k-cert'], 'improvement' => ['fa-lightbulb', 'k-improvement'], 'task' => ['fa-diagram-project', 'k-task'], 'validation' => ['fa-ticket', 'k-validation']];
+    [$ic, $kc] = $icons[$d['type']] ?? ['fa-circle', 'k-validation'];
+    $form = static function (string $action, string $label, string $cls, string $icon) use ($d, $h, $self): string {
+        return '<form method="post" action="' . $h($self) . '">'
+            . '<input type="hidden" name="_glpi_csrf_token" value="' . $h(Session::getNewCSRFToken()) . '">'
+            . '<input type="hidden" name="ov_action" value="' . $action . '"><input type="hidden" name="type" value="' . $h($d['type']) . '">'
+            . '<input type="hidden" name="id" value="' . (int) $d['id'] . '"><input type="hidden" name="reason" value="">'
+            . '<button type="submit" class="ov-btn ' . $cls . '" onclick="return ' . ($action === 'approve' ? "confirm('Aprovar este pedido?')" : 'ovReason(this)') . ';"><i class="fa-solid ' . $icon . '"></i> ' . $label . '</button></form>';
+    };
+    ?>
+    <div class="md-head">
+        <span class="k ov-k <?= $kc ?>"><i class="fa-solid <?= $ic ?>"></i></span>
+        <div><small><?= $h($d['kind']) ?></small><h3><?= $h($d['title']) ?></h3><p><?= $h($d['sub']) ?></p></div>
+        <button type="button" class="md-x" data-md-close title="Fechar"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="md-body">
+        <?php if ($d['fields'] !== []): ?>
+            <div class="md-grid">
+                <?php foreach ($d['fields'] as [$label, $value]): ?><div class="md-f"><span><?= $h($label) ?></span><b><?= $h($value) ?></b></div><?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+        <?php foreach ($d['sections'] as $sec): ?>
+            <div class="md-sec"><h4><?= $h($sec['title']) ?></h4>
+                <?php if (isset($sec['rich'])): ?><div class="md-box md-rich"><?= painel_rich_html((string) $sec['rich']) ?></div>
+                <?php elseif (isset($sec['text'])): ?><div class="md-box"><?= nl2br($h($sec['text'])) ?></div>
+                <?php elseif (isset($sec['chips'])): ?><div class="md-chips"><?php foreach ($sec['chips'] as $c): ?><span><?= $h($c) ?></span><?php endforeach; ?><?php if (!empty($sec['more'])): ?><span>+<?= (int) $sec['more'] ?></span><?php endif; ?></div>
+                <?php elseif (isset($sec['checks'])): ?><div class="md-chips"><?php foreach ($sec['checks'] as [$label, $ok]): ?><span class="<?= $ok ? 'is-ok' : 'is-no' ?>"><i class="fa-solid <?= $ok ? 'fa-check' : 'fa-xmark' ?>"></i> <?= $h($label) ?></span><?php endforeach; ?></div>
+                <?php elseif (isset($sec['links'])): ?><div class="md-chips"><?php foreach ($sec['links'] as [$name, $url]): ?><a href="<?= $h($url) ?>" target="_blank" rel="noopener"><i class="fa-solid fa-paperclip"></i> <?= $h($name) ?></a><?php endforeach; ?></div>
+                <?php endif; ?>
+            </div>
+        <?php endforeach; ?>
+        <?php foreach ($d['alerts'] as $al): ?><div class="md-alert"><i class="fa-solid fa-triangle-exclamation"></i> <?= $h($al) ?></div><?php endforeach; ?>
+    </div>
+    <div class="md-foot">
+        <a href="<?= $h($d['link']) ?>"><?= $h($d['link_label']) ?> <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+        <div class="b">
+            <?= $form('refuse', 'Recusar', 'no', 'fa-xmark') ?>
+            <?php if ($d['inline']): ?><?= $form('approve', 'Aprovar', 'ok', 'fa-check') ?>
+            <?php else: ?><a class="ov-btn ok" href="<?= $h($d['link']) ?>"><i class="fa-solid fa-check"></i> Aprovar</a><?php endif; ?>
+        </div>
+    </div>
+    <?php
+    exit;
+}
 $flash = $_SESSION['painel_ov_flash'] ?? null;
 unset($_SESSION['painel_ov_flash']);
 
@@ -189,6 +243,37 @@ $token = static fn (): string => Session::getNewCSRFToken();
         .ov-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1; height: 30px; border-radius: 999px; font: 700 12px Inter, sans-serif; cursor: pointer; border: 1px solid transparent; }
         .ov-btn.ok { background: #2f7d43; color: #fff; } .ov-btn.ok:hover { background: #256936; }
         .ov-btn.no { background: #fff; color: #b91c1c; border-color: #e5c4c4; } .ov-btn.no:hover { background: #fdf2f2; }
+        .ov-btn.det { flex: 0 0 auto; padding: 0 12px; background: #fff; color: #0b457e; border-color: #cfd9ea; } .ov-btn.det:hover { background: #f1f5fb; }
+        .md-back { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(15,23,42,.45); }
+        .md-back[hidden] { display: none; }
+        .md { display: flex; flex-direction: column; width: 620px; max-width: calc(100% - 32px); max-height: calc(100vh - 60px); border-radius: 18px; background: #fff; box-shadow: 0 30px 70px -20px rgba(15,23,42,.45); overflow: hidden; }
+        .md-head { display: flex; gap: 14px; align-items: flex-start; padding: 20px 22px 16px; border-bottom: 1px solid #eef0f4; }
+        .md-head .k { width: 44px; height: 44px; border-radius: 12px; font-size: 18px; }
+        .md-head > div { min-width: 0; }
+        .md-head small { display: block; color: #1d4ed8; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
+        .md-head h3 { margin-top: 3px; color: #1A1F36; font-size: 18px; font-weight: 800; line-height: 1.3; }
+        .md-head p { margin-top: 4px; color: #6b7280; font-size: 12.5px; }
+        .md-x { flex: none; margin-left: auto; width: 34px; height: 34px; border: 0; border-radius: 999px; background: #f1f3f7; color: #4b5563; cursor: pointer; }
+        .md-x:hover { background: #e5e8ef; }
+        .md-body { padding: 18px 22px; overflow: auto; }
+        .md-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+        .md-f span { display: block; color: #7a8193; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .3px; }
+        .md-f b { display: block; margin-top: 3px; color: #1A1F36; font-size: 13.5px; font-weight: 600; word-break: break-word; }
+        .md-sec { margin-top: 18px; }
+        .md-sec h4 { margin-bottom: 8px; color: #1A1F36; font-size: 13px; font-weight: 800; }
+        .md-box { padding: 12px 14px; border-radius: 12px; background: #f7f8fb; color: #374151; font-size: 13px; line-height: 1.55; word-break: break-word; }
+        .md-rich p { margin: 0 0 6px; } .md-rich ul, .md-rich ol { margin: 4px 0 6px 18px; } .md-rich img { max-width: 100%; height: auto; } .md-rich table { border-collapse: collapse; } .md-rich td, .md-rich th { padding: 3px 8px; border: 1px solid #e5e7eb; }
+        .md-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+        .md-chips span, .md-chips a { padding: 4px 10px; border-radius: 999px; background: #eef2fb; color: #0b457e; font-size: 12px; font-weight: 600; }
+        .md-chips a:hover { background: #dfe7f7; }
+        .md-chips span.is-ok { background: #dcf3e3; color: #1f6b35; } .md-chips span.is-no { background: #fde4e4; color: #b91c1c; }
+        .md-alert { display: flex; gap: 9px; align-items: center; margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: #fff6e6; color: #9a5a06; font-size: 12.5px; font-weight: 600; }
+        .md-foot { display: flex; gap: 10px; justify-content: space-between; align-items: center; padding: 14px 22px; border-top: 1px solid #eef0f4; background: #fcfcfd; }
+        .md-foot > a { color: #0b457e; font-size: 12.5px; font-weight: 700; }
+        .md-foot .b { display: flex; gap: 8px; } .md-foot .b form { display: contents; }
+        .md-foot .ov-btn { flex: none; width: 130px; height: 38px; font-size: 13px; }
+        .md-load { padding: 40px; color: #6b7280; font-size: 13px; text-align: center; }
+        @media (max-width: 600px) { .md-grid { grid-template-columns: 1fr; } .md-foot { flex-direction: column; align-items: stretch; } .md-foot .ov-btn { width: auto; flex: 1; } }
         .ov-ap-empty { padding: 22px 16px; color: #6b7280; font-size: 13px; text-align: center; }
         .ov-ap-empty i { display: block; margin-bottom: 6px; color: #2f8a4e; font-size: 20px; }
         .ov-ap-foot { display: block; margin-top: 4px; padding: 10px 16px 4px; border-top: 1px solid #eef0f4; color: #0b457e; font-size: 12.5px; font-weight: 700; }
@@ -280,6 +365,7 @@ $token = static fn (): string => Session::getNewCSRFToken();
                                                 <div class="ov-it-top"><a class="tt" href="<?= $h($a['url']) ?>" title="<?= $h($a['title']) ?>"><?= $h($a['title']) ?></a></div>
                                                 <div class="meta"><?= $h($a['kind']) ?> · <?= $h($a['when']) ?> · <?= $h($a['who'] !== '' ? $a['who'] : '—') ?><?= $a['extra'] !== '' ? ' · ' . $h($a['extra']) : '' ?></div>
                                                 <div class="ov-ap-btns">
+                                                    <button type="button" class="ov-btn det" data-detail="<?= $h($a['type']) ?>:<?= (int) $a['id'] ?>" title="Ver o que vai aprovar"><i class="fa-regular fa-eye"></i> Detalhes</button>
                                                     <?php if ($a['inline']): ?>
                                                         <form method="post" action="<?= $h($self) ?>">
                                                             <input type="hidden" name="_glpi_csrf_token" value="<?= $h($token()) ?>">
@@ -360,6 +446,26 @@ $token = static fn (): string => Session::getNewCSRFToken();
                 if (n) { any = true; }
             });
             document.getElementById('ov-none').style.display = any ? 'none' : 'block';
+        });
+    })();
+    </script>
+    <div class="md-back" id="md-back" hidden><div class="md" id="md" role="dialog" aria-modal="true"></div></div>
+    <script>
+    (function () {
+        var back = document.getElementById('md-back'), box = document.getElementById('md');
+        var close = function () { back.hidden = true; box.innerHTML = ''; };
+        back.addEventListener('click', function (e) { if (e.target === back || e.target.closest('[data-md-close]')) { close(); } });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !back.hidden) { close(); } });
+        document.querySelectorAll('[data-detail]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                var p = b.getAttribute('data-detail').split(':');
+                box.innerHTML = '<div class="md-load"><i class="fa-solid fa-spinner fa-spin"></i> Carregando detalhes...</div>';
+                back.hidden = false;
+                fetch(<?= json_encode($self) ?> + '?detail=1&type=' + encodeURIComponent(p[0]) + '&id=' + encodeURIComponent(p[1]), { credentials: 'same-origin' })
+                    .then(function (r) { return r.text(); })
+                    .then(function (html) { box.innerHTML = html; })
+                    .catch(function () { box.innerHTML = '<div class="md-load">Não foi possível carregar os detalhes.</div>'; });
+            });
         });
     })();
     </script>

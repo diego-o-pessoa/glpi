@@ -171,10 +171,13 @@ final class TicketCategories
         }
         $done = true;
         self::ensureModuleTable();
-        $cfg = \Config::getConfigurationValues('plugin:ativacentral', [self::MARK, self::MARK_V2]);
+        $cfg = \Config::getConfigurationValues('plugin:ativacentral', [self::MARK, self::MARK_V2, 'cert_ticket_category_v1']);
         if (!empty($cfg[self::MARK])) {
             if (empty($cfg[self::MARK_V2])) {
                 self::upgradeV2();
+            }
+            if (empty($cfg['cert_ticket_category_v1'])) {
+                self::fixCertTickets();
             }
             return;
         }
@@ -200,6 +203,23 @@ final class TicketCategories
             }
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Categorias de chamado: ' . $e->getMessage() . "\n");
+        }
+    }
+
+    /** Uma vez: chamados de instalacao de certificado ja abertos sem categoria. */
+    private static function fixCertTickets(): void
+    {
+        global $DB;
+        $mark = 'cert_ticket_category_v1';
+        $id = self::idOf('Administrativo', 'Solicitar certificado');
+        if ($id <= 0) {
+            return;
+        }
+        \Config::setConfigurationValues('plugin:ativacentral', [$mark => date('Y-m-d H:i:s')]);
+        try {
+            $DB->update('glpi_tickets', ['itilcategories_id' => $id], ['itilcategories_id' => 0, 'name' => ['LIKE', 'Instalar certificado digital:%']]);
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Categoria dos chamados de certificado: ' . $e->getMessage() . "\n");
         }
     }
 

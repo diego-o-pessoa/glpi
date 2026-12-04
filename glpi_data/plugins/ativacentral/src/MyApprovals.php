@@ -313,6 +313,215 @@ final class MyApprovals
         throw new \InvalidArgumentException('Aprovação desconhecida.');
     }
 
+    /**
+     * Detalhes de um pedido pendente para a janela "Detalhes" (so de quem pode decidir).
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function details(string $type, int $id, int $uid, array $myGroups): ?array
+    {
+        $item = null;
+        foreach (self::pending($uid, $myGroups) as $p) {
+            if ($p['type'] === $type && $p['id'] === $id) {
+                $item = $p;
+                break;
+            }
+        }
+        if ($item === null) {
+            return null;
+        }
+        $d = [
+            'type' => $type, 'id' => $id, 'inline' => $item['inline'], 'kind' => $item['kind'], 'title' => $item['title'],
+            'sub' => 'Pedido por ' . ($item['who'] !== '' ? $item['who'] : '—') . ' · ' . $item['when'] . ' · aguardando você',
+            'fields' => [], 'sections' => [], 'alerts' => [], 'link' => $item['url'], 'link_label' => 'Abrir tela completa',
+        ];
+        try {
+            return match ($type) {
+                'cert'        => self::certDetails($d, $id),
+                'task'        => self::taskDetails($d, $id),
+                'improvement' => self::ticketDetails($d, $id, true),
+                'validation'  => self::validationDetails($d, $id),
+                default       => $d,
+            };
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Detalhes da aprovacao: ' . $e->getMessage() . "\n");
+            return $d;
+        }
+    }
+
+    private static function certDetails(array $d, int $id): array
+    {
+        global $DB;
+        $row = null;
+        foreach (CertRequests::pending() as $r) {
+            if ((int) $r['id'] === $id) {
+                $row = $r;
+                break;
+            }
+        }
+        if ($row === null) {
+            return $d;
+        }
+        $req = $DB->request(['SELECT' => ['certificates_id'], 'FROM' => CertRequests::TABLE, 'WHERE' => ['id' => $id], 'LIMIT' => 1])->current();
+        $certId = (int) ($req['certificates_id'] ?? 0);
+        $exp = $certId > 0 ? $DB->request(['SELECT' => ['date_expiration'], 'FROM' => 'glpi_certificates', 'WHERE' => ['id' => $certId], 'LIMIT' => 1])->current() : null;
+        $expDate = (string) ($exp['date_expiration'] ?? '');
+        $valid = $expDate === '' ? '—' : date('d/m/Y', (int) strtotime($expDate)) . (strtotime($expDate) < time() ? ' (vencido)' : ' (vigente)');
+        [$holder, $doc] = CertRequests::splitName((string) $row['cert_name']);
+        $d['kind'] = 'Certificado · Pedido de instalação';
+        $d['sub'] = 'Pedido por ' . $row['user'] . ($row['sector'] !== '' ? ' (' . $row['sector'] . ')' : '') . ' · ' . $row['date'] . ' · aguardando você';
+        $d['fields'] = [
+            ['Titular', $holder], ['Documento', $doc !== '' ? $doc : '—'],
+            ['Validade', $valid], ['Solicitante', $row['user'] . ($row['sector'] !== '' ? ' · ' . $row['sector'] : '')],
+            ['Máquina', $row['computer'] !== '' ? $row['computer'] : 'ainda não identificada'], ['Usuário da VPN', $row['vpn_user'] !== '' ? $row['vpn_user'] : '—'],
+        ];
+        if ((string) $row['comment'] !== '') {
+            $d['sections'][] = ['title' => 'Motivo do pedido', 'text' => (string) $row['comment']];
+        }
+        if ($certId > 0 && $DB->tableExists(Certificates::INSTALLS)) {
+            $names = [];
+            foreach ($DB->request(['SELECT' => ['users_id'], 'DISTINCT' => true, 'FROM' => Certificates::INSTALLS, 'WHERE' => ['certificates_id' => $certId, 'users_id' => ['>', 0]]]) as $r) {
+                $names[] = TaskApproval::userName((int) $r['users_id']);
+            }
+            $d['sections'][] = ['title' => 'Quem já tem instalado', 'chips' => $names !== [] ? array_slice($names, 0, 8) : ['Ninguém ainda'], 'more' => max(0, count($names) - 8)];
+        }
+        $checks = (array) $row['checks'];
+        $d['sections'][] = ['title' => 'Conferência para instalação automática', 'checks' => [
+            ['IP da máquina', !empty($checks['ip'])], ['Usuário da VPN', !empty($checks['vpn'])],
+        ]];
+        if (!$row['checks_ok']) {
+            $d['alerts'][] = 'As conferências ainda não bateram: depois de aprovado, pode precisar do T.I. para instalar.';
+        }
+        $d['link'] = (string) $row['cert_url'];
+        $d['link_label'] = 'Abrir certificado';
+        return $d;
+    }
+
+    private static function taskDetails(array $d, int $id): array
+    {
+        global $DB;
+        $task = new ProjectTask();
+        $project = new Project();
+        if (!$task->getFromDB($id) || !$project->getFromDB((int) $task->fields['projects_id'])) {
+            return $d;
+        }
+        $parent = (int) $task->fields['projecttasks_id'];
+        $phase = $parent > 0 ? (string) $DB->request(['SELECT' => 'name', 'FROM' => 'glpi_projecttasks', 'WHERE' => ['id' => $parent], 'LIMIT' => 1])->current()['name'] : '';
+        $pending = TaskApproval::pending($id);
+        $d['kind'] = 'Projeto · Tarefa concluída';
+        $d['fields'] = [
+            ['Projeto', (string) $project->fields['name']], ['Fase', $phase !== '' ? $phase : '—'],
+            ['Concluída por', $pending ? TaskApproval::userName((int) $pending['requested_by']) : '—'], ['Andamento', (int) $task->fields['percent_done'] . '%'],
+            ['Início previsto', self::day((string) $task->fields['plan_start_date'])], ['Fim previsto', self::day((string) $task->fields['plan_end_date'])],
+        ];
+        if (trim((string) $task->fields['content']) !== '') {
+            $d['sections'][] = ['title' => 'Descrição da tarefa', 'rich' => (string) $task->fields['content']];
+        }
+        $docs = [];
+        foreach (self::documents('ProjectTask', $id) as $doc) {
+            $docs[] = [$doc['name'], self::portal('/plugins/painel/front/task_doc.php?task=' . $id . '&doc=' . $doc['id'])];
+        }
+        if ($docs !== []) {
+            $d['sections'][] = ['title' => 'Anexos', 'links' => $docs];
+        }
+        $d['link_label'] = 'Abrir projeto';
+        return $d;
+    }
+
+    private static function validationDetails(array $d, int $id): array
+    {
+        global $DB;
+        $v = $DB->request(['SELECT' => ['tickets_id', 'comment_submission'], 'FROM' => 'glpi_ticketvalidations', 'WHERE' => ['id' => $id], 'LIMIT' => 1])->current();
+        if (!$v) {
+            return $d;
+        }
+        $d = self::ticketDetails($d, (int) $v['tickets_id'], false);
+        if (trim(strip_tags((string) $v['comment_submission'])) !== '') {
+            array_unshift($d['sections'], ['title' => 'Pedido de aprovação', 'rich' => (string) $v['comment_submission']]);
+        }
+        return $d;
+    }
+
+    private static function ticketDetails(array $d, int $ticketId, bool $improvement): array
+    {
+        $t = new Ticket();
+        if (!$t->getFromDB($ticketId)) {
+            return $d;
+        }
+        [$cat, $sub] = TicketCategories::split((int) $t->fields['itilcategories_id']);
+        $module = TicketCategories::module($ticketId);
+        $num = $improvement ? Improvements::number($ticketId) : 0;
+        $d['kind'] = ($improvement ? 'Melhoria #' . ($num ?: $ticketId) : $d['kind'] . ' · Chamado #' . $ticketId);
+        $d['title'] = (string) $t->fields['name'];
+        $d['fields'] = [
+            ['Solicitante', self::requester($ticketId) ?: '—'], ['Aberto em', self::day((string) $t->fields['date'], true)],
+            ['Categoria', $cat !== '' ? $cat . ($sub !== '' ? ' › ' . $sub : '') : ($sub !== '' ? $sub : '—')], ['Módulo', $module !== '' ? $module : '—'],
+        ];
+        if ($improvement) {
+            $row = Improvements::row($ticketId);
+            if ((string) $row['tool'] !== '') {
+                $d['fields'][] = ['Ferramenta', (string) $row['tool']];
+            }
+            $d['alerts'][] = 'Para aprovar, defina horas e prioridade na tela da melhoria.';
+            $d['link_label'] = 'Abrir melhoria';
+        } else {
+            $d['link'] = self::portal('/front/ticket.form.php?id=' . $ticketId);
+            $d['link_label'] = 'Abrir chamado completo';
+        }
+        if (trim(strip_tags((string) $t->fields['content'])) !== '') {
+            $d['sections'][] = ['title' => 'Descrição', 'rich' => (string) $t->fields['content']];
+        }
+        $docs = [];
+        foreach (self::documents('Ticket', $ticketId) as $doc) {
+            $docs[] = [$doc['name'], self::portal('/front/document.send.php?docid=' . $doc['id'] . '&itemtype=Ticket&items_id=' . $ticketId)];
+        }
+        if ($docs !== []) {
+            $d['sections'][] = ['title' => 'Anexos', 'links' => $docs];
+        }
+        // Onboarding: "[Onboarding] nome – início 10/12/2026 – setor"
+        if (preg_match('/in[ií]cio\s+(\d{2})\/(\d{2})\/(\d{4})/u', (string) $t->fields['name'], $m) === 1) {
+            $start = strtotime($m[3] . '-' . $m[2] . '-' . $m[1]);
+            if ($start !== false && self::businessDays(time(), $start) < 3) {
+                $d['alerts'][] = $start < strtotime('today') ? 'A data de início já passou.' : 'Faltam menos de 3 dias úteis para o início.';
+            }
+        }
+        return $d;
+    }
+
+    /** @return list<array{id: int, name: string}> */
+    private static function documents(string $itemtype, int $itemId): array
+    {
+        global $DB;
+        $out = [];
+        foreach ($DB->request([
+            'SELECT'     => ['d.id', 'd.name', 'd.filename'],
+            'FROM'       => 'glpi_documents AS d',
+            'INNER JOIN' => ['glpi_documents_items AS di' => ['ON' => ['di' => 'documents_id', 'd' => 'id']]],
+            'WHERE'      => ['di.itemtype' => $itemtype, 'di.items_id' => $itemId, 'd.is_deleted' => 0],
+            'LIMIT'      => 20,
+        ]) as $r) {
+            $out[] = ['id' => (int) $r['id'], 'name' => (string) ($r['filename'] ?: $r['name'])];
+        }
+        return $out;
+    }
+
+    private static function businessDays(int $from, int $to): int
+    {
+        $n = 0;
+        for ($t = strtotime('tomorrow', $from); $t <= $to; $t = strtotime('+1 day', $t)) {
+            if ((int) date('N', $t) < 6) {
+                $n++;
+            }
+        }
+        return $n;
+    }
+
+    private static function day(string $value, bool $time = false): string
+    {
+        $ts = $value !== '' ? strtotime($value) : false;
+        return $ts === false ? '—' : date($time ? 'd/m/Y H:i' : 'd/m/Y', $ts);
+    }
+
     /** "ATIVA LOCACAO LTDA · Matriz" (sem o CNPJ, que deixa o card comprido). */
     private static function certTitle(string $name): string
     {

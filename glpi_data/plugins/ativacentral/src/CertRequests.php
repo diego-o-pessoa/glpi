@@ -866,6 +866,7 @@ class CertRequests
                 'content'             => $content,
                 'type'                => Ticket::DEMAND_TYPE,
                 'entities_id'         => (int) ($cert->fields['entities_id'] ?? 0),
+                'itilcategories_id'   => self::ticketCategory(),
                 '_users_id_requester' => $requester > 0 ? $requester : $userId,
                 'users_id_recipient'  => $requester > 0 ? $requester : $userId,
             ]);
@@ -937,6 +938,12 @@ class CertRequests
     }
 
     /** Usuario robo "Jarbas" (cria na primeira vez; nao entra no GLPI, nao tem senha nem perfil). */
+    /** Categoria dos chamados de instalacao: Administrativo › Solicitar certificado. */
+    public static function ticketCategory(): int
+    {
+        return TicketCategories::idOf('Administrativo', 'Solicitar certificado');
+    }
+
     public static function jarbasId(): int
     {
         global $DB;
@@ -1041,6 +1048,7 @@ class CertRequests
                 'content'             => $content,
                 'type'                => Ticket::DEMAND_TYPE,
                 'entities_id'         => (int) ($cert->fields['entities_id'] ?? 0),
+                'itilcategories_id'   => self::ticketCategory(),
                 // requerente: o gestor que aprovou; com permissao anterior, quem pediu
                 '_users_id_requester' => $requester > 0 ? $requester : $jarbas,
                 'users_id_recipient'  => $jarbas,
