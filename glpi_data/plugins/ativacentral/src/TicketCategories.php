@@ -21,18 +21,65 @@ final class TicketCategories
 
     /** Categoria => [icone Font Awesome, icone Tabler, subcategorias] */
     public const CATEGORIES = [
-        'Protheus'          => ['fa-cubes', 'ti-box', ['Acessos e Senhas', 'Dúvidas', 'Erro Operacional', 'Erro Sistema', 'Nova Funcionalidade']],
-        'Dados / BI'        => ['fa-chart-pie', 'ti-chart-pie', ['Acessos e Senhas', 'Novo']],
-        'Software Diversos' => ['fa-laptop-code', 'ti-device-laptop', ['E-mail', 'Microsoft 365', 'VPN', 'GLPI', 'Outros']],
-        'Infraestrutura'    => ['fa-server', 'ti-server', ['Computador e Notebook', 'Impressoras', 'Internet e Wifi', 'Periféricos (Fone, Mouse, etc)', 'Redes e Servidores', 'Telefonia']],
-        'Administrativo'    => ['fa-briefcase', 'ti-briefcase', ['Compras', 'Onboarding de Colaborador']],
+        'Protheus'          => ['fa-cubes', 'ti-box', ['Acessos e Senhas', 'Dúvidas', 'Erro Operacional', 'Erro Sistema', 'Melhorias']],
+        'Infraestrutura'    => ['fa-server', 'ti-server', ['Computador e Notebook', 'Impressoras', 'Internet e Wifi', 'Periféricos', 'Redes e Servidores', 'Telefonia']],
+        'Dados / BI'        => ['fa-chart-pie', 'ti-chart-pie', ['Acessos e Senhas', 'Melhorias', 'Novo']],
+        'Software Diversos' => ['fa-laptop-code', 'ti-device-laptop', ['E-mail', 'Microsoft 365', 'VPN', 'Outros']],
+        'Administrativo'    => ['fa-briefcase', 'ti-briefcase', ['Onboarding de Colaborador', 'Solicitar certificado', 'Compras']],
     ];
+
+    /** Visao Geral do Self-Service: cor da categoria e [icone, descricao] de cada subcategoria. */
+    public const CATEGORY_COLORS = [
+        'Protheus' => '#1e3a8a', 'Infraestrutura' => '#c2410c', 'Dados / BI' => '#7c3aed',
+        'Software Diversos' => '#0f766e', 'Administrativo' => '#15803d',
+    ];
+    public const SUB_INFO = [
+        'Protheus' => [
+            'Acessos e Senhas' => ['fa-solid fa-key', 'Senha, liberar rotina ou filial, copiar perfil.'],
+            'Dúvidas'          => ['fa-solid fa-circle-question', 'Como fazer algo no sistema.'],
+            'Erro Operacional' => ['fa-solid fa-triangle-exclamation', 'Erro de digitação, fez o processo incorreto e outros.'],
+            'Erro Sistema'     => ['fa-solid fa-bug', 'Travou, lento ou erro em tela.'],
+            'Melhorias'        => ['fa-solid fa-wand-magic-sparkles', 'Relatório, campo ou automação nova.'],
+        ],
+        'Infraestrutura' => [
+            'Computador e Notebook' => ['fa-solid fa-laptop', 'Não liga, lento ou tela azul.'],
+            'Impressoras'           => ['fa-solid fa-print', 'Não imprime, toner, atolamento ou scanner.'],
+            'Internet e Wifi'       => ['fa-solid fa-wifi', 'Sem conexão, lenta ou caindo.'],
+            'Periféricos'           => ['fa-solid fa-keyboard', 'Fone, mouse, teclado, monitor com defeito.'],
+            'Redes e Servidores'    => ['fa-solid fa-network-wired', 'Pasta de rede, recuperar arquivo, servidor fora.'],
+            'Telefonia'             => ['fa-solid fa-phone', 'Ramal, celular corporativo, perda ou roubo.'],
+        ],
+        'Dados / BI' => [
+            'Acessos e Senhas' => ['fa-solid fa-user-lock', 'Acesso a um painel existente.'],
+            'Melhorias'        => ['fa-solid fa-sliders', 'Ajustar indicador, filtro ou número de um painel.'],
+            'Novo'             => ['fa-solid fa-chart-column', 'Painel novo.'],
+        ],
+        'Software Diversos' => [
+            'E-mail'        => ['fa-solid fa-envelope', 'Caixa compartilhada, grupo, assinatura ou e-mail suspeito.'],
+            'Microsoft 365' => ['fa-brands fa-microsoft', 'Teams, OneDrive, SharePoint, Ferramentas Office.'],
+            'VPN'           => ['fa-solid fa-shield-halved', 'Não conecta ou liberar acesso.'],
+            'Outros'        => ['fa-solid fa-puzzle-piece', 'Instalar ou corrigir um software fora da lista.'],
+        ],
+        'Administrativo' => [
+            'Onboarding de Colaborador' => ['fa-solid fa-user-plus', 'Acessos e equipamentos para quem está chegando.'],
+            'Solicitar certificado'     => ['fa-solid fa-certificate', 'Certificado digital na sua máquina.'],
+            'Compras'                   => ['fa-solid fa-cart-shopping', 'Equipamento ou licença.'],
+        ],
+    ];
+
+    /** Lista v2: subcategorias renomeadas e as que saem das telas (continuam nos chamados antigos). */
+    private const MARK_V2 = 'ticket_categories_v2';
+    private const RENAMES = [
+        'Protheus'       => ['Nova Funcionalidade' => 'Melhorias'],
+        'Infraestrutura' => ['Periféricos (Fone, Mouse, etc)' => 'Periféricos'],
+    ];
+    private const HIDDEN = ['Software Diversos' => ['GLPI']];
 
     /** Tipo de chamado definido pela subcategoria: categoria => [subcategoria => tipo]. */
     public const KIND_BY_SUB = [
-        'Protheus'       => ['Acessos e Senhas' => 'service', 'Dúvidas' => 'service', 'Erro Operacional' => 'service', 'Erro Sistema' => 'incident', 'Nova Funcionalidade' => 'improvement'],
-        'Dados / BI'     => ['Acessos e Senhas' => 'service', 'Novo' => 'improvement'],
-        'Administrativo' => ['Onboarding de Colaborador' => 'service', 'Compras' => 'service'],
+        'Protheus'       => ['Acessos e Senhas' => 'service', 'Dúvidas' => 'service', 'Erro Operacional' => 'service', 'Erro Sistema' => 'incident', 'Melhorias' => 'improvement'],
+        'Dados / BI'     => ['Acessos e Senhas' => 'service', 'Melhorias' => 'improvement', 'Novo' => 'improvement'],
+        'Administrativo' => ['Onboarding de Colaborador' => 'service', 'Solicitar certificado' => 'service', 'Compras' => 'service'],
     ];
 
     /** Tipo fixo da subcategoria ('' = livre). */
@@ -124,10 +171,14 @@ final class TicketCategories
         }
         $done = true;
         self::ensureModuleTable();
-        $cfg = \Config::getConfigurationValues('plugin:ativacentral', [self::MARK]);
+        $cfg = \Config::getConfigurationValues('plugin:ativacentral', [self::MARK, self::MARK_V2]);
         if (!empty($cfg[self::MARK])) {
+            if (empty($cfg[self::MARK_V2])) {
+                self::upgradeV2();
+            }
             return;
         }
+        \Config::setConfigurationValues('plugin:ativacentral', [self::MARK_V2 => date('Y-m-d H:i:s')]);
         try {
             // Marca antes: duas paginas ao mesmo tempo nao recriam a lista.
             \Config::setConfigurationValues('plugin:ativacentral', [self::MARK => date('Y-m-d H:i:s')]);
@@ -149,6 +200,45 @@ final class TicketCategories
             }
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Categorias de chamado: ' . $e->getMessage() . "\n");
+        }
+    }
+
+    /** Uma vez: renomeia, cria as que faltam e esconde as que sairam da lista. */
+    private static function upgradeV2(): void
+    {
+        global $DB;
+        \Config::setConfigurationValues('plugin:ativacentral', [self::MARK_V2 => date('Y-m-d H:i:s')]);
+        try {
+            foreach (self::CATEGORIES as $name => [, , $subs]) {
+                $parent = $DB->request(['SELECT' => 'id', 'FROM' => 'glpi_itilcategories', 'WHERE' => ['name' => $name, 'itilcategories_id' => 0], 'LIMIT' => 1])->current();
+                $parentId = $parent ? (int) $parent['id'] : (int) (new \ITILCategory())->add(self::fields($name, 0));
+                if ($parentId <= 0) {
+                    continue;
+                }
+                $have = [];
+                foreach ($DB->request(['SELECT' => ['id', 'name'], 'FROM' => 'glpi_itilcategories', 'WHERE' => ['itilcategories_id' => $parentId]]) as $r) {
+                    $have[(string) $r['name']] = (int) $r['id'];
+                }
+                foreach (self::RENAMES[$name] ?? [] as $old => $new) {
+                    if (isset($have[$old]) && !isset($have[$new])) {
+                        (new \ITILCategory())->update(['id' => $have[$old], 'name' => $new]);
+                        $have[$new] = $have[$old];
+                        unset($have[$old]);
+                    }
+                }
+                foreach ($subs as $sub) {
+                    if (!isset($have[$sub])) {
+                        (new \ITILCategory())->add(self::fields($sub, $parentId));
+                    }
+                }
+                foreach (self::HIDDEN[$name] ?? [] as $sub) {
+                    if (isset($have[$sub])) {
+                        (new \ITILCategory())->update(['id' => $have[$sub], 'is_helpdeskvisible' => 0]);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Categorias de chamado v2: ' . $e->getMessage() . "\n");
         }
     }
 
