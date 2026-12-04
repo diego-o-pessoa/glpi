@@ -21,21 +21,11 @@ $closed = [];
 $follow = [];
 $kpi = ['pending' => 0, 'approved' => 0];
 
-// Etapa da melhoria: pedido -> analise do gestor -> fila -> desenvolvimento -> entregue
+// Etapa da melhoria (as mesmas da barra na tela da melhoria)
 $stage = static function (string $impStatus, int $status): array {
-    if ($status >= 5) {
-        return ['Concluída', 'st-green'];
-    }
-    return match ($impStatus) {
-        'pending'  => ['Em análise', 'st-purple'],
-        'rejected' => ['Recusada', 'st-red'],
-        'approved' => match (true) {
-            $status === 4 => ['Aguardando', 'st-orange'],
-            $status >= 2  => ['Em desenvolvimento', 'st-blue'],
-            default       => ['Aprovada', 'st-green'],
-        },
-        default    => ['Solicitada', 'st-gray'],
-    };
+    $i = Improvements::stageIndex($impStatus, $status);
+    $classes = ['st-gray', 'st-purple', 'st-green', 'st-blue', 'st-orange', 'st-green'];
+    return [Improvements::STAGES[$i], $classes[$i]];
 };
 
 if (class_exists(Improvements::class) && $DB->tableExists('glpi_plugin_ativacentral_ticketkinds')) {

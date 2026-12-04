@@ -1017,6 +1017,79 @@ final class Improvements
         return (int) ($row['n'] ?? 0) + 1;
     }
 
+    /** Etapas da melhoria (barra do Self-Service e coluna Etapa da lista). */
+    public const STAGES = ['Solicitada', 'Em análise', 'Aprovada', 'Em desenvolvimento', 'Homologação', 'Concluída'];
+
+    /** Indice da etapa atual pelo status da melhoria e o status do chamado. */
+    public static function stageIndex(string $impStatus, int $ticketStatus): int
+    {
+        if ($ticketStatus >= 6) {
+            return 5;
+        }
+        if ($impStatus === 'pending') {
+            return 1;
+        }
+        if ($impStatus !== 'approved') {
+            return 0;
+        }
+        return match (true) {
+            $ticketStatus === 5 => 4,
+            $ticketStatus >= 2  => 3,
+            default             => 2,
+        };
+    }
+
+    /**
+     * Barra de etapas: cada passo com estado (done|cur|todo) e o texto de baixo
+     * (data, desde quando e com quem).
+     *
+     * @return list<array{label: string, state: string, sub: string}>|null
+     */
+    public static function stages(int $ticketId): ?array
+    {
+        $ticket = new Ticket();
+        if (!self::isImprovement($ticketId) || !$ticket->getFromDB($ticketId)) {
+            return null;
+        }
+        $row = self::row($ticketId);
+        $t = $ticket->fields;
+        $st = (int) $t['status'];
+        $cur = self::stageIndex((string) $row['status'], $st);
+        $decided = (string) ($row['decided_at'] ?? '');
+        $take = (string) ($t['takeintoaccountdate'] ?? '');
+        $dates = [
+            (string) $t['date'],
+            (string) ($row['requested_at'] ?? ''),
+            $decided,
+            $take !== '' && ($decided === '' || $take >= $decided) ? $take : $decided,
+            (string) ($t['solvedate'] ?? ''),
+            (string) ($t['closedate'] ?? ''),
+        ];
+        $dm = static fn (string $d): string => $d !== '' ? date('d/m', strtotime($d)) : '';
+        $out = [];
+        foreach (self::STAGES as $i => $label) {
+            $state = $i < $cur || ($i === $cur && $cur === 5) ? 'done' : ($i === $cur ? 'cur' : 'todo');
+            $sub = '—';
+            if ($state === 'done') {
+                $sub = $dm($dates[$i]) ?: '✓';
+            } elseif ($state === 'cur') {
+                $sub = $dates[$i] !== '' ? 'desde ' . $dm($dates[$i]) : 'agora';
+                if ($i === 1) {
+                    $who = (int) $row['approver_id'] > 0 ? TaskApproval::userName((int) $row['approver_id']) : implode(', ', array_map([TaskApproval::class, 'userName'], self::approvers($ticketId)));
+                    $sub .= $who !== '' ? ' · com ' . $who : '';
+                } elseif ($i === 2) {
+                    $sub .= ' · na fila do T.I.';
+                } elseif ($i === 3 && $st === 4) {
+                    $sub .= ' · aguardando retorno';
+                } elseif ($i === 4) {
+                    $sub .= ' · aguardando aprovação da entrega';
+                }
+            }
+            $out[] = ['label' => $label, 'state' => $state, 'sub' => $sub];
+        }
+        return $out;
+    }
+
     /** Numero da melhoria (#N), ou 0 se o chamado nao e melhoria. */
     public static function number(int $ticketId): int
     {

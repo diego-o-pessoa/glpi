@@ -312,14 +312,26 @@ foreach ($timeline as &$item) {
 }
 unset($item);
 
+// Melhoria: etapas numa barra no topo (o andamento sai da conversa)
+$imp_stages = class_exists(\GlpiPlugin\Ativacentral\Improvements::class) ? \GlpiPlugin\Ativacentral\Improvements::stages((int) $ticket_id) : null;
+$imp_number = $imp_stages !== null ? \GlpiPlugin\Ativacentral\Improvements::number((int) $ticket_id) : 0;
+
 // Atualizacoes (status, aprovacao, atendente) em linha do tempo compacta, com frases para o usuario
 if (class_exists(\GlpiPlugin\Ativacentral\TimelineUpdates::class)) {
-    foreach ($timeline as &$item) {
+    foreach ($timeline as $k => &$item) {
         if ($item['type'] === 'Event') {
             $item['update'] = \GlpiPlugin\Ativacentral\TimelineUpdates::fromEvent((string) $item['content'], (string) $item['author'], (string) $item['date'], true);
+            if ($imp_stages !== null) {
+                // Status e aprovacao ja aparecem na barra de etapas
+                $item['update'] = array_values(array_filter($item['update'], static fn ($u) => !in_array($u['kind'], ['status', 'ok', 'no', 'ask'], true)));
+                if ($item['update'] === []) {
+                    unset($timeline[$k]);
+                }
+            }
         }
     }
     unset($item);
+    $timeline = array_values($timeline);
     $timeline = \GlpiPlugin\Ativacentral\TimelineUpdates::group($timeline);
 }
 
@@ -515,6 +527,16 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
 
         /* Pessoas: visualizador e aceite da entrega */
         .pp-banner { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding: 12px 16px; border-radius: 10px; background: #ede9fe; color: #5b21b6; font-size: 14px; font-weight: 600; }
+        .imp-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; background: #FFF; border: 1px solid #EEF0F3; border-radius: 12px; padding: 16px 18px; margin-bottom: 22px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
+        .imp-step > i { display: block; height: 5px; border-radius: 999px; background: #E5E7EB; margin-bottom: 9px; }
+        .imp-step.is-done > i { background: #2E7D4F; }
+        .imp-step.is-cur > i { background: #1f3b73; }
+        .imp-step b { display: block; font-size: 12.5px; font-weight: 600; color: #6B7280; }
+        .imp-step.is-done b { color: #374151; }
+        .imp-step.is-cur b { color: #111827; font-weight: 800; }
+        .imp-step small { display: block; font-size: 11.5px; color: #9CA3AF; margin-top: 4px; line-height: 1.35; }
+        .imp-step.is-cur small { color: #1f3b73; font-weight: 600; }
+        @media (max-width: 760px) { .imp-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; } }
         .pp-flash { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 11px 16px; border-radius: 10px; font-size: 14px; font-weight: 600; }
         .pp-flash.is-ok { background: #d1fae5; color: #047857; }
         .pp-flash.is-error { background: #fee2e2; color: #b91c1c; }
@@ -599,7 +621,11 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
 
     <div class="container">
         <div class="breadcrumb">
-            <a href="<?=$CFG_GLPI['root_doc']?>/">Chamados</a>
+            <?php if ($imp_stages !== null): ?>
+                <a href="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/improvements.php">Melhorias</a>
+            <?php else: ?>
+                <a href="<?=$CFG_GLPI['root_doc']?>/">Chamados</a>
+            <?php endif; ?>
             <i class="fa-solid fa-chevron-right"></i>
             <span><?=htmlspecialchars(str_replace(' > ', ' › ', $ticket_data['category_name'] ?? 'Sem categoria'))?></span>
         </div>
@@ -607,19 +633,31 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         <div class="ticket-head">
             <div>
                 <div class="ticket-meta">
-                    <b>#<?=$ticket_data['id']?></b>
+                    <b><?= $imp_stages !== null ? 'Melhoria #' . ($imp_number ?: (int) $ticket_data['id']) : '#' . (int) $ticket_data['id'] ?></b>
                     <span class="status-pill <?=$status_class?>"><?=$status_str?></span>
                     <span><?=date('d/m/Y H:i', strtotime($ticket_data['date']))?></span>
                 </div>
                 <h1 class="ticket-title"><?=htmlspecialchars($ticket_data['name'])?></h1>
             </div>
             <div class="head-actions">
-                <a class="btn-icon" href="<?=$CFG_GLPI['root_doc']?>/" title="Voltar para os chamados"><i class="fa-solid fa-reply"></i></a>
+                <a class="btn-icon" href="<?= $imp_stages !== null ? $CFG_GLPI['root_doc'] . '/plugins/painel/front/improvements.php' : $CFG_GLPI['root_doc'] . '/' ?>" title="<?= $imp_stages !== null ? 'Voltar para as melhorias' : 'Voltar para os chamados' ?>"><i class="fa-solid fa-reply"></i></a>
                 <?php if ($is_open && $is_requester): ?>
                     <button type="button" class="btn-close-ticket" onclick="openCloseModal()">Encerrar Chamado</button>
                 <?php endif; ?>
             </div>
         </div>
+
+        <?php if ($imp_stages !== null): ?>
+            <div class="imp-steps">
+                <?php foreach ($imp_stages as $step): ?>
+                    <div class="imp-step is-<?= htmlspecialchars($step['state']) ?>">
+                        <i></i>
+                        <b><?= htmlspecialchars($step['label']) ?></b>
+                        <small><?= htmlspecialchars($step['sub']) ?></small>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
 
         <?php if ($flash): ?>
             <div class="pp-flash is-<?= $flash[0] === 'ok' ? 'ok' : 'error' ?>"><i class="fa-solid <?= $flash[0] === 'ok' ? 'fa-circle-check' : 'fa-circle-exclamation' ?>"></i> <?= htmlspecialchars((string) $flash[1]) ?></div>
