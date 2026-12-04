@@ -1064,6 +1064,15 @@ final class Improvements
             (string) ($t['closedate'] ?? ''),
         ];
         $dm = static fn (string $d): string => $d !== '' ? date('d/m', strtotime($d)) : '';
+        if (Statuses::isCancelled($ticketId)) {
+            // Cancelada por quem pediu antes de concluir
+            $steps = [['label' => 'Solicitada', 'state' => 'done', 'sub' => $dm($dates[0]) ?: '✓']];
+            if ($dates[1] !== '') {
+                $steps[] = ['label' => 'Em análise', 'state' => 'done', 'sub' => $dm($dates[1])];
+            }
+            $steps[] = ['label' => 'Cancelada', 'state' => 'no', 'sub' => $dm((string) ($t['closedate'] ?? '')) ?: '—'];
+            return $steps;
+        }
         if ($cur === -1) {
             // Recusada: pedido, analise e a recusa (com quem e o motivo)
             $by = (int) $row['approver_id'] > 0 ? TaskApproval::userName((int) $row['approver_id']) : '';

@@ -19,6 +19,7 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
 $open = [];
 $closed = [];
 $refused = [];
+$cancelled = [];
 $follow = [];
 $kpi = ['pending' => 0, 'approved' => 0];
 
@@ -65,6 +66,13 @@ if (class_exists(Improvements::class) && $DB->tableExists('glpi_plugin_ativacent
         $st = painel_ticket_status($id, $status);
         $impStatus = (string) ($r['imp_status'] ?? '');
         [$stageLabel, $stageClass] = $stage($impStatus, $status);
+        $isCancelled = $status >= 5 && \GlpiPlugin\Ativacentral\Statuses::isCancelled($id);
+        if ($isCancelled) {
+            [$stageLabel, $stageClass] = ['Cancelada', 'st-red'];
+        } elseif ($impStatus === 'refused') {
+            // Recusada: o chamado fica fechado, mas o status mostrado e Recusada
+            $st = ['label' => 'Recusada', 'class' => 'st-red'];
+        }
         $row = [
             'id'     => $id,
             'number' => (int) ($r['number'] ?? 0) ?: $id,
@@ -81,6 +89,8 @@ if (class_exists(Improvements::class) && $DB->tableExists('glpi_plugin_ativacent
             $follow[$id] = $row;
         } elseif ($impStatus === 'refused') {
             $refused[$id] = $row;
+        } elseif ($isCancelled) {
+            $cancelled[$id] = $row;
         } elseif ($status >= 5) {
             $closed[$id] = $row;
         } else {
@@ -98,6 +108,7 @@ $openCount = count($open);
 $closedCount = count($closed);
 $followCount = count($follow);
 $refusedCount = count($refused);
+$cancelledCount = count($cancelled);
 $total = $openCount + $closedCount;
 $pct = static fn (int $part, int $all): int => $all > 0 ? (int) round(100 * $part / $all) : 0;
 
@@ -253,6 +264,9 @@ $renderList = static function (array $rows, string $emptyTitle, string $emptyTex
                     <?php if ($refusedCount > 0): ?>
                         <div class="tab" data-target="recusadas">RECUSADAS (<?= $refusedCount ?>)</div>
                     <?php endif; ?>
+                    <?php if ($cancelledCount > 0): ?>
+                        <div class="tab" data-target="canceladas">CANCELADAS (<?= $cancelledCount ?>)</div>
+                    <?php endif; ?>
                     <?php if ($followCount > 0): ?>
                         <div class="tab" data-target="acompanhando">ACOMPANHANDO (<?= $followCount ?>)</div>
                     <?php endif; ?>
@@ -273,6 +287,11 @@ $renderList = static function (array $rows, string $emptyTitle, string $emptyTex
             <?php if ($refusedCount > 0): ?>
                 <div class="tab-content" id="tab-recusadas">
                     <?php $renderList($refused, '', ''); ?>
+                </div>
+            <?php endif; ?>
+            <?php if ($cancelledCount > 0): ?>
+                <div class="tab-content" id="tab-canceladas">
+                    <?php $renderList($cancelled, '', ''); ?>
                 </div>
             <?php endif; ?>
             <?php if ($followCount > 0): ?>
