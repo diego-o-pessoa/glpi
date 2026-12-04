@@ -200,6 +200,82 @@ final class MyApprovals
     }
 
     /**
+     * Pedidos de quem esta logado que passam por aprovacao: os que aguardam
+     * e os decididos nos ultimos 30 dias (extra = Aguardando/Aprovado/Recusado).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function myRequests(int $uid, int $limit = 6): array
+    {
+        global $DB;
+        $out = [];
+        $since = date('Y-m-d H:i:s', strtotime('-30 days'));
+        $state = static fn (string $st): string => match ($st) {
+            'approved', 'accepted' => 'Aprovado',
+            'refused', 'rejected'  => 'Recusado',
+            default                => 'Aguardando aprovação',
+        };
+        $add = static function (array $it, string $st, int $by) use (&$out, $state): void {
+            $it['extra'] = $state($st);
+            $it['by'] = $by > 0 && $it['extra'] !== 'Aguardando aprovação' ? TaskApproval::userName($by) : '';
+            $out[] = $it;
+        };
+        $recent = static fn (string $prefix): array => ['OR' => [[$prefix . 'status' => 'pending'], [$prefix . 'decided_at' => ['>=', $since]]]];
+        try {
+            if ($DB->tableExists(CertRequests::TABLE)) {
+                foreach ($DB->request(['SELECT' => ['r.id', 'r.status', 'r.decided_by', 'r.date_creation', 'r.decided_at', 'c.name AS cert_name'], 'FROM' => CertRequests::TABLE . ' AS r',
+                    'LEFT JOIN' => ['glpi_certificates AS c' => ['ON' => ['c' => 'id', 'r' => 'certificates_id']]],
+                    'WHERE' => ['r.users_id' => $uid] + $recent('r.'), 'ORDER' => 'r.id DESC', 'LIMIT' => $limit]) as $r) {
+                    $add(self::item('cert', (int) $r['id'], 'Certificado', CertRequests::nameWithBranch((string) ($r['cert_name'] ?? 'Certificado')), '',
+                        (string) ($r['decided_at'] ?: $r['date_creation']), self::portal('/plugins/painel/front/certificates.php'), false), (string) $r['status'], (int) $r['decided_by']);
+                }
+            }
+            if ($DB->tableExists(Improvements::TABLE)) {
+                foreach ($DB->request(['SELECT' => ['i.tickets_id', 'i.number', 'i.status', 'i.approver_id', 'i.requested_at', 'i.decided_at', 't.name'], 'FROM' => Improvements::TABLE . ' AS i',
+                    'INNER JOIN' => [
+                        'glpi_tickets AS t'       => ['ON' => ['t' => 'id', 'i' => 'tickets_id']],
+                        'glpi_tickets_users AS tu' => ['ON' => ['tu' => 'tickets_id', 'i' => 'tickets_id']],
+                    ],
+                    'WHERE' => ['tu.users_id' => $uid, 'tu.type' => 1, 't.is_deleted' => 0, 'i.status' => ['pending', 'approved', 'refused']] + $recent('i.'),
+                    'ORDER' => 'i.id DESC', 'LIMIT' => $limit]) as $r) {
+                    $tid = (int) $r['tickets_id'];
+                    $add(self::item('improvement', $tid, 'Melhoria', '#' . ((int) $r['number'] ?: $tid) . ' ' . $r['name'], '',
+                        (string) ($r['decided_at'] ?: $r['requested_at']), self::portal('/front/ticket.form.php?id=' . $tid), false), (string) $r['status'], (int) $r['approver_id']);
+                }
+            }
+            if ($DB->tableExists(TaskApproval::TABLE)) {
+                foreach ($DB->request(['SELECT' => ['a.projecttasks_id', 'a.status', 'a.decided_by', 'a.requested_at', 'a.decided_at', 'pt.name AS task', 'pt.projects_id'], 'FROM' => TaskApproval::TABLE . ' AS a',
+                    'INNER JOIN' => ['glpi_projecttasks AS pt' => ['ON' => ['pt' => 'id', 'a' => 'projecttasks_id']]],
+                    'WHERE' => ['a.requested_by' => $uid] + $recent('a.'), 'ORDER' => 'a.id DESC', 'LIMIT' => $limit]) as $r) {
+                    $add(self::item('task', (int) $r['projecttasks_id'], 'Projeto', (string) $r['task'], '',
+                        (string) ($r['decided_at'] ?: $r['requested_at']), self::portal('/plugins/painel/front/project_view.php?id=' . (int) $r['projects_id']), false), (string) $r['status'], (int) $r['decided_by']);
+                }
+            }
+            // Aprovacoes de chamado do GLPI nos chamados em que a pessoa e o solicitante
+            foreach ($DB->request(['SELECT' => ['v.id', 'v.tickets_id', 'v.status', 'v.users_id_validate', 'v.items_id_target', 'v.itemtype_target', 'v.submission_date', 'v.validation_date', 't.name', 't.itilcategories_id'],
+                'FROM' => 'glpi_ticketvalidations AS v',
+                'INNER JOIN' => [
+                    'glpi_tickets AS t'       => ['ON' => ['t' => 'id', 'v' => 'tickets_id']],
+                    'glpi_tickets_users AS tu' => ['ON' => ['tu' => 'tickets_id', 'v' => 'tickets_id']],
+                ],
+                'WHERE' => array_merge(['tu.users_id' => $uid, 'tu.type' => 1, 't.is_deleted' => 0, 'OR' => [['v.status' => TicketValidation::WAITING], ['v.validation_date' => ['>=', $since]]]], Improvements::excludeCriteria('t')),
+                'ORDER' => 'v.id DESC', 'LIMIT' => $limit]) as $r) {
+                [, $sub] = TicketCategories::split((int) $r['itilcategories_id']);
+                $kind = ['Onboarding de Colaborador' => 'Onboarding', 'Solicitar certificado' => 'Certificado'][$sub] ?? ($sub !== '' ? $sub : 'Chamado');
+                $st = match ((int) $r['status']) { TicketValidation::ACCEPTED => 'approved', TicketValidation::REFUSED => 'refused', default => 'pending' };
+                $by = (int) $r['users_id_validate'] ?: ($r['itemtype_target'] === 'User' ? (int) $r['items_id_target'] : 0);
+                $add(self::item('validation', (int) $r['id'], $kind, '#' . (int) $r['tickets_id'] . ' ' . $r['name'], '',
+                    (string) ($r['validation_date'] ?: $r['submission_date']), self::portal('/front/ticket.form.php?id=' . (int) $r['tickets_id']), false), $st, $by);
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Meus pedidos com aprovacao: ' . $e->getMessage() . "\n");
+        }
+        // Aguardando primeiro, depois os mais recentes
+        usort($out, static fn (array $a, array $b): int => [(int) ($b['extra'] === 'Aguardando aprovação'), (string) $b['at']] <=> [(int) ($a['extra'] === 'Aguardando aprovação'), (string) $a['at']]);
+        return array_slice($out, 0, $limit);
+    }
+
+    /**
      * Aprovar ou recusar direto da Visao Geral.
      *
      * @throws \InvalidArgumentException

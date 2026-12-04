@@ -103,8 +103,13 @@ if ($central) {
 // Direita: aprovacoes do gestor
 $history = isset($_GET['hist']);
 $pending = $central ? MyApprovals::pending($uid, $myGroups) : [];
-$showApprovals = $central && MyApprovals::isApprover($uid, $pending);
-$decided = $showApprovals && $history ? MyApprovals::history($uid) : [];
+$isApprover = $central && MyApprovals::isApprover($uid, $pending);
+// Todos veem o card: quem aprova decide aqui, e cada um acompanha os proprios pedidos
+$showApprovals = $central;
+$history = $history && $isApprover;
+$decided = $history ? MyApprovals::history($uid) : [];
+$myReqs = $central && !$history ? MyApprovals::myRequests($uid) : [];
+$myWaiting = count(array_filter($myReqs, static fn (array $r): bool => $r['extra'] === 'Aguardando aprovação'));
 $token = static fn (): string => Session::getNewCSRFToken();
 ?>
 <!DOCTYPE html>
@@ -172,7 +177,9 @@ $token = static fn (): string => Session::getNewCSRFToken();
         .ov-btn.ok { background: #2f7d43; color: #fff; } .ov-btn.ok:hover { background: #256936; }
         .ov-btn.no { background: #fff; color: #b91c1c; border-color: #e5c4c4; } .ov-btn.no:hover { background: #fdf2f2; }
         .ov-tag { display: inline-block; margin-top: 6px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-        .ov-tag.ok { background: #dcf3e3; color: #1f6b35; } .ov-tag.no { background: #fde4e4; color: #b91c1c; }
+        .ov-tag.ok { background: #dcf3e3; color: #1f6b35; } .ov-tag.no { background: #fde4e4; color: #b91c1c; } .ov-tag.wait { background: #fdf1dc; color: #a15c07; }
+        .ov-tag i { font-size: 10px; margin-right: 2px; }
+        .ov-ap-group { padding: 12px 14px 4px; color: #6b7280; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
         .ov-ap-empty { padding: 18px 14px; color: #6b7280; font-size: 13px; text-align: center; border-bottom: 1px solid #eef0f4; }
         .ov-ap-empty i { display: block; margin-bottom: 6px; color: #2f8a4e; font-size: 20px; }
         .ov-ap-foot { display: block; padding: 10px 14px 0; color: #0b457e; font-size: 12.5px; font-weight: 700; }
@@ -229,9 +236,10 @@ $token = static fn (): string => Session::getNewCSRFToken();
                     <section class="card ov-ap">
                         <div class="ov-ap-head">
                             <b><?= $history ? 'Histórico de aprovações' : 'Minhas aprovações' ?></b>
-                            <?php if (!$history && $pending !== []): ?><span class="ov-ap-badge"><?= count($pending) ?> <?= count($pending) === 1 ? 'pendente' : 'pendentes' ?></span><?php endif; ?>
+                            <?php if (!$history && $pending !== []): ?><span class="ov-ap-badge"><?= count($pending) ?> <?= count($pending) === 1 ? 'pendente' : 'pendentes' ?></span>
+                            <?php elseif (!$history && !$isApprover && $myWaiting > 0): ?><span class="ov-ap-badge"><?= $myWaiting ?> aguardando</span><?php endif; ?>
                         </div>
-                        <div class="ov-ap-sub"><?= $history ? 'Suas últimas decisões.' : 'Pedidos da sua equipe aguardando você.' ?></div>
+                        <div class="ov-ap-sub"><?= $history ? 'Suas últimas decisões.' : ($isApprover ? 'Pedidos da sua equipe aguardando você.' : 'Seus pedidos que passam pela aprovação do gestor.') ?></div>
 
                         <?php if ($history): ?>
                             <?php if ($decided === []): ?><div class="ov-ap-empty">Nenhuma decisão ainda.</div><?php endif; ?>
@@ -245,7 +253,7 @@ $token = static fn (): string => Session::getNewCSRFToken();
                             <?php endforeach; ?>
                             <a class="ov-ap-foot" href="<?= $h($self) ?>">← Voltar às pendentes</a>
                         <?php else: ?>
-                            <?php if ($pending === []): ?><div class="ov-ap-empty"><i class="fa-solid fa-circle-check"></i>Nada aguardando você.</div><?php endif; ?>
+                            <?php if ($isApprover && $pending === []): ?><div class="ov-ap-empty"><i class="fa-solid fa-circle-check"></i>Nada aguardando você.</div><?php endif; ?>
                             <?php foreach ($pending as $a): ?>
                                 <div class="ov-ap-item">
                                     <div class="ov-ap-meta"><em><?= $h($a['kind']) ?></em><span><?= $h($a['when']) ?></span></div>
@@ -274,7 +282,17 @@ $token = static fn (): string => Session::getNewCSRFToken();
                                     </div>
                                 </div>
                             <?php endforeach; ?>
-                            <a class="ov-ap-foot" href="<?= $h($self) ?>?hist=1">Histórico de aprovações →</a>
+                            <?php if ($isApprover && $myReqs !== []): ?><div class="ov-ap-group">Meus pedidos</div><?php endif; ?>
+                            <?php if (!$isApprover && $myReqs === []): ?><div class="ov-ap-empty"><i class="fa-solid fa-circle-check"></i>Nenhum pedido aguardando aprovação.</div><?php endif; ?>
+                            <?php foreach ($myReqs as $a):
+                                $tone = $a['extra'] === 'Aprovado' ? 'ok' : ($a['extra'] === 'Recusado' ? 'no' : 'wait'); ?>
+                                <div class="ov-ap-item">
+                                    <div class="ov-ap-meta"><em><?= $h($a['kind']) ?></em><span><?= $h($a['when']) ?></span></div>
+                                    <a class="tt" href="<?= $h($a['url']) ?>"><?= $h($a['title']) ?></a>
+                                    <span class="ov-tag <?= $tone ?>"><i class="fa-solid <?= $tone === 'ok' ? 'fa-check' : ($tone === 'no' ? 'fa-xmark' : 'fa-hourglass-half') ?>"></i> <?= $h($a['extra']) ?><?= $a['by'] !== '' ? ' por ' . $h($a['by']) : '' ?></span>
+                                </div>
+                            <?php endforeach; ?>
+                            <?php if ($isApprover): ?><a class="ov-ap-foot" href="<?= $h($self) ?>?hist=1">Histórico de aprovações →</a><?php endif; ?>
                         <?php endif; ?>
                     </section>
                 <?php endif; ?>
