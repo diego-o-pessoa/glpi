@@ -5,32 +5,32 @@
         <button type="button" class="ac-tk-side-toggle" id="ac-tk-side-toggle" title="Expandir ou recolher filtros">
             <i class="ti ti-layout-sidebar-left-collapse"></i><span>Filtros</span>
         </button>
-        <div class="ac-tk-side-sec">
-            <small>Visão</small>
+        <div class="ac-tk-side-sec" data-sec="view">
+            <small role="button" tabindex="0" title="Mostrar ou esconder">Visão<i class="ti ti-chevron-down"></i></small>
             <button type="button" data-filter="open" title="Todos abertos"><i class="ti ti-inbox"></i><span>Todos abertos</span><em>{{ open_count }}</em></button>
             <button type="button" data-filter="mine" title="Meus chamados"><i class="ti ti-user-check"></i><span>Meus chamados</span><em>{{ kpis.mine }}</em></button>
             <button type="button" data-filter="sit:finished" title="Finalizados"><i class="ti ti-circle-check"></i><span>Finalizados</span><em>{{ kpis.finished }}</em></button>
         </div>
-        <div class="ac-tk-side-sec">
-            <small>Situação</small>
+        <div class="ac-tk-side-sec" data-sec="sit">
+            <small role="button" tabindex="0" title="Mostrar ou esconder">Situação<i class="ti ti-chevron-down"></i></small>
             {% for s in situations %}{% if s.key != 'finished' %}
                 <button type="button" data-filter="sit:{{ s.key }}" title="{{ s.label }}"><i class="ac-tk-dot is-{{ s.tone }}"></i><span>{{ s.label }}</span><em>{{ s.count }}</em></button>
             {% endif %}{% endfor %}
         </div>
-        <div class="ac-tk-side-sec">
-            <small>Status</small>
+        <div class="ac-tk-side-sec" data-sec="status">
+            <small role="button" tabindex="0" title="Mostrar ou esconder">Status<i class="ti ti-chevron-down"></i></small>
             {% for s in statuses %}
                 <button type="button" data-filter="st:{{ s.key }}" title="{{ s.label }}"><i class="ac-tk-dot is-{{ s.tone }}"></i><span>{{ s.label }}</span><em>{{ s.count }}</em></button>
             {% endfor %}
         </div>
-        <div class="ac-tk-side-sec">
-            <small>Prioridade</small>
+        <div class="ac-tk-side-sec" data-sec="prio">
+            <small role="button" tabindex="0" title="Mostrar ou esconder">Prioridade<i class="ti ti-chevron-down"></i></small>
             {% for p in priorities %}
                 <button type="button" data-filter="prio:{{ p.key }}" title="{{ p.label }}"><i class="ti ti-flag ac-tk-flag is-p{{ p.key }}"></i><span>{{ p.label }}</span><em>{{ p.count }}</em></button>
             {% endfor %}
         </div>
-        <div class="ac-tk-side-sec">
-            <small>Categoria</small>
+        <div class="ac-tk-side-sec" data-sec="cat">
+            <small role="button" tabindex="0" title="Mostrar ou esconder">Categoria<i class="ti ti-chevron-down"></i></small>
             {% for c in categories %}
                 <button type="button" data-filter="cat:{{ c.key }}" title="{{ c.key }}"><i class="ti {{ c.icon }}"></i><span>{{ c.key }}</span><em>{{ c.count }}</em></button>
             {% endfor %}
@@ -170,6 +170,22 @@
         document.getElementById('ac-tk-side-toggle').addEventListener('click', function () {
             layout.classList.toggle('is-expanded');
             try { localStorage.setItem('ac-tk-side', layout.classList.contains('is-expanded') ? 'open' : 'closed'); } catch (e) {}
+        });
+        // Grupos da barra (Status, Prioridade...) abrem e fecham clicando no titulo; o
+        // grupo fechado continua mostrando o filtro ativo. Lembrado no navegador.
+        var closed = { prio: true, cat: true };
+        try { var saved = JSON.parse(localStorage.getItem('ac-tk-secs') || 'null'); if (saved) { closed = saved; } } catch (e) {}
+        document.querySelectorAll('#ac-tk-side .ac-tk-side-sec[data-sec]').forEach(function (sec) {
+            var key = sec.getAttribute('data-sec');
+            var title = sec.querySelector('small');
+            sec.classList.toggle('is-closed', !!closed[key]);
+            var flip = function () {
+                closed[key] = !closed[key];
+                sec.classList.toggle('is-closed', closed[key]);
+                try { localStorage.setItem('ac-tk-secs', JSON.stringify(closed)); } catch (e) {}
+            };
+            title.addEventListener('click', flip);
+            title.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
         });
         try { filter = sessionStorage.getItem('ac-tk-filter') || 'open'; } catch (e) {}
         apply();
