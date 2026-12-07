@@ -128,10 +128,24 @@ if (!function_exists('painel_render_topbar')) {
         $first = (string) ($ctx['primeiro_nome'] ?? '');
         $hasAdmin = !empty($ctx['has_super_admin']);
         ?>
+        <style>
+            /* Topo igual em todas as paginas: nada muda de lugar ao trocar de aba */
+            .topbar { display: flex; justify-content: space-between; align-items: center; background-color: #FFFFFF; padding: 0 40px; height: 70px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); }
+            .topbar-left, .topbar-right { display: flex; align-items: center; }
+            .topbar .logo { display: flex; align-items: center; margin-right: 40px; }
+            .topbar .logo img { height: 45px; width: auto; }
+            .nav-links { display: flex; gap: 30px; }
+            .nav-links a { display: flex; align-items: center; padding: 24px 0; color: #555; font-weight: 600; font-size: 14px; line-height: 20px; border-bottom: 2px solid transparent; transition: color 0.2s; white-space: nowrap; }
+            .nav-links a:hover { color: #0b457e; }
+            .nav-links a.active { color: #1A1F36; border-bottom: 2px solid #1A1F36; }
+            .nav-links a i { width: 16px; margin-right: 8px; text-align: center; flex: none; }
+            .btn-new-ticket { background-color: #0b457e; color: #FFF; padding: 10px 20px; border-radius: 8px; font-weight: 600; font-size: 14px; transition: background 0.2s; margin-right: 20px; white-space: nowrap; }
+            .btn-new-ticket:hover { background-color: #08335e; color: #FFF; }
+        </style>
         <div class="topbar">
             <div class="topbar-left">
                 <a href="<?= htmlspecialchars(painel_home_url()) ?>" class="logo">
-                    <img src="<?= htmlspecialchars($root) ?>/plugins/painel/front/logo.php" alt="Ativa Locação" style="height: 45px;">
+                    <img src="<?= htmlspecialchars($root) ?>/plugins/painel/front/logo.php" alt="Ativa Locação" width="45" height="45" style="height: 45px; width: 45px;">
                 </a>
                 <nav class="nav-links">
                     <a href="<?= htmlspecialchars($root) ?>/plugins/painel/front/overview.php" class="<?= $active === 'visao' ? 'active' : '' ?>">

@@ -107,7 +107,7 @@ $avatar_url = $picture ? $CFG_GLPI['root_doc'] . '/front/document.send.php?file=
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Minhas Configurações - Ativa Locação</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=optional" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
@@ -159,35 +159,7 @@ $avatar_url = $picture ? $CFG_GLPI['root_doc'] . '/front/document.send.php?file=
     </style>
 </head>
 <body>
-    <div class="topbar">
-        <div class="topbar-left">
-            <div class="logo">
-                <img src="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/logo.php" alt="Ativa Locação" style="height: 45px;">
-            </div>
-            <nav class="nav-links">
-                <a href="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/overview.php"><i class="fa-solid fa-house"></i> Visão Geral</a>
-                <a href="<?=$CFG_GLPI['root_doc']?>/"><i class="fa-regular fa-window-maximize"></i> Chamados</a>
-                <a href="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/improvements.php"><i class="fa-regular fa-lightbulb"></i> Melhorias</a>
-                <a href="<?=$CFG_GLPI['root_doc']?>/front/helpdesk.public.php?projects=1"><i class="fa-solid fa-diagram-project"></i> Projetos</a>
-                <a href="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/certificates.php"><i class="fa-solid fa-certificate"></i> Certificados</a>
-            </nav>
-        </div>
-        <div class="topbar-right">
-            <?php require_once __DIR__ . '/_bell.php'; painel_render_bell(); ?>
-            <div class="user-profile">
-                <div class="avatar" style="<?= $avatar_url ? 'background-image: url('.$avatar_url.');' : '' ?>"><?= $avatar_url ? '' : '<i class="fa-solid fa-user"></i>' ?></div>
-                <span class="user-name">Olá, <strong><?= htmlspecialchars($primeiro_nome) ?></strong> <i class="fa-solid fa-caret-down" style="font-size: 10px; margin-left: 5px; color: #888;"></i></span>
-                
-                <div class="dropdown-menu">
-                    <?php if ($has_super_admin): ?>
-                        <a href="?custom_profile=1&switch_to_admin=1"><i class="fa-solid fa-user-shield"></i> Trocar para Admin</a>
-                    <?php endif; ?>
-                    <a href="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/profile.php"><i class="fa-solid fa-gear"></i> Minhas configurações</a>
-                    <a href="<?=$CFG_GLPI['root_doc']?>/front/logout.php"><i class="fa-solid fa-arrow-right-from-bracket"></i> Sair</a>
-                </div>
-            </div>
-        </div>
-    </div>
+    <?php require_once __DIR__ . '/_common.php'; painel_render_topbar('perfil', ['avatar_url' => $avatar_url, 'primeiro_nome' => $primeiro_nome, 'has_super_admin' => $has_super_admin], true, '?custom_profile=1&switch_to_admin=1'); ?>
 
     <div class="container">
         <div class="header-action">
