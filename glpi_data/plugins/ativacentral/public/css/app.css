@@ -5580,3 +5580,5 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-vault-block .ac-vault-table th:nth-child(3) { width: 15%; }
 .ac-vault-block .ac-vault-table th:nth-child(6) { width: 140px; }
 .ac-vault-block .ac-vault-table td.act { overflow: visible; text-overflow: clip; }
+.ac-vault-grid select { width: 100%; height: 38px; padding: 0 11px; border: 1px solid var(--ac-line); border-radius: 9px; background: #fff; font: inherit; font-size: 13.5px; }
+.ac-vault-grid select:focus { outline: 0; border-color: #4a6cf7; box-shadow: 0 0 0 3px rgba(74, 108, 247, .12); }

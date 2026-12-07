@@ -191,7 +191,12 @@
             <h3 data-title-new="Novo acesso" data-title-edit="Editar acesso">Novo acesso</h3>
             <div class="ac-vault-grid">
                 <label class="is-span2"><span>Nome *</span><input type="text" name="name" required maxlength="255" placeholder="Ex.: Portal do banco, Firewall, Protheus admin"></label>
-                <label><span>Filial</span><input type="text" name="branch" list="ac-vault-branchlist" maxlength="100" placeholder="Ex.: Matriz, Limeira (vazio = todas)"></label>
+                <label><span>Filial</span>
+                    <select name="branch">
+                        <option value="">Sem filial (vale para todas)</option>
+                        {% for b in branch_options %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
+                    </select>
+                </label>
                 <label><span>Categoria</span><input type="text" name="category" list="ac-vault-catlist" maxlength="100" placeholder="Ex.: Câmera, Roteador, Portal web"></label>
                 <label><span>Endereço</span><input type="text" name="url" maxlength="500" placeholder="https://…"></label>
                 <label><span>Usuário</span><input type="text" name="username" maxlength="255" autocomplete="off"></label>
@@ -209,7 +214,6 @@
                 </label>
             </div>
             <datalist id="ac-vault-catlist">{% for cat in categories %}<option value="{{ cat }}">{% endfor %}</datalist>
-            <datalist id="ac-vault-branchlist">{% for b in branch_options %}<option value="{{ b }}">{% endfor %}</datalist>
             <div class="ac-imp-dialog-actions">
                 <button type="button" class="ac-btn" data-close>Voltar</button>
                 <button class="ac-btn is-primary"><i class="ti ti-device-floppy"></i> Salvar</button>
@@ -460,7 +464,12 @@
     var fill = function (item) {
         form.reset();
         form.elements.id.value = item ? item.id : 0;
-        ['name', 'branch', 'category', 'url', 'username'].forEach(function (k) { form.elements[k].value = item ? (item[k] || '') : ''; });
+        ['name', 'category', 'url', 'username'].forEach(function (k) { form.elements[k].value = item ? (item[k] || '') : ''; });
+        // Filial em combo; filial antiga que nao esta na lista entra como opcao
+        var sel = form.elements.branch;
+        var b = item ? (item.branch || '') : '';
+        if (b && !Array.prototype.some.call(sel.options, function (o) { return o.value === b; })) { sel.add(new Option(b, b)); }
+        sel.value = b;
         form.elements.password.type = 'password';
         form.elements.notes_loaded.value = item && item.has_notes ? '0' : '1';
         var h = edit.querySelector('h3');
