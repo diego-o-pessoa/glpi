@@ -284,6 +284,6 @@ final class ComputersList
 
     public static function canView(): bool
     {
-        return Session::haveRight('computer', READ);
+        return (bool) Session::haveRight('computer', READ);
     }
 }
