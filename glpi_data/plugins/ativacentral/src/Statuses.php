@@ -145,11 +145,15 @@ final class Statuses
         static $ok = null;
         if ($ok === null) {
             try {
+                // So cria se faltar: o CREATE a cada pagina enchia o log de avisos
+                if ($DB->tableExists(self::CLOSED_TABLE)) {
+                    return $ok = true;
+                }
                 $DB->doQuery("CREATE TABLE IF NOT EXISTS `" . self::CLOSED_TABLE . "` (
                     `tickets_id` int unsigned NOT NULL,
                     `kind` varchar(16) NOT NULL DEFAULT 'cancelled',
                     `users_id` int unsigned NOT NULL DEFAULT 0,
-                    `date` datetime DEFAULT NULL,
+                    `date` timestamp NULL DEFAULT NULL,
                     PRIMARY KEY (`tickets_id`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
                 $ok = true;
