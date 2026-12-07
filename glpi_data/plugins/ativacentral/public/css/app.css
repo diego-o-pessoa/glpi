@@ -5318,7 +5318,10 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-pcs .ac-sup-toolbar { flex-wrap: wrap; gap: 10px; }
 .ac-pcs .ac-sup-filters { flex-wrap: wrap; }
 .ac-pcs-kpi { cursor: pointer; text-align: left; border: 1px solid var(--ac-line); font: inherit; }
-.ac-pcs-sel { height: 32px; border: 1px solid var(--ac-line); border-radius: 9px; background: var(--ac-surface, #fff); color: var(--ac-ink); font-size: 12.5px; font-weight: 600; padding: 0 8px; max-width: 190px; }
+/* Filtros Status/Local/Sistema no mesmo tamanho dos botoes (o GLPI aumentava os selects) */
+.ac-pcs select.ac-pcs-sel { -webkit-appearance: none; appearance: none; height: 34px !important; min-height: 0 !important; width: auto !important; max-width: 170px; padding: 0 28px 0 12px !important; border: 1px solid var(--ac-line) !important; border-radius: 9px !important; background: var(--ac-surface, #fff) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237a85a3' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center !important; color: var(--ac-muted) !important; font: inherit; font-size: 12.5px !important; font-weight: 600 !important; line-height: 32px !important; box-shadow: none !important; cursor: pointer; }
+.ac-pcs select.ac-pcs-sel:hover { color: var(--ac-ink) !important; border-color: rgba(var(--ac-blue-rgb), 0.35) !important; }
+.ac-pcs select.ac-pcs-sel.is-active { color: var(--ac-blue) !important; border-color: var(--ac-blue) !important; background-color: rgba(var(--ac-blue-rgb), 0.07) !important; }
 .ac-pcs-table { display: flex; flex-direction: column; }
 .ac-pcs-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 0.75fr) 18px; gap: 14px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--ac-line); }
 .ac-pcs-headrow { position: sticky; top: 0; z-index: 2; background: var(--ac-surface, #fff); padding-top: 8px; padding-bottom: 8px; }

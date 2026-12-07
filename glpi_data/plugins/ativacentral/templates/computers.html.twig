@@ -30,16 +30,16 @@
                 <button type="button" class="ac-sup-filter" data-chip="nouser">Sem usuário</button>
                 <button type="button" class="ac-sup-filter" data-chip="online">Ligados agora</button>
                 <select class="ac-pcs-sel" data-key="state" title="Status">
-                    <option value="">Status: todos</option>
-                    {% for k, n in states %}<option value="{{ k }}">{{ k }} ({{ n }})</option>{% endfor %}
+                    <option value="">Status</option>
+                    {% for k, n in states %}{% if k != '(vazio)' %}<option value="{{ k }}">{{ k }} ({{ n }})</option>{% endif %}{% endfor %}
                 </select>
                 <select class="ac-pcs-sel" data-key="loc" title="Local">
-                    <option value="">Local: todos</option>
-                    {% for k, n in locations %}<option value="{{ k }}">{{ k }} ({{ n }})</option>{% endfor %}
+                    <option value="">Local</option>
+                    {% for k, n in locations %}{% if k != '(vazio)' %}<option value="{{ k }}">{{ k }} ({{ n }})</option>{% endif %}{% endfor %}
                 </select>
                 <select class="ac-pcs-sel" data-key="os" title="Sistema">
-                    <option value="">Sistema: todos</option>
-                    {% for k, n in oses %}<option value="{{ k }}">{{ k }} ({{ n }})</option>{% endfor %}
+                    <option value="">Sistema</option>
+                    {% for k, n in oses %}{% if k != '(vazio)' %}<option value="{{ k }}">{{ k }} ({{ n }})</option>{% endif %}{% endfor %}
                 </select>
             </div>
             <label class="ac-sup-search">
@@ -143,7 +143,7 @@
                 apply();
             });
         });
-        sels.forEach(function (s) { s.addEventListener('change', apply); });
+        sels.forEach(function (s) { s.addEventListener('change', function () { s.classList.toggle('is-active', s.value !== ''); apply(); }); });
         search.addEventListener('input', apply);
         // Ordenar clicando no titulo (de novo inverte)
         var sortKey = 'name', dir = 1;
