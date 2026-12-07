@@ -5381,3 +5381,5 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-imp-tab.is-approved.is-active { background: #16a34a; border-color: #16a34a; }
 .ac-imp-tab.is-refused.is-active { background: #dc2626; border-color: #dc2626; }
 .ac-imp-tab.is-cancelled.is-active { background: #475569; border-color: #475569; }
+.ac-btn.ac-tv-cancel { color: #b91c1c; border-color: #fecaca; background: #fff; }
+.ac-btn.ac-tv-cancel:hover { background: #fef2f2; color: #991b1b; border-color: #fca5a5; }

@@ -15,7 +15,10 @@
         </div>
         <div class="ac-actions">
             {% if is_open %}
-                <button type="button" class="ac-btn ac-tv-finish" id="ac-tv-finish-open"><i class="ti ti-circle-check"></i> Finalizar chamado</button>
+                {% if improvement ? improvement.can_cancel : can_update %}
+                    <button type="button" class="ac-btn ac-tv-cancel" id="ac-tv-cancel-open"><i class="ti ti-ban"></i> Cancelar</button>
+                {% endif %}
+                <button type="button" class="ac-btn ac-tv-finish" id="ac-tv-finish-open"><i class="ti ti-circle-check"></i> Finalizar</button>
             {% elseif can_update %}
                 <form method="post" action="{{ action }}">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
@@ -211,21 +214,6 @@
                     {% endif %}
                     {% if imp.cancelled %}
                         <div class="ac-tv-impcancel"><i class="ti ti-ban"></i> <div><b>Cancelada</b>{{ imp.cancelled.by ? ' por ' ~ imp.cancelled.by : '' }}{{ imp.cancelled.date ? ' em ' ~ imp.cancelled.date : '' }}{% if imp.cancelled.reason %}<span>{{ imp.cancelled.reason }}</span>{% endif %}</div></div>
-                    {% elseif imp.can_cancel %}
-                        <button type="button" class="ac-btn is-small ac-tv-impcancel-btn" onclick="document.getElementById('ac-tv-impcancel-dlg').showModal()"><i class="ti ti-ban"></i> Cancelar melhoria</button>
-                        <dialog class="ac-imp-dialog" id="ac-tv-impcancel-dlg">
-                            <form method="post" action="{{ action }}">
-                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                                <input type="hidden" name="ticket_action" value="improvement_cancel">
-                                <h3>Cancelar a melhoria #{{ imp.number }}</h3>
-                                <p class="ac-tv-hint">Ela fica como Cancelada, sai das aprovações pendentes e o chamado é fechado. O motivo aparece para quem pediu.</p>
-                                <textarea name="cancel_reason" rows="3" required minlength="3" class="ac-tv-impcancel-txt" placeholder="Motivo do cancelamento"></textarea>
-                                <div class="ac-imp-dialog-actions">
-                                    <button type="button" class="ac-btn is-small" onclick="this.closest('dialog').close()">Voltar</button>
-                                    <button type="submit" class="ac-btn is-small is-danger"><i class="ti ti-ban"></i> Cancelar melhoria</button>
-                                </div>
-                            </form>
-                        </dialog>
                     {% endif %}
                     {{ status_block }}
                 </section>
@@ -415,11 +403,26 @@
                     <textarea name="solution" class="ac-pnew-input" rows="5" required></textarea>
                 {% endif %}
                 <div class="ac-tv-modal-foot">
-                    <button type="button" class="ac-btn" id="ac-tv-finish-cancel">Cancelar</button>
+                    <button type="button" class="ac-btn" id="ac-tv-finish-cancel">Voltar</button>
                     <button class="ac-btn is-primary ac-tv-finish-go"><i class="ti ti-circle-check"></i> Finalizar</button>
                 </div>
             </form>
         </div>
+        {% if improvement ? improvement.can_cancel : can_update %}
+            <div class="ac-tv-modal" id="ac-tv-cancel" hidden>
+                <form method="post" action="{{ action }}" class="ac-panel ac-tv-modal-card">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <input type="hidden" name="ticket_action" value="{{ improvement ? 'improvement_cancel' : 'cancel' }}">
+                    <h3><i class="ti ti-ban"></i> Cancelar {{ improvement ? 'a melhoria #' ~ improvement.number : 'o chamado #' ~ id }}</h3>
+                    <p>{{ improvement ? 'Ela fica como Cancelada, sai das aprovações pendentes e o chamado é fechado.' : 'O chamado fica como Cancelado e é fechado.' }} O motivo aparece para quem pediu.</p>
+                    <textarea name="cancel_reason" class="ac-pnew-input" rows="4" required minlength="3" placeholder="Motivo do cancelamento"></textarea>
+                    <div class="ac-tv-modal-foot">
+                        <button type="button" class="ac-btn" id="ac-tv-cancel-back">Voltar</button>
+                        <button class="ac-btn is-danger"><i class="ti ti-ban"></i> Cancelar</button>
+                    </div>
+                </form>
+            </div>
+        {% endif %}
     {% endif %}
 </div>
 <script>
@@ -507,6 +510,13 @@
             open.addEventListener('click', function () { modal.hidden = false; });
             document.getElementById('ac-tv-finish-cancel').addEventListener('click', function () { modal.hidden = true; });
             modal.addEventListener('click', function (e) { if (e.target === modal) { modal.hidden = true; } });
+        }
+        var cModal = document.getElementById('ac-tv-cancel');
+        var cOpen = document.getElementById('ac-tv-cancel-open');
+        if (cModal && cOpen) {
+            cOpen.addEventListener('click', function () { cModal.hidden = false; var t = cModal.querySelector('textarea'); if (t) { t.focus(); } });
+            document.getElementById('ac-tv-cancel-back').addEventListener('click', function () { cModal.hidden = true; });
+            cModal.addEventListener('click', function (e) { if (e.target === cModal) { cModal.hidden = true; } });
         }
     })();
 </script>

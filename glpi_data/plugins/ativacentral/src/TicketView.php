@@ -558,6 +558,26 @@ final class TicketView
                 }
                 return 'Dados da melhoria salvos.';
 
+            case 'cancel':
+                self::requireUpdate($ticket);
+                if ((int) $ticket->fields['status'] >= Ticket::SOLVED) {
+                    throw new \InvalidArgumentException('Este chamado já foi finalizado.');
+                }
+                $reason = trim(strip_tags((string) ($post['cancel_reason'] ?? '')));
+                if (mb_strlen($reason) < 3) {
+                    throw new \InvalidArgumentException('Informe o motivo do cancelamento.');
+                }
+                $who = self::cleanName((string) getUserName($me));
+                Statuses::markCancelled($id, $reason);
+                Statuses::logEvent($id, 'Chamado cancelado por ' . $who);
+                (new \ITILFollowup())->add([
+                    'itemtype' => 'Ticket', 'items_id' => $id, 'is_private' => 0,
+                    'content'  => '<p><b>Chamado cancelado</b> por ' . htmlspecialchars($who, ENT_QUOTES, 'UTF-8') . '.</p><p>' . nl2br(htmlspecialchars($reason, ENT_QUOTES, 'UTF-8')) . '</p>',
+                ]);
+                PendingReason_Item::deleteForItem($ticket);
+                $ticket->update(['id' => $id, 'status' => Ticket::CLOSED]);
+                return 'Chamado cancelado.';
+
             case 'improvement_cancel':
                 Improvements::cancel($id, $me, (string) ($post['cancel_reason'] ?? ''));
                 return 'Melhoria cancelada.';
