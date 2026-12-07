@@ -404,6 +404,12 @@ final class Shell
                 return Certificates::url((int) $_GET['id']);
             }
         }
+        // Computadores: lista nova (usuario pela VPN). Busca com criterios ou
+        // lista salva continua no GLPI; classic=1 tambem.
+        if (\Computer::canView() && preg_match('#/front/computer\.php$#i', $path) === 1
+            && array_diff(array_keys($_GET), ['reset']) === []) {
+            return ComputersList::url();
+        }
         // Contratos: lista e ficha completa com abas (como Fornecedores).
         if (\Contract::canView()) {
             if (preg_match('#/front/contract\.php$#i', $path) === 1) {

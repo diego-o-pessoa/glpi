@@ -1,0 +1,171 @@
+{# Ativos > Computadores no estilo do Ativa Central: cabe na tela, usuario pela VPN. #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-sup ac-pcs">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Ativa Central · Ativos</div>
+            <h1 class="ac-title">Computadores</h1>
+            <div class="ac-subtitle">Quem usa cada máquina (pelo perfil da VPN), equipamento, sistema e onde está.</div>
+        </div>
+        <div class="ac-actions">
+            <a class="ac-btn" href="{{ classic_url }}" title="Lista completa do GLPI, com todas as colunas e a busca avançada"><i class="ti ti-table"></i> Lista do GLPI</a>
+            {% if new_url %}<a class="ac-btn is-primary" href="{{ new_url }}"><i class="ti ti-plus"></i> Adicionar</a>{% endif %}
+        </div>
+    </div>
+
+    <div class="ac-sup-kpis is-5">
+        <button type="button" class="ac-panel ac-sup-kpi ac-pcs-kpi" data-chip="all"><span class="ac-sup-kpi-icon is-blue"><i class="ti ti-devices"></i></span><div><b>{{ kpis.total }}</b><small>computadores</small></div></button>
+        <button type="button" class="ac-panel ac-sup-kpi ac-pcs-kpi" data-chip="note"><span class="ac-sup-kpi-icon is-violet"><i class="ti ti-device-laptop"></i></span><div><b>{{ kpis.notebook }}</b><small>notebooks</small></div></button>
+        <button type="button" class="ac-panel ac-sup-kpi ac-pcs-kpi" data-chip="desk"><span class="ac-sup-kpi-icon is-slate"><i class="ti ti-device-desktop"></i></span><div><b>{{ kpis.desktop }}</b><small>desktops</small></div></button>
+        <button type="button" class="ac-panel ac-sup-kpi ac-pcs-kpi" data-chip="nouser"><span class="ac-sup-kpi-icon is-orange"><i class="ti ti-user-question"></i></span><div><b>{{ kpis.no_user }}</b><small>sem usuário pela VPN</small></div></button>
+        <button type="button" class="ac-panel ac-sup-kpi ac-pcs-kpi" data-chip="win10"><span class="ac-sup-kpi-icon is-red"><i class="ti ti-brand-windows"></i></span><div><b>{{ kpis.win10 }}</b><small>com Windows 10</small></div></button>
+    </div>
+
+    <div class="ac-panel ac-sup-list">
+        <div class="ac-sup-toolbar">
+            <div class="ac-sup-filters">
+                <button type="button" class="ac-sup-filter is-active" data-chip="all">Todos</button>
+                <button type="button" class="ac-sup-filter" data-chip="note">Notebooks</button>
+                <button type="button" class="ac-sup-filter" data-chip="desk">Desktops</button>
+                <button type="button" class="ac-sup-filter" data-chip="nouser">Sem usuário</button>
+                <button type="button" class="ac-sup-filter" data-chip="online">Ligados agora</button>
+                <select class="ac-pcs-sel" data-key="state" title="Status">
+                    <option value="">Status: todos</option>
+                    {% for k, n in states %}<option value="{{ k }}">{{ k }} ({{ n }})</option>{% endfor %}
+                </select>
+                <select class="ac-pcs-sel" data-key="loc" title="Local">
+                    <option value="">Local: todos</option>
+                    {% for k, n in locations %}<option value="{{ k }}">{{ k }} ({{ n }})</option>{% endfor %}
+                </select>
+                <select class="ac-pcs-sel" data-key="os" title="Sistema">
+                    <option value="">Sistema: todos</option>
+                    {% for k, n in oses %}<option value="{{ k }}">{{ k }} ({{ n }})</option>{% endfor %}
+                </select>
+            </div>
+            <label class="ac-sup-search">
+                <i class="ti ti-search"></i>
+                <input type="search" id="ac-pcs-search" placeholder="Buscar computador, pessoa, série, patrimônio…">
+            </label>
+        </div>
+
+        {% if computers is empty %}
+            <div class="ac-ptasks-empty"><i class="ti ti-devices"></i><b>Nenhum computador</b><span>Os computadores aparecem aqui quando o inventário os cadastra.</span></div>
+        {% else %}
+            <div class="ac-pcs-table" id="ac-pcs-table">
+                <div class="ac-pcs-row ac-pcs-headrow">
+                    <button type="button" data-sort="name">Computador <i class="ti ti-arrows-sort"></i></button>
+                    <button type="button" data-sort="user">Usuário (VPN) <i class="ti ti-arrows-sort"></i></button>
+                    <button type="button" data-sort="where">Setor e local <i class="ti ti-arrows-sort"></i></button>
+                    <button type="button" data-sort="equip">Equipamento <i class="ti ti-arrows-sort"></i></button>
+                    <button type="button" data-sort="os">Sistema <i class="ti ti-arrows-sort"></i></button>
+                    <button type="button" data-sort="state">Status <i class="ti ti-arrows-sort"></i></button>
+                    <span></span>
+                </div>
+                {% for c in computers %}
+                    <div class="ac-pcs-row ac-pcs-item" data-url="{{ c.url }}"
+                         data-kind="{{ c.is_note ? 'note' : 'desk' }}" data-user="{{ c.user_id ? 1 : 0 }}" data-online="{{ c.online ? 1 : 0 }}"
+                         data-win10="{{ 'Windows 10' in c.os ? 1 : 0 }}" data-state="{{ c.state ?: '(vazio)' }}" data-loc="{{ c.location ?: '(vazio)' }}" data-os="{{ c.os ?: '(vazio)' }}"
+                         data-s-name="{{ c.name|lower }}" data-s-user="{{ (c.user_name ?: '~')|lower }}" data-s-where="{{ (c.group ~ ' ' ~ c.location)|trim|lower ?: '~' }}"
+                         data-s-equip="{{ (c.maker ~ ' ' ~ c.model)|lower }}" data-s-os="{{ c.os|lower ?: '~' }}" data-s-state="{{ c.state|lower ?: '~' }}"
+                         data-search="{{ (c.name ~ ' ' ~ c.user_name ~ ' ' ~ c.vpn ~ ' ' ~ c.windows ~ ' ' ~ c.group ~ ' ' ~ c.location ~ ' ' ~ c.maker ~ ' ' ~ c.model ~ ' ' ~ c.serial ~ ' ' ~ c.inventory ~ ' ' ~ c.os ~ ' ' ~ c.state ~ ' ' ~ c.type)|lower }}">
+                        <div class="ac-pcs-cell ac-pcs-pc">
+                            <i class="ti {{ c.is_note ? 'ti-device-laptop' : 'ti-device-desktop' }}"></i>
+                            <div>
+                                <a href="{{ c.url }}"><b>{{ c.name }}</b></a>
+                                <small><span class="ac-pcs-dot{{ c.online ? ' is-on' : '' }}" title="{{ c.online ? 'Ligado agora (Guardian)' : (c.last_seen ? 'Último contato ' ~ c.last_seen : 'Sem contato do Guardian') }}"></span>{{ c.type ?: 'Sem tipo' }}{% if c.inventory %} · {{ c.inventory }}{% endif %}</small>
+                            </div>
+                        </div>
+                        <div class="ac-pcs-cell">
+                            {% if c.user_id %}
+                                <a class="ac-pcs-user" href="{{ c.user_url }}" title="Abrir o usuário no GLPI"><i class="ti ti-user"></i> {{ c.user_name }}</a>
+                            {% elseif c.vpn %}
+                                <span class="ac-pcs-muted" title="O nome da VPN não bate com uma pessoa só no GLPI">VPN “{{ c.vpn }}” sem usuário</span>
+                            {% else %}
+                                <span class="ac-pcs-muted">Sem VPN</span>
+                            {% endif %}
+                            {% if c.windows %}<small title="Conta do Windows"><i class="ti ti-brand-windows"></i> {{ c.windows }}</small>{% endif %}
+                        </div>
+                        <div class="ac-pcs-cell">
+                            <span>{{ c.group ?: '—' }}</span>
+                            {% if c.location %}<small title="{{ c.location_full }}"><i class="ti ti-map-pin"></i> {{ c.location }}</small>{% endif %}
+                        </div>
+                        <div class="ac-pcs-cell">
+                            <span>{{ (c.maker ~ ' ' ~ c.model)|trim ?: '—' }}</span>
+                            {% if c.serial %}<small>S/N {{ c.serial }}</small>{% endif %}
+                        </div>
+                        <div class="ac-pcs-cell">
+                            {% if c.os %}<span class="ac-pcs-os{{ 'Windows 10' in c.os ? ' is-old' : '' }}">{{ c.os }}</span>{% else %}<span class="ac-pcs-muted">—</span>{% endif %}
+                        </div>
+                        <div class="ac-pcs-cell">
+                            {% if c.state %}<span class="ac-pcs-state">{{ c.state|split(' > ')|last }}</span>{% else %}<span class="ac-pcs-muted">—</span>{% endif %}
+                        </div>
+                        <i class="ti ti-chevron-right ac-sup-go"></i>
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="ac-ptasks-empty" id="ac-pcs-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outro termo ou filtro.</span></div>
+            <div class="ac-pcs-foot" id="ac-pcs-count"></div>
+        {% endif %}
+    </div>
+</div>
+<script>
+    (function () {
+        var table = document.getElementById('ac-pcs-table');
+        if (!table) { return; }
+        var rows = Array.prototype.slice.call(table.querySelectorAll('.ac-pcs-item'));
+        var search = document.getElementById('ac-pcs-search');
+        var none = document.getElementById('ac-pcs-none');
+        var countBox = document.getElementById('ac-pcs-count');
+        var chip = 'all';
+        var sels = Array.prototype.slice.call(document.querySelectorAll('.ac-pcs-sel'));
+        function apply() {
+            var q = (search.value || '').trim().toLowerCase();
+            var shown = 0;
+            rows.forEach(function (r) {
+                var ok = (!q || r.getAttribute('data-search').indexOf(q) !== -1)
+                    && (chip === 'all'
+                        || (chip === 'note' && r.dataset.kind === 'note')
+                        || (chip === 'desk' && r.dataset.kind === 'desk')
+                        || (chip === 'nouser' && r.dataset.user === '0')
+                        || (chip === 'online' && r.dataset.online === '1')
+                        || (chip === 'win10' && r.dataset.win10 === '1'));
+                sels.forEach(function (s) { if (ok && s.value !== '' && r.getAttribute('data-' + s.dataset.key) !== s.value) { ok = false; } });
+                r.hidden = !ok;
+                shown += ok ? 1 : 0;
+            });
+            none.hidden = shown > 0;
+            countBox.textContent = shown + (shown === 1 ? ' computador' : ' computadores');
+        }
+        document.querySelectorAll('[data-chip]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                chip = b.getAttribute('data-chip');
+                document.querySelectorAll('.ac-sup-filter[data-chip]').forEach(function (x) { x.classList.toggle('is-active', x.getAttribute('data-chip') === chip); });
+                apply();
+            });
+        });
+        sels.forEach(function (s) { s.addEventListener('change', apply); });
+        search.addEventListener('input', apply);
+        // Ordenar clicando no titulo (de novo inverte)
+        var sortKey = 'name', dir = 1;
+        table.querySelectorAll('[data-sort]').forEach(function (h) {
+            h.addEventListener('click', function () {
+                var k = h.getAttribute('data-sort');
+                dir = k === sortKey ? -dir : 1;
+                sortKey = k;
+                table.querySelectorAll('[data-sort]').forEach(function (x) { x.classList.toggle('is-sorted', x === h); });
+                rows.sort(function (a, b) {
+                    return a.getAttribute('data-s-' + k).localeCompare(b.getAttribute('data-s-' + k), 'pt-BR', { numeric: true }) * dir;
+                });
+                rows.forEach(function (r) { table.appendChild(r); });
+            });
+        });
+        // A linha inteira abre o computador (menos os links dela)
+        rows.forEach(function (r) {
+            r.addEventListener('click', function (e) {
+                if (e.target.closest('a')) { return; }
+                window.location.href = r.getAttribute('data-url');
+            });
+        });
+        apply();
+    })();
+</script>
