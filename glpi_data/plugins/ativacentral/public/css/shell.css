@@ -724,3 +724,19 @@ body.central main#page {
 .ac-umenu .dropdown-item.bg-red-lt .ac-um-right { color: #dc2626; font-weight: 700; }
 .ac-umenu .dropdown-item.dropdown-toggle::before { display: none; }
 .ac-umenu .ac-um-lang select, .ac-umenu .ac-um-lang .select2-selection { max-width: 170px; font-size: 12.5px; }
+
+/* Secoes do menu que abrem e fecham pelo titulo */
+.sidebar #navbar-menu .nav-item .ac-section-label[role="button"] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    pointer-events: auto;
+    user-select: none;
+    border-radius: 8px;
+}
+.sidebar #navbar-menu .nav-item .ac-section-label[role="button"]:hover { color: #b3bde0 !important; }
+.sidebar #navbar-menu .nav-item .ac-section-label[role="button"]:focus-visible { outline: 2px solid rgba(74, 108, 247, 0.6); outline-offset: -2px; }
+.sidebar #navbar-menu .ac-sec-chev { font-size: 13px; letter-spacing: 0; transition: transform 0.2s; opacity: 0.8; }
+.sidebar #navbar-menu .ac-nav-section.is-closed .ac-sec-chev { transform: rotate(-90deg); }
+body:not(.navbar-collapsed) .sidebar #navbar-menu .ac-nav-item.ac-sec-folded:not(.active) { display: none !important; }

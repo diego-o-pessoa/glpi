@@ -122,8 +122,55 @@
 
         badges(links);
         markActive(links);
+        sectionToggles(list);
         foldButton();
         findButton();
+    }
+
+    /* Secoes do menu abrem e fecham pelo titulo; a escolha fica no navegador.
+     * Estacoes e Administracao comecam fechadas. O item da pagina atual
+     * continua visivel mesmo com a secao fechada. */
+    function sectionToggles(list) {
+        var KEY = 'ac-nav-secs';
+        var saved = {};
+        try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (error) { saved = {}; }
+        var defaults = { 'Estações': true, 'Administração': true };
+        var current = null;
+        var groups = [];
+        Array.prototype.slice.call(list.children).forEach(function (item) {
+            if (item.classList.contains('ac-nav-section')) {
+                current = { head: item, items: [], name: item.textContent.trim() };
+                groups.push(current);
+            } else if (current && item.classList.contains('ac-nav-item')) {
+                current.items.push(item);
+            }
+        });
+        groups.forEach(function (g) {
+            var label = g.head.querySelector('.ac-section-label');
+            if (!label || !g.items.length) {
+                return;
+            }
+            label.setAttribute('role', 'button');
+            label.setAttribute('tabindex', '0');
+            label.appendChild(el('i', 'ti ti-chevron-down ac-sec-chev'));
+            var apply = function (closed) {
+                g.head.classList.toggle('is-closed', closed);
+                label.setAttribute('aria-expanded', closed ? 'false' : 'true');
+                g.items.forEach(function (it) { it.classList.toggle('ac-sec-folded', closed); });
+            };
+            var closed = Object.prototype.hasOwnProperty.call(saved, g.name) ? !!saved[g.name] : !!defaults[g.name];
+            apply(closed);
+            var toggle = function () {
+                closed = !closed;
+                apply(closed);
+                saved[g.name] = closed;
+                try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (error) { /* sem armazenamento */ }
+            };
+            label.addEventListener('click', toggle);
+            label.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+            });
+        });
     }
 
     /* "Encontrar menu" (busca nas opcoes do menu, Ctrl+Alt+G): a seta do GLPI

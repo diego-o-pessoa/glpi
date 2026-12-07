@@ -23,6 +23,18 @@ final class Nav
     /** Marcador (classe do icone) das linhas que sao titulo de secao. */
     public const SECTION_ICON = 'ac-section';
 
+    /** Onde cada solucao Ativa entra no menu e com que nome (pela funcao). */
+    private const SOLUTION_PLACES = [
+        'ativaprint'     => ['assets', 'Impressoras'],
+        'ativaremote'    => ['access', 'Acesso remoto'],
+        'ativaguardian'  => ['monitor', 'Saúde das máquinas'],
+        'ativarede'      => ['monitor', 'Mapa da rede'],
+        'ativaramal'     => ['monitor', 'Ramais'],
+        'ativaworkspace' => ['stations', 'Workspace'],
+        'ativaupdater'   => ['stations', 'Atualizações'],
+        'ativawallpaper' => ['stations', 'Papel de parede'],
+    ];
+
     /** Icones das solucoes Ativa (pela chave do plugin). */
     private const SOLUTION_ICONS = [
         'ativaguardian'  => 'ti ti-shield-check',
@@ -62,34 +74,30 @@ final class Nav
             $out['ac_home'] = self::link('Visão geral', 'ti ti-layout-dashboard', self::homeUrl());
         }
 
-        $workspace = [];
+        // Secoes pela funcao (Atendimento, Ativos, Acessos estrategicos, Parceiros,
+        // Monitoramento, Estacoes, Administracao). Cada uma so aparece se o perfil
+        // tiver algo nela; o JS deixa abrir/fechar pelo titulo.
+        $attend = [];
+        $assets = [];
+        $access = [];
+        $partners = [];
+        $monitor = [];
+        $stations = [];
+        $system = [];
+
+        // --- Atendimento
         if (self::hasOwnPages($menu['helpdesk'] ?? null)) {
             // Mesmo titulo na secao original: e por ele que o GLPI marca o
             // item ativo e monta a trilha de navegacao.
             $menu['helpdesk']['title'] = 'Chamados';
             $menu['helpdesk']['default'] = '/plugins/ativacentral/front/tickets.php';
-            $workspace['ac_helpdesk'] = self::link('Chamados', 'ti ti-ticket', '/plugins/ativacentral/front/tickets.php');
+            $attend['ac_helpdesk'] = self::link('Chamados', 'ti ti-ticket', '/plugins/ativacentral/front/tickets.php');
             // Melhorias: chamados do tipo Melhoria aprovados pelo gestor.
-            $workspace['ac_improvements'] = self::link('Melhorias', 'ti ti-bulb', '/plugins/ativacentral/front/improvements.php');
+            $attend['ac_improvements'] = self::link('Melhorias', 'ti ti-bulb', '/plugins/ativacentral/front/improvements.php');
         }
-
-        if (self::hasOwnPages($menu['assets'] ?? null)) {
-            $title = (string) ($menu['assets']['title'] ?? 'Ativos');
-            $workspace['ac_assets'] = self::link($title, 'ti ti-package', self::hubUrl('assets'));
-            $menu['assets']['default'] = self::hubUrl('assets');
-            if (isset($menu['assets']['content']['computer']['page'])) {
-                $workspace['ac_computers'] = self::link('Computadores', 'ti ti-device-desktop', self::hubUrl('computers'));
-                // Nas telas de computador, o item ativo e "Computadores".
-                if (self::onComputerPages()) {
-                    $menu['assets']['title'] = 'Computadores';
-                    $menu['assets']['default'] = self::hubUrl('computers');
-                }
-            }
-        }
-
         if (isset($menu['tools']['content']['project']['page'])) {
             $project = $menu['tools']['content']['project'];
-            $workspace['ac_project'] = self::link(
+            $attend['ac_project'] = self::link(
                 'Projetos',
                 (string) ($project['icon'] ?? '') ?: 'ti ti-layout-kanban',
                 self::projectsUrl()
@@ -104,14 +112,40 @@ final class Nav
                 'content' => ['project' => $project],
             ];
         }
+        if (self::hasOwnPages($menu['tools'] ?? null, ['project'])) {
+            // Relatorios = modulo Ferramentas do GLPI (relatorios, pesquisas salvas...)
+            $menu['tools']['default'] = self::hubUrl('tools');
+            $attend['ac_tools'] = self::link('Relatórios', 'ti ti-chart-bar', self::hubUrl('tools'));
+            if (isset($menu['tools']['content']['knowbaseitem']['page'])) {
+                $attend['ac_kb'] = self::link('Base de conhecimento', 'ti ti-book', (string) $menu['tools']['content']['knowbaseitem']['page']);
+            }
+        }
 
-        if ($workspace !== []) {
-            $out['ac_sec_workspace'] = self::label('Workspace');
-            $out += $workspace;
+        // --- Ativos
+        $assetsHub = null;
+        if (self::hasOwnPages($menu['assets'] ?? null)) {
+            $menu['assets']['default'] = self::hubUrl('assets');
+            if (isset($menu['assets']['content']['computer']['page'])) {
+                $assets['ac_computers'] = self::link('Computadores', 'ti ti-device-desktop', self::hubUrl('computers'));
+                // Nas telas de computador, o item ativo e "Computadores".
+                if (self::onComputerPages()) {
+                    $menu['assets']['title'] = 'Computadores';
+                    $menu['assets']['default'] = self::hubUrl('computers');
+                }
+            }
+            $assetsHub = self::link('Todos os ativos', 'ti ti-package', self::hubUrl('assets'));
+        }
+        if (\Phone::canView() || \Line::canView()) {
+            // Telefonia: telefones, chips e linhas numa tela so
+            $assets['ac_telephony'] = self::link('Telefonia', 'ti ti-device-mobile', Telephony::url());
+        }
+
+        // --- Acessos estrategicos: cofre (senhas criptografadas) primeiro
+        if (Vault::canView()) {
+            $access['ac_vault'] = self::link('Cofre de acessos', 'ti ti-key', Vault::url());
         }
 
         // --- Parceiros: fornecedores (sai de "Gerencia" para nao duplicar).
-        $partners = [];
         if (isset($menu['management']['content']['supplier']['page'])) {
             $supplier = $menu['management']['content']['supplier'];
             $partners['ac_supplier'] = self::link('Fornecedores', 'ti ti-building-store', SupplierPage::listUrl());
@@ -129,20 +163,20 @@ final class Nav
                 continue;
             }
             $native = $menu['management']['content'][$item];
-            $partners[$key] = self::link($title, $icon, $url);
+            // Certificados vao para Acessos estrategicos
+            if ($item === 'certificate') {
+                $access[$key] = self::link($title, $icon, $url);
+            } else {
+                $partners[$key] = self::link($title, $icon, $url);
+            }
             unset($menu['management']['content'][$item]);
             $native['page'] = $url;
             $menu[$key . '_native'] = ['title' => $title, 'default' => $url, 'icon' => $icon, 'content' => [$item => $native]];
         }
-        if ($partners !== []) {
-            $out['ac_sec_partners'] = self::label('Parceiros');
-            $out += $partners;
-        }
 
-        // --- Solucoes Ativa: plugins com secao propria e os que entram em
-        // "Administracao" (Guardian, Remote, Updater, Wallpaper).
-        $solutions = [];
+        // --- Solucoes Ativa: cada uma na secao da sua funcao, com nome pela funcao.
         $others = [];
+        $solutions = [];
         foreach ($menu as $key => $sector) {
             if (!is_array($sector) || in_array($key, self::CORE, true) || !self::hasPages($sector)) {
                 continue;
@@ -156,41 +190,45 @@ final class Nav
             ];
             $menu[$key]['default'] = $url;
             if (self::isAtiva((string) $key, $entry['title'])) {
-                $solutions['ac_sol_' . $key] = $entry;
+                $solutions[(string) $key] = $entry;
             } else {
                 $others['ac_plg_' . $key] = $entry;
             }
         }
         foreach (self::embeddedSolutions($menu) as $key => $entry) {
-            $solutions['ac_sol_' . $key] = $entry;
+            $solutions[self::pluginOf((string) $key)] = $entry;
         }
-        if ($solutions !== []) {
-            uasort($solutions, static fn (array $a, array $b): int => strnatcasecmp($a['title'], $b['title']));
-            $out['ac_sec_solutions'] = self::label('Soluções Ativa');
-            foreach ($solutions as $key => $entry) {
-                $out[$key] = self::link($entry['title'], $entry['icon'], $entry['url']);
-            }
+        foreach ($solutions as $plugin => $entry) {
+            [$where, $title] = self::SOLUTION_PLACES[$plugin] ?? ['system', $entry['title']];
+            $link = self::link($title, $entry['icon'], $entry['url']);
+            $id = 'ac_sol_' . $plugin;
+            match ($where) {
+                'assets'   => $assets[$id] = $link,
+                'access'   => $access[$id] = $link,
+                'monitor'  => $monitor[$id] = $link,
+                'stations' => $stations[$id] = $link,
+                default    => $system[$id] = $link,
+            };
+        }
+        if ($assetsHub !== null) {
+            $assets['ac_assets'] = $assetsHub;
         }
 
-        // --- Gestao e sistema
-        $system = [];
+        // --- Administracao
         if (self::hasOwnPages($menu['admin'] ?? null)) {
             $menu['admin']['title'] = 'Usuários e equipes';
             $menu['admin']['default'] = self::hubUrl('admin');
-            $system['ac_admin'] = self::link('Usuários e equipes', 'ti ti-users', self::hubUrl('admin'));
+            $system = ['ac_admin' => self::link('Usuários e equipes', 'ti ti-users', self::hubUrl('admin'))] + $system;
+        }
+        if (\Session::haveRightsOr('group', [READ, UPDATE])) {
+            $system['ac_managers'] = self::link('Gestores', 'ti ti-user-star', Managers::url());
+        }
+        if (\State::canView()) {
+            $system['ac_registers'] = self::link('Cadastros', 'ti ti-clipboard-list', self::hubUrl('registers'));
         }
         if (self::hasOwnPages($menu['management'] ?? null)) {
             $menu['management']['default'] = self::hubUrl('management');
             $system['ac_management'] = self::link((string) ($menu['management']['title'] ?? 'Gerência'), 'ti ti-wallet', self::hubUrl('management'));
-        }
-        if (self::hasOwnPages($menu['tools'] ?? null, ['project'])) {
-            // Titulo do proprio GLPI ("Ferramentas"): cabe na barra; a tela
-            // do modulo explica que os relatorios ficam ali.
-            $menu['tools']['default'] = self::hubUrl('tools');
-            $system['ac_tools'] = self::link((string) ($menu['tools']['title'] ?? 'Ferramentas'), 'ti ti-chart-bar', self::hubUrl('tools'));
-            if (isset($menu['tools']['content']['knowbaseitem']['page'])) {
-                $system['ac_kb'] = self::link('Base de conhecimento', 'ti ti-book', (string) $menu['tools']['content']['knowbaseitem']['page']);
-            }
         }
         foreach ($others as $key => $entry) {
             $system[$key] = self::link($entry['title'], $entry['icon'], $entry['url']);
@@ -199,21 +237,25 @@ final class Nav
             $menu['plugins']['default'] = self::hubUrl('plugins');
             $system['ac_plugins'] = self::link((string) ($menu['plugins']['title'] ?? 'Plugins'), 'ti ti-puzzle', self::hubUrl('plugins'));
         }
-        if (\State::canView()) {
-            $system['ac_registers'] = self::link('Cadastros', 'ti ti-clipboard-list', self::hubUrl('registers'));
-        }
-        if (\Phone::canView() || \Line::canView()) {
-            // Telefonia: telefones, chips e linhas numa tela so
-            $system['ac_telephony'] = self::link('Telefonia', 'ti ti-device-mobile', Telephony::url());
-        }
         if (self::hasOwnPages($menu['config'] ?? null)) {
             $menu['config']['title'] = 'Configurações';
             $menu['config']['default'] = self::hubUrl('config');
             $system['ac_config'] = self::link('Configurações', 'ti ti-settings', self::hubUrl('config'));
         }
-        if ($system !== []) {
-            $out['ac_sec_system'] = self::label('Gestão e sistema');
-            $out += $system;
+
+        foreach ([
+            'attend'   => ['Atendimento', $attend],
+            'assets'   => ['Ativos', $assets],
+            'access'   => ['Acessos estratégicos', $access],
+            'partners' => ['Parceiros', $partners],
+            'monitor'  => ['Monitoramento', $monitor],
+            'stations' => ['Estações', $stations],
+            'system'   => ['Administração', $system],
+        ] as $sec => [$label, $items]) {
+            if ($items !== []) {
+                $out['ac_sec_' . $sec] = self::label($label);
+                $out += $items;
+            }
         }
 
         // Entradas novas primeiro; os menus originais vem depois (escondidos).

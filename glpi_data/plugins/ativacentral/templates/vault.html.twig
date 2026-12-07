@@ -1,0 +1,316 @@
+{# Cofre de acessos: a lista nunca traz a senha; ela vem do vault.secret.php (registrado no historico). #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew ac-vault">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Ativa Central · Acessos estratégicos</div>
+            <h1 class="ac-title">Cofre de acessos</h1>
+            <div class="ac-subtitle">Logins e senhas de sistemas, portais e equipamentos. As senhas e observações ficam criptografadas, e cada vez que alguém vê ou copia uma senha fica registrado.</div>
+        </div>
+        <div class="ac-actions">
+            {% if can_manage %}<button type="button" class="ac-btn" data-open="ac-vault-people"><i class="ti ti-users"></i> Quem acessa</button>{% endif %}
+            <button type="button" class="ac-btn is-primary" id="ac-vault-new"><i class="ti ti-plus"></i> Novo acesso</button>
+        </div>
+    </div>
+
+    <div class="ac-vault-bar">
+        <label class="ac-vault-q"><i class="ti ti-search"></i><input type="search" id="ac-vault-q" placeholder="Buscar nome, endereço ou usuário" autocomplete="off"></label>
+        <div class="ac-vault-cats" id="ac-vault-cats">
+            <button type="button" class="ac-vault-cat is-active" data-cat="">Todos <span>{{ items|length }}</span></button>
+            {% for cat, n in categories %}
+                <button type="button" class="ac-vault-cat" data-cat="{{ cat }}">{{ cat }} <span>{{ n }}</span></button>
+            {% endfor %}
+        </div>
+    </div>
+
+    <section class="ac-panel ac-vault-list">
+        {% if items is empty %}
+            <div class="ac-ptasks-empty"><i class="ti ti-key"></i><b>Nenhum acesso cadastrado</b><span>Clique em Novo acesso para guardar o primeiro login.</span></div>
+        {% else %}
+            <table class="ac-vault-table">
+                <thead><tr><th>Acesso</th><th>Categoria</th><th>Usuário</th><th>Senha</th><th>Atualizado</th><th class="act"></th></tr></thead>
+                <tbody>
+                    {% for it in items %}
+                        <tr data-q="{{ it.q }}" data-cat="{{ it.category }}" data-id="{{ it.id }}"
+                            data-item="{{ {id: it.id, name: it.name, category: it.category, url: it.url_text, username: it.username, has_password: it.has_password, has_notes: it.has_notes}|json_encode|e('html_attr') }}">
+                            <td>
+                                <div class="ac-vault-name">
+                                    <span class="ac-vault-ic"><i class="ti ti-key"></i></span>
+                                    <div>
+                                        <b>{{ it.name }}</b>
+                                        {% if it.url %}<a href="{{ it.url }}" target="_blank" rel="noopener noreferrer">{{ it.host ?: it.url }} <i class="ti ti-external-link"></i></a>{% elseif it.url_text %}<small>{{ it.url_text }}</small>{% endif %}
+                                    </div>
+                                </div>
+                            </td>
+                            <td>{% if it.category %}<span class="ac-vault-tag">{{ it.category }}</span>{% else %}<span class="ac-vault-dim">—</span>{% endif %}</td>
+                            <td>
+                                {% if it.username %}
+                                    <span class="ac-vault-user"><span>{{ it.username }}</span><button type="button" class="ac-vault-mini" data-copy-text="{{ it.username }}" title="Copiar usuário"><i class="ti ti-copy"></i></button></span>
+                                {% else %}<span class="ac-vault-dim">—</span>{% endif %}
+                            </td>
+                            <td>
+                                {% if it.has_password %}
+                                    <span class="ac-vault-pwd">
+                                        <code class="ac-vault-secret">••••••••</code>
+                                        <button type="button" class="ac-vault-mini" data-reveal="{{ it.id }}" title="Mostrar a senha"><i class="ti ti-eye"></i></button>
+                                        <button type="button" class="ac-vault-mini" data-copy="{{ it.id }}" title="Copiar a senha"><i class="ti ti-copy"></i></button>
+                                    </span>
+                                    {% if it.pwd_age is not null and it.pwd_age > 180 %}<small class="ac-vault-old" title="Senha sem troca há {{ it.pwd_age }} dias"><i class="ti ti-clock-exclamation"></i> {{ it.pwd_age }} dias</small>{% endif %}
+                                {% else %}<span class="ac-vault-dim">sem senha</span>{% endif %}
+                            </td>
+                            <td><span class="ac-vault-upd">{{ it.updated }}</span>{% if it.updated_by %}<small>{{ it.updated_by }}</small>{% endif %}</td>
+                            <td class="act">
+                                {% if it.has_notes %}<button type="button" class="ac-vault-mini" data-notes="{{ it.id }}" title="Ver observações"><i class="ti ti-notes"></i></button>{% endif %}
+                                <button type="button" class="ac-vault-mini" data-history="{{ it.id }}" title="Histórico"><i class="ti ti-history"></i></button>
+                                <button type="button" class="ac-vault-mini" data-edit="{{ it.id }}" title="Editar"><i class="ti ti-pencil"></i></button>
+                                {% if can_manage %}
+                                    <form method="post" action="{{ action }}" onsubmit="return confirm('Excluir o acesso &quot;{{ it.name|e('js') }}&quot;? A senha é apagada de vez.');">
+                                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                        <input type="hidden" name="vault_action" value="delete">
+                                        <input type="hidden" name="id" value="{{ it.id }}">
+                                        <button class="ac-vault-mini is-del" title="Excluir"><i class="ti ti-trash"></i></button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <div class="ac-ptasks-empty" id="ac-vault-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outra busca ou categoria.</span></div>
+        {% endif %}
+    </section>
+
+    {% if can_manage and history is not empty %}
+        <details class="ac-panel ac-vault-audit">
+            <summary><i class="ti ti-shield-lock"></i> Registro de acessos <small>últimos {{ history|length }}</small></summary>
+            <table class="ac-vault-table is-log">
+                <thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Acesso</th><th>IP</th></tr></thead>
+                <tbody>
+                    {% for h in history %}
+                        <tr><td>{{ h.date }}</td><td>{{ h.who }}</td><td><span class="ac-vault-act is-{{ h.kind }}">{{ h.action }}</span></td><td>{{ h.name }}</td><td class="ac-vault-dim">{{ h.ip }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </details>
+    {% endif %}
+
+    {# Novo / editar #}
+    <dialog class="ac-imp-dialog ac-vault-dlg" id="ac-vault-edit">
+        <form method="post" action="{{ action }}" autocomplete="off">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="vault_action" value="save">
+            <input type="hidden" name="id" value="0">
+            <input type="hidden" name="notes_loaded" value="0">
+            <h3 data-title-new="Novo acesso" data-title-edit="Editar acesso">Novo acesso</h3>
+            <div class="ac-vault-grid">
+                <label class="is-span2"><span>Nome *</span><input type="text" name="name" required maxlength="255" placeholder="Ex.: Portal do banco, Firewall, Protheus admin"></label>
+                <label><span>Categoria</span><input type="text" name="category" list="ac-vault-catlist" maxlength="100" placeholder="Ex.: Bancos, Rede, Sistemas"></label>
+                <label><span>Endereço</span><input type="text" name="url" maxlength="500" placeholder="https://…"></label>
+                <label><span>Usuário</span><input type="text" name="username" maxlength="255" autocomplete="off"></label>
+                <label><span>Senha</span>
+                    <span class="ac-vault-pwdfield">
+                        <input type="password" name="password" autocomplete="new-password">
+                        <button type="button" class="ac-vault-mini" data-toggle-pwd title="Mostrar"><i class="ti ti-eye"></i></button>
+                        <button type="button" class="ac-vault-mini" data-gen-pwd title="Gerar senha forte"><i class="ti ti-wand"></i></button>
+                    </span>
+                    <small class="ac-vault-keep" hidden>Deixe vazio para manter a senha atual.</small>
+                </label>
+                <label class="is-span2"><span>Observações <small>(criptografadas)</small></span><textarea name="notes" rows="3" placeholder="Ex.: token no celular do Fulano, IP liberado, quem pode usar…"></textarea>
+                    <small class="ac-vault-keep" hidden>Por segurança as observações não vêm preenchidas; use Carregar para editar.</small>
+                    <button type="button" class="ac-vault-link" data-load-notes hidden><i class="ti ti-download"></i> Carregar observações atuais</button>
+                </label>
+            </div>
+            <datalist id="ac-vault-catlist">{% for cat, n in categories %}<option value="{{ cat }}">{% endfor %}</datalist>
+            <div class="ac-imp-dialog-actions">
+                <button type="button" class="ac-btn" data-close>Voltar</button>
+                <button class="ac-btn is-primary"><i class="ti ti-device-floppy"></i> Salvar</button>
+            </div>
+        </form>
+    </dialog>
+
+    {# Historico / observacoes #}
+    <dialog class="ac-imp-dialog ac-vault-dlg" id="ac-vault-info">
+        <h3 id="ac-vault-info-title"></h3>
+        <div id="ac-vault-info-body"></div>
+        <div class="ac-imp-dialog-actions"><button type="button" class="ac-btn" data-close>Fechar</button></div>
+    </dialog>
+
+    {% if can_manage %}
+        <dialog class="ac-imp-dialog ac-vault-dlg" id="ac-vault-people">
+            <h3><i class="ti ti-users"></i> Quem acessa o cofre</h3>
+            <p class="ac-vault-help">O perfil Super-Admin (quem altera a configuração do GLPI) sempre acessa. Libere aqui as outras pessoas; elas veem, copiam, cadastram e editam, mas não excluem.</p>
+            <ul class="ac-vault-people">
+                {% for u in allowed %}
+                    <li><i class="ti ti-user"></i> {{ u.name }}
+                        <form method="post" action="{{ action }}">
+                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                            <input type="hidden" name="vault_action" value="revoke">
+                            <input type="hidden" name="users_id" value="{{ u.id }}">
+                            <button class="ac-vault-mini is-del" title="Tirar do cofre"><i class="ti ti-x"></i></button>
+                        </form>
+                    </li>
+                {% else %}
+                    <li class="ac-vault-dim">Só o Super-Admin, por enquanto.</li>
+                {% endfor %}
+            </ul>
+            <form method="post" action="{{ action }}" class="ac-vault-grant">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="vault_action" value="grant">
+                <div class="ac-vault-grant-dd">{{ user_dropdown|default('')|raw }}</div>
+                <button class="ac-btn is-primary"><i class="ti ti-user-plus"></i> Liberar</button>
+            </form>
+            <div class="ac-imp-dialog-actions"><button type="button" class="ac-btn" data-close>Fechar</button></div>
+        </dialog>
+    {% endif %}
+</div>
+<script>
+(function () {
+    var root = document.querySelector('.ac-vault');
+    if (!root) { return; }
+    var secretUrl = {{ secret_url|json_encode|raw }};
+    var esc = function (s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
+    var fetchSecret = function (id, what) {
+        return fetch(secretUrl + '?id=' + encodeURIComponent(id) + '&what=' + what, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (r) { return r.json(); });
+    };
+    var toast = function (btn, ok) {
+        var i = btn.querySelector('i');
+        if (!i) { return; }
+        var old = i.className;
+        i.className = 'ti ' + (ok ? 'ti-check' : 'ti-x');
+        btn.classList.add(ok ? 'is-ok' : 'is-err');
+        setTimeout(function () { i.className = old; btn.classList.remove('is-ok', 'is-err'); }, 1400);
+    };
+    var copy = function (text, btn) {
+        var done = function () { toast(btn, true); };
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(done, function () { toast(btn, false); });
+            return;
+        }
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) { toast(btn, false); }
+        ta.remove();
+    };
+    var hideTimers = {};
+
+    // Busca e categoria
+    var q = document.getElementById('ac-vault-q');
+    var cat = '';
+    var rows = Array.prototype.slice.call(root.querySelectorAll('.ac-vault-table:not(.is-log) tbody tr'));
+    var filter = function () {
+        var term = (q.value || '').trim().toLowerCase();
+        var shown = 0;
+        rows.forEach(function (tr) {
+            var ok = (!term || tr.dataset.q.indexOf(term) !== -1) && (!cat || tr.dataset.cat === cat);
+            tr.hidden = !ok;
+            if (ok) { shown++; }
+        });
+        var none = document.getElementById('ac-vault-none');
+        if (none) { none.hidden = shown > 0 || !rows.length; }
+    };
+    q.addEventListener('input', filter);
+    root.querySelector('#ac-vault-cats').addEventListener('click', function (e) {
+        var b = e.target.closest('.ac-vault-cat');
+        if (!b) { return; }
+        cat = b.dataset.cat;
+        root.querySelectorAll('.ac-vault-cat').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+        filter();
+    });
+
+    // Dialogos
+    var open = function (id) { var d = document.getElementById(id); if (d) { d.showModal(); } return d; };
+    root.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { open(b.dataset.open); }); });
+    root.querySelectorAll('dialog').forEach(function (d) {
+        d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-close]')) { d.close(); } });
+    });
+
+    var edit = document.getElementById('ac-vault-edit');
+    var form = edit.querySelector('form');
+    var fill = function (item) {
+        form.reset();
+        form.elements.id.value = item ? item.id : 0;
+        ['name', 'category', 'url', 'username'].forEach(function (k) { form.elements[k].value = item ? (item[k] || '') : ''; });
+        form.elements.password.type = 'password';
+        form.elements.notes_loaded.value = item && item.has_notes ? '0' : '1';
+        var h = edit.querySelector('h3');
+        h.textContent = item ? h.dataset.titleEdit + ' · ' + item.name : h.dataset.titleNew;
+        edit.querySelectorAll('.ac-vault-keep').forEach(function (s) { s.hidden = !item; });
+        edit.querySelector('.ac-vault-keep').hidden = !(item && item.has_password);
+        var loadBtn = edit.querySelector('[data-load-notes]');
+        loadBtn.hidden = !(item && item.has_notes);
+        loadBtn.dataset.id = item ? item.id : '';
+        edit.querySelectorAll('.ac-vault-keep')[1].hidden = !(item && item.has_notes);
+        edit.showModal();
+        form.elements.name.focus();
+    };
+    document.getElementById('ac-vault-new').addEventListener('click', function () { fill(null); });
+    edit.querySelector('[data-toggle-pwd]').addEventListener('click', function () {
+        var f = form.elements.password; f.type = f.type === 'password' ? 'text' : 'password';
+    });
+    edit.querySelector('[data-gen-pwd]').addEventListener('click', function () {
+        var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*?-_';
+        var arr = new Uint32Array(18); window.crypto.getRandomValues(arr);
+        var out = ''; arr.forEach(function (n) { out += chars[n % chars.length]; });
+        form.elements.password.value = out; form.elements.password.type = 'text';
+    });
+    edit.querySelector('[data-load-notes]').addEventListener('click', function () {
+        var b = this;
+        fetchSecret(b.dataset.id, 'notes').then(function (d) { form.elements.notes.value = d.notes || ''; form.elements.notes_loaded.value = '1'; b.hidden = true; edit.querySelectorAll('.ac-vault-keep')[1].hidden = true; });
+    });
+
+    var info = document.getElementById('ac-vault-info');
+    var showInfo = function (title, html) {
+        document.getElementById('ac-vault-info-title').textContent = title;
+        document.getElementById('ac-vault-info-body').innerHTML = html;
+        info.showModal();
+    };
+
+    root.addEventListener('click', function (e) {
+        var b = e.target.closest('button');
+        if (!b || !root.contains(b)) { return; }
+        var tr = b.closest('tr');
+        var item = tr && tr.dataset.item ? JSON.parse(tr.dataset.item) : null;
+        if (b.dataset.edit) { fill(item); return; }
+        if (b.dataset.copyText !== undefined) { copy(b.dataset.copyText, b); return; }
+        if (b.dataset.reveal) {
+            var code = tr.querySelector('.ac-vault-secret');
+            if (code.classList.contains('is-shown')) {
+                code.textContent = '••••••••'; code.classList.remove('is-shown');
+                b.querySelector('i').className = 'ti ti-eye';
+                return;
+            }
+            fetchSecret(b.dataset.reveal, 'view').then(function (d) {
+                code.textContent = d.password || ''; code.classList.add('is-shown');
+                b.querySelector('i').className = 'ti ti-eye-off';
+                clearTimeout(hideTimers[b.dataset.reveal]);
+                // Esconde de novo sozinho depois de 30 s
+                hideTimers[b.dataset.reveal] = setTimeout(function () {
+                    code.textContent = '••••••••'; code.classList.remove('is-shown');
+                    b.querySelector('i').className = 'ti ti-eye';
+                }, 30000);
+            }, function () { toast(b, false); });
+            return;
+        }
+        if (b.dataset.copy) {
+            fetchSecret(b.dataset.copy, 'copy').then(function (d) { copy(d.password || '', b); }, function () { toast(b, false); });
+            return;
+        }
+        if (b.dataset.notes) {
+            fetchSecret(b.dataset.notes, 'notes').then(function (d) {
+                showInfo('Observações · ' + item.name, '<div class="ac-vault-notes">' + esc(d.notes).replace(/\n/g, '<br>') + '</div>');
+            });
+            return;
+        }
+        if (b.dataset.history) {
+            fetchSecret(b.dataset.history, 'history').then(function (d) {
+                var list = (d.history || []).map(function (h) {
+                    return '<li><span class="ac-vault-act is-' + esc(h.kind) + '">' + esc(h.action) + '</span> <b>' + esc(h.who) + '</b><small>' + esc(h.date) + (h.ip ? ' · ' + esc(h.ip) : '') + '</small></li>';
+                }).join('');
+                showInfo('Histórico · ' + item.name, list ? '<ul class="ac-vault-hist">' + list + '</ul>' : '<p class="ac-vault-dim">Sem registros.</p>');
+            });
+        }
+    });
+})();
+</script>
