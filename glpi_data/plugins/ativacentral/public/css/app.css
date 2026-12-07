@@ -5279,3 +5279,23 @@ body.ac-tel-locked { overflow: hidden; }
     .ac-ppl-who { padding-top: 0; }
     .ac-ppl-two { grid-template-columns: 1fr; }
 }
+
+/* Fases do chamado (TicketPhases), mesma barra das melhorias */
+.ac-tv-phases { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); gap: 8px; margin: 12px 0 4px; padding: 14px 18px; border-radius: 14px; background: var(--ac-surface, #fff); border: 1px solid var(--ac-line); }
+.ac-tv-phase > i { display: block; height: 5px; border-radius: 999px; background: #E5E7EB; margin-bottom: 8px; }
+.ac-tv-phase b { display: block; font-size: 12.5px; font-weight: 600; color: #6B7280; }
+.ac-tv-phase small { display: block; font-size: 11.5px; color: #9CA3AF; margin-top: 3px; line-height: 1.35; }
+.ac-tv-phase.is-done > i { background: #2E7D4F; }
+.ac-tv-phase.is-done b { color: #374151; }
+.ac-tv-phase.is-cur > i { background: #1f3b73; }
+.ac-tv-phase.is-cur b { color: #111827; font-weight: 800; }
+.ac-tv-phase.is-cur small { color: #1f3b73; font-weight: 600; }
+.ac-tv-phase.is-cur.is-cyan > i { background: #0891b2; } .ac-tv-phase.is-cur.is-cyan small { color: #0e7490; }
+.ac-tv-phase.is-cur.is-orange > i { background: #ea580c; } .ac-tv-phase.is-cur.is-orange small { color: #c2410c; }
+.ac-tv-phase.is-cur.is-pink > i { background: #db2777; } .ac-tv-phase.is-cur.is-pink small { color: #be185d; }
+.ac-tv-phase.is-cur.is-purple > i { background: #7c3aed; } .ac-tv-phase.is-cur.is-purple small { color: #6d28d9; }
+.ac-tv-phase.is-cur.is-gray > i { background: #9CA3AF; } .ac-tv-phase.is-cur.is-gray small { color: #4B5563; }
+.ac-tv-phase.is-no > i { background: #DC2626; }
+.ac-tv-phase.is-no b, .ac-tv-phase.is-no small { color: #B91C1C; font-weight: 700; }
+.ac-tv-phase-why { grid-column: 1 / -1; padding: 9px 12px; border-radius: 10px; background: #FEF2F2; border: 1px solid #FECACA; color: #7F1D1D; font-size: 13px; }
+@media (max-width: 760px) { .ac-tv-phases { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 12px; } }

@@ -48,6 +48,17 @@
         </div>
     </div>
 
+    {% if phases %}
+        <div class="ac-tv-phases" style="--n: {{ phases|length }}">
+            {% for p in phases %}
+                <div class="ac-tv-phase is-{{ p.state }}{{ p.tone ? ' is-' ~ p.tone : '' }}"><i></i><b>{{ p.label }}</b><small>{{ p.sub }}</small></div>
+            {% endfor %}
+            {% for p in phases|filter(p => p.state == 'no' and p.reason|default('') != '') %}
+                <div class="ac-tv-phase-why"><b>Motivo da recusa:</b> {{ p.reason }}</div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
     <nav class="ac-tv-tabs">
         {% for t in tabs %}
             <a href="{{ t.url }}" class="{{ t.active ? 'is-active' : '' }}"><i class="ti {{ t.icon }}"></i> {{ t.label }}</a>

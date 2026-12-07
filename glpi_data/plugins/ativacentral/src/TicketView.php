@@ -230,6 +230,7 @@ final class TicketView
             'validators'    => $techs + self::managers(),
             'validations'   => $validations,
             'improvement'   => $improvement,
+            'phases'        => TicketPhases::build($id),
             'can_validate'  => TicketValidation::canCreate(),
             'category_tree' => TicketForm::tree(),
         ];

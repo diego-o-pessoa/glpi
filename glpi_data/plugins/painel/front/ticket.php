@@ -315,15 +315,18 @@ unset($item);
 // Melhoria: etapas numa barra no topo (o andamento sai da conversa)
 $imp_stages = class_exists(\GlpiPlugin\Ativacentral\Improvements::class) ? \GlpiPlugin\Ativacentral\Improvements::stages((int) $ticket_id) : null;
 $imp_number = $imp_stages !== null ? \GlpiPlugin\Ativacentral\Improvements::number((int) $ticket_id) : 0;
+// Fases do chamado (Aberto > Atendente > Em analise > status > Concluido), so para chamado
+$tk_phases = $imp_stages === null && class_exists(\GlpiPlugin\Ativacentral\TicketPhases::class) ? \GlpiPlugin\Ativacentral\TicketPhases::build((int) $ticket_id, true) : null;
 
 // Atualizacoes (status, aprovacao, atendente) em linha do tempo compacta, com frases para o usuario
 if (class_exists(\GlpiPlugin\Ativacentral\TimelineUpdates::class)) {
     foreach ($timeline as $k => &$item) {
         if ($item['type'] === 'Event') {
             $item['update'] = \GlpiPlugin\Ativacentral\TimelineUpdates::fromEvent((string) $item['content'], (string) $item['author'], (string) $item['date'], true);
-            if ($imp_stages !== null) {
-                // Status e aprovacao ja aparecem na barra de etapas
-                $item['update'] = array_values(array_filter($item['update'], static fn ($u) => !in_array($u['kind'], ['status', 'ok', 'no', 'ask'], true)));
+            if ($imp_stages !== null || $tk_phases !== null) {
+                // Status, aprovacao e atendente ja aparecem na barra de etapas
+                $hide = $imp_stages !== null ? ['status', 'ok', 'no', 'ask'] : ['status', 'tech'];
+                $item['update'] = array_values(array_filter($item['update'], static fn ($u) => !in_array($u['kind'], $hide, true)));
                 if ($item['update'] === []) {
                     unset($timeline[$k]);
                 }
@@ -541,6 +544,12 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .imp-step.is-no small { color: #B91C1C; font-weight: 600; }
         .imp-steps.is-short { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         .imp-why { grid-column: 1 / -1; margin-top: 4px; padding: 10px 12px; border-radius: 10px; background: #FEF2F2; border: 1px solid #FECACA; color: #7F1D1D; font-size: 13px; line-height: 1.45; }
+        .imp-steps.is-phases { grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); }
+        .imp-step.is-cur.tone-cyan > i { background: #0891b2; } .imp-step.is-cur.tone-cyan small { color: #0e7490; }
+        .imp-step.is-cur.tone-orange > i { background: #ea580c; } .imp-step.is-cur.tone-orange small { color: #c2410c; }
+        .imp-step.is-cur.tone-pink > i { background: #db2777; } .imp-step.is-cur.tone-pink small { color: #be185d; }
+        .imp-step.is-cur.tone-purple > i { background: #7c3aed; } .imp-step.is-cur.tone-purple small { color: #6d28d9; }
+        .imp-step.is-cur.tone-gray > i { background: #9CA3AF; } .imp-step.is-cur.tone-gray small { color: #4B5563; }
         @media (max-width: 760px) { .imp-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; } }
         .pp-flash { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 11px 16px; border-radius: 10px; font-size: 14px; font-weight: 600; }
         .pp-flash.is-ok { background: #d1fae5; color: #047857; }
@@ -651,6 +660,21 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
                 <?php endif; ?>
             </div>
         </div>
+
+        <?php if ($tk_phases): ?>
+            <div class="imp-steps is-phases" style="--n: <?= count($tk_phases) ?>">
+                <?php foreach ($tk_phases as $step): ?>
+                    <div class="imp-step is-<?= htmlspecialchars($step['state']) ?><?= $step['tone'] !== '' ? ' tone-' . htmlspecialchars($step['tone']) : '' ?>">
+                        <i></i>
+                        <b><?= htmlspecialchars($step['label']) ?></b>
+                        <small><?= htmlspecialchars($step['sub']) ?></small>
+                    </div>
+                <?php endforeach; ?>
+                <?php $tk_why = \GlpiPlugin\Ativacentral\TicketPhases::refusal($tk_phases); if ($tk_why !== ''): ?>
+                    <div class="imp-why"><b>Motivo da recusa:</b> <?= htmlspecialchars($tk_why) ?></div>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
 
         <?php if ($imp_stages !== null): ?>
             <div class="imp-steps<?= count($imp_stages) < 6 ? ' is-short' : '' ?>">
