@@ -147,6 +147,10 @@ final class Statuses
             try {
                 // So cria se faltar: o CREATE a cada pagina enchia o log de avisos
                 if ($DB->tableExists(self::CLOSED_TABLE)) {
+                    // Motivo do cancelamento (melhoria cancelada): coluna criada na hora
+                    if (!$DB->fieldExists(self::CLOSED_TABLE, 'reason')) {
+                        $DB->doQuery("ALTER TABLE `" . self::CLOSED_TABLE . "` ADD `reason` text NULL");
+                    }
                     return $ok = true;
                 }
                 $DB->doQuery("CREATE TABLE IF NOT EXISTS `" . self::CLOSED_TABLE . "` (
@@ -154,6 +158,7 @@ final class Statuses
                     `kind` varchar(16) NOT NULL DEFAULT 'cancelled',
                     `users_id` int unsigned NOT NULL DEFAULT 0,
                     `date` timestamp NULL DEFAULT NULL,
+                    `reason` text NULL,
                     PRIMARY KEY (`tickets_id`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
                 $ok = true;
@@ -165,12 +170,31 @@ final class Statuses
     }
 
     /** O usuario encerrou: fica "Cancelado". */
-    public static function markCancelled(int $ticketId): void
+    public static function markCancelled(int $ticketId, string $reason = ''): void
     {
         global $DB;
         if ($ticketId > 0 && self::ensureClosedTable()) {
-            $DB->updateOrInsert(self::CLOSED_TABLE, ['kind' => 'cancelled', 'users_id' => (int) Session::getLoginUserID(), 'date' => date('Y-m-d H:i:s')], ['tickets_id' => $ticketId]);
+            $DB->updateOrInsert(self::CLOSED_TABLE, ['kind' => 'cancelled', 'users_id' => (int) Session::getLoginUserID(), 'date' => date('Y-m-d H:i:s'), 'reason' => $reason !== '' ? mb_substr($reason, 0, 2000) : null], ['tickets_id' => $ticketId]);
         }
+    }
+
+    /**
+     * Quem cancelou, quando e o motivo.
+     *
+     * @param list<int> $ids
+     * @return array<int, array{users_id: int, date: string, reason: string}>
+     */
+    public static function cancelInfo(array $ids): array
+    {
+        global $DB;
+        $out = [];
+        if ($ids === [] || !self::ensureClosedTable()) {
+            return $out;
+        }
+        foreach ($DB->request(['FROM' => self::CLOSED_TABLE, 'WHERE' => ['tickets_id' => $ids, 'kind' => 'cancelled']]) as $r) {
+            $out[(int) $r['tickets_id']] = ['users_id' => (int) $r['users_id'], 'date' => (string) ($r['date'] ?? ''), 'reason' => (string) ($r['reason'] ?? '')];
+        }
+        return $out;
     }
 
     /** O atendente encerrou ou o chamado foi reaberto: tira o "Cancelado". */

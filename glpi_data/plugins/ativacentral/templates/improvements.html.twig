@@ -19,7 +19,7 @@
     {% endif %}
 
 
-    {% if can_delete and (pending is not empty or items is not empty or refused is not empty) %}
+    {% if can_delete and (pending is not empty or items is not empty or refused is not empty or cancelled is not empty) %}
         <form method="post" action="{{ delete_url }}" class="ac-bulk is-float" id="ac-bulk" hidden>
             <input type="hidden" name="_glpi_csrf_token" value="{{ del_csrf }}">
             <input type="hidden" name="back" value="{{ action }}">
@@ -132,6 +132,35 @@
                                 <td>{{ it.approver ?: '—' }}</td>
                                 <td class="subject">{{ it.comment ?: '—' }}</td>
                                 <td>{{ it.created }}</td>
+                                <td class="act"><a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver a melhoria"><i class="ti ti-eye"></i> Ver</a></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    {% endif %}
+
+    {# --- Canceladas --- #}
+    {% if cancelled is not empty %}
+        <details class="ac-imp-box is-refused is-cancelled">
+            <summary class="ac-imp-boxhead">
+                <span class="ac-imp-boxic"><i class="ti ti-ban"></i></span>
+                <div><b>Canceladas</b><small>Melhorias canceladas antes de concluir (por quem pediu, pelo gestor ou pelo T.I.), com o motivo.</small></div>
+                <span class="ac-imp-count">{{ cancelled|length }}</span>
+            </summary>
+            <div class="ac-imp-scroll">
+                <table class="ac-imp-table">
+                    <thead><tr>{% if can_delete %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}<th># Melhoria</th><th>Assunto</th><th>Solicitante</th><th>Cancelada por</th><th>Motivo</th><th>Cancelada em</th><th class="act"></th></tr></thead>
+                    <tbody>
+                        {% for it in cancelled %}
+                            <tr>
+                                {% if can_delete %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"></label></td>{% endif %}<td><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
+                                <td class="subject">{{ it.subject }}</td>
+                                <td>{{ it.requester ?: '—' }}</td>
+                                <td>{{ it.cancelled_by ?: '—' }}</td>
+                                <td class="subject">{{ it.cancel_reason ?: '—' }}</td>
+                                <td>{{ it.cancelled_at ?: '—' }}</td>
                                 <td class="act"><a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver a melhoria"><i class="ti ti-eye"></i> Ver</a></td>
                             </tr>
                         {% endfor %}

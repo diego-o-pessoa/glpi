@@ -209,6 +209,24 @@
                             {% endif %}
                         </div>
                     {% endif %}
+                    {% if imp.cancelled %}
+                        <div class="ac-tv-impcancel"><i class="ti ti-ban"></i> <div><b>Cancelada</b>{{ imp.cancelled.by ? ' por ' ~ imp.cancelled.by : '' }}{{ imp.cancelled.date ? ' em ' ~ imp.cancelled.date : '' }}{% if imp.cancelled.reason %}<span>{{ imp.cancelled.reason }}</span>{% endif %}</div></div>
+                    {% elseif imp.can_cancel %}
+                        <button type="button" class="ac-btn is-small ac-tv-impcancel-btn" onclick="document.getElementById('ac-tv-impcancel-dlg').showModal()"><i class="ti ti-ban"></i> Cancelar melhoria</button>
+                        <dialog class="ac-imp-dialog" id="ac-tv-impcancel-dlg">
+                            <form method="post" action="{{ action }}">
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                <input type="hidden" name="ticket_action" value="improvement_cancel">
+                                <h3>Cancelar a melhoria #{{ imp.number }}</h3>
+                                <p class="ac-tv-hint">Ela fica como Cancelada, sai das aprovações pendentes e o chamado é fechado. O motivo aparece para quem pediu.</p>
+                                <textarea name="cancel_reason" rows="3" required minlength="3" class="ac-tv-impcancel-txt" placeholder="Motivo do cancelamento"></textarea>
+                                <div class="ac-imp-dialog-actions">
+                                    <button type="button" class="ac-btn is-small" onclick="this.closest('dialog').close()">Voltar</button>
+                                    <button type="submit" class="ac-btn is-small is-danger"><i class="ti ti-ban"></i> Cancelar melhoria</button>
+                                </div>
+                            </form>
+                        </dialog>
+                    {% endif %}
                     {{ status_block }}
                 </section>
             {% endif %}

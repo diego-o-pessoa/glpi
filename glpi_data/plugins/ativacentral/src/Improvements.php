@@ -473,6 +473,60 @@ final class Improvements
         }
     }
 
+    /**
+     * Pode cancelar: melhoria ainda nao concluida (nem recusada/cancelada) e a pessoa e
+     * quem pediu, quem aprova ou o T.I. (direito de alterar chamados no Super-Admin).
+     */
+    public static function canCancel(int $ticketId, int $userId): bool
+    {
+        if ($userId <= 0 || !self::isImprovement($ticketId) || self::row($ticketId)['status'] === 'refused' || Statuses::isCancelled($ticketId)) {
+            return false;
+        }
+        $ticket = new Ticket();
+        if (!$ticket->getFromDB($ticketId) || (int) $ticket->fields['status'] >= Ticket::SOLVED || (int) $ticket->fields['is_deleted'] === 1) {
+            return false;
+        }
+        if (in_array($userId, self::actorIds($ticketId, 1), true) || self::canDecide($ticketId, $userId)) {
+            return true;
+        }
+        return Session::getCurrentInterface() === 'central' && (bool) Session::haveRight('ticket', UPDATE);
+    }
+
+    /**
+     * Cancela a melhoria: fica "Cancelada" (com quem, quando e o motivo), sai das
+     * aprovacoes pendentes e o chamado e fechado.
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function cancel(int $ticketId, int $userId, string $reason): void
+    {
+        if (!self::canCancel($ticketId, $userId)) {
+            throw new \InvalidArgumentException('Esta melhoria não pode ser cancelada.');
+        }
+        $reason = trim(strip_tags($reason));
+        if (mb_strlen($reason) < 3) {
+            throw new \InvalidArgumentException('Informe o motivo do cancelamento.');
+        }
+        $who = TaskApproval::userName($userId);
+        self::dropOtherValidations($ticketId);
+        Statuses::markCancelled($ticketId, $reason);
+        Statuses::logEvent($ticketId, 'Melhoria cancelada por ' . $who);
+        try {
+            (new \ITILFollowup())->add([
+                'itemtype' => 'Ticket', 'items_id' => $ticketId, 'is_private' => 0,
+                'content'  => '<p><b>Melhoria cancelada</b> por ' . htmlspecialchars($who, ENT_QUOTES, 'UTF-8') . '.</p><p>' . nl2br(htmlspecialchars($reason, ENT_QUOTES, 'UTF-8')) . '</p>',
+                '_disablenotif' => true,
+            ]);
+            $ticket = new Ticket();
+            if ($ticket->getFromDB($ticketId) && (int) $ticket->fields['status'] < Ticket::CLOSED) {
+                \PendingReason_Item::deleteForItem($ticket);
+                $ticket->update(['id' => $ticketId, 'status' => Ticket::CLOSED, '_disablenotif' => true]);
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Falha ao encerrar a melhoria cancelada #' . $ticketId . ': ' . $e->getMessage() . "\n");
+        }
+    }
+
     /** Observacao interna (so o T.I. ve) ao mudar o tipo. */
     public static function privateNote(int $ticketId, string $note): void
     {
@@ -833,6 +887,22 @@ final class Improvements
             'tech_options' => $row['status'] === 'approved' ? self::techOptions($ticketId) : [],
             'approve_url' => self::approveUrl($ticketId),
             'list_url'    => self::url(),
+            'can_cancel'  => self::canCancel($ticketId, $me),
+            'cancelled'   => self::cancelledInfo($ticketId),
+        ];
+    }
+
+    /** @return array{by: string, date: string, reason: string}|null quem cancelou, quando e o motivo */
+    public static function cancelledInfo(int $ticketId): ?array
+    {
+        $info = Statuses::cancelInfo([$ticketId])[$ticketId] ?? null;
+        if ($info === null) {
+            return null;
+        }
+        return [
+            'by'     => $info['users_id'] > 0 ? TaskApproval::userName($info['users_id']) : '',
+            'date'   => $info['date'] !== '' ? date('d/m/Y H:i', strtotime($info['date'])) : '',
+            'reason' => $info['reason'],
         ];
     }
 
@@ -840,7 +910,7 @@ final class Improvements
     public static function listData(string $tab): array
     {
         global $DB;
-        $tabs = ['approved' => 'Aprovadas', 'pending' => 'Aguardando aprovação', 'refused' => 'Reprovadas'];
+        $tabs = ['approved' => 'Aprovadas', 'pending' => 'Aguardando aprovação', 'refused' => 'Reprovadas', 'cancelled' => 'Canceladas'];
         $tab = isset($tabs[$tab]) ? $tab : 'approved';
         ImprovementImport::fixImportedStarts();
         TicketCategories::stripModuleNumbers();
@@ -875,6 +945,15 @@ final class Improvements
             if ((int) ($r['number'] ?? 0) <= 0) {
                 $rows[$tid]['number'] = self::nextNumber();
                 $DB->update(self::TABLE, ['number' => $rows[$tid]['number']], ['tickets_id' => $tid]);
+            }
+        }
+        // Canceladas saem de Aprovadas/Aguardando e vao para a caixa propria
+        $cancelInfo = Statuses::cancelInfo(array_keys($rows));
+        foreach ($cancelInfo as $tid => $_) {
+            if (isset($rows[$tid]) && isset($counts[(string) $rows[$tid]['status']]) && $rows[$tid]['status'] !== 'refused') {
+                $counts[(string) $rows[$tid]['status']]--;
+                $counts['cancelled']++;
+                $rows[$tid]['status'] = 'cancelled';
             }
         }
         $ids = array_keys($rows);
@@ -933,11 +1012,15 @@ final class Improvements
                 'end_raw'     => substr((string) ($r['solvedate'] ?: $r['closedate'] ?? ''), 0, 10),
                 'comment'     => (string) $r['comment'],
                 'refuse_url'  => self::canDecide($id, $me) ? self::approveUrl($id) . '&refuse=1' : '',
+                'cancelled_by'   => isset($cancelInfo[$id]) && $cancelInfo[$id]['users_id'] > 0 ? $name($cancelInfo[$id]['users_id']) : '',
+                'cancelled_at'   => isset($cancelInfo[$id]) ? self::date($cancelInfo[$id]['date']) : '',
+                'cancel_reason'  => (string) ($cancelInfo[$id]['reason'] ?? ''),
             ];
         }
         $by = static fn (string $status): array => array_values(array_filter($items, static fn (array $it): bool => $it['status'] === $status));
         $pending = $by('pending');
         $refused = $by('refused');
+        $cancelledItems = $by('cancelled');
         $items = $by('approved');
         $options = static function (string $key) use ($items): array {
             $values = [];
@@ -959,6 +1042,7 @@ final class Improvements
             'items'       => $items,
             'pending'     => $pending,
             'refused'     => $refused,
+            'cancelled'   => $cancelledItems,
             'filters'     => [
                 'tool'      => $options('tool'),
                 'module'    => $options('module'),
@@ -1067,12 +1151,13 @@ final class Improvements
         ];
         $dm = static fn (string $d): string => $d !== '' ? date('d/m', strtotime($d)) : '';
         if (Statuses::isCancelled($ticketId)) {
-            // Cancelada por quem pediu antes de concluir
+            // Cancelada (por quem pediu, pelo gestor ou pelo T.I.) antes de concluir
             $steps = [['label' => 'Solicitada', 'state' => 'done', 'sub' => $dm($dates[0]) ?: '✓']];
             if ($dates[1] !== '') {
                 $steps[] = ['label' => 'Em análise', 'state' => 'done', 'sub' => $dm($dates[1])];
             }
-            $steps[] = ['label' => 'Cancelada', 'state' => 'no', 'sub' => $dm((string) ($t['closedate'] ?? '')) ?: '—'];
+            $ci = self::cancelledInfo($ticketId);
+            $steps[] = ['label' => 'Cancelada', 'state' => 'no', 'sub' => ($dm((string) ($t['closedate'] ?? '')) ?: '—') . ($ci !== null && $ci['by'] !== '' ? ' · por ' . $ci['by'] : ''), 'reason' => (string) ($ci['reason'] ?? '')];
             return $steps;
         }
         if ($cur === -1) {

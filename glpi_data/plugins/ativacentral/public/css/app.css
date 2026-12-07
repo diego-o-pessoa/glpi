@@ -5357,3 +5357,14 @@ body.ac-tel-locked { overflow: hidden; }
     .ac-pcs-row > :nth-child(3), .ac-pcs-row > :nth-child(4), .ac-pcs-row > :nth-child(5), .ac-pcs-row > :nth-child(6) { display: none; }
 }
 .ac-pcs [hidden] { display: none !important; }
+
+/* Melhoria: cancelar (tela da melhoria) */
+.ac-tv-impcancel-btn { align-self: flex-start; color: #b91c1c !important; border-color: #fecaca !important; }
+.ac-tv-impcancel-btn:hover { background: #fef2f2 !important; }
+.ac-tv-impcancel { display: flex; gap: 8px; padding: 9px 11px; border-radius: 10px; background: #fef2f2; color: #991b1b; font-size: 12.5px; }
+.ac-tv-impcancel > i { font-size: 16px; margin-top: 1px; }
+.ac-tv-impcancel span { display: block; color: #7f1d1d; margin-top: 3px; white-space: pre-line; }
+.ac-tv-impcancel-txt { width: 100%; box-sizing: border-box; border: 1px solid var(--ac-line); border-radius: 10px; padding: 9px 11px; font: inherit; font-size: 13px; resize: vertical; margin-top: 10px; }
+.ac-btn.is-danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+.ac-btn.is-danger:hover { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+.is-cancelled .ac-imp-boxic { background: #f1f5f9; color: #475569; }

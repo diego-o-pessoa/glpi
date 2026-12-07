@@ -558,6 +558,10 @@ final class TicketView
                 }
                 return 'Dados da melhoria salvos.';
 
+            case 'improvement_cancel':
+                Improvements::cancel($id, $me, (string) ($post['cancel_reason'] ?? ''));
+                return 'Melhoria cancelada.';
+
             case 'reopen':
                 self::requireUpdate($ticket);
                 $ticket->update(['id' => $id, 'status' => Ticket::ASSIGNED]);

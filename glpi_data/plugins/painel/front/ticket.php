@@ -67,6 +67,19 @@ if (isset($_GET['switch_to_admin']) && $has_super_admin) {
     exit();
 }
 
+// Cancelar melhoria (com motivo): quem pediu ou quem aprova
+$imp_can_cancel = class_exists(\GlpiPlugin\Ativacentral\Improvements::class) && \GlpiPlugin\Ativacentral\Improvements::canCancel((int) $ticket_id, (int) $uid);
+if (isset($_POST['cancel_improvement']) && $imp_can_cancel) {
+    try {
+        \GlpiPlugin\Ativacentral\Improvements::cancel((int) $ticket_id, (int) $uid, (string) ($_POST['cancel_reason'] ?? ''));
+        $_SESSION['painel_ticket_flash'] = ['ok', 'Melhoria cancelada.'];
+    } catch (\Throwable $e) {
+        $_SESSION['painel_ticket_flash'] = ['error', $e->getMessage()];
+    }
+    header("Location: " . $_SERVER['REQUEST_URI']);
+    exit;
+}
+
 // Fechar Chamado (Encerrar): so o solicitante
 if (isset($_POST['close_ticket']) && $is_requester) {
     $ticket = new Ticket();
@@ -442,6 +455,11 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .btn-icon:hover { background: #E5E7EB; }
         .btn-close-ticket { background: #FFF; color: #059669; border: 1px solid #10B981; padding: 11px 18px; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer; transition: all 0.2s; }
         .btn-close-ticket:hover { background: #ECFDF5; }
+        .btn-close-ticket.is-cancel { color: #b91c1c; border-color: #fca5a5; display: inline-flex; align-items: center; gap: 7px; }
+        .btn-close-ticket.is-cancel:hover { background: #fef2f2; }
+        .cancel-reason { width: 100%; box-sizing: border-box; border: 1px solid #d1d5db; border-radius: 8px; padding: 10px 12px; font: inherit; font-size: 14px; resize: vertical; margin: -10px 0 20px; }
+        .cancel-reason:focus { outline: none; border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .15); }
+        .modal-btn-confirm.is-danger { background: #dc2626; }
 
         .ticket-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
         .card { background: #FFF; border-radius: 12px; border: 1px solid #EEF0F3; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
@@ -623,7 +641,11 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             </div>
             <div class="head-actions">
                 <a class="btn-icon" href="<?= $imp_stages !== null ? $CFG_GLPI['root_doc'] . '/plugins/painel/front/improvements.php' : $CFG_GLPI['root_doc'] . '/' ?>" title="<?= $imp_stages !== null ? 'Voltar para as melhorias' : 'Voltar para os chamados' ?>"><i class="fa-solid fa-reply"></i></a>
-                <?php if ($is_open && $is_requester): ?>
+                <?php if ($imp_stages !== null): ?>
+                    <?php if ($imp_can_cancel): ?>
+                        <button type="button" class="btn-close-ticket is-cancel" onclick="openCancelModal()"><i class="fa-solid fa-ban"></i> Cancelar melhoria</button>
+                    <?php endif; ?>
+                <?php elseif ($is_open && $is_requester): ?>
                     <button type="button" class="btn-close-ticket" onclick="openCloseModal()">Encerrar Chamado</button>
                 <?php endif; ?>
             </div>
@@ -654,7 +676,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
                     </div>
                 <?php endforeach; ?>
                 <?php $imp_last = end($imp_stages); if (($imp_last['state'] ?? '') === 'no' && trim((string) ($imp_last['reason'] ?? '')) !== ''): ?>
-                    <div class="imp-why"><b>Motivo da recusa:</b> <?= htmlspecialchars((string) $imp_last['reason']) ?></div>
+                    <div class="imp-why"><b><?= ($imp_last['label'] ?? '') === 'Cancelada' ? 'Motivo do cancelamento' : 'Motivo da recusa' ?>:</b> <?= htmlspecialchars((string) $imp_last['reason']) ?></div>
                 <?php endif; ?>
             </div>
         <?php endif; ?>
@@ -1000,11 +1022,28 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             <div class="modal-actions">
                 <button type="button" class="modal-btn modal-btn-cancel" onclick="closeCloseModal()">Não</button>
                 <form method="POST" style="margin: 0;">
+                    <input type="hidden" name="_glpi_csrf_token" value="<?=Session::getNewCSRFToken()?>">
                     <button type="submit" name="close_ticket" value="1" class="modal-btn modal-btn-confirm">Sim</button>
                 </form>
             </div>
         </div>
     </div>
+    <?php if ($imp_stages !== null && $imp_can_cancel): ?>
+    <div class="modal-overlay" id="cancel-modal">
+        <div class="modal-content">
+            <h3>Cancelar melhoria</h3>
+            <p>A melhoria fica como Cancelada e sai da fila do T.I. Conte o motivo:</p>
+            <form method="POST" style="margin: 0;">
+                <input type="hidden" name="_glpi_csrf_token" value="<?=Session::getNewCSRFToken()?>">
+                <textarea name="cancel_reason" class="cancel-reason" rows="3" required minlength="3" placeholder="Ex.: não precisamos mais, foi resolvido de outro jeito…"></textarea>
+                <div class="modal-actions">
+                    <button type="button" class="modal-btn modal-btn-cancel" onclick="closeCancelModal()">Voltar</button>
+                    <button type="submit" name="cancel_improvement" value="1" class="modal-btn modal-btn-confirm is-danger">Cancelar melhoria</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <?php endif; ?>
 
     <script>
         function clearReply() {
@@ -1023,6 +1062,14 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         }
         function closeCloseModal() {
             document.getElementById('close-modal').classList.remove('active');
+        }
+        function openCancelModal() {
+            document.getElementById('cancel-modal').classList.add('active');
+            var ta = document.querySelector('#cancel-modal textarea');
+            if (ta) { ta.focus(); }
+        }
+        function closeCancelModal() {
+            document.getElementById('cancel-modal').classList.remove('active');
         }
     </script>
 <?php include __DIR__ . '/_submit_guard.php'; ?>
