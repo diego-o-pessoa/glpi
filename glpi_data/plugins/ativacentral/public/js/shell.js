@@ -123,8 +123,41 @@
         badges(links);
         markActive(links);
         sectionToggles(list);
+        keepScroll();
         foldButton();
         findButton();
+    }
+
+    /* Ao trocar de pagina a barra voltava para o topo: guarda a rolagem do
+     * menu e devolve na proxima pagina (sem isso, garante o item ativo visivel). */
+    function keepScroll() {
+        var box = document.querySelector('.sidebar #navbar-menu');
+        if (!box) {
+            return;
+        }
+        var KEY = 'ac-nav-scroll';
+        var saved = null;
+        try { saved = sessionStorage.getItem(KEY); } catch (error) { saved = null; }
+        if (saved !== null && box.scrollHeight > box.clientHeight) {
+            box.scrollTop = parseInt(saved, 10) || 0;
+        }
+        var active = box.querySelector('.ac-nav-item.active');
+        if (active) {
+            var a = active.getBoundingClientRect();
+            var b = box.getBoundingClientRect();
+            if (a.top < b.top || a.bottom > b.bottom) {
+                active.scrollIntoView({ block: 'nearest' });
+            }
+        }
+        var save = function () {
+            try { sessionStorage.setItem(KEY, String(box.scrollTop)); } catch (error) { /* sem armazenamento */ }
+        };
+        box.addEventListener('click', save, true);
+        box.addEventListener('scroll', function () {
+            clearTimeout(box._acScrollT);
+            box._acScrollT = setTimeout(save, 120);
+        }, { passive: true });
+        window.addEventListener('pagehide', save);
     }
 
     /* Secoes do menu abrem e fecham pelo titulo; a escolha fica no navegador.
@@ -152,6 +185,13 @@
             }
             label.setAttribute('role', 'button');
             label.setAttribute('tabindex', '0');
+            // Nome numa linha (com cadeado nos Acessos estrategicos) e a seta a direita
+            var name = el('span', 'ac-sec-name', label.textContent.trim());
+            if (/^acessos estrat/i.test(g.name)) {
+                name.appendChild(el('i', 'ti ti-lock ac-sec-lock'));
+            }
+            label.textContent = '';
+            label.appendChild(name);
             label.appendChild(el('i', 'ti ti-chevron-down ac-sec-chev'));
             var apply = function (closed) {
                 g.head.classList.toggle('is-closed', closed);

@@ -740,3 +740,40 @@ body.central main#page {
 .sidebar #navbar-menu .ac-sec-chev { font-size: 13px; letter-spacing: 0; transition: transform 0.2s; opacity: 0.8; }
 .sidebar #navbar-menu .ac-nav-section.is-closed .ac-sec-chev { transform: rotate(-90deg); }
 body:not(.navbar-collapsed) .sidebar #navbar-menu .ac-nav-item.ac-sec-folded:not(.active) { display: none !important; }
+
+/* Menu compacto (como a maquete): itens mais baixos, icone junto do texto,
+   texto menor e titulos de secao numa linha so. So com a barra aberta. */
+body:not(.navbar-collapsed) .sidebar #navbar-menu .navbar-nav { padding: 2px 10px 14px; }
+body:not(.navbar-collapsed) .sidebar #navbar-menu .nav-item .nav-link {
+    gap: 10px;
+    min-height: 34px;
+    margin-bottom: 1px;
+    padding: 0 10px !important;
+    border-radius: 9px;
+    font-size: 13.5px;
+}
+body:not(.navbar-collapsed) .sidebar #navbar-menu .nav-item .nav-link i {
+    flex: 0 0 18px;
+    width: 18px;
+    font-size: 17px;
+    color: #8c97c2;
+    opacity: 1;
+}
+body:not(.navbar-collapsed) .sidebar #navbar-menu .nav-item:hover .nav-link i { color: #c8d0ea; transform: none; }
+body:not(.navbar-collapsed) .sidebar #navbar-menu .nav-item.active .nav-link,
+body:not(.navbar-collapsed) .sidebar #navbar-menu .nav-item .nav-link.active {
+    background: rgba(74, 108, 247, 0.2);
+    box-shadow: none;
+    color: #fff;
+}
+body:not(.navbar-collapsed) .sidebar #navbar-menu .nav-item.active .nav-link i { color: #8ea4ff; }
+body:not(.navbar-collapsed) .sidebar #navbar-menu .nav-item .ac-section-label {
+    padding: 14px 10px 6px !important;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    white-space: nowrap;
+    color: #6f7aa3 !important;
+}
+.sidebar #navbar-menu .ac-section-label .ac-sec-lock { margin-left: 6px; font-size: 12px; letter-spacing: 0; color: #f5b544; }
+.sidebar #navbar-menu .ac-section-label .ac-sec-name { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
