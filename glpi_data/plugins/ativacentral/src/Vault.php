@@ -356,34 +356,33 @@ final class Vault
     }
 
     /**
-     * Filiais sugeridas: as ja usadas no cofre e os locais do GLPI (ultimo nivel).
+     * Filiais do combo: so os Locais do GLPI "Ativa Locação - Cidade", com o
+     * nome da cidade ("Limeira"); Matriz primeiro, depois em ordem.
      *
      * @return list<string>
      */
     public static function branchOptions(): array
     {
         global $DB;
+        static $cache = null;
+        if ($cache !== null) {
+            return $cache;
+        }
         $out = [];
         foreach ($DB->request(['SELECT' => 'name', 'FROM' => 'glpi_locations', 'ORDER' => 'name']) as $r) {
-            $name = trim((string) $r['name']);
-            if ($name !== '' && mb_strlen($name) <= 40) {
-                $out[self::norm($name)] = $name;
+            if (preg_match('/^\s*ativa\s+loca[cç][aã]o\s*[-–—:]\s*(.+?)\s*$/iu', (string) $r['name'], $m) === 1) {
+                $out[self::norm($m[1])] = $m[1];
             }
         }
-        if (self::ensureTables()) {
-            foreach ($DB->request(['SELECT' => 'branch', 'DISTINCT' => true, 'FROM' => self::TABLE, 'WHERE' => ['branch' => ['<>', '']]]) as $r) {
-                $out[self::norm((string) $r['branch'])] = (string) $r['branch'];
-            }
-        }
-        $out += ['matriz' => 'Matriz'];
-        natcasesort($out);
-        return array_values($out);
+        uasort($out, static fn (string $a, string $b): int => [self::norm($a) !== 'matriz', self::norm($a)] <=> [self::norm($b) !== 'matriz', self::norm($b)]);
+        return $cache = array_values($out);
     }
 
     /** Grafia unica: "limeira" vira "Limeira" se ja existir assim. */
     private static function branchName(string $branch): string
     {
-        $branch = trim($branch);
+        // "Ativa Locação - Limeira" (planilha) vira so "Limeira"
+        $branch = trim((string) preg_replace('/^\s*ativa\s+loca[cç][aã]o\s*[-–—:]\s*/iu', '', $branch));
         if ($branch === '') {
             return '';
         }
