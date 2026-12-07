@@ -5462,3 +5462,24 @@ body.ac-tel-locked { overflow: hidden; }
     .ac-vault-table th:nth-child(2), .ac-vault-table td:nth-child(2), .ac-vault-table th:nth-child(5), .ac-vault-table td:nth-child(5) { display: none; }
     .ac-vault-grid { grid-template-columns: 1fr; }
 }
+/* Cofre: importar planilha */
+.ac-vault-drop { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 26px 16px; border: 2px dashed #c7cee0; border-radius: 12px; background: #f8f9fc; color: #5b6582; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+.ac-vault-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ac-vault-drop i { font-size: 30px; color: #4a6cf7; }
+.ac-vault-drop b { color: #1a2340; font-size: 14px; }
+.ac-vault-drop span { font-size: 12.5px; }
+.ac-vault-drop em { font-style: normal; font-weight: 600; color: #15803d; font-size: 13px; }
+.ac-vault-drop.is-over, .ac-vault-drop.has-file { border-color: #4a6cf7; background: #eef2ff; }
+.ac-vault-imp { margin: 0 0 16px; padding: 0; overflow: hidden; border: 1px solid #c7d2fe; }
+.ac-vault-imp-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: #eef2ff; }
+.ac-vault-imp-head b { display: block; font-size: 14px; color: #1a2340; }
+.ac-vault-imp-head small { color: #5b6582; font-size: 12px; }
+.ac-vault-imp-counts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.ac-vault-imp-counts span, .ac-vault-res { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+.ac-vault-imp-counts .is-new, .ac-vault-res.is-new { background: #dcfce7; color: #15803d; }
+.ac-vault-imp-counts .is-update, .ac-vault-res.is-update { background: #e0e7ff; color: #3730a3; }
+.ac-vault-imp-counts .is-skip, .ac-vault-res.is-skip { background: #f1f5f9; color: #64748b; }
+.ac-vault-imp-scroll { max-height: 50vh; overflow: auto; }
+.ac-vault-imp tr.is-skip td { opacity: .55; }
+.ac-vault-imp-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--ac-line); }
+.ac-vault-imp-foot form { margin: 0; }

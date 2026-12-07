@@ -8,9 +8,62 @@
             <div class="ac-subtitle">Logins e senhas de sistemas, portais e equipamentos. Só o T.I. tem acesso. As senhas e observações ficam criptografadas, e cada vez que alguém vê ou copia uma senha fica registrado.</div>
         </div>
         <div class="ac-actions">
+            <button type="button" class="ac-btn" data-open="ac-vault-import"><i class="ti ti-file-import"></i> Importar planilha</button>
             <button type="button" class="ac-btn is-primary" id="ac-vault-new"><i class="ti ti-plus"></i> Novo acesso</button>
         </div>
     </div>
+
+    {% if import %}
+        {# Conferencia da planilha: nada gravado ainda; senha so aparece como preenchida/vazia #}
+        <section class="ac-panel ac-vault-imp">
+            <div class="ac-vault-imp-head">
+                <span class="ac-vault-ic"><i class="ti ti-file-spreadsheet"></i></span>
+                <div>
+                    <b>Conferir importação · {{ import.file }}</b>
+                    <small>Nada foi gravado ainda. Ao importar, senhas e observações entram criptografadas.</small>
+                </div>
+                <div class="ac-vault-imp-counts">
+                    <span class="is-new">{{ import.counts.new }} novo(s)</span>
+                    {% if import.counts.update %}<span class="is-update">{{ import.counts.update }} atualiza(m)</span>{% endif %}
+                    {% if import.counts.skip %}<span class="is-skip">{{ import.counts.skip }} ignorado(s)</span>{% endif %}
+                </div>
+            </div>
+            <div class="ac-vault-imp-scroll">
+                <table class="ac-vault-table is-log">
+                    <thead><tr><th>Linha</th><th>Nome</th><th>Tipo</th><th>Acesso</th><th>Usuário</th><th>Senha</th><th>Obs.</th><th>Resultado</th></tr></thead>
+                    <tbody>
+                        {% for r in import.rows %}
+                            <tr class="is-{{ r.action }}">
+                                <td class="ac-vault-dim">{{ r.line }}</td>
+                                <td><b>{{ r.name }}</b></td>
+                                <td>{{ r.category ?: '—' }}</td>
+                                <td>{{ r.url ?: '—' }}</td>
+                                <td>{{ r.username ?: '—' }}</td>
+                                <td>{% if r.has_password %}<span class="ac-vault-act is-create"><i class="ti ti-lock"></i> preenchida</span>{% else %}<span class="ac-vault-act is-view">vazia</span>{% endif %}</td>
+                                <td>{% if r.has_notes %}<i class="ti ti-check"></i>{% else %}—{% endif %}</td>
+                                <td>
+                                    <span class="ac-vault-res is-{{ r.action }}">{{ r.action == 'new' ? 'Novo' : (r.action == 'update' ? 'Atualiza' : 'Ignorado') }}</span>
+                                    {% if r.why %}<small>{{ r.why }}</small>{% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="ac-vault-imp-foot">
+                <form method="post" action="{{ action }}">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <input type="hidden" name="vault_action" value="import_cancel">
+                    <button class="ac-btn">Cancelar</button>
+                </form>
+                <form method="post" action="{{ action }}">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <input type="hidden" name="vault_action" value="import_run">
+                    <button class="ac-btn is-primary" {{ import.counts.new + import.counts.update == 0 ? 'disabled' : '' }}><i class="ti ti-file-import"></i> Importar {{ import.counts.new + import.counts.update }} acesso(s)</button>
+                </form>
+            </div>
+        </section>
+    {% endif %}
 
     <div class="ac-vault-bar">
         <label class="ac-vault-q"><i class="ti ti-search"></i><input type="search" id="ac-vault-q" placeholder="Buscar nome, endereço ou usuário" autocomplete="off"></label>
@@ -127,6 +180,27 @@
         </form>
     </dialog>
 
+    {# Importar planilha #}
+    <dialog class="ac-imp-dialog ac-vault-dlg" id="ac-vault-import">
+        <form method="post" action="{{ action }}" enctype="multipart/form-data">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="vault_action" value="import_upload">
+            <h3><i class="ti ti-file-import"></i> Importar planilha</h3>
+            <p class="ac-vault-help">Colunas reconhecidas pelo nome: <b>Nome, Tipo, Acesso, Usuário, Senha, Observação</b> (também Aparelho, IP/Link, Porta, Cloud, Usuário/Senha VPN). Você confere tudo antes de gravar; acesso que já existe (mesmo nome e usuário) é atualizado só com o que veio preenchido.</p>
+            <label class="ac-vault-drop" id="ac-vault-drop">
+                <input type="file" name="file" accept=".xlsx,.xls,.csv" required>
+                <i class="ti ti-cloud-upload"></i>
+                <b>Arraste a planilha aqui</b>
+                <span>ou clique para escolher (.xlsx, .xls ou .csv)</span>
+                <em class="ac-vault-drop-name"></em>
+            </label>
+            <div class="ac-imp-dialog-actions">
+                <button type="button" class="ac-btn" data-close>Voltar</button>
+                <button class="ac-btn is-primary"><i class="ti ti-eye-check"></i> Conferir</button>
+            </div>
+        </form>
+    </dialog>
+
     {# Historico / observacoes #}
     <dialog class="ac-imp-dialog ac-vault-dlg" id="ac-vault-info">
         <h3 id="ac-vault-info-title"></h3>
@@ -197,6 +271,19 @@
     root.querySelectorAll('dialog').forEach(function (d) {
         d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-close]')) { d.close(); } });
     });
+
+    // Arrastar e soltar a planilha
+    var drop = document.getElementById('ac-vault-drop');
+    if (drop) {
+        var input = drop.querySelector('input[type=file]');
+        var show = function () { drop.querySelector('.ac-vault-drop-name').textContent = input.files.length ? input.files[0].name : ''; drop.classList.toggle('has-file', input.files.length > 0); };
+        input.addEventListener('change', show);
+        ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('is-over'); }); });
+        ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('is-over'); }); });
+        drop.addEventListener('drop', function (e) {
+            if (e.dataTransfer && e.dataTransfer.files.length) { input.files = e.dataTransfer.files; show(); }
+        });
+    }
 
     var edit = document.getElementById('ac-vault-edit');
     var form = edit.querySelector('form');
