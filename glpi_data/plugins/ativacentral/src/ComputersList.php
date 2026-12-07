@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace GlpiPlugin\Ativacentral;
 
 use Computer;
+use Glpi\DBAL\QueryExpression;
 use Session;
+use Toolbox;
 
 /**
  * Lista de Computadores no estilo do Ativa Central (front/computers.php).
@@ -18,6 +20,11 @@ final class ComputersList
     public static function url(): string
     {
         return Shell::url('/front/computers.php');
+    }
+
+    public static function classicUrl(): string
+    {
+        return Shell::glpiUrl('/front/computer.php?classic=1');
     }
 
     /** @return array<string, mixed> */
@@ -87,7 +94,13 @@ final class ComputersList
             }
         }
 
-        $vpn = self::vpnProfiles($rows);
+        // Sem VPN (tabela diferente, erro no banco) a lista abre assim mesmo
+        try {
+            $vpn = self::vpnProfiles($rows);
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Computadores (VPN): ' . $e->getMessage() . "\n");
+            $vpn = [];
+        }
         $users = self::userIndex();
 
         $list = [];
@@ -158,7 +171,7 @@ final class ComputersList
             'oses'      => $count('os'),
             'locations' => $count('location'),
             'new_url'   => Computer::canCreate() ? Shell::glpiUrl('/front/computer.form.php') : '',
-            'classic_url' => Shell::glpiUrl('/front/computer.php?classic=1'),
+            'classic_url' => self::classicUrl(),
             'css_url'   => Shell::assetUrl('css/app.css'),
         ];
     }
@@ -178,14 +191,17 @@ final class ComputersList
         $inv = 'glpi_plugin_ativaworkspace_inventory';
         if ($DB->tableExists($inv)) {
             $done = [];
-            foreach ($DB->request(['SELECT' => ['computers_id', 'data'], 'FROM' => $inv, 'WHERE' => ['computers_id' => $ids], 'ORDER' => 'reported_at DESC']) as $r) {
+            // So o perfil da VPN, lido pelo MySQL: o inventario inteiro (programas,
+            // certificados...) de todas as maquinas nao cabe na memoria do PHP.
+            $vpnExpr = new QueryExpression("IF(JSON_VALID(" . $DB->quoteName('data') . "), JSON_UNQUOTE(JSON_EXTRACT(" . $DB->quoteName('data') . ", '$.network.vpn.profile')), NULL) AS " . $DB->quoteName('vpn'));
+            foreach ($DB->request(['SELECT' => ['computers_id', $vpnExpr], 'FROM' => $inv, 'WHERE' => ['computers_id' => $ids], 'ORDER' => 'reported_at DESC']) as $r) {
                 $pc = (int) $r['computers_id'];
                 if (isset($done[$pc])) {
                     continue;
                 }
                 $done[$pc] = true;
-                $net = json_decode((string) $r['data'], true)['network'] ?? [];
-                foreach (explode(',', (string) ($net['vpn']['profile'] ?? '')) as $p) {
+                $profile = (string) ($r['vpn'] ?? '');
+                foreach (explode(',', $profile === 'null' ? '' : $profile) as $p) {
                     if (trim($p) !== '') {
                         $out[$pc][] = trim($p);
                     }

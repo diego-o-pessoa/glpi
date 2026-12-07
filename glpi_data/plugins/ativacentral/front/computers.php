@@ -16,5 +16,12 @@ if (!ComputersList::canView()) {
 
 $GLOBALS['ATIVACENTRAL_SECTION'] = 'computers';
 Html::header('Computadores', '', 'assets', 'computer');
-TemplateRenderer::getInstance()->display('@ativacentral/computers.html.twig', ComputersList::data());
+try {
+    TemplateRenderer::getInstance()->display('@ativacentral/computers.html.twig', ComputersList::data());
+} catch (Throwable $e) {
+    // Mostra o motivo (so T.I. ve esta tela) e guarda no log, em vez do erro generico
+    Toolbox::logInFile('ativacentral', 'Computadores: ' . $e->getMessage() . ' em ' . $e->getFile() . ':' . $e->getLine() . "\n");
+    echo "<div class='alert alert-danger m-3'>Não foi possível montar a lista de computadores: " . htmlescape($e->getMessage())
+        . " <a href='" . htmlescape(ComputersList::classicUrl()) . "'>Abrir a lista do GLPI</a></div>";
+}
 Html::footer();
