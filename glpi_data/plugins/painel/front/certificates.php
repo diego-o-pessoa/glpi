@@ -64,8 +64,11 @@ $progress = static function (?array $p) use ($h): string {
 $block = static function (array $r) use ($h, $progress): string {
     // Pendente tambem: quando o gestor aprova, as etapas aparecem sozinhas.
     $isLive = !empty($r['progress']['live']) || $r['status'] === 'pending';
-    $out = '<div class="req-live" data-req="' . (int) $r['id'] . '" data-live="' . ($isLive ? 1 : 0) . '">'
-        . '<span class="pill is-' . $h($r['state_tone']) . '">' . $h($r['state_label']) . '</span>';
+    $out = '<div class="req-live" data-req="' . (int) $r['id'] . '" data-live="' . ($isLive ? 1 : 0) . '">';
+    // Pedido ja instalado: o selo que vale e o de cima (inventario da maquina); nao repete "Instalado"
+    if (($r['install_status'] ?? '') !== 'installed') {
+        $out .= '<span class="pill is-' . $h($r['state_tone']) . '">' . $h($r['state_label']) . '</span>';
+    }
     if (!empty($r['progress']) && ($r['install_status'] ?? '') !== 'installed') {
         $out .= $progress($r['progress']);
     }
