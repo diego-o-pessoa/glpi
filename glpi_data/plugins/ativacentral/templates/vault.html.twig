@@ -5,10 +5,9 @@
         <div>
             <div class="ac-eyebrow">Ativa Central · Acessos estratégicos</div>
             <h1 class="ac-title">Cofre de acessos</h1>
-            <div class="ac-subtitle">Logins e senhas de sistemas, portais e equipamentos. As senhas e observações ficam criptografadas, e cada vez que alguém vê ou copia uma senha fica registrado.</div>
+            <div class="ac-subtitle">Logins e senhas de sistemas, portais e equipamentos. Só o T.I. tem acesso. As senhas e observações ficam criptografadas, e cada vez que alguém vê ou copia uma senha fica registrado.</div>
         </div>
         <div class="ac-actions">
-            {% if can_manage %}<button type="button" class="ac-btn" data-open="ac-vault-people"><i class="ti ti-users"></i> Quem acessa</button>{% endif %}
             <button type="button" class="ac-btn is-primary" id="ac-vault-new"><i class="ti ti-plus"></i> Novo acesso</button>
         </div>
     </div>
@@ -80,7 +79,7 @@
         {% endif %}
     </section>
 
-    {% if can_manage and history is not empty %}
+    {% if history is not empty %}
         <details class="ac-panel ac-vault-audit">
             <summary><i class="ti ti-shield-lock"></i> Registro de acessos <small>últimos {{ history|length }}</small></summary>
             <table class="ac-vault-table is-log">
@@ -135,33 +134,6 @@
         <div class="ac-imp-dialog-actions"><button type="button" class="ac-btn" data-close>Fechar</button></div>
     </dialog>
 
-    {% if can_manage %}
-        <dialog class="ac-imp-dialog ac-vault-dlg" id="ac-vault-people">
-            <h3><i class="ti ti-users"></i> Quem acessa o cofre</h3>
-            <p class="ac-vault-help">O perfil Super-Admin (quem altera a configuração do GLPI) sempre acessa. Libere aqui as outras pessoas; elas veem, copiam, cadastram e editam, mas não excluem.</p>
-            <ul class="ac-vault-people">
-                {% for u in allowed %}
-                    <li><i class="ti ti-user"></i> {{ u.name }}
-                        <form method="post" action="{{ action }}">
-                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                            <input type="hidden" name="vault_action" value="revoke">
-                            <input type="hidden" name="users_id" value="{{ u.id }}">
-                            <button class="ac-vault-mini is-del" title="Tirar do cofre"><i class="ti ti-x"></i></button>
-                        </form>
-                    </li>
-                {% else %}
-                    <li class="ac-vault-dim">Só o Super-Admin, por enquanto.</li>
-                {% endfor %}
-            </ul>
-            <form method="post" action="{{ action }}" class="ac-vault-grant">
-                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                <input type="hidden" name="vault_action" value="grant">
-                <div class="ac-vault-grant-dd">{{ user_dropdown|default('')|raw }}</div>
-                <button class="ac-btn is-primary"><i class="ti ti-user-plus"></i> Liberar</button>
-            </form>
-            <div class="ac-imp-dialog-actions"><button type="button" class="ac-btn" data-close>Fechar</button></div>
-        </dialog>
-    {% endif %}
 </div>
 <script>
 (function () {

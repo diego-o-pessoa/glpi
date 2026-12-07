@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace GlpiPlugin\Ativacentral;
 
-use Config;
 use GLPIKey;
 use Session;
 use Toolbox;
@@ -18,14 +17,14 @@ use Toolbox;
  * (front/vault.secret.php), e cada vez que alguem ve ou copia fica no
  * historico (quem, quando e de que IP).
  *
- * Quem entra: perfil com direito de alterar a configuracao (Super-Admin) e
- * as pessoas liberadas por ele na propria tela ("Quem acessa").
+ * Quem entra: so o T.I. (membros do setor de T.I. cadastrado em Gestores,
+ * o mesmo das melhorias, e o gestor dele). Excluir: T.I. com direito de
+ * alterar a configuracao.
  */
 final class Vault
 {
     public const TABLE = 'glpi_plugin_ativacentral_vault';
     public const LOG_TABLE = 'glpi_plugin_ativacentral_vaultlog';
-    private const USERS_KEY = 'vault_users';
 
     public const ACTIONS = [
         'create' => 'Cadastrou',
@@ -46,36 +45,28 @@ final class Vault
         return Shell::url('/front/vault.secret.php');
     }
 
-    /** Administra o cofre: libera pessoas e exclui acessos. */
-    public static function canManage(): bool
+    /** Membro do T.I. (setor das melhorias em Gestores) ou gestor dele. */
+    public static function isTI(int $userId = 0): bool
     {
-        return Session::getCurrentInterface() === 'central' && (bool) Session::haveRight('config', UPDATE);
-    }
-
-    public static function canView(): bool
-    {
-        if (Session::getCurrentInterface() !== 'central') {
+        $userId = $userId > 0 ? $userId : (int) Session::getLoginUserID();
+        if ($userId <= 0) {
             return false;
         }
-        if (self::canManage()) {
-            return true;
-        }
-        $me = (int) Session::getLoginUserID();
-        return $me > 0 && in_array($me, self::allowedUsers(), true);
+        // O menu pergunta em toda pagina: uma consulta por requisicao
+        static $cache = [];
+        return $cache[$userId] ??= in_array($userId, Managers::improvementTeam(), true) || in_array($userId, Managers::improvementApprovers(), true);
     }
 
-    /** @return list<int> pessoas liberadas (alem do Super-Admin) */
-    public static function allowedUsers(): array
+    /** Exclui acessos: T.I. com direito de alterar a configuracao. */
+    public static function canManage(): bool
     {
-        $raw = (string) (Config::getConfigurationValues(Settings::CONTEXT, [self::USERS_KEY])[self::USERS_KEY] ?? '');
-        $ids = json_decode($raw, true);
-        return is_array($ids) ? array_values(array_unique(array_filter(array_map('intval', $ids)))) : [];
+        return self::canView() && (bool) Session::haveRight('config', UPDATE);
     }
 
-    /** @param list<int> $ids */
-    private static function saveAllowed(array $ids): void
+    /** So o T.I. entra no cofre. */
+    public static function canView(): bool
     {
-        Config::setConfigurationValues(Settings::CONTEXT, [self::USERS_KEY => json_encode(array_values(array_unique($ids)))]);
+        return Session::getCurrentInterface() === 'central' && self::isTI();
     }
 
     public static function ensureTables(): bool
@@ -260,7 +251,7 @@ final class Vault
     {
         global $DB;
         if (!self::canManage()) {
-            throw new \InvalidArgumentException('Só o administrador do cofre pode excluir.');
+            throw new \InvalidArgumentException('Só o T.I. com acesso à configuração pode excluir.');
         }
         $row = self::get($id);
         if ($row === null) {
@@ -268,27 +259,6 @@ final class Vault
         }
         $DB->delete(self::TABLE, ['id' => $id]);
         self::log($id, 'delete', (string) $row['name']);
-    }
-
-    /** @throws \InvalidArgumentException */
-    public static function grant(int $userId): void
-    {
-        if (!self::canManage()) {
-            throw new \InvalidArgumentException('Só o administrador do cofre libera pessoas.');
-        }
-        if ($userId <= 0 || countElementsInTable('glpi_users', ['id' => $userId, 'is_deleted' => 0]) === 0) {
-            throw new \InvalidArgumentException('Escolha uma pessoa.');
-        }
-        self::saveAllowed(array_merge(self::allowedUsers(), [$userId]));
-    }
-
-    /** @throws \InvalidArgumentException */
-    public static function revoke(int $userId): void
-    {
-        if (!self::canManage()) {
-            throw new \InvalidArgumentException('Só o administrador do cofre tira pessoas.');
-        }
-        self::saveAllowed(array_values(array_diff(self::allowedUsers(), [$userId])));
     }
 
     /** @return list<array{date: string, who: string, action: string, ip: string, name: string}> */
@@ -344,18 +314,11 @@ final class Vault
             }
         }
         ksort($cats, SORT_NATURAL | SORT_FLAG_CASE);
-        $allowed = [];
-        if (self::canManage()) {
-            foreach (self::allowedUsers() as $uid) {
-                $allowed[] = ['id' => $uid, 'name' => TaskApproval::userName($uid)];
-            }
-        }
         return [
             'items'       => $items,
             'categories'  => $cats,
             'can_manage'  => self::canManage(),
-            'allowed'     => $allowed,
-            'history'     => self::canManage() ? self::history(0, 60) : [],
+            'history'     => self::history(0, 60),
             'csrf'        => Session::getNewCSRFToken(),
             'action'      => self::url(),
             'secret_url'  => self::secretUrl(),

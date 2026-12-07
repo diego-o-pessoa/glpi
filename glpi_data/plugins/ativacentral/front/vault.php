@@ -8,7 +8,7 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 include '../../../inc/includes.php';
 
-// Acessos estrategicos > Cofre de acessos: logins e senhas criptografados.
+// Acessos estrategicos > Cofre de acessos: logins e senhas criptografados (so o T.I.).
 Session::checkCentralAccess();
 if (!Vault::canView()) {
     throw new AccessDeniedHttpException();
@@ -26,14 +26,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 Vault::delete((int) ($_POST['id'] ?? 0));
                 Session::addMessageAfterRedirect('Acesso excluído.');
                 break;
-            case 'grant':
-                Vault::grant((int) ($_POST['users_id'] ?? 0));
-                Session::addMessageAfterRedirect('Pessoa liberada no cofre.');
-                break;
-            case 'revoke':
-                Vault::revoke((int) ($_POST['users_id'] ?? 0));
-                Session::addMessageAfterRedirect('Pessoa retirada do cofre.');
-                break;
         }
     } catch (InvalidArgumentException $exception) {
         Session::addMessageAfterRedirect($exception->getMessage(), false, ERROR);
@@ -43,9 +35,5 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
 $GLOBALS['ATIVACENTRAL_SECTION'] = 'vault';
 Html::header('Cofre de acessos', '', 'ac_vault');
-$data = Vault::data();
-if ($data['can_manage']) {
-    $data['user_dropdown'] = User::dropdown(['name' => 'users_id', 'right' => 'all', 'display' => false, 'width' => '100%', 'used' => Vault::allowedUsers()]);
-}
-TemplateRenderer::getInstance()->display('@ativacentral/vault.html.twig', $data);
+TemplateRenderer::getInstance()->display('@ativacentral/vault.html.twig', Vault::data());
 Html::footer();
