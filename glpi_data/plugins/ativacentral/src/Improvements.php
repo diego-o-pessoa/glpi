@@ -300,6 +300,26 @@ final class Improvements
         Statuses::logEvent($ticketId, 'Tipo alterado de Melhoria para ' . Statuses::KINDS[$kind][0] . ' por ' . TaskApproval::userName($userId));
     }
 
+    /**
+     * Melhoria recusada vira chamado normal (Servico) e volta a ficar aberto
+     * para o T.I. atender.
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function refusedToTicket(int $ticketId, int $userId): void
+    {
+        if (self::row($ticketId)['status'] !== 'refused') {
+            throw new \InvalidArgumentException('Só melhoria recusada pode virar chamado por aqui.');
+        }
+        self::convertTo($ticketId, $userId, 'service');
+        Statuses::clearCancelled($ticketId);
+        $ticket = new Ticket();
+        if ($ticket->getFromDB($ticketId) && (int) $ticket->fields['status'] >= Ticket::SOLVED) {
+            $hasTech = countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticketId, 'type' => 2]) > 0;
+            $ticket->update(['id' => $ticketId, 'status' => $hasTech ? Ticket::ASSIGNED : Ticket::INCOMING, 'solvedate' => null, 'closedate' => null]);
+        }
+    }
+
     /** Deixa de ser melhoria: pedidos de aprovacao abertos saem e o chamado volta ao normal. */
     private static function leaveImprovements(int $ticketId): void
     {
@@ -1015,6 +1035,8 @@ final class Improvements
                 'cancelled_by'   => isset($cancelInfo[$id]) && $cancelInfo[$id]['users_id'] > 0 ? $name($cancelInfo[$id]['users_id']) : '',
                 'cancelled_at'   => isset($cancelInfo[$id]) ? self::date($cancelInfo[$id]['date']) : '',
                 'cancel_reason'  => (string) ($cancelInfo[$id]['reason'] ?? ''),
+                // Recusada: quem decide pode transformar em chamado normal
+                'can_convert'    => $r['status'] === 'refused' && self::canChangeType($id, $me),
             ];
         }
         $by = static fn (string $status): array => array_values(array_filter($items, static fn (array $it): bool => $it['status'] === $status));

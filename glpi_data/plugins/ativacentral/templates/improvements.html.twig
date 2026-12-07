@@ -126,7 +126,7 @@
     <section class="ac-imp-box is-refused" data-pane="refused" {{ cur != 'refused' ? 'hidden' : '' }}>
             <div class="ac-imp-boxhead">
                 <span class="ac-imp-boxic"><i class="ti ti-circle-x"></i></span>
-                <div><b>Reprovadas</b><small>Melhorias que o gestor não aprovou, com o motivo. Elas seguem como chamados normais em Chamados.</small></div>
+                <div><b>Reprovadas</b><small>Melhorias que o gestor não aprovou, com o motivo. Se quem pediu ainda precisar, use Virar chamado: ela sai daqui e volta aberta em Chamados.</small></div>
                 <span class="ac-imp-count">{{ refused|length }}</span>
             </div>
         {% if refused is empty %}
@@ -144,7 +144,18 @@
                                 <td>{{ it.approver ?: '—' }}</td>
                                 <td class="subject">{{ it.comment ?: '—' }}</td>
                                 <td>{{ it.created }}</td>
-                                <td class="act"><a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver a melhoria"><i class="ti ti-eye"></i> Ver</a></td>
+                                <td class="act">
+                                    <div class="ac-imp-acts">
+                                        <a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver a melhoria"><i class="ti ti-eye"></i> Ver</a>
+                                        {% if it.can_convert %}
+                                            <form method="post" action="{{ action }}" onsubmit="return confirm('Transformar a melhoria #{{ it.number }} em chamado? Ela sai de Melhorias e volta a ficar aberta em Chamados (#{{ it.id }}).');">
+                                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                                <input type="hidden" name="tickets_id" value="{{ it.id }}">
+                                                <button class="ac-imp-btn is-sm is-convert" name="improvement_to_ticket" value="1" title="Virar chamado normal"><i class="ti ti-ticket"></i> Virar chamado</button>
+                                            </form>
+                                        {% endif %}
+                                    </div>
+                                </td>
                             </tr>
                         {% endfor %}
                     </tbody>

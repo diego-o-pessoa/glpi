@@ -29,6 +29,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['improvemen
     Html::redirect(Improvements::url());
 }
 
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['improvement_to_ticket'])) {
+    // Melhoria recusada vira chamado normal (Servico), reaberto para o T.I.
+    $tid = (int) ($_POST['tickets_id'] ?? 0);
+    try {
+        Improvements::refusedToTicket($tid, (int) Session::getLoginUserID());
+        Session::addMessageAfterRedirect('A melhoria recusada virou o chamado #' . $tid . '.');
+        Html::redirect(\GlpiPlugin\Ativacentral\TicketView::url($tid));
+    } catch (InvalidArgumentException $exception) {
+        Session::addMessageAfterRedirect($exception->getMessage(), false, ERROR);
+    }
+    Html::redirect(Improvements::url() . '?tab=refused');
+}
+
 $GLOBALS['ATIVACENTRAL_SECTION'] = 'improvements';
 Html::header('Melhorias', '', 'ac_improvements');
 TemplateRenderer::getInstance()->display('@ativacentral/improvements.html.twig', Improvements::listData((string) ($_GET['tab'] ?? 'approved')));

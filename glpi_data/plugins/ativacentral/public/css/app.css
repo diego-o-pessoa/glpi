@@ -5369,17 +5369,23 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-btn.is-danger:hover { background: #b91c1c; border-color: #b91c1c; color: #fff; }
 .is-cancelled .ac-imp-boxic { background: #f1f5f9; color: #475569; }
 
-/* Melhorias: filtro Aprovadas / Reprovadas / Canceladas */
+/* Melhorias: filtro Aprovadas / Reprovadas / Canceladas (segmentado) */
 .ac-imp-box[hidden] { display: none !important; }
-.ac-imp-tabs { display: flex; gap: 6px; margin: 0 0 12px; flex-wrap: wrap; }
-.ac-imp-tab { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--ac-line); background: var(--ac-surface, #fff); color: var(--ac-muted); font-size: 13px; font-weight: 600; text-decoration: none; transition: background .15s, color .15s, border-color .15s; }
-.ac-imp-tab:hover { color: var(--ac-ink); border-color: #c7cee0; }
-.ac-imp-tab i { font-size: 15px; }
-.ac-imp-tab span { min-width: 20px; padding: 0 6px; border-radius: 999px; background: #eef1f7; color: var(--ac-ink); font-size: 11.5px; text-align: center; }
-.ac-imp-tab.is-active { color: #fff; }
-.ac-imp-tab.is-active span { background: rgba(255, 255, 255, .25); color: #fff; }
-.ac-imp-tab.is-approved.is-active { background: #16a34a; border-color: #16a34a; }
-.ac-imp-tab.is-refused.is-active { background: #dc2626; border-color: #dc2626; }
-.ac-imp-tab.is-cancelled.is-active { background: #475569; border-color: #475569; }
+.ac-imp .ac-imp-tabs { display: inline-flex; gap: 2px; margin: 0 0 14px; padding: 3px; border-radius: 11px; background: #e8ebf3; flex-wrap: wrap; }
+.ac-imp .ac-imp-tabs a.ac-imp-tab { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border: 0; border-radius: 8px; background: transparent; color: #5b6582 !important; font-size: 13px; font-weight: 600; line-height: 1; text-decoration: none !important; box-shadow: none; transition: background .15s, color .15s; }
+.ac-imp .ac-imp-tabs a.ac-imp-tab:hover { color: #1a2340 !important; background: rgba(255, 255, 255, .55); }
+.ac-imp .ac-imp-tabs a.ac-imp-tab i { font-size: 15px; }
+.ac-imp .ac-imp-tabs a.ac-imp-tab span { min-width: 18px; padding: 2px 6px; border-radius: 999px; background: rgba(26, 35, 64, .08); color: inherit; font-size: 11px; font-weight: 700; text-align: center; }
+.ac-imp .ac-imp-tabs a.ac-imp-tab.is-active { background: #fff; color: #1a2340 !important; box-shadow: 0 1px 2px rgba(16, 24, 40, .08), 0 2px 6px -2px rgba(16, 24, 40, .12); }
+.ac-imp .ac-imp-tabs a.ac-imp-tab.is-approved.is-active i { color: #16a34a; }
+.ac-imp .ac-imp-tabs a.ac-imp-tab.is-approved.is-active span { background: #dcfce7; color: #15803d; }
+.ac-imp .ac-imp-tabs a.ac-imp-tab.is-refused.is-active i { color: #dc2626; }
+.ac-imp .ac-imp-tabs a.ac-imp-tab.is-refused.is-active span { background: #fee2e2; color: #b91c1c; }
+.ac-imp .ac-imp-tabs a.ac-imp-tab.is-cancelled.is-active i { color: #475569; }
+.ac-imp .ac-imp-tabs a.ac-imp-tab.is-cancelled.is-active span { background: #e2e8f0; color: #334155; }
 .ac-btn.ac-tv-cancel { color: #b91c1c; border-color: #fecaca; background: #fff; }
 .ac-btn.ac-tv-cancel:hover { background: #fef2f2; color: #991b1b; border-color: #fca5a5; }
+.ac-imp-acts { display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.ac-imp-acts form { margin: 0; }
+.ac-imp-btn.is-convert { color: #1d4ed8; border-color: #bfdbfe; background: #eff6ff; }
+.ac-imp-btn.is-convert:hover { background: #dbeafe; }
