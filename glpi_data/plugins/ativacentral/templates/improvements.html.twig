@@ -1,4 +1,4 @@
-{# Tela "Melhorias": pendentes de aprovacao em destaque, aprovadas (com filtros) e reprovadas. #}
+{# Tela "Melhorias": pendentes de aprovacao em destaque e filtro Aprovadas / Reprovadas / Canceladas. #}
 {% macro prio(it) %}
     {% if it.priority %}<span class="ac-imp-prio is-p{{ it.priority }}"><i class="ti ti-flag-filled"></i> {{ it.priority_label }}</span>{% else %}<span class="ac-imp-dash">—</span>{% endif %}
 {% endmacro %}
@@ -65,8 +65,18 @@
         </section>
     {% endif %}
 
+    {# --- Filtro: Aprovadas / Reprovadas / Canceladas (troca sem recarregar) --- #}
+    {% set cur = tab in ['refused', 'cancelled'] ? tab : 'approved' %}
+    <nav class="ac-imp-tabs" id="ac-imp-tabs">
+        {% for t in tabs|filter(t => t.key != 'pending') %}
+            <a href="{{ t.url }}" data-tab="{{ t.key }}" class="ac-imp-tab is-{{ t.key }} {{ t.key == cur ? 'is-active' : '' }}">
+                <i class="ti {{ t.key == 'approved' ? 'ti-circle-check' : (t.key == 'refused' ? 'ti-circle-x' : 'ti-ban') }}"></i> {{ t.label }} <span>{{ t.count }}</span>
+            </a>
+        {% endfor %}
+    </nav>
+
     {# --- Aprovadas --- #}
-    <section class="ac-imp-box is-approved">
+    <section class="ac-imp-box is-approved" data-pane="approved" {{ cur != 'approved' ? 'hidden' : '' }}>
         <div class="ac-imp-boxhead">
             <span class="ac-imp-boxic"><i class="ti ti-bulb"></i></span>
             <div><b>Melhorias aprovadas</b><small>Fila de melhorias do T.I., com horas, prazos e andamento.</small></div>
@@ -113,13 +123,15 @@
     </section>
 
     {# --- Reprovadas --- #}
-    {% if refused is not empty %}
-        <details class="ac-imp-box is-refused">
-            <summary class="ac-imp-boxhead">
+    <section class="ac-imp-box is-refused" data-pane="refused" {{ cur != 'refused' ? 'hidden' : '' }}>
+            <div class="ac-imp-boxhead">
                 <span class="ac-imp-boxic"><i class="ti ti-circle-x"></i></span>
                 <div><b>Reprovadas</b><small>Melhorias que o gestor não aprovou, com o motivo. Elas seguem como chamados normais em Chamados.</small></div>
                 <span class="ac-imp-count">{{ refused|length }}</span>
-            </summary>
+            </div>
+        {% if refused is empty %}
+            <div class="ac-ptasks-empty"><i class="ti ti-circle-x"></i><b>Nenhuma melhoria reprovada</b></div>
+        {% else %}
             <div class="ac-imp-scroll">
                 <table class="ac-imp-table">
                     <thead><tr>{% if can_delete %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}<th># Melhoria</th><th>Assunto</th><th>Solicitante</th><th>Reprovada por</th><th>Motivo</th><th>Data inclusão</th><th class="act"></th></tr></thead>
@@ -138,17 +150,19 @@
                     </tbody>
                 </table>
             </div>
-        </details>
-    {% endif %}
+        {% endif %}
+    </section>
 
     {# --- Canceladas --- #}
-    {% if cancelled is not empty %}
-        <details class="ac-imp-box is-refused is-cancelled">
-            <summary class="ac-imp-boxhead">
+    <section class="ac-imp-box is-refused is-cancelled" data-pane="cancelled" {{ cur != 'cancelled' ? 'hidden' : '' }}>
+            <div class="ac-imp-boxhead">
                 <span class="ac-imp-boxic"><i class="ti ti-ban"></i></span>
                 <div><b>Canceladas</b><small>Melhorias canceladas antes de concluir (por quem pediu, pelo gestor ou pelo T.I.), com o motivo.</small></div>
                 <span class="ac-imp-count">{{ cancelled|length }}</span>
-            </summary>
+            </div>
+        {% if cancelled is empty %}
+            <div class="ac-ptasks-empty"><i class="ti ti-ban"></i><b>Nenhuma melhoria cancelada</b></div>
+        {% else %}
             <div class="ac-imp-scroll">
                 <table class="ac-imp-table">
                     <thead><tr>{% if can_delete %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}<th># Melhoria</th><th>Assunto</th><th>Solicitante</th><th>Cancelada por</th><th>Motivo</th><th>Cancelada em</th><th class="act"></th></tr></thead>
@@ -167,8 +181,8 @@
                     </tbody>
                 </table>
             </div>
-        </details>
-    {% endif %}
+        {% endif %}
+    </section>
 
     {% if can_edit %}
         <dialog class="ac-imp-dialog" id="ac-imp-dialog">
@@ -229,6 +243,19 @@
             });
         });
 
+        // Filtro Aprovadas / Reprovadas / Canceladas: troca a caixa sem recarregar
+        (function () {
+            var bar = document.getElementById('ac-imp-tabs');
+            if (!bar) { return; }
+            bar.addEventListener('click', function (ev) {
+                var a = ev.target.closest('.ac-imp-tab');
+                if (!a || ev.ctrlKey || ev.metaKey) { return; }
+                ev.preventDefault();
+                bar.querySelectorAll('.ac-imp-tab').forEach(function (x) { x.classList.toggle('is-active', x === a); });
+                document.querySelectorAll('.ac-imp-box[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== a.dataset.tab; });
+                try { history.replaceState(null, '', a.href); } catch (e) {}
+            });
+        })();
         // Aprovadas: filtro e ordenacao no titulo da coluna, como no Excel; busca no topo.
         // Ordenacao, filtros e busca ficam guardados no navegador (voltam iguais ao sair e entrar).
         var table = document.getElementById('ac-imp-approved');
