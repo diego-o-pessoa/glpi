@@ -31,6 +31,7 @@ final class VaultImport
         'usuario' => 'username', 'login' => 'username', 'user' => 'username',
         'senha' => 'password', 'password' => 'password',
         'observacao' => 'notes', 'observacoes' => 'notes', 'obs' => 'notes', 'obs.' => 'notes',
+        'filial' => 'branch', 'unidade' => 'branch', 'local' => 'branch', 'localizacao' => 'branch', 'cidade' => 'branch',
         'cloud' => 'cloud',
         'usuario vpn' => 'vpn_user', 'senha vpn' => 'vpn_password',
     ];
@@ -197,6 +198,7 @@ final class VaultImport
             'line'     => (int) $r['line'],
             'name'     => mb_substr($name, 0, 255),
             'category' => mb_substr((string) ($r['category'] ?? ''), 0, 100),
+            'branch'   => mb_substr((string) ($r['branch'] ?? ''), 0, 100),
             'url'      => mb_substr($url, 0, 500),
             'username' => mb_substr($user, 0, 255),
             'password' => (string) ($r['password'] ?? ''),
@@ -268,6 +270,7 @@ final class VaultImport
                 'line'         => (int) $it['line'],
                 'name'         => (string) $it['name'],
                 'category'     => (string) $it['category'],
+                'branch'       => (string) ($it['branch'] ?? ''),
                 'url'          => (string) $it['url'],
                 'username'     => (string) $it['username'],
                 'has_password' => (string) $it['password'] !== '',
@@ -312,6 +315,7 @@ final class VaultImport
                     'id'       => $existing[$key],
                     'name'     => (string) $it['name'],
                     'category' => (string) $it['category'] !== '' ? $it['category'] : (string) ($cur['category'] ?? ''),
+                    'branch'   => (string) ($it['branch'] ?? '') !== '' ? $it['branch'] : (string) ($cur['branch'] ?? ''),
                     'url'      => (string) $it['url'] !== '' ? $it['url'] : (string) ($cur['url'] ?? ''),
                     'username' => (string) $it['username'] !== '' ? $it['username'] : (string) ($cur['username'] ?? ''),
                     'password' => (string) $it['password'],
@@ -322,7 +326,7 @@ final class VaultImport
                 $res['update']++;
             } else {
                 Vault::save([
-                    'name' => $it['name'], 'category' => $it['category'], 'url' => $it['url'],
+                    'name' => $it['name'], 'category' => $it['category'], 'branch' => $it['branch'] ?? '', 'url' => $it['url'],
                     'username' => $it['username'], 'password' => $it['password'], 'notes' => $it['notes'],
                 ]);
                 $res['new']++;

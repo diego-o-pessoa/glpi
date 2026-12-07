@@ -5483,3 +5483,61 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-vault-imp tr.is-skip td { opacity: .55; }
 .ac-vault-imp-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--ac-line); }
 .ac-vault-imp-foot form { margin: 0; }
+/* Cofre: filtros, filiais com cor e blocos */
+.ac-vault-filters { display: grid; gap: 10px; padding: 12px 14px; margin: 0 0 14px; }
+.ac-vault-frow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ac-vault-frow .ac-vault-q { flex: 1; min-width: 240px; height: 36px; }
+.ac-vault-flabel { width: 74px; flex: none; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ac-muted); }
+.ac-vault-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: #eef1f7; }
+.ac-vault .ac-vault-seg button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 0; border-radius: 7px; background: none; color: #5b6582; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.ac-vault .ac-vault-seg button.is-on { background: #fff; color: #1a2340; box-shadow: 0 1px 3px rgba(16, 24, 40, .12); }
+.ac-vault .ac-vault-clear { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: #fef2f2; color: #b91c1c; font-size: 12px; font-weight: 600; cursor: pointer; }
+.ac-vault-fils { display: flex; gap: 6px; flex-wrap: wrap; }
+.ac-vault .ac-vault-fil { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border: 1px solid var(--ac-line); border-radius: 999px; background: #fff; color: #3b4462; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.ac-vault .ac-vault-fil i { width: 9px; height: 9px; border-radius: 50%; background: var(--bc); }
+.ac-vault .ac-vault-fil span { font-size: 11px; color: var(--ac-muted); }
+.ac-vault .ac-vault-fil.is-on { background: var(--bc); border-color: var(--bc); color: #fff; }
+.ac-vault .ac-vault-fil.is-on i { background: #fff; }
+.ac-vault .ac-vault-fil.is-on span { color: rgba(255, 255, 255, .85); }
+.ac-vault-cgroups { display: flex; gap: 6px; flex-wrap: wrap; }
+.ac-vault-cgroup { display: flex; align-items: center; gap: 2px; padding: 3px 4px; border: 1px solid var(--ac-line); border-radius: 10px; background: #fafbfe; }
+.ac-vault .ac-vault-cgname { border: 0; background: none; padding: 0 6px 0 5px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--gc); cursor: pointer; }
+.ac-vault .ac-vault-cgroups .ac-vault-cat { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 0; border-radius: 7px; background: none; color: #3b4462; font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.ac-vault .ac-vault-cgroups .ac-vault-cat i { font-size: 15px; color: var(--gc); }
+.ac-vault .ac-vault-cgroups .ac-vault-cat span { padding: 0 5px; border-radius: 999px; background: rgba(26, 35, 64, .06); font-size: 11px; color: var(--ac-muted); }
+.ac-vault .ac-vault-cgroups .ac-vault-cat:hover { background: #eef1f7; }
+.ac-vault .ac-vault-cgroups .ac-vault-cat.is-on { background: var(--gc); color: #fff; }
+.ac-vault .ac-vault-cgroups .ac-vault-cat.is-on i, .ac-vault .ac-vault-cgroups .ac-vault-cat.is-on span { color: #fff; background: transparent; }
+/* cor de cada grupo de categoria */
+.ac-vault .is-sec { --gc: #dc2626; --gs: #fee2e2; --gt: #b91c1c; }
+.ac-vault .is-net { --gc: #2563eb; --gs: #dbeafe; --gt: #1d4ed8; }
+.ac-vault .is-tel { --gc: #16a34a; --gs: #dcfce7; --gt: #15803d; }
+.ac-vault .is-sys { --gc: #7c3aed; --gs: #ede9fe; --gt: #6d28d9; }
+.ac-vault .is-oth { --gc: #64748b; --gs: #f1f5f9; --gt: #475569; }
+.ac-vault-row .ac-vault-ic { background: var(--gs); color: var(--gt); }
+.ac-vault-row .ac-vault-tag { display: inline-flex; align-items: center; gap: 4px; background: var(--gs); color: var(--gt); }
+.ac-vault-bchip { display: none; align-items: center; gap: 5px; margin-left: 6px; font-size: 11.5px; font-weight: 600; color: #3b4462; }
+.ac-vault-bchip i { width: 8px; height: 8px; border-radius: 50%; background: var(--bc); }
+.ac-vault-groups.is-group .ac-vault-bchip { display: inline-flex; }
+.ac-vault-block { margin: 0 0 12px; padding: 0; overflow: hidden; border-left: 5px solid var(--bc); }
+.ac-vault .ac-vault-bhead { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--bc) 9%, #fff), #fff 65%); text-align: left; cursor: pointer; }
+.ac-vault-bic { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 9px; background: var(--bc); color: #fff; font-size: 16px; }
+.ac-vault-btitle b { font-size: 14.5px; color: #1a2340; }
+.ac-vault-btitle small { margin-left: 6px; color: var(--ac-muted); font-size: 12px; }
+.ac-vault-bchips { margin-left: auto; display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.ac-vault-bchips span { padding: 2px 8px; border-radius: 999px; background: #eef1f7; color: #3b4462; font-size: 11px; font-weight: 600; }
+.ac-vault-bchev { color: var(--ac-muted); transition: transform .2s; }
+.ac-vault-block.is-closed .ac-vault-bchev { transform: rotate(-90deg); }
+.ac-vault-block.is-closed .ac-vault-table { display: none; }
+.ac-vault-block .ac-vault-table th { border-top: 1px solid var(--ac-line); }
+@media (max-width: 900px) { .ac-vault-bchips { display: none; } .ac-vault-flabel { width: 100%; } }
+/* mesmas larguras de coluna em todos os blocos */
+.ac-vault-block .ac-vault-table { table-layout: fixed; }
+.ac-vault-block .ac-vault-table th:nth-child(1) { width: 29%; }
+.ac-vault-block .ac-vault-table th:nth-child(2) { width: 22%; }
+.ac-vault-block .ac-vault-table th:nth-child(3) { width: 16%; }
+.ac-vault-block .ac-vault-table th:nth-child(4) { width: 15%; }
+.ac-vault-block .ac-vault-table th:nth-child(5) { width: 10%; }
+.ac-vault-block .ac-vault-table th:nth-child(6) { width: 8%; }
+.ac-vault-block .ac-vault-table td { overflow: hidden; text-overflow: ellipsis; }
+.ac-vault-block .ac-vault-user > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }

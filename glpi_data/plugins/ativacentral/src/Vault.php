@@ -91,9 +91,14 @@ final class Vault
                     `date_creation` timestamp NULL DEFAULT NULL,
                     `date_mod` timestamp NULL DEFAULT NULL,
                     `date_password` timestamp NULL DEFAULT NULL,
+                    `branch` varchar(100) NOT NULL DEFAULT '',
                     PRIMARY KEY (`id`),
                     KEY `category` (`category`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+            }
+            if (!$DB->fieldExists(self::TABLE, 'branch')) {
+                // Filial de cada acesso (criada na hora)
+                $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `branch` varchar(100) NOT NULL DEFAULT ''");
             }
             if (!$DB->tableExists(self::LOG_TABLE)) {
                 $DB->doQuery("CREATE TABLE IF NOT EXISTS `" . self::LOG_TABLE . "` (
@@ -214,6 +219,7 @@ final class Vault
             'category'     => $clean('category', 100),
             'url'          => $url,
             'username'     => $clean('username', 255),
+            'branch'       => self::branchName($clean('branch', 100)),
             'notes'        => self::encrypt(mb_substr($notes, 0, 5000)),
             'users_id_mod' => $me,
             'date_mod'     => $now,
@@ -283,23 +289,172 @@ final class Vault
         return $out;
     }
 
+    /** Grupos de categoria: chave => [nome, icone]; a cor fica no CSS (is-sec, is-net...). */
+    public const CAT_GROUPS = [
+        'sec' => ['Segurança', 'ti-shield'],
+        'net' => ['Rede', 'ti-network'],
+        'tel' => ['Telefonia', 'ti-phone'],
+        'sys' => ['Sistemas', 'ti-apps'],
+        'oth' => ['Outros', 'ti-dots'],
+    ];
+
+    /** Categoria (texto livre) -> [grupo, icone], por palavra-chave. */
+    private const CAT_RULES = [
+        ['camera|dvr|nvr|nvd|cftv', 'sec', 'ti-video'],
+        ['controle de acesso|facial|catraca|interfone', 'sec', 'ti-scan-eye'],
+        ['alarme', 'sec', 'ti-alarm'],
+        ['firewall', 'net', 'ti-shield-lock'],
+        ['roteador|router|mikrotik', 'net', 'ti-router'],
+        ['switch', 'net', 'ti-switch-horizontal'],
+        ['wi-?fi|access point|unifi', 'net', 'ti-wifi'],
+        ['vpn', 'net', 'ti-lock'],
+        ['pabx|central telef', 'tel', 'ti-server-2'],
+        ['telefon|voip|ramal', 'tel', 'ti-phone'],
+        ['servidor|storage|nas', 'sys', 'ti-server'],
+        ['portal|site|web', 'sys', 'ti-world'],
+        ['banco', 'sys', 'ti-building-bank'],
+        ['e-?mail|microsoft|365', 'sys', 'ti-mail'],
+        ['sistema|software|erp|protheus', 'sys', 'ti-apps'],
+        ['impressora', 'oth', 'ti-printer'],
+        ['nobreak', 'oth', 'ti-battery-charging'],
+    ];
+
+    /** Cores fixas das filiais conhecidas; as outras pegam da paleta pelo nome. */
+    private const BRANCH_COLORS = [
+        'matriz' => '#4a6cf7', 'limeira' => '#0d9488', 'ribeirao preto' => '#ea580c', 'uberlandia' => '#c026d3',
+    ];
+    private const PALETTE = ['#0891b2', '#16a34a', '#dc2626', '#9333ea', '#ca8a04', '#db2777', '#2563eb', '#65a30d', '#7c3aed', '#0f766e'];
+
+    private static function norm(string $s): string
+    {
+        $s = mb_strtolower(trim($s));
+        $s = strtr($s, ['á' => 'a', 'à' => 'a', 'â' => 'a', 'ã' => 'a', 'é' => 'e', 'ê' => 'e', 'í' => 'i', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ú' => 'u', 'ü' => 'u', 'ç' => 'c']);
+        return trim((string) preg_replace('/\s+/u', ' ', $s));
+    }
+
+    /** @return array{group: string, icon: string} */
+    public static function categoryInfo(string $category): array
+    {
+        $n = self::norm($category);
+        if ($n !== '') {
+            foreach (self::CAT_RULES as [$re, $group, $icon]) {
+                if (preg_match('/' . $re . '/u', $n) === 1) {
+                    return ['group' => $group, 'icon' => $icon];
+                }
+            }
+        }
+        return ['group' => 'oth', 'icon' => 'ti-key'];
+    }
+
+    public static function branchColor(string $branch): string
+    {
+        $n = self::norm($branch);
+        if ($n === '') {
+            return '#94a3b8';
+        }
+        return self::BRANCH_COLORS[$n] ?? self::PALETTE[abs(crc32($n)) % count(self::PALETTE)];
+    }
+
+    /**
+     * Filiais sugeridas: as ja usadas no cofre e os locais do GLPI (ultimo nivel).
+     *
+     * @return list<string>
+     */
+    public static function branchOptions(): array
+    {
+        global $DB;
+        $out = [];
+        foreach ($DB->request(['SELECT' => 'name', 'FROM' => 'glpi_locations', 'ORDER' => 'name']) as $r) {
+            $name = trim((string) $r['name']);
+            if ($name !== '' && mb_strlen($name) <= 40) {
+                $out[self::norm($name)] = $name;
+            }
+        }
+        if (self::ensureTables()) {
+            foreach ($DB->request(['SELECT' => 'branch', 'DISTINCT' => true, 'FROM' => self::TABLE, 'WHERE' => ['branch' => ['<>', '']]]) as $r) {
+                $out[self::norm((string) $r['branch'])] = (string) $r['branch'];
+            }
+        }
+        $out += ['matriz' => 'Matriz'];
+        natcasesort($out);
+        return array_values($out);
+    }
+
+    /** Grafia unica: "limeira" vira "Limeira" se ja existir assim. */
+    private static function branchName(string $branch): string
+    {
+        $branch = trim($branch);
+        if ($branch === '') {
+            return '';
+        }
+        foreach (self::branchOptions() as $opt) {
+            if (self::norm($opt) === self::norm($branch)) {
+                return $opt;
+            }
+        }
+        return $branch;
+    }
+
+    /**
+     * Uma vez: acessos sem filial ganham a filial que aparece no nome
+     * ("Facial Interfone Limeira", "DVR LIMEIRA (ESCRITORIO)").
+     */
+    private static function fillBranches(): void
+    {
+        global $DB;
+        $done = (string) (\Config::getConfigurationValues(Settings::CONTEXT, ['vault_branch_v1'])['vault_branch_v1'] ?? '');
+        if ($done === '1') {
+            return;
+        }
+        $known = ['Matriz', 'Limeira', 'Ribeirão Preto', 'Uberlândia'];
+        foreach (self::branchOptions() as $opt) {
+            $known[] = $opt;
+        }
+        // Nomes mais longos primeiro ("Ribeirao Preto" antes de "Preto")
+        usort($known, static fn (string $a, string $b): int => mb_strlen($b) <=> mb_strlen($a));
+        foreach ($DB->request(['SELECT' => ['id', 'name'], 'FROM' => self::TABLE, 'WHERE' => ['branch' => '']]) as $r) {
+            $name = ' ' . self::norm((string) $r['name']) . ' ';
+            foreach ($known as $b) {
+                $nb = self::norm($b);
+                if (mb_strlen($nb) >= 4 && preg_match('/[^a-z0-9]' . preg_quote($nb, '/') . '[^a-z0-9]/u', $name) === 1) {
+                    $DB->update(self::TABLE, ['branch' => $b], ['id' => (int) $r['id']]);
+                    break;
+                }
+            }
+        }
+        \Config::setConfigurationValues(Settings::CONTEXT, ['vault_branch_v1' => '1']);
+    }
+
     /** @return array<string, mixed> dados da tela */
     public static function data(): array
     {
         global $DB;
         $items = [];
+        $branches = [];
         $cats = [];
         if (self::ensureTables()) {
-            foreach ($DB->request(['FROM' => self::TABLE, 'ORDER' => ['category', 'name']]) as $r) {
+            self::fillBranches();
+            foreach ($DB->request(['FROM' => self::TABLE, 'ORDER' => ['name']]) as $r) {
                 $cat = (string) $r['category'];
-                if ($cat !== '') {
-                    $cats[$cat] = ($cats[$cat] ?? 0) + 1;
-                }
+                $info = self::categoryInfo($cat);
+                $branch = (string) ($r['branch'] ?? '');
+                $bkey = $branch !== '' ? self::norm($branch) : '_none';
+                $branches[$bkey] ??= ['key' => $bkey, 'name' => $branch !== '' ? $branch : 'Sem filial', 'color' => self::branchColor($branch), 'count' => 0];
+                $branches[$bkey]['count']++;
+                $ckey = $cat !== '' ? $cat : 'Sem categoria';
+                $cats[$info['group']][$ckey] ??= ['name' => $ckey, 'icon' => $info['icon'], 'count' => 0];
+                $cats[$info['group']][$ckey]['count']++;
                 $host = (string) (parse_url((string) $r['url'], PHP_URL_HOST) ?: '');
                 $items[] = [
                     'id'           => (int) $r['id'],
                     'name'         => (string) $r['name'],
                     'category'     => $cat,
+                    'cat_key'      => $ckey,
+                    'cat_group'    => $info['group'],
+                    'cat_icon'     => $info['icon'],
+                    'branch'       => $branch,
+                    'branch_key'   => $bkey,
+                    'branch_color' => self::branchColor($branch),
                     'url'          => preg_match('#^https?://#i', (string) $r['url']) === 1 ? (string) $r['url'] : '',
                     'url_text'     => (string) $r['url'],
                     'host'         => $host,
@@ -309,14 +464,41 @@ final class Vault
                     'updated'      => !empty($r['date_mod']) ? date('d/m/Y', strtotime((string) $r['date_mod'])) : '',
                     'updated_by'   => (int) $r['users_id_mod'] > 0 ? TaskApproval::userName((int) $r['users_id_mod']) : '',
                     'pwd_age'      => !empty($r['date_password']) ? (int) floor((time() - strtotime((string) $r['date_password'])) / 86400) : null,
-                    'q'            => mb_strtolower($r['name'] . ' ' . $cat . ' ' . $r['url'] . ' ' . $r['username']),
+                    'q'            => mb_strtolower($r['name'] . ' ' . $cat . ' ' . $branch . ' ' . $r['url'] . ' ' . $r['username']),
                 ];
             }
         }
-        ksort($cats, SORT_NATURAL | SORT_FLAG_CASE);
+        // Filiais: Matriz primeiro, depois em ordem, "Sem filial" por ultimo
+        uasort($branches, static function (array $a, array $b): int {
+            $rank = static fn (array $x): int => $x['key'] === 'matriz' ? 0 : ($x['key'] === '_none' ? 2 : 1);
+            return [$rank($a), $a['name']] <=> [$rank($b), $b['name']];
+        });
+        $groups = [];
+        foreach (self::CAT_GROUPS as $g => [$label, $icon]) {
+            if (!empty($cats[$g])) {
+                $list = array_values($cats[$g]);
+                usort($list, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+                $groups[] = ['key' => $g, 'label' => $label, 'icon' => $icon, 'cats' => $list];
+            }
+        }
+        $catNames = [];
+        foreach ($items as $it) {
+            if ($it['category'] !== '') {
+                $catNames[$it['category']] = true;
+            }
+        }
+        // Sugestoes da categoria: as usadas + as comuns
+        foreach (['Câmera', 'Controle de acesso', 'Firewall', 'Roteador', 'Switch', 'Wi-Fi', 'Telefonia', 'PABX', 'Servidor', 'Sistema', 'Portal web', 'Banco', 'E-mail', 'Impressora', 'Nobreak', 'Outro'] as $c) {
+            $catNames[$c] = true;
+        }
+        $catNames = array_keys($catNames);
+        natcasesort($catNames);
         return [
             'items'       => $items,
-            'categories'  => $cats,
+            'branches'    => array_values($branches),
+            'cat_groups'  => $groups,
+            'categories'  => array_values($catNames),
+            'branch_options' => self::branchOptions(),
             'can_manage'  => self::canManage(),
             'history'     => self::history(0, 60),
             'csrf'        => Session::getNewCSRFToken(),
