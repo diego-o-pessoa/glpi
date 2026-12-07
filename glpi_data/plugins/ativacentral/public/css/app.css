@@ -5541,3 +5541,42 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-vault-block .ac-vault-table th:nth-child(6) { width: 8%; }
 .ac-vault-block .ac-vault-table td { overflow: hidden; text-overflow: ellipsis; }
 .ac-vault-block .ac-vault-user > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+/* Cofre: filtros Filial e Categoria como o filtro do Excel */
+.ac-vault-dd { position: relative; }
+.ac-vault .ac-vault-ddbtn { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; border: 1px solid var(--ac-line); border-radius: 10px; background: #fff; color: #3b4462; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ac-vault .ac-vault-ddbtn .ti-chevron-down { font-size: 14px; color: var(--ac-muted); }
+.ac-vault .ac-vault-ddbtn.is-act { border-color: #4a6cf7; background: #eef2ff; color: #1d3fd8; }
+.ac-vault-ddn { padding: 1px 7px; border-radius: 999px; background: #4a6cf7; color: #fff; font-size: 11px; }
+.ac-vault-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; display: none; width: 280px; background: #fff; border: 1px solid var(--ac-line); border-radius: 12px; box-shadow: 0 18px 40px -12px rgba(16, 24, 40, .28); }
+.ac-vault-menu.is-wide { width: 310px; }
+.ac-vault-dd.is-open .ac-vault-menu { display: block; }
+.ac-vault-msearch { display: flex; align-items: center; gap: 6px; height: 32px; margin: 10px 10px 6px; padding: 0 10px; border: 1px solid var(--ac-line); border-radius: 8px; color: var(--ac-muted); }
+.ac-vault-msearch input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 13px; }
+.ac-vault-mlist { max-height: 300px; overflow: auto; padding: 4px 6px 6px; border-top: 1px solid var(--ac-line); }
+.ac-vault-opt { display: flex; align-items: center; gap: 9px; margin: 0; padding: 6px 8px; border-radius: 7px; font-size: 13px; color: #1a2340; cursor: pointer; user-select: none; }
+.ac-vault-opt[hidden] { display: none !important; }
+.ac-vault-opt:hover { background: #f5f7fb; }
+.ac-vault-opt input { width: 15px; height: 15px; margin: 0; accent-color: #4a6cf7; }
+.ac-vault-opt.is-all { font-weight: 600; border-bottom: 1px dashed var(--ac-line); border-radius: 0; margin-bottom: 4px; }
+.ac-vault-opt.is-grp { margin-top: 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--gc); }
+.ac-vault-opt.is-sub { padding-left: 28px; }
+.ac-vault-opt.is-sub i.ti { font-size: 15px; color: var(--gc); }
+.ac-vault-odot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.ac-vault-ocnt { margin-left: auto; font-size: 11px; color: var(--ac-muted); }
+.ac-vault-mfoot { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--ac-line); }
+.ac-vault .ac-vault-mfoot button { height: 30px; padding: 0 14px; border: 1px solid var(--ac-line); border-radius: 8px; background: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.ac-vault .ac-vault-mfoot .is-ok { background: #4a6cf7; border-color: #4a6cf7; color: #fff; }
+.ac-vault-filters .ac-vault-seg { margin-left: auto; }
+.ac-vault-active { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ac-vault-active[hidden] { display: none; }
+.ac-vault-achip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 4px 0 10px; border: 1px solid var(--ac-line); border-radius: 999px; background: #fafbfe; font-size: 12px; font-weight: 600; color: #3b4462; }
+.ac-vault-achip .ac-vault-odot { width: 8px; height: 8px; }
+.ac-vault-achip > i.ti { font-size: 14px; color: #5b6582; }
+.ac-vault .ac-vault-achip button { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: none; color: var(--ac-muted); cursor: pointer; }
+.ac-vault .ac-vault-achip button:hover { background: #fee2e2; color: #b91c1c; }
+/* coluna de acoes cabe os 4 botoes (antes virava "...") */
+.ac-vault-block .ac-vault-table th:nth-child(1) { width: 27%; }
+.ac-vault-block .ac-vault-table th:nth-child(2) { width: 21%; }
+.ac-vault-block .ac-vault-table th:nth-child(3) { width: 15%; }
+.ac-vault-block .ac-vault-table th:nth-child(6) { width: 140px; }
+.ac-vault-block .ac-vault-table td.act { overflow: visible; text-overflow: clip; }

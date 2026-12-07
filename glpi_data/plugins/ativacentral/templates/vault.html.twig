@@ -65,38 +65,45 @@
         </section>
     {% endif %}
 
-    {# Filtros: busca + separar por; Filial (cor); Categoria em grupos com icone #}
+    {# Filtros: busca + Filial e Categoria em menus como o filtro do Excel + separar por #}
     <div class="ac-panel ac-vault-filters">
         <div class="ac-vault-frow">
             <label class="ac-vault-q"><i class="ti ti-search"></i><input type="search" id="ac-vault-q" placeholder="Buscar nome, endereço, usuário ou filial" autocomplete="off"></label>
+            <div class="ac-vault-dd" data-dd="branches">
+                <button type="button" class="ac-vault-ddbtn"><i class="ti ti-building"></i> Filial <span class="ac-vault-ddn" hidden></span> <i class="ti ti-chevron-down"></i></button>
+                <div class="ac-vault-menu">
+                    <label class="ac-vault-msearch"><i class="ti ti-search"></i><input type="search" placeholder="Pesquisar filial" autocomplete="off"></label>
+                    <div class="ac-vault-mlist">
+                        <label class="ac-vault-opt is-all"><input type="checkbox" data-all> (Selecionar tudo)</label>
+                        {% for b in branches %}
+                            <label class="ac-vault-opt"><input type="checkbox" value="{{ b.key }}" data-label="{{ b.name }}" data-color="{{ b.color }}"><span class="ac-vault-odot" style="background: {{ b.color }}"></span>{{ b.name }}<span class="ac-vault-ocnt">{{ b.count }}</span></label>
+                        {% endfor %}
+                    </div>
+                    <div class="ac-vault-mfoot"><button type="button" data-clear>Limpar</button><button type="button" class="is-ok" data-ok>OK</button></div>
+                </div>
+            </div>
+            <div class="ac-vault-dd" data-dd="cats">
+                <button type="button" class="ac-vault-ddbtn"><i class="ti ti-category"></i> Categoria <span class="ac-vault-ddn" hidden></span> <i class="ti ti-chevron-down"></i></button>
+                <div class="ac-vault-menu is-wide">
+                    <label class="ac-vault-msearch"><i class="ti ti-search"></i><input type="search" placeholder="Pesquisar categoria" autocomplete="off"></label>
+                    <div class="ac-vault-mlist">
+                        <label class="ac-vault-opt is-all"><input type="checkbox" data-all> (Selecionar tudo)</label>
+                        {% for g in cat_groups %}
+                            <label class="ac-vault-opt is-grp is-{{ g.key }}"><input type="checkbox" data-grp="{{ g.key }}"> {{ g.label }}</label>
+                            {% for c in g.cats %}
+                                <label class="ac-vault-opt is-sub is-{{ g.key }}"><input type="checkbox" value="{{ c.name }}" data-g="{{ g.key }}" data-label="{{ c.name }}" data-icon="{{ c.icon }}"><i class="ti {{ c.icon }}"></i>{{ c.name }}<span class="ac-vault-ocnt">{{ c.count }}</span></label>
+                            {% endfor %}
+                        {% endfor %}
+                    </div>
+                    <div class="ac-vault-mfoot"><button type="button" data-clear>Limpar</button><button type="button" class="is-ok" data-ok>OK</button></div>
+                </div>
+            </div>
             <div class="ac-vault-seg" id="ac-vault-mode" title="Como separar a lista">
                 <button type="button" data-mode="branch" class="is-on"><i class="ti ti-building"></i> Por filial</button>
                 <button type="button" data-mode="group"><i class="ti ti-category"></i> Por categoria</button>
             </div>
-            <button type="button" class="ac-vault-clear" id="ac-vault-clear" hidden><i class="ti ti-filter-off"></i> Limpar filtros</button>
         </div>
-        <div class="ac-vault-frow">
-            <span class="ac-vault-flabel">Filial</span>
-            <div class="ac-vault-fils" id="ac-vault-fils">
-                <button type="button" class="ac-vault-fil is-on" data-branch="" style="--bc: #1a2340">Todas <span>{{ items|length }}</span></button>
-                {% for b in branches %}
-                    <button type="button" class="ac-vault-fil" data-branch="{{ b.key }}" style="--bc: {{ b.color }}"><i></i>{{ b.name }} <span>{{ b.count }}</span></button>
-                {% endfor %}
-            </div>
-        </div>
-        <div class="ac-vault-frow">
-            <span class="ac-vault-flabel">Categoria</span>
-            <div class="ac-vault-cgroups" id="ac-vault-cats">
-                {% for g in cat_groups %}
-                    <div class="ac-vault-cgroup is-{{ g.key }}">
-                        <button type="button" class="ac-vault-cgname" data-group="{{ g.key }}" title="Marcar o grupo todo">{{ g.label }}</button>
-                        {% for c in g.cats %}
-                            <button type="button" class="ac-vault-cat" data-cat="{{ c.name }}" data-group="{{ g.key }}"><i class="ti {{ c.icon }}"></i>{{ c.name }} <span>{{ c.count }}</span></button>
-                        {% endfor %}
-                    </div>
-                {% endfor %}
-            </div>
-        </div>
+        <div class="ac-vault-active" id="ac-vault-active" hidden></div>
     </div>
 
     {% if items is empty %}
@@ -274,7 +281,7 @@
     // Filtros (busca, filial, categorias) e blocos por filial ou por categoria.
     // Modo, filtros e blocos fechados ficam guardados no navegador.
     var KEY = 'ac-vault-view';
-    var view = { mode: 'branch', branch: '', cats: [], closed: {} };
+    var view = { mode: 'branch', branches: [], cats: [], closed: {} };
     try { Object.assign(view, JSON.parse(localStorage.getItem(KEY) || '{}') || {}); } catch (e) { /* padrao */ }
     var saveView = function () { try { localStorage.setItem(KEY, JSON.stringify(view)); } catch (e) { /* sem armazenamento */ } };
     var q = document.getElementById('ac-vault-q');
@@ -299,7 +306,7 @@
             var mine = rows.filter(function (tr) { return (view.mode === 'group' ? tr.dataset.group : tr.dataset.branch) === g.key; });
             var visible = mine.filter(function (tr) {
                 return (!term || tr.dataset.q.indexOf(term) !== -1)
-                    && (!view.branch || tr.dataset.branch === view.branch)
+                    && (!view.branches.length || view.branches.indexOf(tr.dataset.branch) !== -1)
                     && (!view.cats.length || view.cats.indexOf(tr.dataset.cat) !== -1);
             });
             if (!visible.length) { return; }
@@ -329,44 +336,103 @@
         rows.forEach(function (tr) { if (!holder.contains(tr)) { pool.appendChild(tr); } });
         var none = document.getElementById('ac-vault-none');
         if (none) { none.hidden = total > 0; }
-        document.getElementById('ac-vault-clear').hidden = !(term || view.branch || view.cats.length);
+    };
+    // Etiquetas dos filtros ativos (com X) e numero no botao
+    var active = document.getElementById('ac-vault-active');
+    var labelOf = function (dd, val) { var i = root.querySelector('.ac-vault-dd[data-dd="' + dd + '"] input[value="' + CSS.escape(val) + '"]'); return i ? i.dataset : null; };
+    var paintActive = function () {
+        var html = '';
+        view.branches.forEach(function (v) { var d = labelOf('branches', v); if (d) { html += '<span class="ac-vault-achip"><i class="ac-vault-odot" style="background:' + esc(d.color) + '"></i>' + esc(d.label) + '<button type="button" data-rm="branches" data-v="' + esc(v) + '" title="Tirar"><i class="ti ti-x"></i></button></span>'; } });
+        view.cats.forEach(function (v) { var d = labelOf('cats', v); if (d) { html += '<span class="ac-vault-achip"><i class="ti ' + esc(d.icon) + '"></i>' + esc(d.label) + '<button type="button" data-rm="cats" data-v="' + esc(v) + '" title="Tirar"><i class="ti ti-x"></i></button></span>'; } });
+        if (html || (q.value || '').trim()) { html += '<button type="button" class="ac-vault-clear" data-clear-all><i class="ti ti-filter-off"></i> Limpar filtros</button>'; }
+        active.innerHTML = html;
+        active.hidden = html === '';
+        root.querySelectorAll('.ac-vault-dd').forEach(function (dd) {
+            var n = view[dd.dataset.dd].length;
+            var badge = dd.querySelector('.ac-vault-ddn');
+            badge.textContent = n; badge.hidden = n === 0;
+            dd.querySelector('.ac-vault-ddbtn').classList.toggle('is-act', n > 0);
+        });
     };
     var paint = function () {
         root.querySelectorAll('#ac-vault-mode button').forEach(function (b) { b.classList.toggle('is-on', b.dataset.mode === view.mode); });
-        root.querySelectorAll('.ac-vault-fil').forEach(function (b) { b.classList.toggle('is-on', b.dataset.branch === view.branch); });
-        root.querySelectorAll('.ac-vault-cat').forEach(function (b) { b.classList.toggle('is-on', view.cats.indexOf(b.dataset.cat) !== -1); });
+        paintActive();
         build();
     };
-    q.addEventListener('input', build);
+    q.addEventListener('input', function () { build(); paintActive(); });
     root.querySelector('#ac-vault-mode').addEventListener('click', function (e) {
         var b = e.target.closest('button'); if (!b) { return; }
         view.mode = b.dataset.mode; saveView(); paint();
     });
-    root.querySelector('#ac-vault-fils').addEventListener('click', function (e) {
-        var b = e.target.closest('.ac-vault-fil'); if (!b) { return; }
-        view.branch = b.dataset.branch; saveView(); paint();
-    });
-    root.querySelector('#ac-vault-cats').addEventListener('click', function (e) {
-        var b = e.target.closest('.ac-vault-cat');
-        var g = e.target.closest('.ac-vault-cgname');
-        if (b) {
-            var i = view.cats.indexOf(b.dataset.cat);
-            if (i === -1) { view.cats.push(b.dataset.cat); } else { view.cats.splice(i, 1); }
-        } else if (g) {
-            // Nome do grupo marca/desmarca todas as categorias dele
-            var names = Array.prototype.map.call(root.querySelectorAll('.ac-vault-cat[data-group="' + g.dataset.group + '"]'), function (x) { return x.dataset.cat; });
-            var all = names.every(function (n) { return view.cats.indexOf(n) !== -1; });
-            view.cats = view.cats.filter(function (n) { return names.indexOf(n) === -1; });
-            if (!all) { view.cats = view.cats.concat(names); }
-        } else { return; }
+    active.addEventListener('click', function (e) {
+        var b = e.target.closest('button'); if (!b) { return; }
+        if (b.dataset.clearAll !== undefined) { q.value = ''; view.branches = []; view.cats = []; }
+        else if (b.dataset.rm) { view[b.dataset.rm] = view[b.dataset.rm].filter(function (x) { return x !== b.dataset.v; }); }
         saveView(); paint();
     });
-    document.getElementById('ac-vault-clear').addEventListener('click', function () {
-        q.value = ''; view.branch = ''; view.cats = []; saveView(); paint();
+
+    // Menus Filial e Categoria como o filtro do Excel: pesquisar, selecionar tudo, marcar, OK
+    var closeMenus = function () { root.querySelectorAll('.ac-vault-dd.is-open').forEach(function (d) { d.classList.remove('is-open'); }); };
+    document.addEventListener('click', function (e) { if (!e.target.closest('.ac-vault-dd')) { closeMenus(); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeMenus(); } });
+    root.querySelectorAll('.ac-vault-dd').forEach(function (dd) {
+        var key = dd.dataset.dd;
+        var menu = dd.querySelector('.ac-vault-menu');
+        var items = function () { return Array.prototype.slice.call(menu.querySelectorAll('input[value]')); };
+        var all = menu.querySelector('[data-all]');
+        var syncGroups = function () {
+            menu.querySelectorAll('[data-grp]').forEach(function (g) {
+                var mine = items().filter(function (i) { return i.dataset.g === g.dataset.grp; });
+                var n = mine.filter(function (i) { return i.checked; }).length;
+                g.checked = n > 0 && n === mine.length; g.indeterminate = n > 0 && n < mine.length;
+            });
+            var n = items().filter(function (i) { return i.checked; }).length;
+            all.checked = n > 0 && n === items().length; all.indeterminate = n > 0 && n < items().length;
+        };
+        var load = function () {
+            items().forEach(function (i) { i.checked = view[key].indexOf(i.value) !== -1; });
+            var s = menu.querySelector('.ac-vault-msearch input'); s.value = '';
+            menu.querySelectorAll('.ac-vault-opt').forEach(function (o) { o.hidden = false; });
+            syncGroups();
+        };
+        dd.querySelector('.ac-vault-ddbtn').addEventListener('click', function () {
+            var open = dd.classList.contains('is-open');
+            closeMenus();
+            if (!open) { load(); dd.classList.add('is-open'); menu.querySelector('.ac-vault-msearch input').focus(); }
+        });
+        menu.addEventListener('change', function (e) {
+            var t = e.target;
+            if (t.matches('[data-all]')) { items().forEach(function (i) { if (!i.closest('.ac-vault-opt').hidden) { i.checked = t.checked; } }); }
+            else if (t.matches('[data-grp]')) { items().forEach(function (i) { if (i.dataset.g === t.dataset.grp) { i.checked = t.checked; } }); }
+            syncGroups();
+        });
+        menu.querySelector('.ac-vault-msearch input').addEventListener('input', function () {
+            var term = this.value.trim().toLowerCase();
+            menu.querySelectorAll('.ac-vault-opt:not(.is-all)').forEach(function (o) {
+                o.hidden = !!term && !o.classList.contains('is-grp') && o.textContent.toLowerCase().indexOf(term) === -1;
+            });
+            // Titulo de grupo some se nenhuma categoria dele aparece
+            menu.querySelectorAll('.ac-vault-opt.is-grp').forEach(function (g) {
+                var grp = g.querySelector('input').dataset.grp;
+                g.hidden = !!term && !items().some(function (i) { return i.dataset.g === grp && !i.closest('.ac-vault-opt').hidden; });
+            });
+        });
+        menu.querySelector('.ac-vault-msearch input').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); menu.querySelector('[data-ok]').click(); }
+        });
+        menu.querySelector('[data-clear]').addEventListener('click', function () { items().forEach(function (i) { i.checked = false; }); syncGroups(); });
+        menu.querySelector('[data-ok]').addEventListener('click', function () {
+            // Tudo marcado = sem filtro (como no Excel)
+            var on = items().filter(function (i) { return i.checked; }).map(function (i) { return i.value; });
+            view[key] = on.length === items().length ? [] : on;
+            saveView(); closeMenus(); paint();
+        });
     });
-    // Filial/categoria guardada que nao existe mais: limpa
-    if (view.branch && !root.querySelector('.ac-vault-fil[data-branch="' + CSS.escape(view.branch) + '"]')) { view.branch = ''; }
-    view.cats = view.cats.filter(function (c) { return !!root.querySelector('.ac-vault-cat[data-cat="' + CSS.escape(c) + '"]'); });
+
+    // Filtro guardado com filial/categoria que nao existe mais: limpa
+    if (typeof view.branch === 'string') { view.branches = view.branch ? [view.branch] : []; delete view.branch; }
+    view.branches = (view.branches || []).filter(function (v) { return !!labelOf('branches', v); });
+    view.cats = (view.cats || []).filter(function (v) { return !!labelOf('cats', v); });
     paint();
 
     // Dialogos
