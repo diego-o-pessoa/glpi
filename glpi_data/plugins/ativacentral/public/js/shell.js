@@ -124,6 +124,8 @@
         markActive(links);
         sectionToggles(list);
         keepScroll();
+        // Menu pronto (secoes, rolagem): so agora aparece, sem o "pulo"
+        document.documentElement.classList.add('ac-nav-ready');
         foldButton();
         findButton();
     }
@@ -149,15 +151,35 @@
                 active.scrollIntoView({ block: 'nearest' });
             }
         }
+        var target = saved !== null ? (parseInt(saved, 10) || 0) : null;
+        var touched = false;
         var save = function () {
             try { sessionStorage.setItem(KEY, String(box.scrollTop)); } catch (error) { /* sem armazenamento */ }
         };
+        var queued = false;
         box.addEventListener('click', save, true);
         box.addEventListener('scroll', function () {
-            clearTimeout(box._acScrollT);
-            box._acScrollT = setTimeout(save, 120);
+            if (queued) { return; }
+            queued = true;
+            window.requestAnimationFrame(function () { queued = false; save(); });
         }, { passive: true });
+        ['wheel', 'touchstart', 'keydown'].forEach(function (ev) {
+            box.addEventListener(ev, function () { touched = true; }, { passive: true });
+        });
         window.addEventListener('pagehide', save);
+        // Fontes e imagens mudam a altura depois: confere de novo no fim da carga
+        // (se a pessoa ainda nao mexeu no menu).
+        var again = function () {
+            if (!touched && target !== null && Math.abs(box.scrollTop - target) > 2) {
+                box.scrollTop = target;
+            }
+        };
+        if (document.readyState !== 'complete') {
+            window.addEventListener('load', again);
+        }
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(again);
+        }
     }
 
     /* Secoes do menu abrem e fecham pelo titulo; a escolha fica no navegador.
@@ -1162,7 +1184,7 @@
                 if (window.console) { console.warn('Ativa Central:', error); }
             }
         });
-        document.documentElement.classList.add('ac-ready');
+        document.documentElement.classList.add('ac-ready', 'ac-nav-ready');
     }
 
     if (document.readyState === 'loading') {

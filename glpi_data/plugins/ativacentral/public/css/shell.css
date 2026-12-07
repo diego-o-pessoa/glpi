@@ -777,3 +777,29 @@ body:not(.navbar-collapsed) .sidebar #navbar-menu .nav-item .ac-section-label {
 }
 .sidebar #navbar-menu .ac-section-label .ac-sec-lock { margin-left: 6px; font-size: 12px; letter-spacing: 0; color: #f5b544; }
 .sidebar #navbar-menu .ac-section-label .ac-sec-name { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Antes do script do menu rodar, o titulo de secao ainda e um link: mesmo
+   estilo do rotulo final (sem o texto grande piscando). */
+body:not(.navbar-collapsed) .sidebar #navbar-menu .nav-item .nav-link[href$="#ac-section"] {
+    display: block;
+    min-height: 0;
+    margin: 0;
+    padding: 14px 10px 6px !important;
+    background: none !important;
+    box-shadow: none !important;
+    color: #6f7aa3 !important;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-transform: uppercase;
+}
+
+/* O menu so aparece depois de montado (secoes fechadas e rolagem de volta
+   no lugar); se o script falhar, aparece sozinho em 1,5 s. */
+html:not(.ac-nav-ready) .sidebar #navbar-menu .navbar-nav {
+    visibility: hidden;
+    animation: ac-nav-show 0s linear 1.5s forwards;
+}
+@keyframes ac-nav-show { to { visibility: visible; } }
