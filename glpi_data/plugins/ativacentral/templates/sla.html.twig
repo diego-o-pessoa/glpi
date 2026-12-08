@@ -21,9 +21,13 @@
 
     <form method="post" action="{{ action }}" id="ac-sla-form" class="ac-panel ac-sla-card">
         <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+        <div class="ac-sla-tto">
+            <span class="ac-sla-ttoic"><i class="ti ti-headset"></i></span>
+            <div><b>1º atendimento</b><small>Vale para todos os chamados, de qualquer prioridade e categoria.</small></div>
+            <label><input name="tto_all" value="{{ tto_all }}" placeholder="—" inputmode="decimal" {{ can_edit ? '' : 'readonly' }}> horas</label>
+        </div>
+        <h3 class="ac-sla-h"><i class="ti ti-flag-check"></i> Encerramento (horas)</h3>
         <div class="ac-sla-legend">
-            <span><i class="is-tto"></i> 1º atendimento (h)</span>
-            <span><i class="is-ttr"></i> Encerramento (h)</span>
             <span>Vazio (número cinza) = usa o da linha de cima</span>
             <span>"Aguardando" pausa o encerramento · Melhorias ficam fora</span>
         </div>
@@ -33,7 +37,7 @@
                     <tr>
                         <th>Categoria / Subcategoria</th>
                         {% for p, label in priorities %}
-                            <th><span class="ac-sla-pr"><i class="ti ti-flag ac-tk-flag {{ pflag[p] }}"></i>{{ label }}</span><small>1º atend. | encerr.</small></th>
+                            <th><span class="ac-sla-pr"><i class="ti ti-flag ac-tk-flag {{ pflag[p] }}"></i>{{ label }}</span></th>
                         {% endfor %}
                     </tr>
                 </thead>
@@ -48,8 +52,6 @@
                                 {% set c = r.cells[p] %}
                                 <td>
                                     <div class="ac-sla-cell">
-                                        <input class="is-tto" name="sla[{{ r.id }}][{{ p }}][tto]" value="{{ c.tto is null ? '' : c.tto|number_format(c.tto == c.tto|round ? 0 : 1, ',', '') }}" placeholder="{{ c.tto_ph is null ? '—' : c.tto_ph|number_format(c.tto_ph == c.tto_ph|round ? 0 : 1, ',', '') }}" inputmode="decimal" {{ can_edit ? '' : 'readonly' }} title="1º atendimento ({{ label }})">
-                                        <span>|</span>
                                         <input class="is-ttr" name="sla[{{ r.id }}][{{ p }}][ttr]" value="{{ c.ttr is null ? '' : c.ttr|number_format(c.ttr == c.ttr|round ? 0 : 1, ',', '') }}" placeholder="{{ c.ttr_ph is null ? '—' : c.ttr_ph|number_format(c.ttr_ph == c.ttr_ph|round ? 0 : 1, ',', '') }}" inputmode="decimal" {{ can_edit ? '' : 'readonly' }} title="Encerramento ({{ label }})">
                                     </div>
                                 </td>

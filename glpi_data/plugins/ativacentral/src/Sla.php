@@ -12,8 +12,9 @@ use Toolbox;
  * SLA dos chamados: horas de 1o atendimento e de encerramento por prioridade
  * e categoria/subcategoria, contadas em horario comercial (seg a sex, 8h-18h).
  *
- * - Cadastro em glpi_plugin_ativacentral_sla (categoria 0 = Padrao). Campo
- *   vazio herda: subcategoria -> categoria -> Padrao.
+ * - 1o atendimento: um valor so para todos os chamados (Config sla_tto_hours).
+ * - Encerramento: glpi_plugin_ativacentral_sla por prioridade e categoria
+ *   (categoria 0 = Padrao). Campo vazio herda: subcategoria -> categoria -> Padrao.
  * - Os prazos vao para os campos nativos do chamado: time_to_own (1o
  *   atendimento) e time_to_resolve (encerramento), a partir da abertura.
  * - 1o atendimento cumprido = takeintoaccountdate (atendente assumiu/respondeu).
@@ -30,6 +31,18 @@ final class Sla
     public const DAY_END = 18;
     /** Prioridades da Ativa (chave do GLPI => nome), da mais alta para a mais baixa. */
     public const PRIORITIES = [5 => 'Urgente', 4 => 'Alta', 3 => 'Normal', 2 => 'Baixa'];
+    private const TTO_KEY = 'sla_tto_hours';
+
+    /** Horas do 1o atendimento (igual para todos os chamados); null = sem prazo. */
+    public static function ttoHours(): ?float
+    {
+        static $v = false;
+        if ($v === false) {
+            $raw = \Config::getConfigurationValues('plugin:ativacentral', [self::TTO_KEY])[self::TTO_KEY] ?? '';
+            $v = is_numeric($raw) ? (float) $raw : null;
+        }
+        return $v;
+    }
 
     public static function url(): string
     {
@@ -179,8 +192,8 @@ final class Sla
             $id = (int) ($row['itilcategories_id'] ?? 0);
         }
         $chain[] = 0;
-        $out = ['tto' => null, 'ttr' => null];
-        foreach (['tto', 'ttr'] as $k) {
+        $out = ['tto' => self::ttoHours(), 'ttr' => null];
+        foreach (['ttr'] as $k) {
             foreach ($chain as $c) {
                 if (isset($rules[$c][$p][$k])) {
                     $out[$k] = $rules[$c][$p][$k];
@@ -239,7 +252,8 @@ final class Sla
                 $rows[] = ['id' => $sid, 'name' => $sname, 'kind' => 'sub', 'cells' => $cell($sid, $eff($cells))];
             }
         }
-        return ['rows' => $rows, 'priorities' => self::PRIORITIES, 'can_edit' => self::canEdit()];
+        $tto = self::ttoHours();
+        return ['rows' => $rows, 'priorities' => self::PRIORITIES, 'can_edit' => self::canEdit(), 'tto_all' => $tto === null ? '' : rtrim(rtrim(number_format($tto, 2, ',', ''), '0'), ',')];
     }
 
     /** Grava a tabela inteira da tela. */
@@ -256,19 +270,20 @@ final class Sla
             }
             return max(0.0, min(9999.0, round((float) $v, 2)));
         };
+        $tto = $num($post['tto_all'] ?? '');
+        \Config::setConfigurationValues('plugin:ativacentral', [self::TTO_KEY => $tto === null ? '' : (string) $tto]);
         foreach ((array) ($post['sla'] ?? []) as $cat => $byPrio) {
             foreach ((array) $byPrio as $prio => $v) {
                 $prio = (int) $prio;
                 if (!isset(self::PRIORITIES[$prio])) {
                     continue;
                 }
-                $tto = $num($v['tto'] ?? '');
                 $ttr = $num($v['ttr'] ?? '');
                 $where = ['itilcategories_id' => (int) $cat, 'priority' => $prio];
-                if ($tto === null && $ttr === null) {
+                if ($ttr === null) {
                     $DB->delete(self::TABLE, $where);
                 } else {
-                    $DB->updateOrInsert(self::TABLE, ['tto' => $tto, 'ttr' => $ttr], $where);
+                    $DB->updateOrInsert(self::TABLE, ['tto' => null, 'ttr' => $ttr], $where);
                 }
             }
         }
