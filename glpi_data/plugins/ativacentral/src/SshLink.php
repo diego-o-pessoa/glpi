@@ -94,9 +94,10 @@ if ($user -ne '' -and $user -notmatch '^[\p{L}0-9._ \-]{1,64}$') { Falha "Usuari
 if (-not (Get-Command ssh.exe -ErrorAction SilentlyContinue)) { Falha 'O cliente ssh do Windows nao esta instalado (Configuracoes > Recursos opcionais > Cliente OpenSSH).' }
 # Usuario com espaco precisa de aspas ("Lucas A"@IP); -l evita problema com o @
 if (Get-Command wt.exe -ErrorAction SilentlyContinue) {
-$cmd = "ssh -p $p " + $(if ($user) { "-l '$user' " } else { '' }) + $h
+# Aspas duplas no usuario ("Lucas A"): aspas simples quebravam o Write-Host abaixo
+$cmd = "ssh -p $p " + $(if ($user) { '"' + $user + '"@' } else { '' }) + $h
 # PowerShell com -NoExit: se o ssh falhar, a janela fica aberta com o erro
-$enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("Write-Host '> $cmd'; $cmd"))
+$enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("Write-Host ('> ' + @'`n$cmd`n'@); $cmd"))
 if (Get-Command wt.exe -ErrorAction SilentlyContinue) {
     Start-Process wt.exe -ArgumentList @('new-tab', '--title', "SSH-$h", 'powershell.exe', '-NoExit', '-EncodedCommand', $enc)
 } else {
