@@ -236,6 +236,7 @@ final class TicketView
             'validators'    => $techs + self::managers(),
             'validations'   => $validations,
             'improvement'   => $improvement,
+            'sla'           => $improvement === null ? Sla::info($f, Sla::states([$id])[$id] ?? null) : null,
             'phases'        => TicketPhases::build($id),
             'can_validate'  => TicketValidation::canCreate(),
             'category_tree' => TicketForm::tree(),

@@ -59,6 +59,8 @@ final class Statuses
         $DB->updateOrInsert('glpi_plugin_ativacentral_ticketkinds', ['kind' => $kind], ['tickets_id' => $ticketId]);
         // Melhoria: pede a aprovacao do gestor.
         Improvements::onKind($ticketId, $kind);
+        // Melhoria fica sem SLA; os outros tipos calculam (abertura).
+        Sla::sync($ticketId);
     }
 
     /** Grava um evento do chamado (aparece na conversa do atendente e do usuario). */

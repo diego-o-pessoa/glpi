@@ -298,6 +298,8 @@ final class Improvements
         }
         self::leaveImprovements($ticketId);
         Statuses::logEvent($ticketId, 'Tipo alterado de Melhoria para ' . Statuses::KINDS[$kind][0] . ' por ' . TaskApproval::userName($userId));
+        // Virou chamado: o SLA conta a partir de agora.
+        Sla::sync($ticketId, true);
     }
 
     /**

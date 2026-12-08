@@ -170,6 +170,8 @@ final class People
     public static function onTicketUpdate(Ticket $ticket): void
     {
         Improvements::onTicketUpdate($ticket);
+        // SLA: prioridade/categoria recalculam; "Aguardando" pausa o encerramento.
+        Sla::onTicketUpdate($ticket);
         if (!in_array('status', $ticket->updates ?? [], true)) {
             return;
         }

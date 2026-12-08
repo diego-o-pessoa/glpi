@@ -49,7 +49,7 @@ final class TicketsList
         TicketCategories::ensure();
         foreach ([[1, 2, 3, 4], [5, 6]] as $i => $statuses) {
             $req = [
-                'SELECT'    => ['t.id', 't.name', 't.status', 't.priority', 't.date', 't.date_mod', 't.solvedate', 't.closedate', 'c.completename AS category'],
+                'SELECT'    => ['t.id', 't.name', 't.status', 't.priority', 't.date', 't.date_mod', 't.solvedate', 't.closedate', 't.time_to_own', 't.time_to_resolve', 't.takeintoaccountdate', 'c.completename AS category'],
                 'FROM'      => 'glpi_tickets AS t',
                 'LEFT JOIN' => ['glpi_itilcategories AS c' => ['ON' => ['t' => 'itilcategories_id', 'c' => 'id']]],
                 'WHERE'     => $where + ['t.status' => $statuses],
@@ -97,6 +97,8 @@ final class TicketsList
         $counts = array_fill_keys(array_keys(Statuses::SITUATIONS), 0);
         $stCounts = array_fill_keys(array_keys(Statuses::STATUS), 0);
         $cancelled = Statuses::cancelled($ids);
+        $slaStates = Sla::states($ids);
+        $slaCount = ['late' => 0, 'soon' => 0];
         foreach ($rows as $id => $row) {
             $status = (int) $row['status'];
             $techs = $actors[$id][2] ?? [];
@@ -119,7 +121,14 @@ final class TicketsList
                 $kpis['mine']++;
             }
             $catName = (string) ($row['category'] ?? '');
+            $sla = Sla::info($row, $slaStates[$id] ?? null);
+            $slaKey = $sla === null ? '' : ($sla['late'] ? 'late' : ($sla['soon'] ? 'soon' : 'ok'));
+            if ($status < 5 && isset($slaCount[$slaKey])) {
+                $slaCount[$slaKey]++;
+            }
             $tickets[] = [
+                'sla'        => $sla['main'] ?? null,
+                'sla_key'    => $slaKey,
                 'id'         => $id,
                 'name'       => (string) $row['name'],
                 'category'   => str_replace(' > ', ' › ', $catName),
@@ -186,6 +195,7 @@ final class TicketsList
             'situations' => $situations,
             'statuses'   => $statuses,
             'priorities' => $priorities,
+            'sla_count'  => $slaCount,
             'categories' => $categories,
             'open_count' => count(array_filter($tickets, static fn (array $t): bool => $t['open'])),
             'new_url'    => Session::haveRight('ticket', CREATE) ? TicketForm::newUrl() : '',

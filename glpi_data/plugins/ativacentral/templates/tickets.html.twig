@@ -11,6 +11,11 @@
             <button type="button" data-filter="mine" title="Meus chamados"><i class="ti ti-user-check"></i><span>Meus chamados</span><em>{{ kpis.mine }}</em></button>
             <button type="button" data-filter="sit:finished" title="Finalizados"><i class="ti ti-circle-check"></i><span>Finalizados</span><em>{{ kpis.finished }}</em></button>
         </div>
+        <div class="ac-tk-side-sec" data-sec="sla">
+            <small role="button" tabindex="0" title="Mostrar ou esconder">SLA<i class="ti ti-chevron-down"></i></small>
+            <button type="button" data-filter="sla:late" title="SLA estourado"><i class="ti ti-alarm ac-tk-sla-ic is-bad"></i><span>SLA estourado</span><em>{{ sla_count.late }}</em></button>
+            <button type="button" data-filter="sla:soon" title="SLA vencendo (1h ou 75% do prazo)"><i class="ti ti-hourglass-high ac-tk-sla-ic is-warn"></i><span>Vencendo</span><em>{{ sla_count.soon }}</em></button>
+        </div>
         <div class="ac-tk-side-sec" data-sec="sit">
             <small role="button" tabindex="0" title="Mostrar ou esconder">Situação<i class="ti ti-chevron-down"></i></small>
             {% for s in situations %}{% if s.key != 'finished' %}
@@ -94,11 +99,11 @@
             <div class="ac-tk-list">
                 <div class="ac-tk-row ac-tk-headrow{{ can_delete ? ' has-check' : '' }}">
                     {% if can_delete %}<label class="ac-chk" title="Selecionar todos os chamados visíveis"><input type="checkbox" class="ac-bulk-all"></label>{% endif %}
-                    <span>Chamado</span><span>Requerente</span><span>Atendente</span><span>Situação</span><span>Status</span><span></span>
+                    <span>Chamado</span><span>Requerente</span><span>Atendente</span><span>Situação</span><span>Status · SLA</span><span></span>
                 </div>
                 {% for t in tickets %}
                     <a class="ac-tk-row ac-list-row{{ can_delete ? ' has-check' : '' }}" href="{{ t.url }}"
-                       data-sit="{{ t.situation }}" data-st="{{ t.st }}" data-prio="{{ min(5, max(2, t.priority)) }}" data-open="{{ t.open ? 1 : 0 }}" data-mine="{{ t.mine ? 1 : 0 }}" data-cat="{{ t.cat_root }}"
+                       data-sit="{{ t.situation }}" data-st="{{ t.st }}" data-prio="{{ min(5, max(2, t.priority)) }}" data-open="{{ t.open ? 1 : 0 }}" data-mine="{{ t.mine ? 1 : 0 }}" data-cat="{{ t.cat_root }}" data-sla="{{ t.sla_key }}"
                        data-search="{{ ('#' ~ t.id ~ ' ' ~ t.id ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category ~ ' ' ~ t.module)|lower }}">
                         {% if can_delete %}<span class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ t.id }}" tabindex="-1"></span>{% endif %}
                         <div class="ac-tk-main">
@@ -113,7 +118,7 @@
                         <div class="ac-tk-person">{{ t.requester ?: '—' }}</div>
                         <div class="ac-tk-person {{ t.techs ? '' : 'is-empty' }}">{{ t.techs ?: 'Sem atendente' }}</div>
                         <span class="ac-tk-sitcol"><span class="ac-tk-sit is-{{ t.sit_tone }}">{{ t.sit_label }}</span></span>
-                        <span class="ac-tk-stcol"><span class="ac-tk-sit is-{{ t.st_tone }}">{{ t.st_label }}</span></span>
+                        <span class="ac-tk-stcol"><span class="ac-tk-sit is-{{ t.st_tone }}">{{ t.st_label }}</span>{% if t.sla %}<span class="ac-tk-sla is-{{ t.sla.tone }}" title="SLA · prazo {{ t.sla.due|date('d/m/Y H:i') }}"><i class="ti ti-clock"></i>{{ t.sla.label }}</span>{% endif %}</span>
                         <i class="ti ti-chevron-right ac-sup-go"></i>
                     </a>
                 {% endfor %}
@@ -138,6 +143,7 @@
             if (filter.indexOf('sit:') === 0) { return sit === filter.slice(4); }
             if (filter.indexOf('prio:') === 0) { return r.getAttribute('data-open') === '1' && r.getAttribute('data-prio') === filter.slice(5); }
             if (filter.indexOf('cat:') === 0) { return r.getAttribute('data-open') === '1' && r.getAttribute('data-cat') === filter.slice(4); }
+            if (filter.indexOf('sla:') === 0) { return r.getAttribute('data-open') === '1' && r.getAttribute('data-sla') === filter.slice(4); }
             if (filter.indexOf('st:') === 0) { return r.getAttribute('data-st') === filter.slice(3); }
             if (filter.indexOf('group:') === 0) { return groups[filter.slice(6)].indexOf(r.getAttribute('data-st')) !== -1; }
             return true;

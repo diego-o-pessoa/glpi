@@ -48,6 +48,8 @@ function plugin_init_ativacentral(): void
         'ProjectTaskTeam'    => [NotificationsMenu::class, 'onTaskTeamAdd'],
         // Aceite do projeto: pede a avaliacao ao solicitante quando as tarefas terminam.
         'ProjectTask'        => [ProjectClosure::class, 'onTaskChange'],
+        // SLA: prazos de 1o atendimento e encerramento do chamado novo.
+        'Ticket'             => [\GlpiPlugin\Ativacentral\Sla::class, 'onTicketAdd'],
         // Envia os e-mails na hora, sem esperar a acao automatica.
         'QueuedNotification' => [Mail::class, 'onQueued'],
         // Resposta no chamado: aviso no sino dos visualizadores.

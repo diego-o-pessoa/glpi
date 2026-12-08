@@ -5751,3 +5751,47 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-tk-layout:not(.is-expanded) .ac-tk-side-toggle { margin-bottom: 4px !important; }
 .ac-tk-side-sec.is-closed > button:not(.is-active) { display: none; }
 .ac-tk-layout:not(.is-expanded) .ac-tk-side-sec.is-closed:not(:has(> button.is-active)) { display: none; }
+/* SLA dos chamados */
+.ac-sla-card { padding: 14px 16px; margin: 0 0 18px; }
+.ac-sla-legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 10px; color: var(--ac-muted); font-size: 12px; }
+.ac-sla-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+.ac-sla-legend i.is-tto { background: #6366f1; } .ac-sla-legend i.is-ttr { background: #16a34a; }
+.ac-sla-scroll { overflow-x: auto; }
+.ac-sla-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.ac-sla-table th { padding: 8px 6px; text-align: center; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ac-muted); background: #f8f9fc; border-bottom: 1px solid var(--ac-line); white-space: nowrap; }
+.ac-sla-table th:first-child, .ac-sla-table td:first-child { text-align: left; }
+.ac-sla-table th small { display: block; margin-top: 3px; font-size: 10.5px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.ac-sla-pr { display: inline-flex; align-items: center; gap: 5px; }
+.ac-sla-table td { padding: 6px; text-align: center; border-bottom: 1px solid #f0f1f4; white-space: nowrap; }
+.ac-sla-table tr.is-default td { background: #eef2ff; font-weight: 700; }
+.ac-sla-table tr.is-cat td { background: #f6f7fb; font-weight: 700; }
+.ac-sla-table tr.is-sub td:first-child { padding-left: 40px; color: #3b4462; }
+.ac-sla-ic { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 6px; border-radius: 7px; color: #fff; font-size: 14px; vertical-align: middle; }
+.ac-sla-cell { display: inline-flex; align-items: center; gap: 4px; }
+.ac-sla-cell span { color: #c3c8d6; }
+.ac-sla-cell input { width: 54px; height: 30px; border: 1px solid var(--ac-line); border-radius: 7px; text-align: center; font: inherit; font-weight: 600; color: #1a2340; background: #fff; }
+.ac-sla-cell input.is-tto { border-color: #c7d2fe; } .ac-sla-cell input.is-ttr { border-color: #bbf7d0; }
+.ac-sla-cell input::placeholder { color: #b6bdd0; font-weight: 500; }
+.ac-sla-cell input:focus { outline: 2px solid #c7d2fe; }
+/* SLA na lista de Chamados (embaixo do status, na mesma coluna) */
+.ac-tk-stcol { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ac-tk-sla { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.ac-tk-sla i { font-size: 12px; }
+.ac-tk-sla.is-ok { background: #dcfce7; color: #15803d; }
+.ac-tk-sla.is-warn { background: #fef3c7; color: #b45309; }
+.ac-tk-sla.is-bad { background: #fee2e2; color: #b91c1c; }
+.ac-tk-sla.is-mute { background: #eef1f7; color: #5b6582; }
+.ac-tk-side i.ac-tk-sla-ic.is-bad { color: #f87171; } .ac-tk-side i.ac-tk-sla-ic.is-warn { color: #fbbf24; }
+@media (max-width: 900px) { .ac-tk-row .ac-tk-stcol { display: none; } }
+/* SLA na tela do chamado */
+.ac-tv-sla .ac-tv-slarow + .ac-tv-slarow { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--ac-line); }
+.ac-tv-slahead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ac-tv-slahead small { color: var(--ac-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.ac-tv-slahead b { font-size: 13px; }
+.ac-tv-slabar { height: 6px; margin: 6px 0 4px; border-radius: 999px; background: #eef1f7; overflow: hidden; }
+.ac-tv-slabar i { display: block; height: 100%; border-radius: 999px; }
+.ac-tv-slarow span { color: var(--ac-muted); font-size: 11.5px; }
+.ac-tv-slarow.is-ok b { color: #15803d; } .ac-tv-slarow.is-ok .ac-tv-slabar i { background: #16a34a; }
+.ac-tv-slarow.is-warn b { color: #b45309; } .ac-tv-slarow.is-warn .ac-tv-slabar i { background: #f59e0b; }
+.ac-tv-slarow.is-bad b { color: #b91c1c; } .ac-tv-slarow.is-bad .ac-tv-slabar i { background: #dc2626; }
+.ac-tv-slarow.is-mute b { color: #5b6582; } .ac-tv-slarow.is-mute .ac-tv-slabar i { background: #94a3b8; }

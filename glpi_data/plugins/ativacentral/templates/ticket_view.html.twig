@@ -260,6 +260,23 @@
             </section>
             {% endif %}
 
+            {# SLA: 1o atendimento e encerramento (horario comercial) #}
+            {% if sla %}
+                <section class="ac-panel ac-tv-card ac-tv-sla">
+                    <h3><i class="ti ti-clock-check"></i> SLA</h3>
+                    {% for key, label in {tto: '1º atendimento', ttr: 'Encerramento'} %}
+                        {% set p = attribute(sla, key) %}
+                        {% if p %}
+                            <div class="ac-tv-slarow is-{{ p.tone }}">
+                                <div class="ac-tv-slahead"><small>{{ label }}</small><b>{{ p.label }}</b></div>
+                                <div class="ac-tv-slabar"><i style="width: {{ p.pct }}%"></i></div>
+                                <span>prazo {{ p.due|date('d/m H:i') }}{{ p.note ? ' · ' ~ p.note : '' }}</span>
+                            </div>
+                        {% endif %}
+                    {% endfor %}
+                </section>
+            {% endif %}
+
             {# Pessoas: solicitante (aprova a entrega), responsavel (um so) e visualizadores #}
             <section class="ac-panel ac-tv-card ac-ppl">
                 <h3><i class="ti ti-users"></i> Pessoas</h3>

@@ -1,0 +1,85 @@
+{# Cadastros > SLA dos chamados: horas por prioridade e categoria/subcategoria #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{% set pflag = {5: 'is-p5', 4: 'is-p4', 3: 'is-p3', 2: 'is-p2'} %}
+<div class="ac-app ac-pnew ac-sla">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Ativa Central · Cadastros</div>
+            <h1 class="ac-title">SLA dos chamados</h1>
+            <div class="ac-subtitle">Prazo em horas para o 1º atendimento e para encerrar, por prioridade e categoria. Conta só o horário comercial (seg a sex, {{ start }}h às {{ end }}h).</div>
+        </div>
+        {% if can_edit %}
+            <div class="ac-actions">
+                <form method="post" action="{{ action }}" onsubmit="return confirm('Recalcular os prazos de todos os chamados abertos com o SLA atual?');">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <button class="ac-btn" name="recalc" value="1"><i class="ti ti-rotate"></i> Recalcular chamados abertos</button>
+                </form>
+                <button class="ac-btn is-primary" form="ac-sla-form"><i class="ti ti-device-floppy"></i> Salvar</button>
+            </div>
+        {% endif %}
+    </div>
+
+    <form method="post" action="{{ action }}" id="ac-sla-form" class="ac-panel ac-sla-card">
+        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+        <div class="ac-sla-legend">
+            <span><i class="is-tto"></i> 1º atendimento (h)</span>
+            <span><i class="is-ttr"></i> Encerramento (h)</span>
+            <span>Vazio (número cinza) = usa o da linha de cima</span>
+            <span>"Aguardando" pausa o encerramento · Melhorias ficam fora</span>
+        </div>
+        <div class="ac-sla-scroll">
+            <table class="ac-sla-table">
+                <thead>
+                    <tr>
+                        <th>Categoria / Subcategoria</th>
+                        {% for p, label in priorities %}
+                            <th><span class="ac-sla-pr"><i class="ti ti-flag ac-tk-flag {{ pflag[p] }}"></i>{{ label }}</span><small>1º atend. | encerr.</small></th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                        <tr class="is-{{ r.kind }}" data-cat="{{ r.id }}">
+                            <td>
+                                {% if r.kind == 'cat' %}<span class="ac-sla-ic" style="background: {{ r.color }}"><i class="ti {{ r.icon }}"></i></span>{% endif %}
+                                {{ r.name }}
+                            </td>
+                            {% for p, label in priorities %}
+                                {% set c = r.cells[p] %}
+                                <td>
+                                    <div class="ac-sla-cell">
+                                        <input class="is-tto" name="sla[{{ r.id }}][{{ p }}][tto]" value="{{ c.tto is null ? '' : c.tto|number_format(c.tto == c.tto|round ? 0 : 1, ',', '') }}" placeholder="{{ c.tto_ph is null ? '—' : c.tto_ph|number_format(c.tto_ph == c.tto_ph|round ? 0 : 1, ',', '') }}" inputmode="decimal" {{ can_edit ? '' : 'readonly' }} title="1º atendimento ({{ label }})">
+                                        <span>|</span>
+                                        <input class="is-ttr" name="sla[{{ r.id }}][{{ p }}][ttr]" value="{{ c.ttr is null ? '' : c.ttr|number_format(c.ttr == c.ttr|round ? 0 : 1, ',', '') }}" placeholder="{{ c.ttr_ph is null ? '—' : c.ttr_ph|number_format(c.ttr_ph == c.ttr_ph|round ? 0 : 1, ',', '') }}" inputmode="decimal" {{ can_edit ? '' : 'readonly' }} title="Encerramento ({{ label }})">
+                                    </div>
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </form>
+</div>
+<script>
+(function () {
+    // Campo vazio mostra o valor herdado da linha de cima (atualiza ao digitar).
+    var rows = Array.prototype.slice.call(document.querySelectorAll('.ac-sla-table tbody tr'));
+    var val = function (i) { var v = (i.value || '').replace(',', '.').trim(); return v === '' || isNaN(v) ? null : v; };
+    var shown = function (i) { var v = val(i); return v !== null ? v : (i.placeholder === '—' ? null : i.placeholder.replace(',', '.')); };
+    var fmt = function (v) { return v === null ? '—' : String(Math.round(parseFloat(v) * 10) / 10).replace('.', ','); };
+    var refresh = function () {
+        var def = null, cat = null;
+        rows.forEach(function (tr) {
+            var parent = tr.classList.contains('is-default') ? null : (tr.classList.contains('is-cat') ? def : cat);
+            var inputs = tr.querySelectorAll('input');
+            if (parent) {
+                var pin = parent.querySelectorAll('input');
+                inputs.forEach(function (i, k) { i.placeholder = fmt(shown(pin[k])); });
+            }
+            if (tr.classList.contains('is-default')) { def = tr; } else if (tr.classList.contains('is-cat')) { cat = tr; }
+        });
+    };
+    document.querySelectorAll('.ac-sla-table input').forEach(function (i) { i.addEventListener('input', refresh); });
+})();
+</script>

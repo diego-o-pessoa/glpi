@@ -216,6 +216,19 @@ final class Hubs
                 'cta'   => 'Abrir',
             ];
         }
+        if (Sla::canView()) {
+            $cards[] = [
+                'key'   => 'sla',
+                'title' => 'SLA dos chamados',
+                'desc'  => 'Horas para o 1º atendimento e para encerrar, por prioridade e categoria (horário comercial).',
+                'icon'  => 'ti ti-clock-check',
+                'url'   => Sla::url(),
+                'count' => null,
+                'unit'  => '',
+                'add'   => '',
+                'cta'   => 'Abrir',
+            ];
+        }
         if ($cards === []) {
             return null;
         }
