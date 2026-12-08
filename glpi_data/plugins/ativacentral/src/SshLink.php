@@ -92,17 +92,12 @@ if ($h -notmatch '^[A-Za-z0-9.\-]{1,253}$') { Falha "Endereco invalido: $h" }
 if ($p -lt 1 -or $p -gt 65535) { $p = 2222 }
 if ($user -ne '' -and $user -notmatch '^[\p{L}0-9._ \-]{1,64}$') { Falha "Usuario invalido: $user" }
 if (-not (Get-Command ssh.exe -ErrorAction SilentlyContinue)) { Falha 'O cliente ssh do Windows nao esta instalado (Configuracoes > Recursos opcionais > Cliente OpenSSH).' }
-# Usuario com espaco precisa de aspas ("Lucas A"@IP); -l evita problema com o @
-if (Get-Command wt.exe -ErrorAction SilentlyContinue) {
-# Aspas duplas no usuario ("Lucas A"): aspas simples quebravam o Write-Host abaixo
-$cmd = "ssh -p $p " + $(if ($user) { '"' + $user + '"@' } else { '' }) + $h
-# PowerShell com -NoExit: se o ssh falhar, a janela fica aberta com o erro
-$enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("Write-Host ('> ' + @'`n$cmd`n'@); $cmd"))
-if (Get-Command wt.exe -ErrorAction SilentlyContinue) {
-    Start-Process wt.exe -ArgumentList @('new-tab', '--title', "SSH-$h", 'powershell.exe', '-NoExit', '-EncodedCommand', $enc)
-} else {
-    Start-Process powershell.exe -ArgumentList @('-NoExit', '-EncodedCommand', $enc)
-}
+# cmd /k: janela simples que fica aberta mesmo se o ssh falhar.
+# Usuario com espaco vai entre aspas duplas: ssh -p 2222 "Lucas A"@IP
+$target = if ($user) { '"' + $user + '"@' + $h } else { $h }
+$line = "ssh -p $p $target"
+"$(Get-Date -Format s) ABRINDO $line" | Out-File -FilePath $log -Encoding UTF8 -Append
+Start-Process -FilePath "$env:ComSpec" -ArgumentList "/k title SSH $h & $line"
 PS;
         $setup = '$dir = Join-Path $env:LOCALAPPDATA \'AtivaSSH\'' . "\n"
             . 'New-Item -ItemType Directory -Force -Path $dir | Out-Null' . "\n"
