@@ -13,6 +13,9 @@ use Session;
  *
  * - Projeto: prazo = fim planejado (plan_end_date); entrega = fim real
  *   (real_end_date) ou, sem ele, a ultima alteracao do projeto concluido.
+ * - Tarefa do projeto (sem fases e sem o aceite): prazo = fim planejado da
+ *   tarefa; entrega = fim real ou a ultima alteracao da tarefa concluida.
+ *   Aparece dentro do projeto e conta a parte nos indicadores.
  * - Melhoria aprovada: prazo = Previsao T.I. (it_due_date) ou o "tempo para
  *   resolver" do chamado; entrega = data em que o T.I. finalizou (solvedate,
  *   senao closedate). Canceladas ficam de fora.
@@ -160,60 +163,81 @@ final class DeliveryReport
         return (int) round((strtotime($b) - strtotime($a)) / 86400);
     }
 
-    /** @return array<string, mixed> dados da tela */
-    public static function data(array $get): array
+    /**
+     * Tarefas dos projetos que fazem trabalho de fato: sem as fases (tarefa com
+     * filhas) e sem a etapa de aceite e encerramento.
+     *
+     * @param list<int> $projectIds
+     * @return array<int, list<array<string, mixed>>> tarefas por projeto
+     */
+    private static function tasks(array $projectIds): array
     {
-        [$preset, $from, $to] = self::period($get);
-        $kind = in_array($get['kind'] ?? '', ['project', 'improvement'], true) ? (string) $get['kind'] : 'all';
-        $today = date('Y-m-d');
-        $soon = date('Y-m-d', strtotime('+7 days'));
-
+        global $DB;
+        if ($projectIds === []) {
+            return [];
+        }
+        $states = [];
+        foreach ($DB->request(['SELECT' => ['id', 'is_finished'], 'FROM' => 'glpi_projectstates']) as $s) {
+            $states[(int) $s['id']] = (bool) $s['is_finished'];
+        }
         $rows = [];
-        $k = ['delivered' => 0, 'on_time' => 0, 'late' => 0, 'no_due' => 0, 'late_days' => 0, 'overdue' => 0, 'due_soon' => 0];
-        $months = [];
-        $people = [];
-        foreach (self::items($kind) as $it) {
-            $due = (string) $it['due'];
-            $done = (string) $it['delivered'];
-            if ($done !== '') {
-                if ($done < $from || $done > $to) {
-                    continue;
-                }
-                $k['delivered']++;
-                $result = $due === '' ? 'no_due' : ($done <= $due ? 'on_time' : 'late');
-                $late = $result === 'late' ? self::days($due, $done) : 0;
-                $k[$result]++;
-                $k['late_days'] += $late;
-                $m = substr($done, 0, 7);
-                $months[$m] ??= ['on_time' => 0, 'late' => 0, 'no_due' => 0];
-                $months[$m][$result]++;
-                $who = $it['who'] !== '' ? $it['who'] : 'Sem responsável';
-                $people[$who] ??= ['name' => $who, 'delivered' => 0, 'on_time' => 0, 'late' => 0, 'late_days' => 0];
-                $people[$who]['delivered']++;
-                if ($result !== 'no_due') {
-                    $people[$who][$result]++;
-                }
-                $people[$who]['late_days'] += $late;
-            } else {
-                // Em aberto: so entra se ja passou do prazo ou vence em ate 7 dias
-                if ($due === '' || $due > $soon) {
-                    continue;
-                }
-                $result = $due < $today ? 'overdue' : 'due_soon';
-                $late = $result === 'overdue' ? self::days($due, $today) : self::days($today, $due);
-                $k[$result]++;
+        $parents = [];
+        foreach ($DB->request([
+            'SELECT' => ['id', 'name', 'projects_id', 'projecttasks_id', 'plan_end_date', 'real_end_date', 'projectstates_id', 'percent_done', 'date_mod'],
+            'FROM'   => 'glpi_projecttasks',
+            'WHERE'  => ['projects_id' => $projectIds, 'is_deleted' => 0, 'is_template' => 0],
+        ]) as $r) {
+            $rows[(int) $r['id']] = $r;
+            if ((int) $r['projecttasks_id'] > 0) {
+                $parents[(int) $r['projecttasks_id']] = true;
             }
-            $rows[] = $it + [
-                'result'   => $result,
-                'late'     => $late,
-                'due_br'   => $due !== '' ? date('d/m/Y', strtotime($due)) : '',
-                'done_br'  => $done !== '' ? date('d/m/Y', strtotime($done)) : '',
-                'sort'     => $done !== '' ? $done : $due,
+        }
+        $skip = $parents;
+        if ($DB->tableExists(ProjectClosure::TABLE)) {
+            foreach ($DB->request(['SELECT' => ['phase_id', 'task_id'], 'FROM' => ProjectClosure::TABLE, 'WHERE' => ['projects_id' => $projectIds]]) as $c) {
+                $skip[(int) $c['phase_id']] = true;
+                $skip[(int) $c['task_id']] = true;
+            }
+        }
+        $rows = array_diff_key($rows, $skip);
+        if ($rows === []) {
+            return [];
+        }
+
+        // Equipe da tarefa: pessoas e, sem pessoa, o grupo
+        $team = [];
+        $names = [];
+        foreach ($DB->request(['SELECT' => ['projecttasks_id', 'itemtype', 'items_id'], 'FROM' => 'glpi_projecttaskteams', 'WHERE' => ['projecttasks_id' => array_keys($rows)], 'ORDER' => 'id']) as $m) {
+            $id = (int) $m['items_id'];
+            if ($m['itemtype'] === 'User') {
+                $team[(int) $m['projecttasks_id']]['u'][] = $names['u' . $id] ??= TaskApproval::userName($id);
+            } elseif ($m['itemtype'] === 'Group') {
+                $team[(int) $m['projecttasks_id']]['g'][] = $names['g' . $id] ??= (string) \Dropdown::getDropdownName('glpi_groups', $id);
+            }
+        }
+
+        $out = [];
+        foreach ($rows as $id => $r) {
+            $finished = ($states[(int) $r['projectstates_id']] ?? false) || (int) $r['percent_done'] >= 100;
+            $who = array_values(array_filter($team[$id]['u'] ?? ($team[$id]['g'] ?? [])));
+            $out[(int) $r['projects_id']][] = [
+                'type'      => 'task',
+                'id'        => $id,
+                'name'      => (string) $r['name'],
+                'who'       => implode(', ', $who),
+                'whos'      => $who,
+                'due'       => !empty($r['plan_end_date']) ? substr((string) $r['plan_end_date'], 0, 10) : '',
+                'delivered' => !empty($r['real_end_date']) ? substr((string) $r['real_end_date'], 0, 10) : ($finished ? substr((string) $r['date_mod'], 0, 10) : ''),
+                'url'       => TaskForm::editUrl($id),
             ];
         }
-        // Ordem: no prazo (entrega mais recente primeiro), vence em breve (o mais proximo primeiro),
-        // atrasados (entregues ou em aberto) do menor para o maior atraso, sem prazo no fim
-        $rank = ['on_time' => 0, 'due_soon' => 1, 'late' => 2, 'overdue' => 2, 'no_due' => 3];
+        return $out;
+    }
+
+    /** Ordem: no prazo, vence em breve, atrasados (menor atraso primeiro), so tarefas no periodo, sem prazo. */
+    private static function sortRows(array &$rows): void
+    {
+        $rank = ['on_time' => 0, 'due_soon' => 1, 'late' => 2, 'overdue' => 2, 'open' => 3, 'no_due' => 4];
         usort($rows, static function (array $a, array $b) use ($rank): int {
             $ra = $rank[$a['result']] ?? 9;
             $rb = $rank[$b['result']] ?? 9;
@@ -225,8 +249,132 @@ final class DeliveryReport
             }
             return strcmp((string) $b['sort'], (string) $a['sort']);
         });
+    }
 
-        // Meses do periodo (mesmo os sem entrega), no maximo 12
+    /** @return array<string, mixed> dados da tela */
+    public static function data(array $get): array
+    {
+        [$preset, $from, $to] = self::period($get);
+        $kind = in_array($get['kind'] ?? '', ['project', 'improvement'], true) ? (string) $get['kind'] : 'all';
+        $today = date('Y-m-d');
+        $soon = date('Y-m-d', strtotime('+7 days'));
+
+        $zero = ['delivered' => 0, 'on_time' => 0, 'late' => 0, 'no_due' => 0, 'late_days' => 0, 'overdue' => 0, 'due_soon' => 0];
+        $k = $zero;
+        $kt = $zero;
+        $months = [];
+        $people = [];
+
+        // Resultado de um item no periodo (null = fora do relatorio)
+        $classify = static function (array $it) use ($from, $to, $today, $soon): ?array {
+            $due = (string) $it['due'];
+            $done = (string) $it['delivered'];
+            if ($done !== '') {
+                if ($done < $from || $done > $to) {
+                    return null;
+                }
+                $result = $due === '' ? 'no_due' : ($done <= $due ? 'on_time' : 'late');
+                return [$result, $result === 'late' ? self::days($due, $done) : 0];
+            }
+            // Em aberto: so entra se ja passou do prazo ou vence em ate 7 dias
+            if ($due === '' || $due > $soon) {
+                return null;
+            }
+            $result = $due < $today ? 'overdue' : 'due_soon';
+            return [$result, $result === 'overdue' ? self::days($due, $today) : self::days($today, $due)];
+        };
+        $row = static fn (array $it, string $result, int $late): array => $it + [
+            'result'  => $result,
+            'late'    => $late,
+            'due_br'  => $it['due'] !== '' ? date('d/m/Y', strtotime((string) $it['due'])) : '',
+            'done_br' => $it['delivered'] !== '' ? date('d/m/Y', strtotime((string) $it['delivered'])) : '',
+            'sort'    => $it['delivered'] !== '' ? $it['delivered'] : $it['due'],
+        ];
+        // Soma no grafico e na tabela por responsavel
+        $count = static function (string $done, string $result, int $late, array $whos, bool $task) use (&$months, &$people): void {
+            $m = substr($done, 0, 7);
+            $months[$m] ??= ['on_time' => 0, 'late' => 0, 'no_due' => 0];
+            $months[$m][$result]++;
+            foreach ($whos ?: ['Sem responsável'] as $who) {
+                $people[$who] ??= ['name' => $who, 'delivered' => 0, 'on_time' => 0, 'late' => 0, 'late_days' => 0, 't_done' => 0, 't_on_time' => 0, 't_late' => 0];
+                if ($task) {
+                    $people[$who]['t_done']++;
+                    if ($result !== 'no_due') {
+                        $people[$who]['t_' . $result]++;
+                    }
+                    continue;
+                }
+                $people[$who]['delivered']++;
+                if ($result !== 'no_due') {
+                    $people[$who][$result]++;
+                }
+                $people[$who]['late_days'] += $late;
+            }
+        };
+
+        $items = self::items($kind);
+        $projectIds = [];
+        foreach ($items as $it) {
+            if ($it['type'] === 'project') {
+                $projectIds[] = (int) $it['id'];
+            }
+        }
+        $tasksBy = self::tasks($projectIds);
+
+        $rows = [];
+        foreach ($items as $it) {
+            $own = $classify($it);
+            $taskRows = [];
+            $summary = null;
+            if ($it['type'] === 'project') {
+                $summary = ['total' => 0, 'done' => 0, 'on_time' => 0, 'late' => 0, 'overdue' => 0];
+                foreach ($tasksBy[(int) $it['id']] ?? [] as $t) {
+                    // Resumo do projeto: todas as tarefas, de qualquer periodo
+                    $summary['total']++;
+                    if ($t['delivered'] !== '') {
+                        $summary['done']++;
+                        if ($t['due'] !== '') {
+                            $summary[$t['delivered'] <= $t['due'] ? 'on_time' : 'late']++;
+                        }
+                    } elseif ($t['due'] !== '' && $t['due'] < $today) {
+                        $summary['overdue']++;
+                    }
+                    $c = $classify($t);
+                    if ($c === null) {
+                        continue;
+                    }
+                    [$tr, $tl] = $c;
+                    $kt[$tr]++;
+                    if ($t['delivered'] !== '') {
+                        $kt['delivered']++;
+                        $kt['late_days'] += $tl;
+                        $count((string) $t['delivered'], $tr, $tl, $t['whos'], true);
+                    }
+                    $taskRows[] = $row($t, $tr, $tl);
+                }
+                self::sortRows($taskRows);
+                $summary['pct'] = $summary['total'] > 0 ? (int) round($summary['done'] * 100 / $summary['total']) : 0;
+            }
+            if ($own === null && $taskRows === []) {
+                continue;
+            }
+            if ($own !== null) {
+                [$result, $late] = $own;
+                $k[$result]++;
+                if ($it['delivered'] !== '') {
+                    $k['delivered']++;
+                    $k['late_days'] += $late;
+                    $count((string) $it['delivered'], $result, $late, $it['who'] !== '' ? [$it['who']] : [], false);
+                }
+            } else {
+                // Projeto sem entrega no periodo, mas com tarefas
+                [$result, $late] = ['open', 0];
+            }
+            $rows[] = $row($it, $result, $late) + ['tasks' => $taskRows, 'summary' => $summary];
+        }
+        self::sortRows($rows);
+
+        // Meses do periodo (mesmo os sem entrega), no maximo 24
         $chart = [];
         $cursor = strtotime(substr($from, 0, 7) . '-01');
         $end = strtotime(substr($to, 0, 7) . '-01');
@@ -239,14 +387,17 @@ final class DeliveryReport
         }
         $max = max(1, ...array_map(static fn (array $c): int => $c['total'], $chart ?: [['total' => 1]]));
 
-        $withDue = $k['on_time'] + $k['late'];
         foreach ($people as &$p) {
             $d = $p['on_time'] + $p['late'];
             $p['pct'] = $d > 0 ? (int) round($p['on_time'] * 100 / $d) : null;
             $p['avg_late'] = $p['late'] > 0 ? round($p['late_days'] / $p['late'], 1) : 0;
+            $p['t_due'] = $p['t_on_time'] + $p['t_late'];
         }
         unset($p);
-        usort($people, static fn (array $a, array $b): int => [$b['delivered'], $a['name']] <=> [$a['delivered'], $b['name']]);
+        usort($people, static fn (array $a, array $b): int => [$b['delivered'] + $b['t_done'], $a['name']] <=> [$a['delivered'] + $a['t_done'], $b['name']]);
+
+        $pct = static fn (array $x): ?int => ($x['on_time'] + $x['late']) > 0 ? (int) round($x['on_time'] * 100 / ($x['on_time'] + $x['late'])) : null;
+        $avg = static fn (array $x): float => $x['late'] > 0 ? round($x['late_days'] / $x['late'], 1) : 0;
 
         return [
             'preset'   => $preset,
@@ -258,10 +409,10 @@ final class DeliveryReport
             'kind'     => $kind,
             'can_projects' => self::canProjects(),
             'can_improvements' => self::canImprovements(),
-            'kpi'      => $k + [
-                'pct'      => $withDue > 0 ? (int) round($k['on_time'] * 100 / $withDue) : null,
-                'avg_late' => $k['late'] > 0 ? round($k['late_days'] / $k['late'], 1) : 0,
-            ],
+            'kpi'      => $k + ['pct' => $pct($k), 'avg_late' => $avg($k)],
+            'tkpi'     => $kt + ['pct' => $pct($kt), 'avg_late' => $avg($kt)],
+            'show_tasks' => $kind !== 'improvement' && self::canProjects(),
+            'main_label' => $kind === 'project' ? 'Projetos' : ($kind === 'improvement' ? 'Melhorias' : 'Proj. e melhorias'),
             'chart'    => $chart,
             'chart_max' => $max,
             'people'   => $people,
@@ -279,11 +430,18 @@ final class DeliveryReport
         $f = fopen('php://output', 'w');
         fwrite($f, "\xEF\xBB\xBF");
         fputcsv($f, ['Tipo', 'Número', 'Nome', 'Responsável', 'Prazo', 'Entregue em', 'Resultado', 'Dias'], ';');
+        $labels['open'] = 'Em andamento';
         foreach ($data['rows'] as $r) {
             fputcsv($f, [
                 $r['type'] === 'project' ? 'Projeto' : 'Melhoria', $r['ref'], $r['name'], $r['who'],
                 $r['due_br'], $r['done_br'], $labels[$r['result']] ?? $r['result'], $r['late'] ?: '',
             ], ';');
+            foreach ($r['tasks'] ?? [] as $t) {
+                fputcsv($f, [
+                    'Tarefa', $r['ref'], $r['name'] . ' › ' . $t['name'], $t['who'],
+                    $t['due_br'], $t['done_br'], $labels[$t['result']] ?? $t['result'], $t['late'] ?: '',
+                ], ';');
+            }
         }
         fclose($f);
     }
