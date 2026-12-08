@@ -280,7 +280,7 @@ final class ComputerPage
             'can_delete'  => $pc->can($id, DELETE) && (int) $f['is_deleted'] === 0,
             'remote_url'  => $remoteUrl,
             // Acesso SSH: so pelo IP da VPN (a porta do OpenSSH so abre para a VPN)
-            'ssh'         => SshLink::canUse() ? ['link' => SshLink::forHost($network['vpn_ip'], $windows), 'accounts' => SshLink::accounts($network['vpn_ip'], (array) ($inv['accounts'] ?? []), $windows), 'setup' => SshLink::setupUrl()] : null,
+            'ssh'         => SshLink::canUse() ? ['link' => SshLink::forHost($network['vpn_ip'], (array) ($inv['accounts'] ?? [])), 'accounts' => SshLink::accounts($network['vpn_ip'], (array) ($inv['accounts'] ?? []), $windows), 'setup' => SshLink::setupUrl()] : null,
             'remote_actions' => $wsAccess && $canUninstall && $inv !== null ? \GlpiPlugin\Ativaworkspace\MachineAction::REMOTE_ACTIONS : [],
             'ws_action'   => $wsAccess ? \GlpiPlugin\Ativaworkspace\Page::href('computer_action') : '',
             'ws_data'     => $wsAccess ? \GlpiPlugin\Ativaworkspace\Page::href('computer_data') : '',

@@ -25,10 +25,38 @@ final class SshLink
         return Settings::int('ssh_port', 1, 65535);
     }
 
+    /** Conta administradora das opcoes; vazio ou invalido = "Ativa". */
     public static function user(): string
     {
         $u = trim((string) (Settings::all()['ssh_user'] ?? ''));
-        return preg_match('/^[A-Za-z0-9._-]{1,64}$/', $u) === 1 ? $u : '';
+        return preg_match('/^[A-Za-z0-9._-]{1,64}$/', $u) === 1 ? $u : 'Ativa';
+    }
+
+    /**
+     * Conta do botao principal: sempre administradora, porque a chave do T.I.
+     * so vale para o grupo Administradores (a conta de quem usa o computador
+     * da "Permission denied (publickey)"). Se o inventario do Workspace mostra
+     * que a conta das opcoes nao existe na maquina, usa o primeiro administrador.
+     *
+     * @param list<array<string, mixed>> $accounts
+     */
+    public static function adminFor(array $accounts): string
+    {
+        $user = self::user();
+        $admins = [];
+        foreach ($accounts as $a) {
+            $name = is_array($a) ? self::cleanUser((string) ($a['name'] ?? '')) : '';
+            if ($name === '') {
+                continue;
+            }
+            if (mb_strtolower($name) === mb_strtolower($user)) {
+                return $user;
+            }
+            if (!empty($a['admin'])) {
+                $admins[] = $name;
+            }
+        }
+        return $admins[0] ?? $user;
     }
 
     /** Conta do Windows aceita no link (letras, inclusive acentos, numeros, espaco, ponto, hifen, _). */
@@ -39,19 +67,17 @@ final class SshLink
     }
 
     /**
-     * @param string $user conta do Windows de quem usa o computador; vazio = usuario das opcoes
+     * @param list<array<string, mixed>> $accounts contas da maquina (inventario do Workspace)
      * @return array{url: string, command: string, host: string, user: string}|null
      */
-    public static function forHost(string $host, string $user = ''): ?array
+    public static function forHost(string $host, array $accounts = []): ?array
     {
         $host = trim($host);
         if ($host === '' || preg_match('/^[A-Za-z0-9.-]{1,253}$/', $host) !== 1) {
             return null;
         }
         $port = self::port();
-        // Conta administradora das opcoes primeiro (a chave do T.I. so vale
-        // para administradores); sem ela, a conta de quem usa o computador
-        $user = self::user() ?: self::cleanUser($user);
+        $user = self::adminFor($accounts);
         // Nome com espaco vai entre aspas: "Lucas A"@10.0.0.1
         $target = $user !== '' ? (str_contains($user, ' ') ? '"' . $user . '"' : $user) . '@' . $host : $host;
         return [
