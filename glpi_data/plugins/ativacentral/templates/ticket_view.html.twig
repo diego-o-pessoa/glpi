@@ -396,7 +396,7 @@
                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                 <input type="hidden" name="ticket_action" value="solve">
                 <h3><i class="ti ti-circle-check"></i> Finalizar chamado #{{ id }}</h3>
-                <p>Descreva o que foi feito. O usuário recebe a solução por e-mail.</p>
+                <p>Descreva o que foi feito. O usuário recebe a solução por e-mail.{% if direct_close ?? false %} <b>Como gestor do T.I., a melhoria já fica concluída, sem esperar a aprovação do solicitante.</b>{% endif %}</p>
                 {% if solution_html is defined %}
                     <div class="ac-pnew-glpi ac-pnew-editor">{{ solution_html|raw }}</div>
                 {% else %}

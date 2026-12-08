@@ -35,6 +35,12 @@ final class TicketView
         'stats'     => ['Estatísticas', 'ti-chart-bar', 'Ticket$4'],
     ];
 
+    /** Melhoria finalizada por um gestor do T.I. (setor das melhorias) fecha sem o aceite do solicitante. */
+    public static function closesDirect(int $ticketId, int $userId): bool
+    {
+        return $userId > 0 && Improvements::isImprovement($ticketId) && in_array($userId, Managers::improvementApprovers(), true);
+    }
+
     /** Situacoes que o atendente escolhe (Finalizado e pelo botao Finalizar). */
     /** Status que o atendente escolhe (a situacao vem dos atendentes vinculados). */
     /** Status que o atendente escolhe (Concluido = Finalizar; Cancelado = usuario encerrou). */
@@ -257,6 +263,7 @@ final class TicketView
             'rows'              => 2,
             'display'           => false,
         ]);
+        $data['direct_close'] = self::closesDirect($id, (int) Session::getLoginUserID());
         $data['solution_html'] = Html::textarea([
             'name'            => 'solution',
             'value'           => '',
@@ -541,8 +548,24 @@ final class TicketView
                     throw new \InvalidArgumentException('Não foi possível finalizar o chamado.');
                 }
                 self::assignIfNobody($ticket, $me);
-                // Atendente finalizou: espera o solicitante aprovar a entrega.
                 Statuses::clearCancelled($id);
+                // Melhoria finalizada pelo gestor do T.I.: fecha direto, sem o aceite do solicitante.
+                if (self::closesDirect($id, $me)) {
+                    $ticket->getFromDB($id);
+                    if ((int) $ticket->fields['status'] !== Ticket::CLOSED) {
+                        $ticket->update(['id' => $id, 'status' => Ticket::CLOSED]);
+                        $ticket->getFromDB($id);
+                        if ((int) $ticket->fields['status'] !== Ticket::CLOSED) {
+                            // Perfil sem a passagem Solucionado > Fechado: grava direto
+                            global $DB;
+                            $now = date('Y-m-d H:i:s');
+                            $DB->update('glpi_tickets', ['status' => Ticket::CLOSED, 'closedate' => $now, 'date_mod' => $now], ['id' => $id]);
+                        }
+                    }
+                    Statuses::logEvent($id, 'Finalizada pelo gestor do T.I., sem aprovação do solicitante');
+                    return 'Melhoria finalizada e concluída.';
+                }
+                // Atendente finalizou: espera o solicitante aprovar a entrega.
                 return 'Chamado finalizado. Aguardando o solicitante aprovar a entrega.';
 
             case 'improvement_assign':
