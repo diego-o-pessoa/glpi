@@ -40,7 +40,7 @@ final class UserPage
 
     public static function listUrl(): string
     {
-        return Shell::glpiUrl('/front/user.php');
+        return UsersList::url();
     }
 
     /**
@@ -268,8 +268,9 @@ final class UserPage
             ];
         }
 
-        $items = self::items($id);
-        $tickets = self::tickets($id);
+        // Uma parte com problema nao derruba a tela toda: fica vazia e vai para o log
+        $items = self::safe('itens', static fn () => self::items($id), ['used' => [], 'managed' => []]);
+        $tickets = self::safe('chamados', static fn () => self::tickets($id), ['requester' => [], 'assigned' => []]);
         $counts = [
             'profiles' => count($profiles),
             'groups'   => count($groups),
@@ -338,7 +339,7 @@ final class UserPage
             'groups'    => $groups,
             'items'     => $items,
             'tickets'   => $tickets,
-            'options'   => $canUpdate ? self::options($id, $profiles, $groups) : [],
+            'options'   => $canUpdate ? self::safe('listas', static fn () => self::options($id, $profiles, $groups), []) : [],
             'can_update'  => $canUpdate,
             'can_delete'  => $user->can($id, DELETE) && (int) $f['is_deleted'] === 0,
             'can_profiles'=> Profile_User::canCreate(),
@@ -372,13 +373,20 @@ final class UserPage
                         $where[$flag] = 0;
                     }
                 }
-                $select = ['id', 'name'];
-                foreach (['serial', 'otherserial'] as $col) {
+                // Nem todo tipo tem nome/serie (ex.: chip de celular): so as colunas que existem
+                $select = ['id'];
+                foreach (['name', 'serial', 'otherserial'] as $col) {
                     if ($DB->fieldExists($table, $col)) {
                         $select[] = $col;
                     }
                 }
-                foreach ($DB->request(['SELECT' => $select, 'FROM' => $table, 'WHERE' => $where, 'ORDER' => 'name', 'LIMIT' => 200]) as $r) {
+                try {
+                    $rows = iterator_to_array($DB->request(['SELECT' => $select, 'FROM' => $table, 'WHERE' => $where,
+                        'ORDER' => in_array('name', $select, true) ? 'name' : 'id', 'LIMIT' => 200]), false);
+                } catch (\Throwable $e) {
+                    continue;
+                }
+                foreach ($rows as $r) {
                     $iid = (int) $r['id'];
                     $url = match ($type) {
                         'Computer' => ComputerPage::url($iid),
@@ -388,7 +396,7 @@ final class UserPage
                     $out[$kind][] = [
                         'type'  => $type::getTypeName(1),
                         'icon'  => $icons[$type] ?? 'ti-package',
-                        'name'  => (string) $r['name'] !== '' ? (string) $r['name'] : $type::getTypeName(1) . ' #' . $iid,
+                        'name'  => (string) ($r['name'] ?? '') !== '' ? (string) $r['name'] : $type::getTypeName(1) . ' #' . $iid,
                         'tag'   => (string) ($r['otherserial'] ?? ''),
                         'serial'=> (string) ($r['serial'] ?? ''),
                         'url'   => $url,
@@ -397,6 +405,17 @@ final class UserPage
             }
         }
         return $out;
+    }
+
+    /** Roda uma parte da tela; se falhar, guarda no log e devolve o padrao. */
+    private static function safe(string $part, callable $fn, mixed $default): mixed
+    {
+        try {
+            return $fn();
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativacentral', 'Tela do usuario (' . $part . '): ' . $e->getMessage() . ' em ' . $e->getFile() . ':' . $e->getLine() . "\n");
+            return $default;
+        }
     }
 
     /** Chamados que a pessoa abriu e os que estao com ela. @return array{requester: list<array>, assigned: list<array>} */

@@ -410,6 +410,11 @@ final class Shell
             && array_diff(array_keys($_GET), ['reset']) === []) {
             return ComputersList::url();
         }
+        // Usuarios: lista nova. Busca com criterios ou classic=1 continua no GLPI.
+        if (\User::canView() && preg_match('#/front/user\.php$#i', $path) === 1
+            && Session::getCurrentInterface() === 'central' && array_diff(array_keys($_GET), ['reset']) === []) {
+            return UsersList::url();
+        }
         // Usuario: tela nova numa tela so (novo usuario e classic=1 ficam no GLPI).
         if (\User::canView() && preg_match('#/front/user\.form\.php$#i', $path) === 1
             && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && Session::getCurrentInterface() === 'central'

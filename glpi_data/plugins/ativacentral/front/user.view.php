@@ -41,5 +41,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['user_actio
 
 $GLOBALS['ATIVACENTRAL_SECTION'] = 'admin';
 Html::header('Usuários', '', 'admin', 'user');
-TemplateRenderer::getInstance()->display('@ativacentral/user_view.html.twig', UserPage::viewData($user, $tab));
+try {
+    TemplateRenderer::getInstance()->display('@ativacentral/user_view.html.twig', UserPage::viewData($user, $tab));
+} catch (Throwable $e) {
+    // Mostra o motivo e guarda no log, em vez do erro generico
+    Toolbox::logInFile('ativacentral', 'Tela do usuario: ' . $e->getMessage() . ' em ' . $e->getFile() . ':' . $e->getLine() . "\n");
+    echo "<div class='alert alert-danger m-3'>Não foi possível abrir a tela do usuário: " . htmlescape($e->getMessage()) . '</div>';
+}
 Html::footer();

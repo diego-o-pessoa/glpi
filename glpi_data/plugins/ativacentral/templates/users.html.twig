@@ -1,0 +1,164 @@
+{# Usuarios e equipes > Usuarios no estilo do Ativa Central: cabe na tela, cada linha abre a tela nova do usuario. #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-sup ac-pcs ac-usl">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Ativa Central · Usuários e equipes</div>
+            <h1 class="ac-title">Usuários</h1>
+            <div class="ac-subtitle">Quem tem acesso ao GLPI, setor, local, perfis e último acesso.</div>
+        </div>
+        <div class="ac-actions">
+            {% if new_url %}<a class="ac-btn is-primary" href="{{ new_url }}"><i class="ti ti-user-plus"></i> Novo usuário</a>{% endif %}
+        </div>
+    </div>
+
+    <div class="ac-sup-kpis is-5">
+        <button type="button" class="ac-panel ac-sup-kpi ac-pcs-kpi" data-chip="all"><span class="ac-sup-kpi-icon is-blue"><i class="ti ti-users"></i></span><div><b>{{ kpis.total }}</b><small>usuários</small></div></button>
+        <button type="button" class="ac-panel ac-sup-kpi ac-pcs-kpi" data-chip="active"><span class="ac-sup-kpi-icon is-violet"><i class="ti ti-user-check"></i></span><div><b>{{ kpis.active }}</b><small>ativos</small></div></button>
+        <button type="button" class="ac-panel ac-sup-kpi ac-pcs-kpi" data-chip="inactive"><span class="ac-sup-kpi-icon is-slate"><i class="ti ti-user-off"></i></span><div><b>{{ kpis.inactive }}</b><small>inativos</small></div></button>
+        <button type="button" class="ac-panel ac-sup-kpi ac-pcs-kpi" data-chip="idle"><span class="ac-sup-kpi-icon is-orange"><i class="ti ti-clock-pause"></i></span><div><b>{{ kpis.idle }}</b><small>ativos sem entrar há 90 dias</small></div></button>
+        <button type="button" class="ac-panel ac-sup-kpi ac-pcs-kpi" data-chip="noprofile"><span class="ac-sup-kpi-icon is-red"><i class="ti ti-key-off"></i></span><div><b>{{ kpis.noprofile }}</b><small>sem perfil</small></div></button>
+    </div>
+
+    <div class="ac-panel ac-sup-list">
+        <div class="ac-sup-toolbar">
+            <div class="ac-sup-filters">
+                <button type="button" class="ac-sup-filter" data-chip="all">Todos</button>
+                <button type="button" class="ac-sup-filter is-active" data-chip="active">Ativos</button>
+                <button type="button" class="ac-sup-filter" data-chip="inactive">Inativos</button>
+                <button type="button" class="ac-sup-filter" data-chip="idle">Sem entrar há 90 dias</button>
+                <select class="ac-pcs-sel" data-key="profiles" title="Perfil">
+                    <option value="">Perfil</option>
+                    {% for k, n in profiles %}<option value="{{ k }}">{{ k }} ({{ n }})</option>{% endfor %}
+                </select>
+                <select class="ac-pcs-sel" data-key="groups" title="Setor">
+                    <option value="">Setor</option>
+                    {% for k, n in groups %}<option value="{{ k }}">{{ k }} ({{ n }})</option>{% endfor %}
+                </select>
+                <select class="ac-pcs-sel" data-key="loc" title="Local">
+                    <option value="">Local</option>
+                    {% for k, n in locations %}<option value="{{ k }}">{{ k }} ({{ n }})</option>{% endfor %}
+                </select>
+            </div>
+            <label class="ac-sup-search">
+                <i class="ti ti-search"></i>
+                <input type="search" id="ac-pcs-search" placeholder="Buscar nome, login, e-mail, telefone…">
+            </label>
+        </div>
+
+        {% if users is empty %}
+            <div class="ac-ptasks-empty"><i class="ti ti-users"></i><b>Nenhum usuário</b><span>Os usuários aparecem aqui quando têm acesso a esta entidade.</span></div>
+        {% else %}
+            <div class="ac-pcs-table" id="ac-pcs-table">
+                <div class="ac-pcs-row ac-pcs-headrow">
+                    <button type="button" data-sort="name">Pessoa <i class="ti ti-arrows-sort"></i></button>
+                    <button type="button" data-sort="contact">Contato <i class="ti ti-arrows-sort"></i></button>
+                    <button type="button" data-sort="where">Setor e local <i class="ti ti-arrows-sort"></i></button>
+                    <button type="button" data-sort="profile">Perfis <i class="ti ti-arrows-sort"></i></button>
+                    <button type="button" data-sort="last">Último acesso <i class="ti ti-arrows-sort"></i></button>
+                    <button type="button" data-sort="state">Situação <i class="ti ti-arrows-sort"></i></button>
+                    <span></span>
+                </div>
+                {% for u in users %}
+                    <div class="ac-pcs-row ac-pcs-item" data-url="{{ u.url }}"
+                         data-active="{{ u.active ? 1 : 0 }}" data-idle="{{ u.idle ? 1 : 0 }}" data-noprofile="{{ u.profiles is empty ? 1 : 0 }}"
+                         data-profiles="|{{ u.profiles|join('|') }}|" data-groups="|{{ u.groups|replace({', ': '|'}) }}|" data-loc="|{{ u.location }}|"
+                         data-s-name="{{ u.name|lower }}" data-s-contact="{{ (u.email ?: '~')|lower }}" data-s-where="{{ (u.groups ~ ' ' ~ u.location)|trim|lower ?: '~' }}"
+                         data-s-profile="{{ u.profiles|join(' ')|lower ?: '~' }}" data-s-last="{{ u.last_sort }}" data-s-state="{{ u.active ? 'a' : 'b' }}"
+                         data-search="{{ (u.name ~ ' ' ~ u.login ~ ' ' ~ u.email ~ ' ' ~ u.phone ~ ' ' ~ u.title ~ ' ' ~ u.groups ~ ' ' ~ u.location ~ ' ' ~ u.profiles|join(' '))|lower }}">
+                        <div class="ac-pcs-cell ac-pcs-pc">
+                            <span class="ac-us-av ac-usl-av{{ u.active ? '' : ' is-off' }}">{{ u.initials }}</span>
+                            <div>
+                                <a href="{{ u.url }}"><b>{{ u.name }}</b></a>
+                                <small><i class="ti ti-at"></i>{{ u.login }}{% if u.title %} · {{ u.title }}{% endif %}</small>
+                            </div>
+                        </div>
+                        <div class="ac-pcs-cell">
+                            {% if u.email %}<span title="{{ u.email }}">{{ u.email }}</span>{% else %}<span class="ac-pcs-muted">Sem e-mail</span>{% endif %}
+                            {% if u.phone %}<small><i class="ti ti-phone"></i> {{ u.phone }}</small>{% endif %}
+                        </div>
+                        <div class="ac-pcs-cell">
+                            <span title="{{ u.groups }}">{{ u.groups ?: '—' }}</span>
+                            {% if u.location %}<small title="{{ u.location_full }}"><i class="ti ti-map-pin"></i> {{ u.location }}</small>{% endif %}
+                        </div>
+                        <div class="ac-pcs-cell ac-usl-profiles" title="{{ u.profiles|join(', ') }}">
+                            {% for p in u.profiles|slice(0, 2) %}<span class="ac-pcs-state">{{ p }}</span>{% else %}<span class="ac-pcs-muted">Sem perfil</span>{% endfor %}
+                            {% if u.profiles|length > 2 %}<small>+ {{ u.profiles|length - 2 }}</small>{% endif %}
+                        </div>
+                        <div class="ac-pcs-cell">
+                            <span{% if u.idle %} class="ac-usl-idle"{% endif %}>{{ u.last_ago }}</span>
+                            {% if u.last %}<small>{{ u.last }}</small>{% endif %}
+                        </div>
+                        <div class="ac-pcs-cell">
+                            <span class="ac-usl-st{{ u.active ? ' is-on' : '' }}">{{ u.active ? 'Ativo' : 'Inativo' }}</span>
+                        </div>
+                        <i class="ti ti-chevron-right ac-sup-go"></i>
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="ac-ptasks-empty" id="ac-pcs-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outro termo ou filtro.</span></div>
+            <div class="ac-pcs-foot" id="ac-pcs-count"></div>
+        {% endif %}
+    </div>
+</div>
+<script>
+    (function () {
+        var table = document.getElementById('ac-pcs-table');
+        if (!table) { return; }
+        var rows = Array.prototype.slice.call(table.querySelectorAll('.ac-pcs-item'));
+        var search = document.getElementById('ac-pcs-search');
+        var none = document.getElementById('ac-pcs-none');
+        var countBox = document.getElementById('ac-pcs-count');
+        var chip = 'active';
+        var sels = Array.prototype.slice.call(document.querySelectorAll('.ac-pcs-sel'));
+        function apply() {
+            var q = (search.value || '').trim().toLowerCase();
+            var shown = 0;
+            rows.forEach(function (r) {
+                var ok = (!q || r.getAttribute('data-search').indexOf(q) !== -1)
+                    && (chip === 'all'
+                        || (chip === 'active' && r.dataset.active === '1')
+                        || (chip === 'inactive' && r.dataset.active === '0')
+                        || (chip === 'idle' && r.dataset.idle === '1')
+                        || (chip === 'noprofile' && r.dataset.noprofile === '1'));
+                // Perfil, setor e local: a pessoa pode ter varios (lista entre |)
+                sels.forEach(function (s) { if (ok && s.value !== '' && r.getAttribute('data-' + s.dataset.key).indexOf('|' + s.value + '|') === -1) { ok = false; } });
+                r.hidden = !ok;
+                shown += ok ? 1 : 0;
+            });
+            none.hidden = shown > 0;
+            countBox.textContent = shown + (shown === 1 ? ' usuário' : ' usuários');
+        }
+        document.querySelectorAll('[data-chip]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                chip = b.getAttribute('data-chip');
+                document.querySelectorAll('.ac-sup-filter[data-chip]').forEach(function (x) { x.classList.toggle('is-active', x.getAttribute('data-chip') === chip); });
+                apply();
+            });
+        });
+        sels.forEach(function (s) { s.addEventListener('change', function () { s.classList.toggle('is-active', s.value !== ''); apply(); }); });
+        search.addEventListener('input', apply);
+        // Ordenar clicando no titulo (de novo inverte); ultimo acesso comeca do mais recente
+        var sortKey = 'name', dir = 1;
+        table.querySelectorAll('[data-sort]').forEach(function (h) {
+            h.addEventListener('click', function () {
+                var k = h.getAttribute('data-sort');
+                dir = k === sortKey ? -dir : (k === 'last' ? -1 : 1);
+                sortKey = k;
+                table.querySelectorAll('[data-sort]').forEach(function (x) { x.classList.toggle('is-sorted', x === h); });
+                rows.sort(function (a, b) {
+                    return a.getAttribute('data-s-' + k).localeCompare(b.getAttribute('data-s-' + k), 'pt-BR', { numeric: true }) * dir;
+                });
+                rows.forEach(function (r) { table.appendChild(r); });
+            });
+        });
+        // A linha inteira abre o usuario (menos os links dela)
+        rows.forEach(function (r) {
+            r.addEventListener('click', function (e) {
+                if (e.target.closest('a')) { return; }
+                window.location.href = r.getAttribute('data-url');
+            });
+        });
+        apply();
+    })();
+</script>
