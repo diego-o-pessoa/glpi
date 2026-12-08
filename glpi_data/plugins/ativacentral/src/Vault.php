@@ -33,6 +33,7 @@ final class Vault
         'copy'   => 'Copiou a senha',
         'notes'  => 'Viu as observações',
         'delete' => 'Excluiu',
+        'confirm' => 'Confirmou que a senha continua',
     ];
 
     public static function url(): string
@@ -95,6 +96,10 @@ final class Vault
                     PRIMARY KEY (`id`),
                     KEY `category` (`category`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+            }
+            if (!$DB->fieldExists(self::TABLE, 'pwd_days')) {
+                // Validade da senha (dias) e ultima conferencia (troca ou "continua a mesma")
+                $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `pwd_days` smallint unsigned NULL DEFAULT NULL, ADD `pwd_checked` timestamp NULL DEFAULT NULL");
             }
             if (!$DB->fieldExists(self::TABLE, 'branch')) {
                 // Filial de cada acesso (criada na hora)
@@ -220,6 +225,7 @@ final class Vault
             'url'          => $url,
             'username'     => $clean('username', 255),
             'branch'       => self::branchName($clean('branch', 100)),
+            'pwd_days'     => ($days = (int) ($input['pwd_days'] ?? 0)) > 0 ? min($days, 3650) : null,
             'notes'        => self::encrypt(mb_substr($notes, 0, 5000)),
             'users_id_mod' => $me,
             'date_mod'     => $now,
@@ -231,6 +237,11 @@ final class Vault
             if ($password !== '') {
                 $fields['password'] = self::encrypt($password);
                 $fields['date_password'] = $now;
+                $fields['pwd_checked'] = $now;
+            }
+            // Importacao sem a coluna de validade mantem a atual
+            if (!array_key_exists('pwd_days', $input)) {
+                unset($fields['pwd_days']);
             }
             // Observacoes nao vem preenchidas na edicao: vazio sem carregar = manter
             if ($notes === '' && (string) ($input['notes_loaded'] ?? '') !== '1') {
@@ -243,6 +254,7 @@ final class Vault
         $fields += [
             'password'          => self::encrypt($password),
             'date_password'     => $password !== '' ? $now : null,
+            'pwd_checked'       => $password !== '' ? $now : null,
             'users_id_creation' => $me,
             'date_creation'     => $now,
         ];
@@ -250,6 +262,44 @@ final class Vault
         $id = (int) $DB->insertId();
         self::log($id, 'create', $name);
         return $id;
+    }
+
+    /** A senha continua a mesma: o prazo da validade recomeca hoje. @throws \InvalidArgumentException */
+    public static function confirm(int $id): void
+    {
+        global $DB;
+        $row = self::get($id);
+        if ($row === null) {
+            throw new \InvalidArgumentException('Acesso não encontrado.');
+        }
+        $DB->update(self::TABLE, ['pwd_checked' => date('Y-m-d H:i:s')], ['id' => $id]);
+        self::log($id, 'confirm', (string) $row['name']);
+    }
+
+    /**
+     * Situacao da validade: ok, soon (ate 7 dias), expired; null sem validade.
+     *
+     * @param array<string, mixed> $r
+     * @return array{state: string, left: int, due: string, days: int}|null
+     */
+    private static function validity(array $r): ?array
+    {
+        $days = (int) ($r['pwd_days'] ?? 0);
+        if ($days <= 0 || empty($r['password'])) {
+            return null;
+        }
+        $base = (string) ($r['pwd_checked'] ?: ($r['date_password'] ?: ($r['date_creation'] ?? '')));
+        if ($base === '') {
+            return null;
+        }
+        $due = strtotime(date('Y-m-d', strtotime($base)) . ' +' . $days . ' days');
+        $left = (int) floor(($due - strtotime(date('Y-m-d'))) / 86400);
+        return [
+            'state' => $left < 0 ? 'expired' : ($left <= 7 ? 'soon' : 'ok'),
+            'left'  => $left,
+            'due'   => date('d/m/Y', $due),
+            'days'  => $days,
+        ];
     }
 
     /** @throws \InvalidArgumentException */
@@ -463,7 +513,8 @@ final class Vault
                     'has_notes'    => !empty($r['notes']),
                     'updated'      => !empty($r['date_mod']) ? date('d/m/Y', strtotime((string) $r['date_mod'])) : '',
                     'updated_by'   => (int) $r['users_id_mod'] > 0 ? TaskApproval::userName((int) $r['users_id_mod']) : '',
-                    'pwd_age'      => !empty($r['date_password']) ? (int) floor((time() - strtotime((string) $r['date_password'])) / 86400) : null,
+                    'pwd_days'     => (int) ($r['pwd_days'] ?? 0),
+                    'validity'     => self::validity($r),
                     'q'            => mb_strtolower($r['name'] . ' ' . $cat . ' ' . $branch . ' ' . $r['url'] . ' ' . $r['username']),
                 ];
             }
@@ -495,6 +546,8 @@ final class Vault
         natcasesort($catNames);
         return [
             'items'       => $items,
+            // Senhas que passaram da validade (aviso no topo)
+            'expired'     => count(array_filter($items, static fn (array $it): bool => ($it['validity']['state'] ?? '') === 'expired')),
             'branches'    => array_values($branches),
             'cat_groups'  => $groups,
             'categories'  => array_values($catNames),

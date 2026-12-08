@@ -106,6 +106,14 @@
         <div class="ac-vault-active" id="ac-vault-active" hidden></div>
     </div>
 
+    {% if expired > 0 %}
+        <div class="ac-vault-alert">
+            <i class="ti ti-alert-triangle"></i>
+            <span><b>{{ expired }} {{ expired == 1 ? 'senha passou' : 'senhas passaram' }} da validade.</b> Confira se continua a mesma ou troque.</span>
+            <button type="button" id="ac-vault-onlyexp"><i class="ti ti-filter"></i> Mostrar só essas</button>
+        </div>
+    {% endif %}
+
     {% if items is empty %}
         <section class="ac-panel ac-vault-list">
             <div class="ac-ptasks-empty"><i class="ti ti-key"></i><b>Nenhum acesso cadastrado</b><span>Clique em Novo acesso para guardar o primeiro login.</span></div>
@@ -117,8 +125,8 @@
              data-groups="{{ cat_groups|map(g => {key: g.key, label: g.label, icon: g.icon})|json_encode|e('html_attr') }}"></div>
         <table hidden><tbody id="ac-vault-pool">
                     {% for it in items %}
-                        <tr class="ac-vault-row is-{{ it.cat_group }}" data-q="{{ it.q }}" data-cat="{{ it.cat_key }}" data-group="{{ it.cat_group }}" data-branch="{{ it.branch_key }}" data-id="{{ it.id }}"
-                            data-item="{{ {id: it.id, name: it.name, category: it.category, branch: it.branch, url: it.url_text, username: it.username, has_password: it.has_password, has_notes: it.has_notes}|json_encode|e('html_attr') }}">
+                        <tr class="ac-vault-row is-{{ it.cat_group }}" data-q="{{ it.q }}" data-cat="{{ it.cat_key }}" data-group="{{ it.cat_group }}" data-branch="{{ it.branch_key }}" data-pwd="{{ it.validity.state|default('') }}" data-id="{{ it.id }}"
+                            data-item="{{ {id: it.id, name: it.name, category: it.category, branch: it.branch, url: it.url_text, username: it.username, has_password: it.has_password, has_notes: it.has_notes, pwd_days: it.pwd_days}|json_encode|e('html_attr') }}">
                             <td>
                                 <div class="ac-vault-name">
                                     <span class="ac-vault-ic"><i class="ti {{ it.cat_icon }}"></i></span>
@@ -144,7 +152,25 @@
                                         <button type="button" class="ac-vault-mini" data-reveal="{{ it.id }}" title="Mostrar a senha"><i class="ti ti-eye"></i></button>
                                         <button type="button" class="ac-vault-mini" data-copy="{{ it.id }}" title="Copiar a senha"><i class="ti ti-copy"></i></button>
                                     </span>
-                                    {% if it.pwd_age is not null and it.pwd_age > 180 %}<small class="ac-vault-old" title="Senha sem troca há {{ it.pwd_age }} dias"><i class="ti ti-clock-exclamation"></i> {{ it.pwd_age }} dias</small>{% endif %}
+                                    {% set v = it.validity %}
+                                    {% if v %}
+                                        {% if v.state == 'expired' %}
+                                            <div class="ac-vault-val is-expired">
+                                                <span title="Validade de {{ v.days }} dias, venceu em {{ v.due }}"><i class="ti ti-alert-triangle"></i> Vencida há {{ -v.left }} {{ -v.left == 1 ? 'dia' : 'dias' }}</span>
+                                                <form method="post" action="{{ action }}">
+                                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                                    <input type="hidden" name="vault_action" value="confirm">
+                                                    <input type="hidden" name="id" value="{{ it.id }}">
+                                                    <button class="is-keep" title="A senha continua a mesma: o prazo recomeça hoje"><i class="ti ti-check"></i> Continua</button>
+                                                </form>
+                                                <button type="button" class="is-change" data-edit="{{ it.id }}" data-focus="password" title="Trocar a senha"><i class="ti ti-refresh"></i> Trocar</button>
+                                            </div>
+                                        {% elseif v.state == 'soon' %}
+                                            <small class="ac-vault-val is-soon" title="Validade de {{ v.days }} dias"><i class="ti ti-clock-exclamation"></i> {{ v.left == 0 ? 'Vence hoje' : 'Vence em ' ~ v.left ~ (v.left == 1 ? ' dia' : ' dias') }}</small>
+                                        {% else %}
+                                            <small class="ac-vault-val" title="Validade de {{ v.days }} dias"><i class="ti ti-calendar-check"></i> Vale até {{ v.due }}</small>
+                                        {% endif %}
+                                    {% endif %}
                                 {% else %}<span class="ac-vault-dim">sem senha</span>{% endif %}
                             </td>
                             <td><span class="ac-vault-upd">{{ it.updated }}</span>{% if it.updated_by %}<small>{{ it.updated_by }}</small>{% endif %}</td>
@@ -207,6 +233,12 @@
                         <button type="button" class="ac-vault-mini" data-gen-pwd title="Gerar senha forte"><i class="ti ti-wand"></i></button>
                     </span>
                     <small class="ac-vault-keep" hidden>Deixe vazio para manter a senha atual.</small>
+                </label>
+                <label><span>Validade</span>
+                    <select name="pwd_days" title="Depois desse prazo a senha fica marcada para conferir se continua a mesma ou trocar">
+                        <option value="0">Sem validade</option>
+                        {% for d in [30, 60, 90, 180, 365] %}<option value="{{ d }}">{{ d == 365 ? '1 ano' : d ~ ' dias' }}</option>{% endfor %}
+                    </select>
                 </label>
                 <label class="is-span2"><span>Observações <small>(criptografadas)</small></span><textarea name="notes" rows="3" placeholder="Ex.: token no celular do Fulano, IP liberado, quem pode usar…"></textarea>
                     <small class="ac-vault-keep" hidden>Por segurança as observações não vêm preenchidas; use Carregar para editar.</small>
@@ -289,6 +321,16 @@
     try { Object.assign(view, JSON.parse(localStorage.getItem(KEY) || '{}') || {}); } catch (e) { /* padrao */ }
     var saveView = function () { try { localStorage.setItem(KEY, JSON.stringify(view)); } catch (e) { /* sem armazenamento */ } };
     var q = document.getElementById('ac-vault-q');
+    var onlyExpired = false;
+    var expBtn = document.getElementById('ac-vault-onlyexp');
+    if (expBtn) {
+        expBtn.addEventListener('click', function () {
+            onlyExpired = !onlyExpired;
+            expBtn.classList.toggle('is-on', onlyExpired);
+            expBtn.innerHTML = onlyExpired ? '<i class="ti ti-x"></i> Mostrar todas' : '<i class="ti ti-filter"></i> Mostrar só essas';
+            build();
+        });
+    }
     var holder = document.getElementById('ac-vault-groups');
     var pool = document.getElementById('ac-vault-pool');
     var rows = pool ? Array.prototype.slice.call(pool.rows) : [];
@@ -311,7 +353,8 @@
             var visible = mine.filter(function (tr) {
                 return (!term || tr.dataset.q.indexOf(term) !== -1)
                     && (!view.branches.length || view.branches.indexOf(tr.dataset.branch) !== -1)
-                    && (!view.cats.length || view.cats.indexOf(tr.dataset.cat) !== -1);
+                    && (!view.cats.length || view.cats.indexOf(tr.dataset.cat) !== -1)
+                    && (!onlyExpired || tr.dataset.pwd === 'expired');
             });
             if (!visible.length) { return; }
             total += visible.length;
@@ -498,6 +541,11 @@
         if (b && !Array.prototype.some.call(sel.options, function (o) { return o.value === b; })) { sel.add(new Option(b, b)); }
         sel.value = b;
         form.elements.password.type = 'password';
+        // Validade: prazo fora da lista entra como opcao
+        var vd = form.elements.pwd_days;
+        var dv = String(item && item.pwd_days ? item.pwd_days : 0);
+        if (!Array.prototype.some.call(vd.options, function (o) { return o.value === dv; })) { vd.add(new Option(dv + ' dias', dv)); }
+        vd.value = dv;
         form.elements.notes_loaded.value = item && item.has_notes ? '0' : '1';
         var h = edit.querySelector('h3');
         h.textContent = item ? h.dataset.titleEdit + ' · ' + item.name : h.dataset.titleNew;
@@ -537,7 +585,11 @@
         if (!b || !root.contains(b)) { return; }
         var tr = b.closest('tr');
         var item = tr && tr.dataset.item ? JSON.parse(tr.dataset.item) : null;
-        if (b.dataset.edit) { fill(item); return; }
+        if (b.dataset.edit) {
+            fill(item);
+            if (b.dataset.focus) { form.elements[b.dataset.focus].focus(); }
+            return;
+        }
         if (b.dataset.copyText !== undefined) { copy(b.dataset.copyText, b); return; }
         if (b.dataset.reveal) {
             var code = tr.querySelector('.ac-vault-secret');

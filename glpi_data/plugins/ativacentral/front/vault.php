@@ -41,6 +41,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             case 'import_cancel':
                 VaultImport::clear();
                 break;
+            case 'confirm':
+                Vault::confirm((int) ($_POST['id'] ?? 0));
+                Session::addMessageAfterRedirect('Senha confirmada: o prazo recomeça hoje.');
+                break;
             case 'delete':
                 Vault::delete((int) ($_POST['id'] ?? 0));
                 Session::addMessageAfterRedirect('Acesso excluído.');
