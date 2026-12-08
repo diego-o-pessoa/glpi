@@ -94,6 +94,8 @@ Source: "{#UnifiedUpdaterPath}"; DestDir: "{commonappdata}\AtivaLocacao\UnifiedU
 Source: "{#RustDeskPath}"; DestDir: "{commonappdata}\AtivaLocacao\UnifiedUpdater"; DestName: "rustdesk.exe"; Flags: ignoreversion; Check: FileDiffers('{commonappdata}\AtivaLocacao\UnifiedUpdater\rustdesk.exe', '{#RustDeskSha1}')
 Source: "{#AgentMsiPath}"; DestDir: "{tmp}"; DestName: "GLPI-Agent-{#AgentVersion}-x64.msi"; Flags: deleteafterinstall ignoreversion
 Source: "{#BootstrapConfigPath}"; DestDir: "{tmp}"; DestName: "bootstrap-config.json"; Flags: deleteafterinstall ignoreversion
+; OpenSSH Server para administracao do T.I. (le a chave publica e a sub-rede da VPN do bootstrap).
+Source: "Install-OpenSSH.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall ignoreversion
 Source: "{#UpdaterConfigPath}"; DestDir: "{tmp}"; DestName: "ativaupdater-service-config.json"; Flags: deleteafterinstall ignoreversion
 ; O Guardian mora em Program Files (nao em ProgramData, onde ficam so os dados dele).
 ; O servico e parado em ssInstall para o arquivo nao estar em uso nesta copia.
@@ -301,6 +303,23 @@ begin
   Log('Executando: ' + Filename + ' ' + Parameters);
   if Exec(Filename, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     Log('Codigo de saida: ' + IntToStr(ResultCode));
+end;
+
+{ OpenSSH Server para administracao do T.I. Uma falha NAO aborta o pacote
+  (os demais componentes seguem). O script le a chave publica e a sub-rede da
+  VPN do bootstrap-config.json; sem chave, nao faz nada. }
+procedure InstallOpenSSH();
+var
+  ResultCode: Integer;
+begin
+  WizardForm.StatusLabel.Caption := 'Configurando o acesso de administracao (OpenSSH)...';
+  Log('Instalando/ajustando o OpenSSH Server.');
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\Install-OpenSSH.ps1') +
+      '" -BootstrapConfig "' + ExpandConstant('{tmp}\bootstrap-config.json') + '"',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    ResultCode := -1;
+  Log('OpenSSH Server: codigo ' + IntToStr(ResultCode));
 end;
 
 { Linha do log do msiexec que explica a falha: o "Error/Erro NNNN" antes do
@@ -1141,6 +1160,9 @@ begin
 
   { Servico proprio do Workspace por ultimo. }
   InstallWorkspace();
+
+  { Acesso de administracao do T.I. por SSH (so por chave, so na VPN). }
+  InstallOpenSSH();
 
   { Atalho no fim: se falhar, todos os servicos ja estao instalados. }
   CreateMaintenanceShortcut();

@@ -321,6 +321,28 @@ if ($GateKey) {
     Write-Warning "bootstrap-config.json sem api_gate_key: fora da VPN os computadores so funcionam enquanto o segredo nao for exigido."
 }
 
+# Acesso de administracao por SSH (OpenSSH Server): opcional. A CHAVE PUBLICA do
+# T.I. (nunca a privada) e a sub-rede da VPN vem do bootstrap-config.json e vao
+# para o pacote como estao (o Install-OpenSSH.ps1 as le na maquina). Aqui so
+# validamos para nao gerar um pacote com valor errado.
+$SshKey = [string]$Bootstrap.ssh_authorized_key
+if ($SshKey) {
+    if ($SshKey -match 'PRIVATE KEY') {
+        throw "ssh_authorized_key do bootstrap-config.json contem uma chave PRIVADA. Use apenas a chave PUBLICA (.pub) do T.I."
+    }
+    if ($SshKey.Trim() -notmatch '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521) ') {
+        throw "ssh_authorized_key do bootstrap-config.json nao parece uma chave publica OpenSSH (ssh-ed25519 AAAA...)."
+    }
+    $SshSubnet = [string]$Bootstrap.ssh_vpn_subnet
+    if (-not $SshSubnet) {
+        Write-Warning "ssh_authorized_key definido, mas sem ssh_vpn_subnet: as maquinas instalam o OpenSSH mas NAO abrem a porta 22 ate a sub-rede da VPN ser definida."
+    } elseif ($SshSubnet -notmatch '^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$') {
+        throw "ssh_vpn_subnet do bootstrap-config.json deve ser uma sub-rede CIDR, ex.: 10.100.0.0/16."
+    }
+} else {
+    Write-Host "bootstrap-config.json sem ssh_authorized_key: o OpenSSH Server nao sera habilitado (recurso desligado)."
+}
+
 # A configuracao do Guardian e validada aqui, no build, pelas mesmas regras que o
 # --configure aplica na maquina. Assim um token errado falha no seu computador e
 # nao numa instalacao silenciosa em producao.
