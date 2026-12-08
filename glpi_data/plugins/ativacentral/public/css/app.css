@@ -5784,17 +5784,19 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-tk-side i.ac-tk-sla-ic.is-bad { color: #f87171; } .ac-tk-side i.ac-tk-sla-ic.is-warn { color: #fbbf24; }
 @media (max-width: 900px) { .ac-tk-row .ac-tk-stcol { display: none; } }
 /* SLA na tela do chamado */
-.ac-tv-sla .ac-tv-slarow + .ac-tv-slarow { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--ac-line); }
-.ac-tv-slahead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.ac-tv-slahead small { color: var(--ac-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
-.ac-tv-slahead b { font-size: 13px; }
-.ac-tv-slabar { height: 6px; margin: 6px 0 4px; border-radius: 999px; background: #eef1f7; overflow: hidden; }
-.ac-tv-slabar i { display: block; height: 100%; border-radius: 999px; }
-.ac-tv-slarow span { color: var(--ac-muted); font-size: 11.5px; }
-.ac-tv-slarow.is-ok b { color: #15803d; } .ac-tv-slarow.is-ok .ac-tv-slabar i { background: #16a34a; }
-.ac-tv-slarow.is-warn b { color: #b45309; } .ac-tv-slarow.is-warn .ac-tv-slabar i { background: #f59e0b; }
-.ac-tv-slarow.is-bad b { color: #b91c1c; } .ac-tv-slarow.is-bad .ac-tv-slabar i { background: #dc2626; }
-.ac-tv-slarow.is-mute b { color: #5b6582; } .ac-tv-slarow.is-mute .ac-tv-slabar i { background: #94a3b8; }
+.ac-tv-slagrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.ac-tv-slatile { position: relative; overflow: hidden; border: 1px solid var(--ac-line); border-radius: 12px; padding: 11px 12px 11px 15px; min-width: 0; }
+.ac-tv-slatile::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: #94a3b8; }
+.ac-tv-slatile small { display: block; color: var(--ac-muted); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding-right: 76px; }
+.ac-tv-slatile b { display: block; font-size: 22px; font-weight: 700; line-height: 1.2; margin: 4px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-tv-slasub { display: block; color: var(--ac-muted); font-size: 11.5px; }
+.ac-tv-slachip { position: absolute; top: 9px; right: 9px; display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; border-radius: 999px; padding: 2px 8px; background: #e2e8f0; color: #334155; }
+.ac-tv-slachip .ti { font-size: 12px; }
+.ac-tv-slatile.is-ok::before { background: #16a34a; } .ac-tv-slatile.is-ok b { color: #15803d; } .ac-tv-slatile.is-ok .ac-tv-slachip { background: #dcfce7; color: #166534; }
+.ac-tv-slatile.is-warn::before { background: #f59e0b; } .ac-tv-slatile.is-warn b { color: #b45309; } .ac-tv-slatile.is-warn .ac-tv-slachip { background: #fef3c7; color: #92400e; }
+.ac-tv-slatile.is-bad::before { background: #dc2626; } .ac-tv-slatile.is-bad b { color: #b91c1c; } .ac-tv-slatile.is-bad .ac-tv-slachip { background: #fee2e2; color: #991b1b; }
+.ac-tv-slatile.is-done b { color: #334155; font-size: 18px; }
+.ac-tv-slatile.is-mute b { color: #5b6582; font-size: 18px; }
 .ac-sla-tto { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 0 0 16px; border: 1px solid #c7d2fe; border-radius: 12px; background: #eef2ff; }
 .ac-sla-ttoic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #6366f1; color: #fff; font-size: 19px; flex: none; }
 .ac-sla-tto b { display: block; font-size: 14px; }

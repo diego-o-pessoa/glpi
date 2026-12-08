@@ -433,22 +433,34 @@ final class Sla
         $d = strtotime($due);
         $s = strtotime($start) ?: $d;
         $total = max(1, self::businessSeconds($s, $d));
+        $dueTxt = date('d/m H:i', $d);
+        $doneVerb = str_starts_with($what, '1') ? 'atendido' : 'encerrado';
+        // big/sub/chip: card do SLA na tela do chamado (blocos com contagem grande)
         if (!empty($metAt)) {
             $m = strtotime($metAt);
             $ok = $m <= $d;
+            $took = self::fmt(self::businessSeconds($s, $m));
+            $over = self::fmt(self::businessSeconds($d, $m));
             return ['key' => $ok ? 'met' : 'missed', 'label' => $ok ? 'Cumprido' : 'Estourou', 'tone' => $ok ? 'ok' : 'bad', 'due' => $due,
-                'pct' => 100, 'note' => $ok ? 'em ' . self::fmt(self::businessSeconds($s, $m)) : self::fmt(self::businessSeconds($d, $m)) . ' depois do prazo'];
+                'pct' => 100, 'note' => $ok ? 'em ' . $took : $over . ' depois do prazo',
+                'chip' => $ok ? 'Cumprido' : 'Estourou', 'card' => $ok ? 'done' : 'bad',
+                'big' => $ok ? 'em ' . $took : '+' . $over,
+                'sub' => $doneVerb . ' ' . date('d/m H:i', $m) . ($ok ? '' : ' · prazo ' . $dueTxt)];
         }
         if ($paused) {
-            return ['key' => 'paused', 'label' => 'Pausado', 'tone' => 'mute', 'due' => $due, 'pct' => (int) min(100, round(self::businessSeconds($s, $now) * 100 / $total)), 'note' => 'aguardando'];
+            return ['key' => 'paused', 'label' => 'Pausado', 'tone' => 'mute', 'due' => $due, 'pct' => (int) min(100, round(self::businessSeconds($s, $now) * 100 / $total)), 'note' => 'aguardando',
+                'chip' => 'Pausado', 'card' => 'mute', 'big' => 'Pausado', 'sub' => 'aguardando · prazo ' . $dueTxt];
         }
         if ($now > $d) {
-            return ['key' => 'late', 'label' => 'Estourou há ' . self::fmt(self::businessSeconds($d, $now)), 'tone' => 'bad', 'due' => $due, 'pct' => 100, 'note' => ''];
+            $late = self::fmt(self::businessSeconds($d, $now));
+            return ['key' => 'late', 'label' => 'Estourou há ' . $late, 'tone' => 'bad', 'due' => $due, 'pct' => 100, 'note' => '',
+                'chip' => 'Estourou', 'card' => 'bad', 'big' => 'há ' . $late, 'sub' => 'atrasado · prazo ' . $dueTxt];
         }
         $left = self::businessSeconds($now, $d);
         $used = (int) min(100, round(self::businessSeconds($s, $now) * 100 / $total));
         $soon = $left <= 3600 || $used >= 75;
-        return ['key' => $soon ? 'soon' : 'ok', 'label' => $what . ' em ' . self::fmt($left), 'tone' => $soon ? 'warn' : 'ok', 'due' => $due, 'pct' => $used, 'note' => ''];
+        return ['key' => $soon ? 'soon' : 'ok', 'label' => $what . ' em ' . self::fmt($left), 'tone' => $soon ? 'warn' : 'ok', 'due' => $due, 'pct' => $used, 'note' => '',
+            'chip' => $soon ? 'Vence logo' : 'No prazo', 'card' => $soon ? 'warn' : 'ok', 'big' => self::fmt($left), 'sub' => 'restam · até ' . $dueTxt];
     }
 
     /**
