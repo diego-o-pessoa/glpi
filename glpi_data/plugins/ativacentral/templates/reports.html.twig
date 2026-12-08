@@ -131,6 +131,7 @@
                     <button type="button" data-f="late">Com atraso <span>{{ kpi.late + tkpi.late }}</span></button>
                     <button type="button" data-f="overdue">Em aberto atrasados <span>{{ kpi.overdue + tkpi.overdue }}</span></button>
                     <button type="button" data-f="due_soon">Vencem em 7 dias <span>{{ kpi.due_soon + tkpi.due_soon }}</span></button>
+                    <button type="button" data-f="open">Em andamento <span>{{ kpi.open }}</span></button>
                     <button type="button" data-f="not_started">Não iniciados <span>{{ kpi.not_started }}</span></button>
                     <button type="button" data-f="no_due">Sem prazo <span>{{ kpi.no_due + tkpi.no_due }}</span></button>
                 </div>
@@ -181,7 +182,7 @@
                 <div class="ac-ptasks-empty" id="ac-rep-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b></div>
             {% endif %}
         </section>
-        <p class="ac-rep-note"><i class="ti ti-info-circle"></i> Projeto e tarefa: prazo = fim planejado, entrega = fim real (fases e o aceite não contam). Melhoria: prazo = Previsão T.I. (ou o prazo do chamado), entrega = quando o T.I. finalizou. Canceladas ficam de fora.</p>
+        <p class="ac-rep-note"><i class="ti ti-info-circle"></i> Projeto e tarefa: prazo = fim planejado, entrega = fim real (fases não contam; tarefa sem equipe fica com o gerente). Melhoria: prazo = Previsão T.I. (ou o prazo do chamado), entrega = quando o T.I. finalizou. Canceladas ficam de fora.</p>
     {% endif %}
 
 </div>

@@ -167,12 +167,13 @@ final class DeliveryReport
 
     /**
      * Tarefas dos projetos que fazem trabalho de fato: sem as fases (tarefa com
-     * filhas) e sem a etapa de aceite e encerramento.
+     * filhas). A tarefa de aceite e encerramento conta. Tarefa sem equipe fica
+     * com o gerente do projeto.
      *
      * @param list<int> $projectIds
      * @return array<int, list<array<string, mixed>>> tarefas por projeto
      */
-    private static function tasks(array $projectIds): array
+    private static function tasks(array $projectIds, array $managers = []): array
     {
         global $DB;
         if ($projectIds === []) {
@@ -198,7 +199,6 @@ final class DeliveryReport
         if ($DB->tableExists(ProjectClosure::TABLE)) {
             foreach ($DB->request(['SELECT' => ['phase_id', 'task_id'], 'FROM' => ProjectClosure::TABLE, 'WHERE' => ['projects_id' => $projectIds]]) as $c) {
                 $skip[(int) $c['phase_id']] = true;
-                $skip[(int) $c['task_id']] = true;
             }
         }
         $rows = array_diff_key($rows, $skip);
@@ -222,6 +222,9 @@ final class DeliveryReport
         foreach ($rows as $id => $r) {
             $finished = ($states[(int) $r['projectstates_id']] ?? false) || (int) $r['percent_done'] >= 100;
             $who = array_values(array_filter($team[$id]['u'] ?? ($team[$id]['g'] ?? [])));
+            if ($who === [] && ($managers[(int) $r['projects_id']] ?? '') !== '') {
+                $who = [$managers[(int) $r['projects_id']]];
+            }
             $out[(int) $r['projects_id']][] = [
                 'type'      => 'task',
                 'id'        => $id,
@@ -246,7 +249,7 @@ final class DeliveryReport
             if ($ra !== $rb) {
                 return $ra <=> $rb;
             }
-            if ($ra === 4) {
+            if ($ra === 3 || $ra === 4) {
                 // Nao iniciados: prazo mais proximo primeiro, sem prazo no fim
                 return [$a['due'] === '', (string) $a['due']] <=> [$b['due'] === '', (string) $b['due']];
             }
@@ -265,7 +268,7 @@ final class DeliveryReport
         $today = date('Y-m-d');
         $soon = date('Y-m-d', strtotime('+7 days'));
 
-        $zero = ['delivered' => 0, 'on_time' => 0, 'late' => 0, 'no_due' => 0, 'late_days' => 0, 'overdue' => 0, 'due_soon' => 0, 'not_started' => 0];
+        $zero = ['delivered' => 0, 'on_time' => 0, 'late' => 0, 'no_due' => 0, 'late_days' => 0, 'overdue' => 0, 'due_soon' => 0, 'not_started' => 0, 'open' => 0];
         $k = $zero;
         $kt = $zero;
         $months = [];
@@ -285,7 +288,8 @@ final class DeliveryReport
             }
             // Em aberto: entra se ja passou do prazo, vence em ate 7 dias ou nem comecou
             if ($due === '' || $due > $soon) {
-                return $top && empty($it['started']) ? ['not_started', 0] : null;
+                // Projeto/melhoria em aberto: em andamento ou ainda nao iniciado
+                return $top ? [empty($it['started']) ? 'not_started' : 'open', 0] : null;
             }
             $result = $due < $today ? 'overdue' : 'due_soon';
             return [$result, $result === 'overdue' ? self::days($due, $today) : self::days($today, $due)];
@@ -329,12 +333,14 @@ final class DeliveryReport
 
         $items = self::items($kind);
         $projectIds = [];
+        $managers = [];
         foreach ($items as $it) {
             if ($it['type'] === 'project') {
                 $projectIds[] = (int) $it['id'];
+                $managers[(int) $it['id']] = (string) $it['who'];
             }
         }
-        $tasksBy = self::tasks($projectIds);
+        $tasksBy = self::tasks($projectIds, $managers);
 
         $rows = [];
         foreach ($items as $it) {
