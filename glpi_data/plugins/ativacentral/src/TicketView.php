@@ -669,6 +669,8 @@ final class TicketView
         if ($status === '') {
             $status = 'backlog';
         }
+        // SLA: o motivo de pendencia decide se a execucao pausa (aprovacao nao pausa)
+        Sla::refreshPause($id);
         $label = Statuses::STATUS[$status][0];
         Statuses::logEvent($id, 'Status definido como "' . $label . '"');
         return 'Status: ' . $label . '.';

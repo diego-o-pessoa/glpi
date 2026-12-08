@@ -6,7 +6,7 @@
         <div>
             <div class="ac-eyebrow">Ativa Central · Cadastros</div>
             <h1 class="ac-title">SLA dos chamados</h1>
-            <div class="ac-subtitle">Prazo em horas para o 1º atendimento e para encerrar, por prioridade e categoria. Conta só o horário comercial (seg a sex, {{ start }}h às {{ end }}h).</div>
+            <div class="ac-subtitle">Prazo em horas para a 1ª resposta e para a execução, por prioridade e categoria. Conta só o horário comercial (seg a sex, {{ start }}h às {{ end }}h).</div>
         </div>
         {% if can_edit %}
             <div class="ac-actions">
@@ -23,13 +23,13 @@
         <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
         <div class="ac-sla-tto">
             <span class="ac-sla-ttoic"><i class="ti ti-headset"></i></span>
-            <div><b>1º atendimento</b><small>Vale para todos os chamados, de qualquer prioridade e categoria.</small></div>
+            <div><b>1ª resposta</b><small>Da abertura até a primeira resposta de quem atende. Vale para todos os chamados.</small></div>
             <label><input name="tto_all" value="{{ tto_all }}" placeholder="—" inputmode="decimal" {{ can_edit ? '' : 'readonly' }}> horas</label>
         </div>
-        <h3 class="ac-sla-h"><i class="ti ti-flag-check"></i> Encerramento (horas)</h3>
+        <h3 class="ac-sla-h"><i class="ti ti-flag-check"></i> Execução (horas)</h3>
         <div class="ac-sla-legend">
             <span>Vazio (número cinza) = usa o da linha de cima</span>
-            <span>"Aguardando" pausa o encerramento · Melhorias ficam fora</span>
+            <span>Começa ao assumir ou responder · pausa só em Aguardando usuário/terceiro · Melhorias ficam fora</span>
         </div>
         <div class="ac-sla-scroll">
             <table class="ac-sla-table">
@@ -52,7 +52,7 @@
                                 {% set c = r.cells[p] %}
                                 <td>
                                     <div class="ac-sla-cell">
-                                        <input class="is-ttr" name="sla[{{ r.id }}][{{ p }}][ttr]" value="{{ c.ttr is null ? '' : c.ttr|number_format(c.ttr == c.ttr|round ? 0 : 1, ',', '') }}" placeholder="{{ c.ttr_ph is null ? '—' : c.ttr_ph|number_format(c.ttr_ph == c.ttr_ph|round ? 0 : 1, ',', '') }}" inputmode="decimal" {{ can_edit ? '' : 'readonly' }} title="Encerramento ({{ label }})">
+                                        <input class="is-ttr" name="sla[{{ r.id }}][{{ p }}][ttr]" value="{{ c.ttr is null ? '' : c.ttr|number_format(c.ttr == c.ttr|round ? 0 : 1, ',', '') }}" placeholder="{{ c.ttr_ph is null ? '—' : c.ttr_ph|number_format(c.ttr_ph == c.ttr_ph|round ? 0 : 1, ',', '') }}" inputmode="decimal" {{ can_edit ? '' : 'readonly' }} title="Execução ({{ label }})">
                                     </div>
                                 </td>
                             {% endfor %}

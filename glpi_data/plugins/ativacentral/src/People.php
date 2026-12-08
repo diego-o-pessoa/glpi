@@ -191,6 +191,8 @@ final class People
     {
         // Solicitante: aviso no sino e notificacao do Windows.
         DesktopAlerts::onFollowupAdd($fup);
+        // SLA: 1a resposta fecha e a execucao comeca
+        Sla::onReply($fup);
         if (($fup->fields['itemtype'] ?? '') !== 'Ticket' || !empty($fup->fields['is_private'])) {
             return;
         }

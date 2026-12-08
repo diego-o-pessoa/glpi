@@ -9,18 +9,19 @@ use Ticket;
 use Toolbox;
 
 /**
- * SLA dos chamados: horas de 1o atendimento e de encerramento por prioridade
- * e categoria/subcategoria, contadas em horario comercial (seg a sex, 8h-18h).
+ * SLA dos chamados: horas de 1a resposta e de execucao por prioridade e
+ * categoria/subcategoria, contadas em horario comercial (seg a sex, 8h-18h).
  *
- * - 1o atendimento: um valor so para todos os chamados (Config sla_tto_hours).
- * - Encerramento: glpi_plugin_ativacentral_sla por prioridade e categoria
- *   (categoria 0 = Padrao). Campo vazio herda: subcategoria -> categoria -> Padrao.
- * - Os prazos vao para os campos nativos do chamado: time_to_own (1o
- *   atendimento) e time_to_resolve (encerramento), a partir da abertura.
- * - 1o atendimento cumprido = takeintoaccountdate (atendente assumiu/respondeu).
- *   Encerramento cumprido = solvedate (Finalizar).
- * - Enquanto o chamado esta "Aguardando" (status do GLPI 4) o relogio do
- *   encerramento para: ao sair, o prazo anda o tempo comercial parado.
+ * - 1a resposta: um valor so para todos os chamados (Config sla_tto_hours),
+ *   conta da abertura ate a primeira resposta publica de quem nao e o
+ *   solicitante (acompanhamento ou solucao). Prazo em time_to_own.
+ * - Execucao: glpi_plugin_ativacentral_sla (coluna ttr) por prioridade e
+ *   categoria (categoria 0 = Padrao; vazio herda subcategoria -> categoria ->
+ *   Padrao). Comeca quando o atendente assume (takeintoaccountdate) ou da a
+ *   1a resposta, o que vier antes; termina em solvedate (Finalizar). Prazo em
+ *   time_to_resolve (vazio ate comecar).
+ * - So "Aguardando usuario" e "Aguardando terceiro" pausam a execucao (nao
+ *   "Aguardando aprovacao"): ao sair, o prazo anda o tempo comercial parado.
  * - Melhorias ficam de fora.
  */
 final class Sla
@@ -88,7 +89,20 @@ final class Sla
                     PRIMARY KEY (`tickets_id`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
             }
-            return $ok = true;
+            // 1a resposta e inicio da execucao (versao com execucao)
+            $backfill = false;
+            if (!$DB->fieldExists(self::STATE_TABLE, 'exec_start_at')) {
+                $DB->doQuery("ALTER TABLE `" . self::STATE_TABLE . "` ADD `first_reply_at` timestamp NULL DEFAULT NULL, ADD `exec_start_at` timestamp NULL DEFAULT NULL");
+                $backfill = true;
+            }
+            $ok = true;
+            if ($backfill) {
+                // Uma vez: acha a 1a resposta e o inicio da execucao dos chamados que ja tem SLA
+                foreach ($DB->request(['SELECT' => 'tickets_id', 'FROM' => self::STATE_TABLE]) as $r) {
+                    self::sync((int) $r['tickets_id']);
+                }
+            }
+            return $ok;
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'SLA (tabelas): ' . $e->getMessage() . "\n");
             return $ok = false;
@@ -304,7 +318,7 @@ final class Sla
             return;
         }
         try {
-            $t = $DB->request(['SELECT' => ['id', 'date', 'priority', 'itilcategories_id', 'status', 'is_deleted'], 'FROM' => 'glpi_tickets', 'WHERE' => ['id' => $ticketId]])->current();
+            $t = $DB->request(['SELECT' => ['id', 'date', 'priority', 'itilcategories_id', 'status', 'is_deleted', 'takeintoaccountdate'], 'FROM' => 'glpi_tickets', 'WHERE' => ['id' => $ticketId]])->current();
             if (!$t) {
                 return;
             }
@@ -317,22 +331,118 @@ final class Sla
                 }
                 return;
             }
+            if ($restart) {
+                $state = null;
+            }
             $h = self::hoursFor((int) $t['itilcategories_id'], (int) $t['priority']);
             $startAt = $restart ? date('Y-m-d H:i:s') : ($state['start_at'] ?? null);
-            $open = strtotime((string) ($startAt ?: $t['date'])) ?: time();
-            $paused = $restart ? 0 : (int) ($state['paused_secs'] ?? 0);
+            $openTxt = (string) ($startAt ?: $t['date']);
+            $open = strtotime($openTxt) ?: time();
+
+            // 1a resposta (guardada; senao procura no chamado)
+            $reply = (string) ($state['first_reply_at'] ?? '') ?: (string) self::firstReply($ticketId, date('Y-m-d H:i:s', $open));
+            // Execucao: assumiu ou respondeu, o que vier antes
+            $exec = (string) ($state['exec_start_at'] ?? '');
+            if ($exec === '') {
+                $cands = array_filter([$reply, (string) ($t['takeintoaccountdate'] ?? '')], static fn ($v) => $v !== '' && strtotime($v) >= $open);
+                $exec = $cands !== [] ? min($cands) : '';
+            }
+            $started = $exec !== '' && empty($state['exec_start_at']);
+            $paused = (int) ($state['paused_secs'] ?? 0);
+            $pausedAt = $state['paused_at'] ?? null;
+            if ($started || $exec === '') {
+                // Pausa so conta depois que a execucao comecou
+                $paused = 0;
+                $pausedAt = $exec !== '' && self::shouldPause($ticketId, (int) $t['status']) ? date('Y-m-d H:i:s', max(strtotime($exec), time() - 1)) : null;
+            }
             $fields = [
                 'time_to_own'     => $h['tto'] !== null ? date('Y-m-d H:i:s', self::addBusiness($open, (int) round($h['tto'] * 3600))) : null,
-                'time_to_resolve' => $h['ttr'] !== null ? date('Y-m-d H:i:s', self::addBusiness($open, (int) round($h['ttr'] * 3600) + $paused)) : null,
+                'time_to_resolve' => $h['ttr'] !== null && $exec !== '' ? date('Y-m-d H:i:s', self::addBusiness(strtotime($exec), (int) round($h['ttr'] * 3600) + $paused)) : null,
             ];
             $DB->update('glpi_tickets', $fields, ['id' => $ticketId]);
-            $pausedAt = $restart ? null : ($state['paused_at'] ?? null);
-            if ((!$state || $restart) && (int) $t['status'] === Ticket::WAITING) {
-                $pausedAt = date('Y-m-d H:i:s');
-            }
-            $DB->updateOrInsert(self::STATE_TABLE, ['start_at' => $startAt, 'paused_at' => $pausedAt, 'paused_secs' => $paused, 'date_mod' => date('Y-m-d H:i:s')], ['tickets_id' => $ticketId]);
+            $DB->updateOrInsert(self::STATE_TABLE, [
+                'start_at'       => $startAt,
+                'first_reply_at' => $reply !== '' ? $reply : null,
+                'exec_start_at'  => $exec !== '' ? $exec : null,
+                'paused_at'      => $pausedAt,
+                'paused_secs'    => $paused,
+                'date_mod'       => date('Y-m-d H:i:s'),
+            ], ['tickets_id' => $ticketId]);
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'SLA (sync #' . $ticketId . '): ' . $e->getMessage() . "\n");
+        }
+    }
+
+    /** Primeira resposta publica de quem nao e solicitante (acompanhamento ou solucao). */
+    private static function firstReply(int $ticketId, string $since): ?string
+    {
+        global $DB;
+        $requesters = [];
+        foreach ($DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ticketId, 'type' => 1]]) as $r) {
+            $requesters[] = (int) $r['users_id'];
+        }
+        $best = null;
+        foreach (['glpi_itilfollowups' => ['is_private' => 0], 'glpi_itilsolutions' => []] as $table => $extra) {
+            $where = ['itemtype' => 'Ticket', 'items_id' => $ticketId, 'date_creation' => ['>=', $since], 'users_id' => ['>', 0]] + $extra;
+            if ($requesters !== []) {
+                $where[] = ['NOT' => ['users_id' => $requesters]];
+            }
+            $row = $DB->request(['SELECT' => ['MIN' => 'date_creation AS d'], 'FROM' => $table, 'WHERE' => $where])->current();
+            if (!empty($row['d']) && ($best === null || $row['d'] < $best)) {
+                $best = (string) $row['d'];
+            }
+        }
+        return $best;
+    }
+
+    /** Pausa a execucao? So em "Aguardando usuario" e "Aguardando terceiro". */
+    private static function shouldPause(int $ticketId, int $status): bool
+    {
+        global $DB;
+        if ($status !== Ticket::WAITING) {
+            return false;
+        }
+        $row = $DB->request([
+            'SELECT'     => ['r.name'],
+            'FROM'       => 'glpi_pendingreasons_items AS pi',
+            'INNER JOIN' => ['glpi_pendingreasons AS r' => ['ON' => ['pi' => 'pendingreasons_id', 'r' => 'id']]],
+            'WHERE'      => ['pi.itemtype' => 'Ticket', 'pi.items_id' => $ticketId],
+        ])->current();
+        return Statuses::status(Ticket::WAITING, (string) ($row['name'] ?? '')) !== 'waiting_approval';
+    }
+
+    /**
+     * Liga/desliga a pausa da execucao conforme o status e o motivo atuais
+     * (chamado tambem depois de trocar o motivo de pendencia).
+     */
+    public static function refreshPause(int $id): void
+    {
+        global $DB;
+        if ($id <= 0 || !self::ensureTables()) {
+            return;
+        }
+        try {
+            $state = $DB->request(['FROM' => self::STATE_TABLE, 'WHERE' => ['tickets_id' => $id]])->current();
+            if (!$state || empty($state['exec_start_at'])) {
+                return;
+            }
+            $row = $DB->request(['SELECT' => ['status', 'time_to_resolve'], 'FROM' => 'glpi_tickets', 'WHERE' => ['id' => $id]])->current();
+            if (!$row) {
+                return;
+            }
+            $pause = self::shouldPause($id, (int) $row['status']);
+            if ($pause && empty($state['paused_at'])) {
+                $DB->update(self::STATE_TABLE, ['paused_at' => date('Y-m-d H:i:s')], ['tickets_id' => $id]);
+            } elseif (!$pause && !empty($state['paused_at'])) {
+                // Voltou a andar: o prazo da execucao anda o tempo parado.
+                $secs = self::businessSeconds(strtotime((string) $state['paused_at']), time());
+                $DB->update(self::STATE_TABLE, ['paused_at' => null, 'paused_secs' => (int) $state['paused_secs'] + $secs], ['tickets_id' => $id]);
+                if ($secs > 0 && !empty($row['time_to_resolve'])) {
+                    $DB->update('glpi_tickets', ['time_to_resolve' => date('Y-m-d H:i:s', self::addBusiness(strtotime((string) $row['time_to_resolve']), $secs))], ['id' => $id]);
+                }
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'SLA (pausa #' . $id . '): ' . $e->getMessage() . "\n");
         }
     }
 
@@ -342,7 +452,21 @@ final class Sla
         self::sync((int) $ticket->getID());
     }
 
-    /** Gancho item_update de Ticket: prioridade/categoria recalculam; "Aguardando" pausa. */
+    /** Resposta ou solucao no chamado: fecha a 1a resposta e comeca a execucao. */
+    public static function onReply(\CommonDBTM $item): void
+    {
+        global $DB;
+        if (($item->fields['itemtype'] ?? '') !== 'Ticket' || !self::ensureTables()) {
+            return;
+        }
+        $id = (int) ($item->fields['items_id'] ?? 0);
+        $state = $DB->request(['SELECT' => ['first_reply_at', 'exec_start_at'], 'FROM' => self::STATE_TABLE, 'WHERE' => ['tickets_id' => $id]])->current();
+        if ($state && (empty($state['first_reply_at']) || empty($state['exec_start_at']))) {
+            self::sync($id);
+        }
+    }
+
+    /** Gancho item_update de Ticket: assumiu comeca a execucao; prioridade/categoria recalculam; status pausa. */
     public static function onTicketUpdate(Ticket $ticket): void
     {
         global $DB;
@@ -352,27 +476,13 @@ final class Sla
             return;
         }
         try {
-            if (in_array('status', $updates, true)) {
-                $state = $DB->request(['FROM' => self::STATE_TABLE, 'WHERE' => ['tickets_id' => $id]])->current();
-                if ($state) {
-                    $status = (int) $ticket->fields['status'];
-                    if ($status === Ticket::WAITING && empty($state['paused_at'])) {
-                        $DB->update(self::STATE_TABLE, ['paused_at' => date('Y-m-d H:i:s')], ['tickets_id' => $id]);
-                    } elseif ($status !== Ticket::WAITING && !empty($state['paused_at'])) {
-                        // Saiu de "Aguardando": o prazo do encerramento anda o tempo parado.
-                        $secs = self::businessSeconds(strtotime((string) $state['paused_at']), time());
-                        $DB->update(self::STATE_TABLE, ['paused_at' => null, 'paused_secs' => (int) $state['paused_secs'] + $secs], ['tickets_id' => $id]);
-                        if ($secs > 0) {
-                            $row = $DB->request(['SELECT' => 'time_to_resolve', 'FROM' => 'glpi_tickets', 'WHERE' => ['id' => $id]])->current();
-                            if (!empty($row['time_to_resolve'])) {
-                                $DB->update('glpi_tickets', ['time_to_resolve' => date('Y-m-d H:i:s', self::addBusiness(strtotime((string) $row['time_to_resolve']), $secs))], ['id' => $id]);
-                            }
-                        }
-                    }
-                }
-            }
-            if (array_intersect(['priority', 'itilcategories_id'], $updates) !== []) {
+            $state = $DB->request(['SELECT' => ['exec_start_at'], 'FROM' => self::STATE_TABLE, 'WHERE' => ['tickets_id' => $id]])->current();
+            if (array_intersect(['priority', 'itilcategories_id'], $updates) !== []
+                || ($state && empty($state['exec_start_at']) && !empty($ticket->fields['takeintoaccountdate']))) {
                 self::sync($id);
+            }
+            if (in_array('status', $updates, true)) {
+                self::refreshPause($id);
             }
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'SLA (update #' . $id . '): ' . $e->getMessage() . "\n");
@@ -434,7 +544,7 @@ final class Sla
         $s = strtotime($start) ?: $d;
         $total = max(1, self::businessSeconds($s, $d));
         $dueTxt = date('d/m H:i', $d);
-        $doneVerb = str_starts_with($what, '1') ? 'atendido' : 'encerrado';
+        $doneVerb = str_starts_with($what, '1') ? 'respondido' : 'executado';
         // big/sub/chip: card do SLA na tela do chamado (blocos com contagem grande)
         if (!empty($metAt)) {
             $m = strtotime($metAt);
@@ -478,18 +588,19 @@ final class Sla
         $now = time();
         $status = (int) $t['status'];
         $solved = $status >= Ticket::SOLVED ? (string) ($t['solvedate'] ?: $t['closedate'] ?: '') : '';
-        $taken = (string) ($t['takeintoaccountdate'] ?? '') ?: $solved;
         $start = (string) ($state['start_at'] ?: $t['date']);
-        if (!empty($state['start_at']) && $taken !== '' && $taken < $start) {
-            $taken = '';
-        }
-        $tto = self::part($t['time_to_own'] ?? null, $taken ?: null, $now, false, $start, '1º atend.');
-        $ttr = self::part($t['time_to_resolve'] ?? null, $solved ?: null, $now, $status === Ticket::WAITING, $start, 'Encerrar');
-        // Na lista: o que importa agora (1o atendimento ate alguem assumir; depois, encerramento).
-        $main = ($tto !== null && $taken === '') ? $tto : ($ttr ?? $tto);
+        // 1a resposta: so a resposta de quem atende (finalizar sem responder tambem fecha)
+        $reply = (string) ($state['first_reply_at'] ?? '') ?: $solved;
+        $exec = (string) ($state['exec_start_at'] ?? '');
+        $tto = self::part($t['time_to_own'] ?? null, $reply ?: null, $now, false, $start, '1ª resp.');
+        $ttr = $exec !== '' ? self::part($t['time_to_resolve'] ?? null, $solved ?: null, $now, !empty($state['paused_at']), $exec, 'Executar') : null;
+        // Na lista: o que importa agora (1a resposta ate responder; depois, execucao).
+        $main = ($tto !== null && $reply === '') ? $tto : ($ttr ?? $tto);
         if ($main !== null && $main['key'] === 'met' && $tto !== null && $tto['key'] === 'missed') {
             $main = $tto;
         }
-        return ['tto' => $tto, 'ttr' => $ttr, 'main' => $main, 'late' => in_array($main['key'] ?? '', ['late', 'missed'], true), 'soon' => ($main['key'] ?? '') === 'soon'];
+        return ['tto' => $tto, 'ttr' => $ttr, 'main' => $main,
+            // Execucao ainda nao comecou / comecou sem horas cadastradas (card da tela do chamado)
+            'exec_wait' => $exec === '' && $solved === '', 'exec_nohours' => $exec !== '' && empty($t['time_to_resolve']), 'late' => in_array($main['key'] ?? '', ['late', 'missed'], true), 'soon' => ($main['key'] ?? '') === 'soon'];
     }
 }

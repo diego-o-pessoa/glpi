@@ -260,13 +260,21 @@
             </section>
             {% endif %}
 
-            {# SLA: 1o atendimento e encerramento (horario comercial) #}
+            {# SLA: 1a resposta e execucao (horario comercial) #}
             {% if sla %}
                 <section class="ac-panel ac-tv-card ac-tv-sla">
                     <h3><i class="ti ti-clock-check"></i> SLA</h3>
                     <div class="ac-tv-slagrid">
-                        {% for key, label in {tto: '1º atendimento', ttr: 'Encerramento'} %}
+                        {% for key, label in {tto: '1ª resposta', ttr: 'Execução'} %}
                             {% set p = attribute(sla, key) %}
+                            {% if key == 'ttr' and not p and (sla.exec_wait or sla.exec_nohours) %}
+                                <div class="ac-tv-slatile is-mute" title="{{ sla.exec_wait ? 'A execução começa quando alguém assumir o chamado ou der a 1ª resposta' : 'Sem horas de execução para esta prioridade/categoria em SLA dos chamados' }}">
+                                    <span class="ac-tv-slachip">{{ sla.exec_wait ? 'Não iniciou' : 'Sem prazo' }}</span>
+                                    <small>{{ label }}</small>
+                                    <b>—</b>
+                                    <span class="ac-tv-slasub">{{ sla.exec_wait ? 'começa ao assumir ou responder' : 'sem horas cadastradas para esta categoria' }}</span>
+                                </div>
+                            {% endif %}
                             {% if p %}
                                 <div class="ac-tv-slatile is-{{ p.card }}" title="Prazo {{ p.due|date('d/m/Y H:i') }} (horário comercial)">
                                     <span class="ac-tv-slachip">{% if p.card == 'done' %}<i class="ti ti-check"></i> {% endif %}{{ p.chip }}</span>

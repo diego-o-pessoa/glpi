@@ -220,7 +220,7 @@ final class Hubs
             $cards[] = [
                 'key'   => 'sla',
                 'title' => 'SLA dos chamados',
-                'desc'  => 'Horas para o 1º atendimento e para encerrar, por prioridade e categoria (horário comercial).',
+                'desc'  => 'Horas para a 1ª resposta e para a execução, por prioridade e categoria (horário comercial).',
                 'icon'  => 'ti ti-clock-check',
                 'url'   => Sla::url(),
                 'count' => null,

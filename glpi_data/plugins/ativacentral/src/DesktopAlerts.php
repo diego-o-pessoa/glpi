@@ -45,6 +45,8 @@ class DesktopAlerts
     /** Solucao registrada: o solicitante confere e aprova a entrega. */
     public static function onSolutionAdd(\ITILSolution $sol): void
     {
+        // SLA: finalizar sem ter respondido tambem conta como 1a resposta
+        Sla::onReply($sol);
         if (($sol->fields['itemtype'] ?? '') !== 'Ticket') {
             return;
         }
