@@ -5,6 +5,7 @@
         {% elseif r.result == 'overdue' %}Atrasado há {{ r.late }} {{ r.late == 1 ? 'dia' : 'dias' }}
         {% elseif r.result == 'due_soon' %}{{ r.late == 0 ? 'Vence hoje' : 'Vence em ' ~ r.late ~ (r.late == 1 ? ' dia' : ' dias') }}
         {% elseif r.result == 'open' %}Em andamento
+        {% elseif r.result == 'not_started' %}Não iniciado
         {% else %}{{ labels[r.result] }}{% endif %}
     </span>
 {% endmacro %}
@@ -99,17 +100,19 @@
                 {% if people is empty %}
                     <div class="ac-ptasks-empty"><i class="ti ti-users"></i><b>Nenhuma entrega no período</b></div>
                 {% else %}
+                    <p class="ac-rep-hint"><i class="ti ti-pointer"></i> Clique na pessoa para ver as entregas e pendências dela abaixo.</p>
                     <table class="ac-rep-table is-people">
-                        <thead><tr><th>Responsável</th><th class="num">Entregas</th><th class="num">No prazo</th><th class="num">Atraso</th><th>% no prazo</th>{% if show_tasks %}<th class="num">Tarefas no prazo</th>{% endif %}</tr></thead>
+                        <thead><tr><th>Responsável</th><th class="num">Entregas</th><th class="num">No prazo</th><th class="num">Atraso</th><th>% no prazo</th>{% if show_tasks %}<th class="num">Tarefas no prazo</th>{% endif %}<th class="num">Em aberto</th></tr></thead>
                         <tbody>
                             {% for p in people %}
-                                <tr>
+                                <tr class="ac-rep-person" data-who="{{ p.name }}" title="Ver as entregas e pendências de {{ p.name }}">
                                     <td><b>{{ p.name }}</b></td>
                                     <td class="num">{{ p.delivered }}</td>
                                     <td class="num is-ok">{{ p.on_time }}</td>
                                     <td class="num {{ p.late ? 'is-bad' : '' }}">{{ p.late }}{% if p.late %} <small>({{ p.avg_late }}d)</small>{% endif %}</td>
                                     <td>{% if p.delivered == 0 %}<span class="ac-rep-dim">—</span>{% elseif p.pct is null %}<span class="ac-rep-dim">sem prazo</span>{% else %}<div class="ac-rep-pct"><div class="ac-rep-meter"><i style="width: {{ p.pct }}%"></i></div><b>{{ p.pct }}%</b></div>{% endif %}</td>
                                     {% if show_tasks %}<td class="num">{% if p.t_done == 0 %}<span class="ac-rep-dim">—</span>{% elseif p.t_due == 0 %}<span class="ac-rep-dim">{{ p.t_done }} sem prazo</span>{% else %}<b class="{{ p.t_late ? '' : 'is-okt' }}">{{ p.t_on_time }}</b> <small>de {{ p.t_due }}</small>{% endif %}</td>{% endif %}
+                                    <td class="num">{% if p.pending %}<b class="ac-rep-pend">{{ p.pending }}</b>{% else %}<span class="ac-rep-dim">—</span>{% endif %}</td>
                                 </tr>
                             {% endfor %}
                         </tbody>
@@ -128,8 +131,10 @@
                     <button type="button" data-f="late">Com atraso <span>{{ kpi.late + tkpi.late }}</span></button>
                     <button type="button" data-f="overdue">Em aberto atrasados <span>{{ kpi.overdue + tkpi.overdue }}</span></button>
                     <button type="button" data-f="due_soon">Vencem em 7 dias <span>{{ kpi.due_soon + tkpi.due_soon }}</span></button>
+                    <button type="button" data-f="not_started">Não iniciados <span>{{ kpi.not_started }}</span></button>
                     <button type="button" data-f="no_due">Sem prazo <span>{{ kpi.no_due + tkpi.no_due }}</span></button>
                 </div>
+                <span class="ac-rep-who" id="ac-rep-who" hidden><i class="ti ti-user"></i> <b></b> <button type="button" title="Tirar filtro"><i class="ti ti-x"></i></button></span>
                 <label class="ac-rep-q"><i class="ti ti-search"></i><input type="search" id="ac-rep-q" placeholder="Buscar nome ou responsável"></label>
             </div>
             {% if rows is empty %}
@@ -140,7 +145,7 @@
                         <thead><tr><th>Tipo</th><th>Nome</th><th>Responsável</th><th>Prazo</th><th>Entregue em</th><th>Resultado</th></tr></thead>
                         <tbody>
                             {% for r in rows %}
-                                <tr class="ac-rep-row" data-id="{{ r.type }}{{ r.id }}" data-f="{{ r.result }}" data-q="{{ (r.ref ~ ' ' ~ r.name ~ ' ' ~ r.who)|lower }}">
+                                <tr class="ac-rep-row" data-id="{{ r.type }}{{ r.id }}" data-who="{{ r.who ?: 'Sem responsável' }}" data-f="{{ r.result }}" data-q="{{ (r.ref ~ ' ' ~ r.name ~ ' ' ~ r.who)|lower }}">
                                     <td><span class="ac-rep-type is-{{ r.type }}"><i class="ti {{ r.type == 'project' ? 'ti-briefcase' : 'ti-bulb' }}"></i> {{ r.type == 'project' ? 'Projeto' : 'Melhoria' }}</span></td>
                                     <td>
                                         <a href="{{ r.url }}"><small>{{ r.ref }}</small> {{ r.name }}</a>
@@ -160,7 +165,7 @@
                                     <td>{{ _self.res(r, labels) }}</td>
                                 </tr>
                                 {% for t in r.tasks ?? [] %}
-                                    <tr class="ac-rep-task" data-p="{{ r.type }}{{ r.id }}" data-f="{{ t.result }}" data-q="{{ (t.name ~ ' ' ~ t.who)|lower }}" hidden>
+                                    <tr class="ac-rep-task" data-p="{{ r.type }}{{ r.id }}" data-who="{{ t.whos is empty ? 'Sem responsável' : t.whos|join('|') }}" data-f="{{ t.result }}" data-q="{{ (t.name ~ ' ' ~ t.who)|lower }}" hidden>
                                         <td></td>
                                         <td><a href="{{ t.url }}"><span class="ac-rep-tk">Tarefa</span> {{ t.name }}</a></td>
                                         <td>{{ t.who ?: '—' }}</td>
@@ -203,26 +208,29 @@
         (tasksOf[tr.dataset.p] = tasksOf[tr.dataset.p] || []).push(tr);
     });
     var f = '';
+    var who = '';
+    var whoBox = document.getElementById('ac-rep-who');
+    var isWho = function (el) { return !who || el.dataset.who.split('|').indexOf(who) !== -1; };
     var apply = function () {
         var t = (q.value || '').trim().toLowerCase();
         var n = 0;
         rows.forEach(function (tr) {
-            var own = (!f || tr.dataset.f === f) && (!t || tr.dataset.q.indexOf(t) !== -1);
+            var own = (!f || tr.dataset.f === f) && (!t || tr.dataset.q.indexOf(t) !== -1) && isWho(tr);
             var list = tasksOf[tr.dataset.id] || [];
             // Tarefa aparece pelo filtro dela; a busca vale para a tarefa ou para o projeto
             var hits = list.filter(function (x) {
-                return (!f || x.dataset.f === f) && (!t || x.dataset.q.indexOf(t) !== -1 || tr.dataset.q.indexOf(t) !== -1);
+                return (!f || x.dataset.f === f) && (!t || x.dataset.q.indexOf(t) !== -1 || tr.dataset.q.indexOf(t) !== -1) && isWho(x);
             });
             var show = own || hits.length > 0;
             // Projeto que so entrou pelas tarefas ja abre mostrando quais
-            var open = tr.dataset.open === '1' || (!!(f || t) && !own && hits.length > 0);
+            var open = tr.dataset.open === '1' || (!!(f || t || who) && !own && hits.length > 0);
             tr.hidden = !show;
             list.forEach(function (x) { x.hidden = !(show && open && hits.indexOf(x) !== -1); });
             var b = tr.querySelector('.ac-rep-tog');
             if (b) {
                 b.classList.toggle('is-open', open);
                 b.querySelector('span').textContent = open ? 'Esconder tarefas do período' : 'Ver tarefas do período';
-                b.lastChild.textContent = ' (' + (f || t ? hits.length : b.dataset.n) + ')';
+                b.lastChild.textContent = ' (' + (f || t || who ? hits.length : b.dataset.n) + ')';
             }
             if (show) { n++; }
         });
@@ -245,5 +253,21 @@
         });
     }
     if (q) { q.addEventListener('input', apply); }
+    // Clicar na pessoa em "Por responsavel" filtra a lista de baixo
+    var setWho = function (name) {
+        who = name;
+        document.querySelectorAll('.ac-rep-person').forEach(function (p) { p.classList.toggle('is-on', !!who && p.dataset.who === who); });
+        if (whoBox) { whoBox.hidden = !who; whoBox.querySelector('b').textContent = who; }
+        rows.forEach(function (tr) { delete tr.dataset.open; });
+        apply();
+    };
+    document.querySelectorAll('.ac-rep-person').forEach(function (p) {
+        p.addEventListener('click', function () {
+            setWho(who === p.dataset.who ? '' : p.dataset.who);
+            var d = document.querySelector('.ac-rep-detail');
+            if (who && d) { d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+        });
+    });
+    if (whoBox) { whoBox.querySelector('button').addEventListener('click', function () { setWho(''); }); }
 })();
 </script>

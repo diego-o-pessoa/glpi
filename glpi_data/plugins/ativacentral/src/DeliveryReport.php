@@ -97,7 +97,7 @@ final class DeliveryReport
                 $where['p.users_id'] = (int) Session::getLoginUserID();
             }
             foreach ($DB->request([
-                'SELECT' => ['p.id', 'p.name', 'p.code', 'p.users_id', 'p.plan_end_date', 'p.real_end_date', 'p.projectstates_id', 'p.percent_done', 'p.date_mod'],
+                'SELECT' => ['p.id', 'p.name', 'p.code', 'p.users_id', 'p.plan_end_date', 'p.real_start_date', 'p.real_end_date', 'p.projectstates_id', 'p.percent_done', 'p.date_mod'],
                 'FROM'   => 'glpi_projects AS p',
                 'WHERE'  => $where,
             ]) as $r) {
@@ -111,6 +111,7 @@ final class DeliveryReport
                     'who'       => $name((int) $r['users_id']),
                     'due'       => !empty($r['plan_end_date']) ? substr((string) $r['plan_end_date'], 0, 10) : '',
                     'delivered' => $delivered,
+                    'started'   => $delivered !== '' || !empty($r['real_start_date']) || (int) $r['percent_done'] > 0,
                     'url'       => ProjectPage::url((int) $r['id']),
                 ];
             }
@@ -119,7 +120,7 @@ final class DeliveryReport
         if ($kind !== 'project' && self::canImprovements() && $DB->tableExists(Improvements::TABLE) && $DB->tableExists('glpi_plugin_ativacentral_ticketkinds')) {
             $rows = [];
             foreach ($DB->request([
-                'SELECT'     => ['t.id', 't.name', 't.status', 't.solvedate', 't.closedate', 't.time_to_resolve', 'i.number', 'i.it_due_date'],
+                'SELECT'     => ['t.id', 't.name', 't.status', 't.solvedate', 't.closedate', 't.time_to_resolve', 't.takeintoaccountdate', 'i.number', 'i.it_due_date'],
                 'FROM'       => Improvements::TABLE . ' AS i',
                 'INNER JOIN' => [
                     'glpi_tickets AS t' => ['ON' => ['i' => 'tickets_id', 't' => 'id']],
@@ -151,6 +152,7 @@ final class DeliveryReport
                     'who'       => $name($techs[$id] ?? 0),
                     'due'       => $due,
                     'delivered' => $done !== '' ? substr($done, 0, 10) : '',
+                    'started'   => $done !== '' || !empty($r['takeintoaccountdate']),
                     'url'       => TicketView::url($id),
                 ];
             }
@@ -237,12 +239,16 @@ final class DeliveryReport
     /** Ordem: no prazo, vence em breve, atrasados (menor atraso primeiro), so tarefas no periodo, sem prazo. */
     private static function sortRows(array &$rows): void
     {
-        $rank = ['on_time' => 0, 'due_soon' => 1, 'late' => 2, 'overdue' => 2, 'open' => 3, 'no_due' => 4];
+        $rank = ['on_time' => 0, 'due_soon' => 1, 'late' => 2, 'overdue' => 2, 'open' => 3, 'not_started' => 4, 'no_due' => 5];
         usort($rows, static function (array $a, array $b) use ($rank): int {
             $ra = $rank[$a['result']] ?? 9;
             $rb = $rank[$b['result']] ?? 9;
             if ($ra !== $rb) {
                 return $ra <=> $rb;
+            }
+            if ($ra === 4) {
+                // Nao iniciados: prazo mais proximo primeiro, sem prazo no fim
+                return [$a['due'] === '', (string) $a['due']] <=> [$b['due'] === '', (string) $b['due']];
             }
             if ($ra === 1 || $ra === 2) {
                 return [$a['late'], (string) $b['sort']] <=> [$b['late'], (string) $a['sort']];
@@ -259,14 +265,15 @@ final class DeliveryReport
         $today = date('Y-m-d');
         $soon = date('Y-m-d', strtotime('+7 days'));
 
-        $zero = ['delivered' => 0, 'on_time' => 0, 'late' => 0, 'no_due' => 0, 'late_days' => 0, 'overdue' => 0, 'due_soon' => 0];
+        $zero = ['delivered' => 0, 'on_time' => 0, 'late' => 0, 'no_due' => 0, 'late_days' => 0, 'overdue' => 0, 'due_soon' => 0, 'not_started' => 0];
         $k = $zero;
         $kt = $zero;
         $months = [];
         $people = [];
 
         // Resultado de um item no periodo (null = fora do relatorio)
-        $classify = static function (array $it) use ($from, $to, $today, $soon): ?array {
+        // $top = projeto/melhoria (nao iniciado tambem entra; tarefa nao)
+        $classify = static function (array $it, bool $top = false) use ($from, $to, $today, $soon): ?array {
             $due = (string) $it['due'];
             $done = (string) $it['delivered'];
             if ($done !== '') {
@@ -276,9 +283,9 @@ final class DeliveryReport
                 $result = $due === '' ? 'no_due' : ($done <= $due ? 'on_time' : 'late');
                 return [$result, $result === 'late' ? self::days($due, $done) : 0];
             }
-            // Em aberto: so entra se ja passou do prazo ou vence em ate 7 dias
+            // Em aberto: entra se ja passou do prazo, vence em ate 7 dias ou nem comecou
             if ($due === '' || $due > $soon) {
-                return null;
+                return $top && empty($it['started']) ? ['not_started', 0] : null;
             }
             $result = $due < $today ? 'overdue' : 'due_soon';
             return [$result, $result === 'overdue' ? self::days($due, $today) : self::days($today, $due)];
@@ -292,11 +299,19 @@ final class DeliveryReport
         ];
         // Soma no grafico e na tabela por responsavel
         $count = static function (string $done, string $result, int $late, array $whos, bool $task) use (&$months, &$people): void {
+            if ($done === '') {
+                // Em aberto (atrasado, vencendo ou nao iniciado): pessoa aparece para filtrar
+                foreach ($whos ?: ['Sem responsável'] as $who) {
+                    $people[$who] ??= ['name' => $who, 'delivered' => 0, 'on_time' => 0, 'late' => 0, 'late_days' => 0, 't_done' => 0, 't_on_time' => 0, 't_late' => 0, 'pending' => 0];
+                    $people[$who]['pending']++;
+                }
+                return;
+            }
             $m = substr($done, 0, 7);
             $months[$m] ??= ['on_time' => 0, 'late' => 0, 'no_due' => 0];
             $months[$m][$result]++;
             foreach ($whos ?: ['Sem responsável'] as $who) {
-                $people[$who] ??= ['name' => $who, 'delivered' => 0, 'on_time' => 0, 'late' => 0, 'late_days' => 0, 't_done' => 0, 't_on_time' => 0, 't_late' => 0];
+                $people[$who] ??= ['name' => $who, 'delivered' => 0, 'on_time' => 0, 'late' => 0, 'late_days' => 0, 't_done' => 0, 't_on_time' => 0, 't_late' => 0, 'pending' => 0];
                 if ($task) {
                     $people[$who]['t_done']++;
                     if ($result !== 'no_due') {
@@ -323,7 +338,7 @@ final class DeliveryReport
 
         $rows = [];
         foreach ($items as $it) {
-            $own = $classify($it);
+            $own = $classify($it, true);
             $taskRows = [];
             $summary = null;
             if ($it['type'] === 'project') {
@@ -349,6 +364,8 @@ final class DeliveryReport
                         $kt['delivered']++;
                         $kt['late_days'] += $tl;
                         $count((string) $t['delivered'], $tr, $tl, $t['whos'], true);
+                    } else {
+                        $count('', $tr, $tl, $t['whos'], true);
                     }
                     $taskRows[] = $row($t, $tr, $tl);
                 }
@@ -365,6 +382,8 @@ final class DeliveryReport
                     $k['delivered']++;
                     $k['late_days'] += $late;
                     $count((string) $it['delivered'], $result, $late, $it['who'] !== '' ? [$it['who']] : [], false);
+                } else {
+                    $count('', $result, $late, $it['who'] !== '' ? [$it['who']] : [], false);
                 }
             } else {
                 // Projeto sem entrega no periodo, mas com tarefas
@@ -394,7 +413,7 @@ final class DeliveryReport
             $p['t_due'] = $p['t_on_time'] + $p['t_late'];
         }
         unset($p);
-        usort($people, static fn (array $a, array $b): int => [$b['delivered'] + $b['t_done'], $a['name']] <=> [$a['delivered'] + $a['t_done'], $b['name']]);
+        usort($people, static fn (array $a, array $b): int => [$b['delivered'] + $b['t_done'], $b['pending'], $a['name']] <=> [$a['delivered'] + $a['t_done'], $a['pending'], $b['name']]);
 
         $pct = static fn (array $x): ?int => ($x['on_time'] + $x['late']) > 0 ? (int) round($x['on_time'] * 100 / ($x['on_time'] + $x['late'])) : null;
         $avg = static fn (array $x): float => $x['late'] > 0 ? round($x['late_days'] / $x['late'], 1) : 0;
@@ -424,7 +443,7 @@ final class DeliveryReport
     /** CSV (Excel) com as linhas do relatorio. */
     public static function csv(array $data): void
     {
-        $labels = ['on_time' => 'No prazo', 'late' => 'Com atraso', 'no_due' => 'Sem prazo', 'overdue' => 'Em aberto atrasado', 'due_soon' => 'Vence em breve'];
+        $labels = ['on_time' => 'No prazo', 'late' => 'Com atraso', 'no_due' => 'Sem prazo', 'overdue' => 'Em aberto atrasado', 'due_soon' => 'Vence em breve', 'not_started' => 'Não iniciado'];
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="entregas-no-prazo-' . $data['from'] . '-a-' . $data['to'] . '.csv"');
         $f = fopen('php://output', 'w');
