@@ -97,10 +97,10 @@ final class Sla
             }
             $ok = true;
             // Uma vez: execucao passou a comecar so na 1a resposta (antes valia assumir)
-            $cfg = \Config::getConfigurationValues('plugin:ativacentral', ['sla_exec_reply_v1']);
-            if (empty($cfg['sla_exec_reply_v1'])) {
-                \Config::setConfigurationValues('plugin:ativacentral', ['sla_exec_reply_v1' => '1']);
-                $DB->update(self::STATE_TABLE, ['exec_start_at' => null], [new \Glpi\DBAL\QueryExpression('1=1')]);
+            $cfg = \Config::getConfigurationValues('plugin:ativacentral', ['sla_exec_reply_v2']);
+            if (empty($cfg['sla_exec_reply_v2'])) {
+                \Config::setConfigurationValues('plugin:ativacentral', ['sla_exec_reply_v2' => '1']);
+                $DB->update(self::STATE_TABLE, ['exec_start_at' => null, 'first_reply_at' => null], [new \Glpi\DBAL\QueryExpression('1=1')]);
                 $backfill = true;
             }
             if ($backfill) {
@@ -380,10 +380,16 @@ final class Sla
     private static function firstReply(int $ticketId, string $since): ?string
     {
         global $DB;
-        $requesters = [];
-        foreach ($DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ticketId, 'type' => 1]]) as $r) {
-            $requesters[] = (int) $r['users_id'];
+        // Solicitante nao conta, a nao ser que tambem seja o responsavel (atendente)
+        $requesters = $techs = [];
+        foreach ($DB->request(['SELECT' => ['users_id', 'type'], 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ticketId, 'type' => [1, 2]]]) as $r) {
+            if ((int) $r['type'] === 1) {
+                $requesters[] = (int) $r['users_id'];
+            } else {
+                $techs[] = (int) $r['users_id'];
+            }
         }
+        $requesters = array_values(array_diff($requesters, $techs));
         $best = null;
         foreach (['glpi_itilfollowups' => ['is_private' => 0], 'glpi_itilsolutions' => []] as $table => $extra) {
             $where = ['itemtype' => 'Ticket', 'items_id' => $ticketId, 'date_creation' => ['>=', $since], 'users_id' => ['>', 0]] + $extra;
