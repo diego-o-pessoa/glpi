@@ -16,7 +16,12 @@ if (!AgentLoad::canView()) {
 }
 
 $data = AgentLoad::data($_GET);
+if (($_GET['export'] ?? '') === 'csv') {
+    AgentLoad::csv($data);
+    exit;
+}
 $data['action'] = AgentLoad::url();
+$data['export_url'] = AgentLoad::url(array_filter(['type' => $data['type'], 'agent' => $data['agent'], 'export' => 'csv']));
 $data['css_url'] = Shell::assetUrl('css/app.css');
 
 $GLOBALS['ATIVACENTRAL_SECTION'] = 'pending';

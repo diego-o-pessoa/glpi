@@ -99,8 +99,10 @@ final class AgentLoad
         }
         $pct = (int) round($worst['ratio'] * 100);
         $status = $pct > 100 ? 'bad' : ($pct >= 85 ? 'warn' : 'ok');
-        $reason = 'Até ' . date('d/m', strtotime($worst['date'])) . ' precisa de ' . self::h($worst['need']) . ' e tem ' . self::h($worst['avail'])
-            . ($worst['need'] > $worst['avail'] ? ': faltam ' . self::h($worst['need'] - $worst['avail']) : ': sobram ' . self::h($worst['avail'] - $worst['need']));
+        $day = date('d/m', strtotime($worst['date']));
+        $reason = $worst['need'] > $worst['avail']
+            ? 'Até ' . $day . ' precisa de ' . self::h($worst['need']) . ' e tem ' . self::h($worst['avail']) . ': faltam ' . self::h($worst['need'] - $worst['avail'])
+            : 'Ponto mais apertado: ' . self::h($worst['need']) . ' de ' . self::h($worst['avail']) . ' até ' . $day;
         return ['pct' => $pct, 'status' => $status, 'label' => ['ok' => 'Pode receber', 'warn' => 'No limite', 'bad' => 'Sobrecarregado'][$status],
             'reason' => $reason, 'pending' => round($pending, 1), 'free_week' => $free];
     }
@@ -111,15 +113,44 @@ final class AgentLoad
         return (fmod($r, 1.0) == 0.0 ? (string) (int) $r : str_replace('.', ',', (string) $r)) . ' h';
     }
 
+    /** Dia util N dias depois de hoje (hoje nao conta). */
+    public static function addBusinessDays(string $today, int $n): string
+    {
+        $d = strtotime($today);
+        while ($n > 0) {
+            $d = strtotime('+1 day', $d);
+            if ((int) date('N', $d) <= 5) {
+                $n--;
+            }
+        }
+        return date('Y-m-d', $d);
+    }
+
+    public const WEEKDAYS = [1 => 'segunda', 2 => 'terça', 3 => 'quarta', 4 => 'quinta', 5 => 'sexta', 6 => 'sábado', 7 => 'domingo'];
+
     /** @return array<string, mixed> dados da tela */
     public static function data(array $get): array
     {
         $today = date('Y-m-d');
+        $soonLimit = self::addBusinessDays($today, 3);
         $type = isset(self::TYPES[$get['type'] ?? '']) ? (string) $get['type'] : '';
         $agent = (int) ($get['agent'] ?? 0);
 
         $items = array_merge(self::tickets(), self::projectTasks());
-        $names = [];
+        foreach ($items as &$it) {
+            $it['late'] = $it['due'] !== null && $it['due'] < $today;
+            $it['soon'] = $it['due'] !== null && !$it['late'] && $it['due'] <= $soonLimit;
+            $it['due_txt'] = $it['due'] !== null ? date('d/m', strtotime($it['due'])) : '';
+            if ($it['due'] === null) {
+                $it['when'] = '';
+            } else {
+                $days = (int) round((strtotime($it['due']) - strtotime($today)) / 86400);
+                $it['when'] = $days < 0 ? 'Vencida há ' . -$days . ($days == -1 ? ' dia' : ' dias')
+                    : ($days === 0 ? 'Vence hoje' : 'Vence em ' . $days . ($days === 1 ? ' dia' : ' dias'));
+            }
+        }
+        unset($it);
+
         $agents = [];
         foreach (Managers::improvementTeam() as $u) {
             $agents[$u] = [];
@@ -130,20 +161,40 @@ final class AgentLoad
             }
         }
         unset($agents[0]);
+        $names = [];
         foreach (array_keys($agents) as $u) {
             $names[$u] = self::name($u);
         }
 
+        // Cartoes: carga real (todos os tipos); so o filtro de atendente nao muda os cartoes
         $cards = [];
         foreach ($agents as $u => $list) {
             $load = self::load($list, $today);
-            $cards[] = ['id' => $u, 'name' => $names[$u], 'count' => count($list)] + $load;
+            $n = ['ticket' => 0, 'improvement' => 0];
+            $projects = [];
+            $late = 0;
+            $soon = 0;
+            foreach ($list as $it) {
+                if ($it['type'] === 'project') {
+                    $projects[$it['project_id']] = true;
+                } else {
+                    $n[$it['type']]++;
+                }
+                $late += $it['late'] ? 1 : 0;
+                $soon += $it['soon'] ? 1 : 0;
+            }
+            $mix = [];
+            $mix[] = $n['ticket'] . ($n['ticket'] === 1 ? ' chamado' : ' chamados');
+            $mix[] = $n['improvement'] . ($n['improvement'] === 1 ? ' melhoria' : ' melhorias');
+            $mix[] = count($projects) . (count($projects) === 1 ? ' projeto' : ' projetos');
+            $cards[] = ['id' => $u, 'name' => $names[$u], 'count' => count($list), 'mix' => implode(' · ', $mix), 'late' => $late, 'soon' => $soon] + $load;
         }
-        usort($cards, static fn ($a, $b) => [$b['pct'], $a['name']] <=> [$a['pct'], $b['name']]);
+        usort($cards, static fn ($a, $b) => $a['name'] <=> $b['name']);
+        $free = array_values(array_filter($cards, static fn ($c) => $c['status'] === 'ok'));
 
         // Lista e numeros do topo seguem os filtros
         $rows = [];
-        $kpi = ['total' => 0, 'ticket' => 0, 'improvement' => 0, 'project' => 0, 'overdue' => 0, 'hours' => 0.0, 'unassigned' => 0];
+        $kpi = ['total' => 0, 'overdue' => 0, 'soon' => 0, 'hours' => 0.0];
         foreach ($items as $it) {
             if ($type !== '' && $it['type'] !== $type) {
                 continue;
@@ -152,13 +203,9 @@ final class AgentLoad
                 continue;
             }
             $kpi['total']++;
-            $kpi[$it['type']]++;
             $kpi['hours'] += $it['hours'];
-            $late = $it['due'] !== null && $it['due'] < $today;
-            $kpi['overdue'] += $late ? 1 : 0;
-            $kpi['unassigned'] += $it['agents'] === [] ? 1 : 0;
-            $it['late'] = $late;
-            $it['due_txt'] = $it['due'] !== null ? date('d/m', strtotime($it['due'])) : '';
+            $kpi['overdue'] += $it['late'] ? 1 : 0;
+            $kpi['soon'] += $it['soon'] ? 1 : 0;
             $it['who'] = implode(', ', array_map(static fn (int $u) => $names[$u] ?? self::name($u), $it['agents']));
             $rows[] = $it;
         }
@@ -169,9 +216,27 @@ final class AgentLoad
         foreach ($cards as $c) {
             $agentOpts[$c['id']] = $c['name'];
         }
-        asort($agentOpts);
+        $t = strtotime($today);
+        $sl = strtotime($soonLimit);
         return ['cards' => $cards, 'rows' => $rows, 'kpi' => $kpi, 'type' => $type, 'agent' => $agent, 'types' => self::TYPES,
-            'agents' => $agentOpts, 'friday' => date('d/m', strtotime(self::friday($today))), 'h' => self::HOURS_PER_DAY];
+            'agents' => $agentOpts, 'h' => self::HOURS_PER_DAY,
+            'today_txt' => self::WEEKDAYS[(int) date('N', $t)] . ' ' . date('d/m', $t),
+            'soon_txt' => (self::WEEKDAYS[(int) date('N', $sl)]) . ', ' . date('d/m', $sl),
+            'free_count' => count($free), 'free_names' => implode(', ', array_column($free, 'name'))];
+    }
+
+    /** CSV da lista (respeita os filtros). */
+    public static function csv(array $data): void
+    {
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="pendencias-' . date('Y-m-d') . '.csv"');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, ['Demanda', 'Título', 'Tipo', 'Atendente', 'Situação', 'Horas', 'Prazo', 'Vencimento'], ';');
+        foreach ($data['rows'] as $r) {
+            fputcsv($out, [$r['code'], $r['title'], self::TYPES[$r['type']], $r['who'], $r['situation'], $r['hours_txt'], $r['due_txt'], $r['when']], ';');
+        }
+        fclose($out);
     }
 
     /** Chamados e melhorias em aberto. @return list<array<string, mixed>> */
@@ -190,7 +255,7 @@ final class AgentLoad
             }
         }
         $rows = [];
-        foreach ($DB->request(['SELECT' => ['id', 'name', 'status', 'priority', 'itilcategories_id', 'time_to_resolve'], 'FROM' => 'glpi_tickets',
+        foreach ($DB->request(['SELECT' => ['id', 'name', 'status', 'priority', 'itilcategories_id', 'time_to_resolve', 'takeintoaccountdate'], 'FROM' => 'glpi_tickets',
             'WHERE' => ['is_deleted' => 0, 'status' => [Ticket::INCOMING, Ticket::ASSIGNED, Ticket::PLANNED, Ticket::WAITING]]]) as $t) {
             $rows[(int) $t['id']] = $t;
         }
@@ -222,7 +287,9 @@ final class AgentLoad
             $out[] = [
                 'type'   => $isImp ? 'improvement' : 'ticket',
                 'id'     => $id,
-                'ref'    => $isImp ? 'Melhoria #' . ($impr[$id]['number'] ?: $id) : 'Chamado #' . $id,
+                'code'   => $isImp ? 'M-' . str_pad((string) ($impr[$id]['number'] ?: $id), 4, '0', STR_PAD_LEFT) : 'C-' . $id,
+                'situation' => (int) $t['status'] === Ticket::WAITING ? 'Aguardando'
+                    : ((int) $t['status'] === Ticket::INCOMING || empty($t['takeintoaccountdate']) ? 'Não iniciada' : 'Em andamento'),
                 'title'  => (string) $t['name'],
                 'agents' => array_values(array_unique($techs[$id] ?? [])),
                 'hours'  => $hours,
@@ -240,7 +307,7 @@ final class AgentLoad
         global $DB;
         $tasks = [];
         $parents = [];
-        foreach ($DB->request(['SELECT' => ['t.id', 't.name', 't.projecttasks_id', 't.planned_duration', 't.plan_end_date', 't.percent_done', 't.real_end_date', 'p.name AS project', 'p.users_id AS manager'],
+        foreach ($DB->request(['SELECT' => ['t.id', 't.name', 't.projects_id', 't.projecttasks_id', 't.planned_duration', 't.plan_end_date', 't.percent_done', 't.real_start_date', 't.real_end_date', 'p.name AS project', 'p.users_id AS manager'],
             'FROM' => 'glpi_projecttasks AS t', 'INNER JOIN' => ['glpi_projects AS p' => ['ON' => ['t' => 'projects_id', 'p' => 'id']]],
             'WHERE' => ['p.is_deleted' => 0, 'p.is_template' => 0, 't.is_template' => 0]]) as $r) {
             $parents[(int) $r['projecttasks_id']] = true;
@@ -266,8 +333,10 @@ final class AgentLoad
             $out[] = [
                 'type'   => 'project',
                 'id'     => $id,
-                'ref'    => (string) $r['project'],
-                'title'  => (string) $r['name'],
+                'code'   => 'P-' . $id,
+                'title'  => (string) $r['project'] . ' · ' . (string) $r['name'],
+                'project_id' => (int) $r['projects_id'],
+                'situation' => ((int) $r['percent_done'] > 0 || !empty($r['real_start_date'])) ? 'Em andamento' : 'Não iniciada',
                 'agents' => array_values(array_unique($agents)),
                 'hours'  => $hours,
                 'hours_txt' => $hours > 0 ? self::h($hours) . ' est.' : 'sem estimativa',
