@@ -94,10 +94,6 @@ final class Nav
             $attend['ac_helpdesk'] = self::link('Chamados', 'ti ti-ticket', '/plugins/ativacentral/front/tickets.php');
             // Melhorias: chamados do tipo Melhoria aprovados pelo gestor.
             $attend['ac_improvements'] = self::link('Melhorias', 'ti ti-bulb', '/plugins/ativacentral/front/improvements.php');
-            if (AgentLoad::canView()) {
-                // Pendencias: carga e demandas em aberto de cada atendente
-                $attend['ac_pending'] = self::link('Pendências', 'ti ti-users-group', AgentLoad::url());
-            }
         }
         if (isset($menu['tools']['content']['project']['page'])) {
             $project = $menu['tools']['content']['project'];
@@ -115,6 +111,10 @@ final class Nav
                 'icon'    => (string) ($project['icon'] ?? '') ?: 'ti ti-layout-kanban',
                 'content' => ['project' => $project],
             ];
+        }
+        if (self::hasOwnPages($menu['helpdesk'] ?? null) && AgentLoad::canView()) {
+            // Pendencias (abaixo de Projetos): carga e demandas em aberto de cada atendente
+            $attend['ac_pending'] = self::link('Pendências', 'ti ti-users-group', AgentLoad::url());
         }
         if (self::hasOwnPages($menu['tools'] ?? null, ['project'])) {
             // Relatorios = modulo Ferramentas do GLPI (relatorios, pesquisas salvas...)
