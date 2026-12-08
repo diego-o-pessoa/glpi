@@ -3,7 +3,12 @@
 {% block content %}
     {% set sys = inv.system %}
     <div class="d-flex justify-content-between align-items-center mb-3">
-        <h3 class="mb-0"><i class="ti ti-device-desktop me-2"></i>{{ name }}</h3>
+        <div>
+            <h3 class="mb-0"><i class="ti ti-device-desktop me-2"></i>{{ name }}</h3>
+            <div class="small text-muted mt-1" title="Conta do Windows logada nesta máquina">
+                <i class="ti ti-brand-windows me-1"></i>Usuário do Windows: <strong>{{ inv.windows_user ?: '—' }}</strong>
+            </div>
+        </div>
         <a href="{{ back_url }}" class="btn btn-outline-secondary btn-sm"><i class="ti ti-arrow-left"></i> Voltar</a>
     </div>
 

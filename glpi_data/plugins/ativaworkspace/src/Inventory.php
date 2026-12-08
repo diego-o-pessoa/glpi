@@ -222,9 +222,17 @@ final class Inventory
             return null;
         }
         $data = json_decode((string) ($row['data'] ?? ''), true);
+        // Conta do Windows logada: Ativa Guardian (heartbeat) ou o contato do computador.
+        $users = self::windowsUsers();
+        $windowsUser = $users['id'][$computersId] ?? $users['host'][mb_strtolower((string) $row['hostname'])] ?? '';
+        if ($windowsUser === '') {
+            $contact = $DB->request(['SELECT' => ['contact'], 'FROM' => 'glpi_computers', 'WHERE' => ['id' => $computersId], 'LIMIT' => 1])->current();
+            $windowsUser = self::shortUser((string) ($contact['contact'] ?? ''));
+        }
         return [
             'computers_id' => $computersId,
             'hostname'     => (string) $row['hostname'],
+            'windows_user' => $windowsUser,
             'agent_version'=> (string) $row['agent_version'],
             'reported_at'  => (string) $row['reported_at'],
             'system'       => is_array($data['system'] ?? null) ? $data['system'] : [],
