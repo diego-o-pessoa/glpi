@@ -35,7 +35,7 @@ final class ClientsView
      * Keys attached to each row after the query rather than selected from self::TABLE.
      * Tracked by signature() so the polled section also refreshes when they change.
      */
-    private const DERIVED_COLUMNS = ['username', 'wallpaper_last_check'];
+    private const DERIVED_COLUMNS = ['username', 'person', 'wallpaper_last_check'];
 
     /**
      * A computer whose Wallpaper client reported this recently is powered on and on the
@@ -87,12 +87,111 @@ final class ClientsView
                 $client['wallpaper_last_check'] = $reported['last_check'] ?? 0;
             }
             unset($client);
+            // Nome da pessoa pela VPN (nome e sobrenome), como em Computadores.
+            try {
+                $people = self::vpnPeople($clients);
+            } catch (\Throwable $e) {
+                \Toolbox::logInFile('ativaupdater', 'Nomes pela VPN: ' . $e->getMessage() . "\n");
+                $people = [];
+            }
+            foreach ($clients as &$client) {
+                $client['person'] = $people[strtolower(trim((string) $client['machine_guid']))] ?? '';
+            }
+            unset($client);
         }
         return [
             'clients'  => $clients,
             'active'   => (new PluginAtivaupdaterRelease())->getActiveRelease(),
             'interval' => max(300, min(86400, ConfigService::getInt('check_interval_seconds', 3600))),
         ];
+    }
+
+    /**
+     * Nome e sobrenome de quem usa cada maquina, pelo perfil da VPN (mesma
+     * regra da lista de Computadores do Ativa Central): perfil do inventario
+     * do Workspace (pelo MachineGuid) ou, sem ele, do Ativa Rede (pelo nome do
+     * computador); perfil -> pessoa do GLPI (so se for uma so) -> "Nome
+     * Sobrenome". Sem pessoa no GLPI, o nome tirado do proprio perfil.
+     *
+     * @param  array<int, array> $clients
+     * @return array<string, string> MachineGuid minusculo -> nome
+     */
+    private static function vpnPeople(array $clients): array
+    {
+        global $DB;
+        if (!class_exists(\GlpiPlugin\Ativacentral\CertRequests::class)) {
+            return [];
+        }
+        $byGuid = [];
+        $byHost = [];
+        foreach ($clients as $c) {
+            $g = strtolower(trim((string) $c['machine_guid']));
+            if ($g !== '') {
+                $byGuid[$g] = [];
+                $byHost[strtolower(explode('.', trim((string) $c['hostname']))[0])][] = $g;
+            }
+        }
+        if ($byGuid === []) {
+            return [];
+        }
+        $inv = 'glpi_plugin_ativaworkspace_inventory';
+        if ($DB->tableExists($inv)) {
+            // So o perfil da VPN, lido pelo MySQL (o inventario inteiro e grande).
+            $vpnExpr = new \Glpi\DBAL\QueryExpression("IF(JSON_VALID(" . $DB->quoteName('data') . "), JSON_UNQUOTE(JSON_EXTRACT(" . $DB->quoteName('data') . ", '$.network.vpn.profile')), NULL) AS " . $DB->quoteName('vpn'));
+            $seen = [];
+            foreach ($DB->request(['SELECT' => ['machine_guid', $vpnExpr], 'FROM' => $inv, 'WHERE' => ['machine_guid' => array_keys($byGuid)], 'ORDER' => 'reported_at DESC']) as $r) {
+                $g = strtolower(trim((string) $r['machine_guid']));
+                if (isset($seen[$g]) || !isset($byGuid[$g])) {
+                    continue;
+                }
+                $seen[$g] = true;
+                $profile = (string) ($r['vpn'] ?? '');
+                foreach (explode(',', $profile === 'null' ? '' : $profile) as $p) {
+                    if (trim($p) !== '') {
+                        $byGuid[$g][] = trim($p);
+                    }
+                }
+            }
+        }
+        $rede = 'glpi_plugin_ativarede_machines';
+        if ($DB->tableExists($rede) && $DB->fieldExists($rede, 'vpn_profile')) {
+            foreach ($DB->request(['SELECT' => ['hostname', 'vpn_profile'], 'FROM' => $rede, 'WHERE' => ['NOT' => ['vpn_profile' => '']], 'ORDER' => 'last_report DESC']) as $r) {
+                $guids = $byHost[strtolower(explode('.', trim((string) $r['hostname']))[0])] ?? [];
+                // Nome de computador repetido: nao da para saber qual e qual.
+                if (count($guids) !== 1 || $byGuid[$guids[0]] !== []) {
+                    continue;
+                }
+                $byGuid[$guids[0]] = [trim((string) $r['vpn_profile'])];
+            }
+        }
+        $users = \GlpiPlugin\Ativacentral\ComputersList::userIndex();
+        $out = [];
+        foreach ($byGuid as $g => $profiles) {
+            $name = '';
+            foreach ($profiles as $profile) {
+                $key = \GlpiPlugin\Ativacentral\CertRequests::vpnUser($profile);
+                $hits = $key !== '' ? ($users['by_name'][$key] ?? []) : [];
+                if (count($hits) === 1 && ($users['names'][$hits[0]] ?? '') !== '') {
+                    $name = $users['names'][$hits[0]];
+                    break;
+                }
+                if ($name === '' && class_exists(\GlpiPlugin\Ativarede\PersonName::class)) {
+                    $name = self::firstLast(\GlpiPlugin\Ativarede\PersonName::fromVpnProfile($profile));
+                }
+            }
+            if ($name !== '') {
+                $out[$g] = $name;
+            }
+        }
+        return $out;
+    }
+
+    /** "Diego Oliveira Pessoa" -> "Diego Pessoa". */
+    private static function firstLast(string $name): string
+    {
+        $parts = preg_split('/\s+/u', trim($name)) ?: [];
+        $parts = array_values(array_filter($parts, 'strlen'));
+        return count($parts) > 1 ? $parts[0] . ' ' . end($parts) : ($parts[0] ?? '');
     }
 
     /**
@@ -329,15 +428,22 @@ final class ClientsView
 
         $problem = in_array($statusKey, ['error', 'offline', 'service_down', 'manual_no_response', InstallStatus::STATUS_INSTALL_FAILED], true);
         $html = "<tr class='" . ($problem ? 'aw-row-error' : '') . "'>";
-        // Nome da pessoa pela regra de todos os plugins Ativa (Ativa Rede >
-        // Equipamentos, conta do Windows de uma pessoa ou nome da VPN).
-        $username = trim((string) ($client['username'] ?? ''));
-        $username = class_exists(\GlpiPlugin\Ativarede\PersonName::class)
-            ? \GlpiPlugin\Ativarede\PersonName::forComputer(0, $hostname, $username)
-            : $username;
+        // Nome da pessoa pela VPN (nome e sobrenome, como em Computadores);
+        // sem VPN, a regra antiga (Ativa Rede > Equipamentos ou conta do Windows).
+        $windows = trim((string) ($client['username'] ?? ''));
+        $username = trim((string) ($client['person'] ?? ''));
+        $fromVpn = $username !== '';
+        if (!$fromVpn) {
+            $username = class_exists(\GlpiPlugin\Ativarede\PersonName::class)
+                ? \GlpiPlugin\Ativarede\PersonName::forComputer(0, $hostname, $windows)
+                : $windows;
+        }
+        $userTitle = $fromVpn
+            ? 'Pessoa pela VPN' . ($windows !== '' ? ' (conta do Windows: ' . $windows . ')' : '')
+            : 'Usuário informado pelo Ativa Wallpaper';
         $html .= "<td><div class='aw-computer'><i class='fas fa-desktop'></i><div><strong>" . htmlescape($hostname) . '</strong>'
             . ($username !== ''
-                ? "<small title='Usuário informado pelo Ativa Wallpaper'><i class='fas fa-user'></i> " . htmlescape($username) . '</small>'
+                ? "<small title='" . htmlescape($userTitle) . "'><i class='fas fa-user'></i> " . htmlescape($username) . '</small>'
                 : '')
             . "<small class='" . ($offline ? 'text-danger' : '') . "'>"
             . ($offline

@@ -232,7 +232,7 @@ final class ComputersList
      *
      * @return array{by_name: array<string, list<int>>, names: array<int, string>}
      */
-    private static function userIndex(): array
+    public static function userIndex(): array
     {
         global $DB;
         $by = [];
