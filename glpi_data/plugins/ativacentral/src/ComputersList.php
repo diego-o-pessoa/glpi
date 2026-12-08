@@ -115,9 +115,8 @@ final class ComputersList
                     continue;
                 }
                 $vpnName = $v;
-                $hits = $users['by_name'][$v] ?? [];
-                if (count($hits) === 1) {
-                    $userId = $hits[0];
+                $userId = self::matchUser($users, $v);
+                if ($userId > 0) {
                     break;
                 }
             }
@@ -267,6 +266,50 @@ final class ComputersList
             $names[$id] = count($parts) > 1 ? $parts[0] . ' ' . end($parts) : $full;
         }
         return ['by_name' => $by, 'names' => $names];
+    }
+
+    /**
+     * Pessoa do GLPI pelo nome da VPN (ja normalizado): igual primeiro; se nao
+     * achar, aceita grafia parecida ("ednapedroso" = "Edna Pedrozo": s/z, y/i,
+     * letra dobrada, ph/f, k/c, w/v e ate 1 letra diferente), so se der uma
+     * pessoa so. Usado so para mostrar o nome, nunca em checagem de seguranca.
+     *
+     * @param array{by_name: array<string, list<int>>, names: array<int, string>} $users
+     */
+    public static function matchUser(array $users, string $key): int
+    {
+        if ($key === '') {
+            return 0;
+        }
+        $hits = array_values(array_unique($users['by_name'][$key] ?? []));
+        if (count($hits) === 1) {
+            return $hits[0];
+        }
+        if ($hits !== [] || strlen($key) < 6) {
+            return 0;
+        }
+        $sound = self::soundKey($key);
+        $found = [];
+        foreach ($users['by_name'] as $k => $ids) {
+            $k = (string) $k;
+            if (abs(strlen($k) - strlen($key)) > 2 || $k[0] !== $key[0]) {
+                continue;
+            }
+            $ks = self::soundKey($k);
+            if ($ks === $sound || levenshtein($ks, $sound) <= 1) {
+                foreach ($ids as $id) {
+                    $found[$id] = true;
+                }
+            }
+        }
+        return count($found) === 1 ? (int) array_key_first($found) : 0;
+    }
+
+    /** Forma "falada" do nome: junta grafias que soam igual. */
+    private static function soundKey(string $t): string
+    {
+        $t = strtr($t, ['ph' => 'f', 'th' => 't', 'ch' => 'x', 'sh' => 'x', 'z' => 's', 'y' => 'i', 'w' => 'v', 'k' => 'c', 'q' => 'c']);
+        return (string) preg_replace('/(.)\1+/', '$1', $t);
     }
 
     /** "Microsoft Windows 11 Pro" -> "Windows 11 Pro". */

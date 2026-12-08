@@ -170,9 +170,9 @@ final class ClientsView
             $name = '';
             foreach ($profiles as $profile) {
                 $key = \GlpiPlugin\Ativacentral\CertRequests::vpnUser($profile);
-                $hits = $key !== '' ? ($users['by_name'][$key] ?? []) : [];
-                if (count($hits) === 1 && ($users['names'][$hits[0]] ?? '') !== '') {
-                    $name = $users['names'][$hits[0]];
+                $uid = \GlpiPlugin\Ativacentral\ComputersList::matchUser($users, $key);
+                if ($uid > 0 && ($users['names'][$uid] ?? '') !== '') {
+                    $name = $users['names'][$uid];
                     break;
                 }
                 if ($name === '' && class_exists(\GlpiPlugin\Ativarede\PersonName::class)) {
