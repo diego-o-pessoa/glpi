@@ -1,20 +1,20 @@
 {# Pendencias por atendente: carga de cada um e demandas em aberto #}
 <link rel="stylesheet" type="text/css" href="{{ css_url }}">
 <div class="ac-app ac-pnew ac-pend">
-    <form method="get" action="{{ action }}" class="ac-pend-head">
+    <form method="get" action="{{ action }}" class="ac-pend-head" onsubmit="return false">
         <div>
             <div class="ac-pend-eyebrow">Chamados, melhorias e projetos · Hoje, {{ today_txt }}</div>
             <h1>Pendências por atendente</h1>
         </div>
         <div class="ac-pend-filters">
             <label>Tipo
-                <select name="type" onchange="this.form.submit()">
+                <select name="type" data-filter="type">
                     <option value="">Todos</option>
                     {% for k, v in types %}<option value="{{ k }}" {{ type == k ? 'selected' }}>{{ v }}s</option>{% endfor %}
                 </select>
             </label>
             <label>Atendente
-                <select name="agent" onchange="this.form.submit()">
+                <select name="agent" data-filter="agent">
                     <option value="0">Todos</option>
                     {% for id, n in agents %}<option value="{{ id }}" {{ agent == id ? 'selected' }}>{{ n }}</option>{% endfor %}
                 </select>
@@ -23,9 +23,9 @@
     </form>
 
     <div class="ac-pend-kpis">
-        <div class="ac-pend-box ac-pend-kpi"><small>Pendentes</small><b>{{ kpi.total }}</b><span>{{ kpi.hours_txt }} estimadas ou de SLA</span></div>
-        <div class="ac-pend-box ac-pend-kpi is-bad"><small>Vencidas</small><b>{{ kpi.overdue }}</b><span>Prazo ou SLA já passou</span></div>
-        <div class="ac-pend-box ac-pend-kpi is-warn"><small>Vencem em até 3 dias úteis</small><b>{{ kpi.soon }}</b><span>Até {{ soon_txt }}</span></div>
+        <div class="ac-pend-box ac-pend-kpi"><small>Pendentes</small><b data-k="total">{{ kpi.total }}</b><span><span data-k="hours">{{ kpi.hours_txt }}</span> estimadas ou de SLA</span></div>
+        <div class="ac-pend-box ac-pend-kpi is-bad"><small>Vencidas</small><b data-k="late">{{ kpi.overdue }}</b><span>Prazo ou SLA já passou</span></div>
+        <div class="ac-pend-box ac-pend-kpi is-warn"><small>Vencem em até 3 dias úteis</small><b data-k="soon">{{ kpi.soon }}</b><span>Até {{ soon_txt }}</span></div>
         <div class="ac-pend-box ac-pend-kpi is-blue"><small>Podem receber demanda</small><b>{{ free_count }} de {{ cards|length }}</b><span>{{ free_names ?: 'Ninguém com folga agora' }}</span></div>
     </div>
 
@@ -35,7 +35,7 @@
         <div class="ac-pend-cards">
             {% for c in cards %}
                 {% set on = agent == c.id %}
-                <a class="ac-pend-card is-{{ c.status }}{{ on ? ' is-on' }}" href="{{ action }}?{{ {type: type, agent: on ? 0 : c.id}|url_encode }}" title="{{ on ? 'Tirar o filtro' : 'Ver só as demandas de ' ~ c.name }}">
+                <a class="ac-pend-card is-{{ c.status }}{{ on ? ' is-on' }}" data-agent="{{ c.id }}" href="{{ action }}?{{ {type: type, agent: on ? 0 : c.id}|url_encode }}" title="Clique para ver só as demandas de {{ c.name }} (de novo tira o filtro)">
                     <strong>{{ c.name }}</strong>
                     <span class="ac-pend-chip">{{ c.label }}</span>
                     <div class="ac-pend-occ"><span>Ocupação</span><b>{{ c.pct }}%</b></div>
@@ -58,17 +58,17 @@
         <div class="ac-pend-listhead">
             <h2>Demandas pendentes</h2>
             <div class="ac-pend-tabs">
-                <button type="button" class="is-on" data-f="all">Todas · {{ kpi.total }}</button>
-                <button type="button" data-f="late">Vencidas · {{ kpi.overdue }}</button>
-                <button type="button" data-f="soon">Vencendo · {{ kpi.soon }}</button>
+                <button type="button" class="is-on" data-f="all">Todas · <span data-k="total">{{ kpi.total }}</span></button>
+                <button type="button" data-f="late">Vencidas · <span data-k="late">{{ kpi.overdue }}</span></button>
+                <button type="button" data-f="soon">Vencendo · <span data-k="soon">{{ kpi.soon }}</span></button>
             </div>
         </div>
         <div class="ac-pend-scroll">
             <table class="ac-pend-table">
                 <thead><tr><th>Demanda</th><th>Tipo</th><th>Atendente</th><th>Situação</th><th>Horas</th><th>Prazo</th><th>Vencimento</th></tr></thead>
                 <tbody>
-                {% for r in rows %}
-                    <tr data-late="{{ r.late ? 1 : 0 }}" data-soon="{{ r.soon ? 1 : 0 }}">
+                {% for r in all_rows %}
+                    <tr data-late="{{ r.late ? 1 : 0 }}" data-soon="{{ r.soon ? 1 : 0 }}" data-type="{{ r.type }}" data-agents="{{ r.agents_attr }}" data-hours="{{ r.hours }}">
                         <td><a href="{{ r.url }}"><span class="ac-pend-code">{{ r.code }}</span>{{ r.title }}</a></td>
                         <td><span class="ac-pend-type is-{{ r.type }}">{{ types[r.type] }}</span></td>
                         <td>{{ r.who ?: '—' }}</td>
@@ -80,44 +80,105 @@
                 {% endfor %}
                 </tbody>
             </table>
-            {% if rows is empty %}<div class="ac-pend-empty">Nenhuma demanda em aberto.</div>{% endif %}
+            <div class="ac-pend-empty" data-empty hidden>Nenhuma demanda em aberto.</div>
         </div>
         <div class="ac-pend-foot">
             <span data-info>Ordenado pelo prazo</span>
             <div>
+                <span class="ac-pend-pager" data-pager hidden>
+                    <button type="button" data-prev><i class="ti ti-chevron-left"></i> Anterior</button>
+                    <span data-page></span>
+                    <button type="button" data-next>Próxima <i class="ti ti-chevron-right"></i></button>
+                </span>
                 <button type="button" data-all hidden>Ver todas</button>
-                <a href="{{ export_url }}">Exportar CSV</a>
+                <a href="{{ export_url }}" data-export>Exportar CSV</a>
             </div>
         </div>
     </section>
 </div>
 <script>
 (function () {
+    var root = document.querySelector('.ac-pend');
     var box = document.getElementById('ac-pend-list');
-    if (!box) { return; }
+    if (!root || !box) { return; }
     var rows = Array.prototype.slice.call(box.querySelectorAll('tbody tr'));
     var info = box.querySelector('[data-info]');
-    var btn = box.querySelector('[data-all]');
-    var filter = 'all', all = false, LIMIT = 12;
-    function draw() {
-        var match = rows.filter(function (r) { return filter === 'all' || r.getAttribute('data-' + filter) === '1'; });
-        rows.forEach(function (r) { r.classList.add('is-hide'); });
-        match.forEach(function (r, i) { if (all || i < LIMIT) { r.classList.remove('is-hide'); } });
-        var shown = all ? match.length : Math.min(LIMIT, match.length);
-        info.textContent = 'Ordenado pelo prazo · mostrando ' + shown + ' de ' + match.length;
-        btn.hidden = all || match.length <= LIMIT;
-        btn.textContent = 'Ver todas (' + match.length + ')';
+    var btnAll = box.querySelector('[data-all]');
+    var pager = box.querySelector('[data-pager]');
+    var pageTxt = box.querySelector('[data-page]');
+    var prev = box.querySelector('[data-prev]');
+    var next = box.querySelector('[data-next]');
+    var empty = box.querySelector('[data-empty]');
+    var selType = root.querySelector('[data-filter="type"]');
+    var selAgent = root.querySelector('[data-filter="agent"]');
+    var exportLink = box.querySelector('[data-export]');
+    var cards = Array.prototype.slice.call(root.querySelectorAll('.ac-pend-card[data-agent]'));
+    var tab = 'all', all = false, page = 0, LIMIT = 12;
+
+    function fmtH(h) { var r = Math.round(h * 10) / 10; return String(r).replace('.', ',') + ' h'; }
+    function base() {
+        var t = selType.value, a = selAgent.value;
+        return rows.filter(function (r) {
+            return (!t || r.getAttribute('data-type') === t)
+                && (a === '0' || r.getAttribute('data-agents').indexOf(',' + a + ',') >= 0);
+        });
     }
+    function setK(k, v) { root.querySelectorAll('[data-k="' + k + '"]').forEach(function (e) { e.textContent = v; }); }
+    function draw() {
+        var list = base();
+        var late = 0, soon = 0, hours = 0;
+        list.forEach(function (r) {
+            late += r.getAttribute('data-late') === '1' ? 1 : 0;
+            soon += r.getAttribute('data-soon') === '1' ? 1 : 0;
+            hours += parseFloat(r.getAttribute('data-hours')) || 0;
+        });
+        setK('total', list.length); setK('late', late); setK('soon', soon); setK('hours', fmtH(hours));
+        var match = list.filter(function (r) { return tab === 'all' || r.getAttribute('data-' + tab) === '1'; });
+        var pages = Math.max(1, Math.ceil(match.length / LIMIT));
+        if (page >= pages) { page = pages - 1; }
+        var from = all ? 0 : page * LIMIT, to = all ? match.length : Math.min(match.length, from + LIMIT);
+        rows.forEach(function (r) { r.classList.add('is-hide'); });
+        for (var i = from; i < to; i++) { match[i].classList.remove('is-hide'); }
+        empty.hidden = match.length > 0;
+        info.textContent = 'Ordenado pelo prazo · mostrando ' + (match.length ? (from + 1) + '–' + to : 0) + ' de ' + match.length;
+        var paged = !all && match.length > LIMIT;
+        pager.hidden = !paged;
+        btnAll.hidden = !paged;
+        btnAll.textContent = 'Ver todas (' + match.length + ')';
+        pageTxt.textContent = 'Página ' + (page + 1) + ' de ' + pages;
+        prev.disabled = page === 0;
+        next.disabled = page >= pages - 1;
+        cards.forEach(function (c) { c.classList.toggle('is-on', c.getAttribute('data-agent') === selAgent.value); });
+        // Endereco e CSV acompanham os filtros, sem recarregar
+        var q = new URLSearchParams();
+        if (selType.value) { q.set('type', selType.value); }
+        if (selAgent.value !== '0') { q.set('agent', selAgent.value); }
+        try { history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '')); } catch (e) {}
+        q.set('export', 'csv');
+        exportLink.href = location.pathname + '?' + q;
+    }
+    function reset() { all = false; page = 0; draw(); }
+    selType.addEventListener('change', reset);
+    selAgent.addEventListener('change', reset);
+    cards.forEach(function (c) {
+        c.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            var id = c.getAttribute('data-agent');
+            selAgent.value = selAgent.value === id ? '0' : id;
+            reset();
+        });
+    });
     box.querySelectorAll('.ac-pend-tabs button').forEach(function (b) {
         b.addEventListener('click', function () {
             box.querySelectorAll('.ac-pend-tabs button').forEach(function (x) { x.classList.remove('is-on'); });
             b.classList.add('is-on');
-            filter = b.getAttribute('data-f');
-            all = false;
-            draw();
+            tab = b.getAttribute('data-f');
+            reset();
         });
     });
-    btn.addEventListener('click', function () { all = true; draw(); });
+    prev.addEventListener('click', function () { if (page > 0) { page--; draw(); box.scrollIntoView({block: 'start'}); } });
+    next.addEventListener('click', function () { page++; draw(); box.scrollIntoView({block: 'start'}); });
+    btnAll.addEventListener('click', function () { all = true; draw(); });
     draw();
 })();
 </script>

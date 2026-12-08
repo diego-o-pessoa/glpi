@@ -206,8 +206,13 @@ final class AgentLoad
             $kpi['hours'] += $it['hours'];
             $kpi['overdue'] += $it['late'] ? 1 : 0;
             $kpi['soon'] += $it['soon'] ? 1 : 0;
-            $it['who'] = implode(', ', array_map(static fn (int $u) => $names[$u] ?? self::name($u), $it['agents']));
             $rows[] = $it;
+        }
+        // Todas as linhas vao para a tela: os filtros sao aplicados no navegador
+        // (sem recarregar); $rows (filtrado) fica para o CSV.
+        $allRows = [];
+        foreach ($items as $it) {
+            $allRows[] = $it;
         }
         // Ordem: a vencer (mais dias primeiro: 5, 4... hoje), depois vencidas
         // (mais atrasada primeiro: ha 10, 9...), por ultimo sem prazo.
@@ -218,7 +223,17 @@ final class AgentLoad
             $ts = strtotime($r['due']);
             return $r['late'] ? [1, $ts, $r['type'], $r['id']] : [0, -$ts, $r['type'], $r['id']];
         };
+        $withWho = static function (array $list) use ($names): array {
+            foreach ($list as &$r) {
+                $r['who'] = implode(', ', array_map(static fn (int $u) => $names[$u] ?? self::name($u), $r['agents']));
+                $r['agents_attr'] = ',' . implode(',', $r['agents']) . ',';
+            }
+            return $list;
+        };
         usort($rows, static fn ($a, $b) => $key($a) <=> $key($b));
+        usort($allRows, static fn ($a, $b) => $key($a) <=> $key($b));
+        $rows = $withWho($rows);
+        $allRows = $withWho($allRows);
         $kpi['hours_txt'] = self::h($kpi['hours']);
 
         $agentOpts = [];
@@ -227,7 +242,7 @@ final class AgentLoad
         }
         $t = strtotime($today);
         $sl = strtotime($soonLimit);
-        return ['cards' => $cards, 'rows' => $rows, 'kpi' => $kpi, 'type' => $type, 'agent' => $agent, 'types' => self::TYPES,
+        return ['cards' => $cards, 'rows' => $rows, 'all_rows' => $allRows, 'kpi' => $kpi, 'type' => $type, 'agent' => $agent, 'types' => self::TYPES,
             'agents' => $agentOpts, 'h' => self::HOURS_PER_DAY,
             'today_txt' => self::WEEKDAYS[(int) date('N', $t)] . ' ' . date('d/m', $t),
             'soon_txt' => (self::WEEKDAYS[(int) date('N', $sl)]) . ', ' . date('d/m', $sl),
