@@ -24,6 +24,25 @@ final class UsersList
         return (bool) User::canView();
     }
 
+    /**
+     * Grava o ultimo acesso de quem esta usando o GLPI (no maximo a cada 5 min
+     * por sessao). O login pelo SSO (SAML) nao preenche last_login sozinho.
+     */
+    public static function touch(): void
+    {
+        global $DB;
+        try {
+            $uid = (int) (Session::getLoginUserID() ?: 0);
+            if ($uid <= 0 || (int) ($_SESSION['ac_last_touch'] ?? 0) > time() - 300) {
+                return;
+            }
+            $_SESSION['ac_last_touch'] = time();
+            $DB->update('glpi_users', ['last_login' => date('Y-m-d H:i:s')], ['id' => $uid]);
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativacentral', 'Ultimo acesso: ' . $e->getMessage() . "\n");
+        }
+    }
+
     /** @return array<string, mixed> */
     public static function data(): array
     {

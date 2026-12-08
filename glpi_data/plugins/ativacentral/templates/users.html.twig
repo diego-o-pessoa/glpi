@@ -70,7 +70,7 @@
                             <span class="ac-us-av ac-usl-av{{ u.active ? '' : ' is-off' }}">{{ u.initials }}</span>
                             <div>
                                 <a href="{{ u.url }}"><b>{{ u.name }}</b></a>
-                                <small><i class="ti ti-at"></i>{{ u.login }}{% if u.title %} · {{ u.title }}{% endif %}</small>
+                                {% if u.title %}<small><i class="ti ti-briefcase"></i>{{ u.title }}</small>{% elseif u.login != u.email %}<small><i class="ti ti-at"></i>{{ u.login }}</small>{% else %}<small class="ac-usl-none">Sem cargo</small>{% endif %}
                             </div>
                         </div>
                         <div class="ac-pcs-cell">

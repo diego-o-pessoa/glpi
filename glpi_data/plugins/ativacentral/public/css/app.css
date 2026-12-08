@@ -6039,3 +6039,4 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
 .ac-usl .ac-usl-idle { color: #c2410c; font-weight: 600; }
 .ac-usl-st { align-self: flex-start; padding: 3px 9px; border-radius: 999px; background: var(--ac-track); color: var(--ac-muted); font-size: 11.5px; font-weight: 700; }
 .ac-usl-st.is-on { background: #e7f7ef; color: #15803d; }
+.ac-usl .ac-usl-none { opacity: .7; font-style: italic; }
