@@ -209,7 +209,16 @@ final class AgentLoad
             $it['who'] = implode(', ', array_map(static fn (int $u) => $names[$u] ?? self::name($u), $it['agents']));
             $rows[] = $it;
         }
-        usort($rows, static fn ($a, $b) => [$a['due'] === null, $a['due'] ?? '', $a['type'], $a['id']] <=> [$b['due'] === null, $b['due'] ?? '', $b['type'], $b['id']]);
+        // Ordem: a vencer (mais dias primeiro: 5, 4... hoje), depois vencidas
+        // (mais atrasada primeiro: ha 10, 9...), por ultimo sem prazo.
+        $key = static function (array $r): array {
+            if ($r['due'] === null) {
+                return [2, 0, $r['type'], $r['id']];
+            }
+            $ts = strtotime($r['due']);
+            return $r['late'] ? [1, $ts, $r['type'], $r['id']] : [0, -$ts, $r['type'], $r['id']];
+        };
+        usort($rows, static fn ($a, $b) => $key($a) <=> $key($b));
         $kpi['hours_txt'] = self::h($kpi['hours']);
 
         $agentOpts = [];
