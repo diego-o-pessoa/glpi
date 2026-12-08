@@ -25,6 +25,20 @@
         </div>
         <div class="ac-pc-acts">
             {% if remote_url %}<a class="ac-btn is-primary" href="{{ remote_url }}"><i class="ti ti-screen-share"></i> Acesso remoto</a>{% endif %}
+            {% if ssh %}
+                <div class="ac-pc-menu ac-pc-ssh">
+                    {% if ssh.link %}
+                        <a class="ac-btn" href="{{ ssh.link.url }}" title="Abre o terminal já conectado: {{ ssh.link.command }}"><i class="ti ti-terminal-2"></i> Acesso SSH</a>
+                    {% else %}
+                        <span class="ac-btn is-disabled" title="Sem IP da VPN: o SSH só abre pela VPN"><i class="ti ti-terminal-2"></i> Acesso SSH</span>
+                    {% endif %}
+                    <button type="button" class="ac-btn ac-pc-ssh-more" data-ssh-menu title="Mais opções do SSH"><i class="ti ti-chevron-down"></i></button>
+                    <div class="ac-pc-drop" hidden>
+                        {% if ssh.link %}<button type="button" data-copy="{{ ssh.link.command }}"><i class="ti ti-copy"></i> Copiar comando</button>{% endif %}
+                        <a href="{{ ssh.setup }}"><i class="ti ti-download"></i> Instalar atalho no meu Windows (1x)</a>
+                    </div>
+                </div>
+            {% endif %}
             {% if remote_actions %}
                 <div class="ac-pc-menu">
                     <button type="button" class="ac-btn" data-pc-menu><i class="ti ti-bolt"></i> Ações rápidas <i class="ti ti-chevron-down"></i></button>
@@ -428,6 +442,13 @@
     if (root.querySelector('[data-soft] .ac-pc-chip.is-orange')) { startPolling(); }
 
     // Acoes rapidas (Ativa Workspace)
+    // Menu do Acesso SSH (copiar comando, instalar atalho)
+    var sshBtn = root.querySelector('[data-ssh-menu]');
+    if (sshBtn) {
+        var sshDrop = sshBtn.nextElementSibling;
+        sshBtn.addEventListener('click', function (e) { e.stopPropagation(); sshDrop.hidden = !sshDrop.hidden; });
+        document.addEventListener('click', function () { sshDrop.hidden = true; });
+    }
     var menuBtn = root.querySelector('[data-pc-menu]');
     if (menuBtn) {
         var drop = menuBtn.nextElementSibling;
