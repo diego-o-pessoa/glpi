@@ -157,7 +157,7 @@
                                             </div>
                                         {% endif %}
                                         {% if r.tasks is not empty %}
-                                            <button type="button" class="ac-rep-tog" data-n="{{ r.tasks|length }}"><i class="ti ti-chevron-right"></i> <span>Ver tarefas do período</span> ({{ r.tasks|length }})</button>
+                                            <button type="button" class="ac-rep-tog" data-n="{{ r.tasks|length }}"><i class="ti ti-chevron-right"></i> <span>Ver tarefas</span> ({{ r.tasks|length }})</button>
                                         {% endif %}
                                     </td>
                                     <td>{{ r.who ?: '—' }}</td>
@@ -230,7 +230,7 @@
             var b = tr.querySelector('.ac-rep-tog');
             if (b) {
                 b.classList.toggle('is-open', open);
-                b.querySelector('span').textContent = open ? 'Esconder tarefas do período' : 'Ver tarefas do período';
+                b.querySelector('span').textContent = open ? 'Esconder tarefas' : 'Ver tarefas';
                 b.lastChild.textContent = ' (' + (f || t || who ? hits.length : b.dataset.n) + ')';
             }
             if (show) { n++; }

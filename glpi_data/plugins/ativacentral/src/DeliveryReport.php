@@ -186,7 +186,7 @@ final class DeliveryReport
         $rows = [];
         $parents = [];
         foreach ($DB->request([
-            'SELECT' => ['id', 'name', 'projects_id', 'projecttasks_id', 'plan_end_date', 'real_end_date', 'projectstates_id', 'percent_done', 'date_mod'],
+            'SELECT' => ['id', 'name', 'projects_id', 'projecttasks_id', 'plan_end_date', 'real_start_date', 'real_end_date', 'projectstates_id', 'percent_done', 'date_mod'],
             'FROM'   => 'glpi_projecttasks',
             'WHERE'  => ['projects_id' => $projectIds, 'is_deleted' => 0, 'is_template' => 0],
         ]) as $r) {
@@ -225,14 +225,16 @@ final class DeliveryReport
             if ($who === [] && ($managers[(int) $r['projects_id']] ?? '') !== '') {
                 $who = [$managers[(int) $r['projects_id']]];
             }
+            $done = !empty($r['real_end_date']) ? substr((string) $r['real_end_date'], 0, 10) : ($finished ? substr((string) $r['date_mod'], 0, 10) : '');
             $out[(int) $r['projects_id']][] = [
                 'type'      => 'task',
+                'started'   => $done !== '' || !empty($r['real_start_date']) || (int) $r['percent_done'] > 0,
                 'id'        => $id,
                 'name'      => (string) $r['name'],
                 'who'       => implode(', ', $who),
                 'whos'      => $who,
                 'due'       => !empty($r['plan_end_date']) ? substr((string) $r['plan_end_date'], 0, 10) : '',
-                'delivered' => !empty($r['real_end_date']) ? substr((string) $r['real_end_date'], 0, 10) : ($finished ? substr((string) $r['date_mod'], 0, 10) : ''),
+                'delivered' => $done,
                 'url'       => TaskForm::editUrl($id),
             ];
         }
@@ -275,8 +277,8 @@ final class DeliveryReport
         $people = [];
 
         // Resultado de um item no periodo (null = fora do relatorio)
-        // $top = projeto/melhoria (nao iniciado tambem entra; tarefa nao)
-        $classify = static function (array $it, bool $top = false) use ($from, $to, $today, $soon): ?array {
+        // $open = itens em aberto entram mesmo sem prazo perto (projeto/melhoria e tarefas deles)
+        $classify = static function (array $it, bool $open = true) use ($from, $to, $today, $soon): ?array {
             $due = (string) $it['due'];
             $done = (string) $it['delivered'];
             if ($done !== '') {
@@ -289,7 +291,7 @@ final class DeliveryReport
             // Em aberto: entra se ja passou do prazo, vence em ate 7 dias ou nem comecou
             if ($due === '' || $due > $soon) {
                 // Projeto/melhoria em aberto: em andamento ou ainda nao iniciado
-                return $top ? [empty($it['started']) ? 'not_started' : 'open', 0] : null;
+                return $open ? [empty($it['started']) ? 'not_started' : 'open', 0] : null;
             }
             $result = $due < $today ? 'overdue' : 'due_soon';
             return [$result, $result === 'overdue' ? self::days($due, $today) : self::days($today, $due)];
@@ -344,7 +346,7 @@ final class DeliveryReport
 
         $rows = [];
         foreach ($items as $it) {
-            $own = $classify($it, true);
+            $own = $classify($it);
             $taskRows = [];
             $summary = null;
             if ($it['type'] === 'project') {
