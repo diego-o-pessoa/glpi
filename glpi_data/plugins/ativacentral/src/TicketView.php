@@ -237,7 +237,8 @@ final class TicketView
             'validations'   => $validations,
             'improvement'   => $improvement,
             'sla'           => $improvement === null ? Sla::info($f, Sla::states([$id])[$id] ?? null) : null,
-            'phases'        => TicketPhases::build($id),
+            // Barra de fases so no Self-Service (no Super-Admin o SLA e o status bastam)
+            'phases'        => null,
             'can_validate'  => TicketValidation::canCreate(),
             'category_tree' => TicketForm::tree(),
         ];
