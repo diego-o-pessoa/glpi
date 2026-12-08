@@ -542,26 +542,37 @@ final class TicketView
                 if (trim(strip_tags($content)) === '') {
                     throw new \InvalidArgumentException('Descreva a solução para finalizar o chamado.');
                 }
-                $sol = new ITILSolution();
-                $input = ['itemtype' => 'Ticket', 'items_id' => $id, 'content' => $content];
-                if (!$sol->can(-1, CREATE, $input) || !$sol->add($input)) {
-                    throw new \InvalidArgumentException('Não foi possível finalizar o chamado.');
+                // Melhoria finalizada pelo gestor do T.I.: fecha direto, sem o aceite e sem e-mail ao solicitante.
+                $direct = self::closesDirect($id, $me);
+                global $CFG_GLPI, $DB;
+                $notif = $CFG_GLPI['use_notifications'] ?? 0;
+                if ($direct) {
+                    $CFG_GLPI['use_notifications'] = 0;
                 }
-                self::assignIfNobody($ticket, $me);
-                Statuses::clearCancelled($id);
-                // Melhoria finalizada pelo gestor do T.I.: fecha direto, sem o aceite do solicitante.
-                if (self::closesDirect($id, $me)) {
-                    $ticket->getFromDB($id);
-                    if ((int) $ticket->fields['status'] !== Ticket::CLOSED) {
-                        $ticket->update(['id' => $id, 'status' => Ticket::CLOSED]);
+                try {
+                    $sol = new ITILSolution();
+                    $input = ['itemtype' => 'Ticket', 'items_id' => $id, 'content' => $content];
+                    if (!$sol->can(-1, CREATE, $input) || !$sol->add($input)) {
+                        throw new \InvalidArgumentException('Não foi possível finalizar o chamado.');
+                    }
+                    self::assignIfNobody($ticket, $me);
+                    Statuses::clearCancelled($id);
+                    if ($direct) {
                         $ticket->getFromDB($id);
                         if ((int) $ticket->fields['status'] !== Ticket::CLOSED) {
-                            // Perfil sem a passagem Solucionado > Fechado: grava direto
-                            global $DB;
-                            $now = date('Y-m-d H:i:s');
-                            $DB->update('glpi_tickets', ['status' => Ticket::CLOSED, 'closedate' => $now, 'date_mod' => $now], ['id' => $id]);
+                            $ticket->update(['id' => $id, 'status' => Ticket::CLOSED, '_disablenotif' => true]);
+                            $ticket->getFromDB($id);
+                            if ((int) $ticket->fields['status'] !== Ticket::CLOSED) {
+                                // Perfil sem a passagem Solucionado > Fechado: grava direto
+                                $now = date('Y-m-d H:i:s');
+                                $DB->update('glpi_tickets', ['status' => Ticket::CLOSED, 'closedate' => $now, 'date_mod' => $now], ['id' => $id]);
+                            }
                         }
                     }
+                } finally {
+                    $CFG_GLPI['use_notifications'] = $notif;
+                }
+                if ($direct) {
                     Statuses::logEvent($id, 'Finalizada pelo gestor do T.I., sem aprovação do solicitante');
                     return 'Melhoria finalizada e concluída.';
                 }
