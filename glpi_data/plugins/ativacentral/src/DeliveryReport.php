@@ -273,6 +273,8 @@ final class DeliveryReport
         $zero = ['delivered' => 0, 'on_time' => 0, 'late' => 0, 'no_due' => 0, 'late_days' => 0, 'overdue' => 0, 'due_soon' => 0, 'not_started' => 0, 'open' => 0];
         $k = $zero;
         $kt = $zero;
+        // No prazo / com atraso por tipo (card principal)
+        $byType = ['project' => ['on_time' => 0, 'late' => 0], 'improvement' => ['on_time' => 0, 'late' => 0]];
         $months = [];
         $people = [];
 
@@ -386,6 +388,9 @@ final class DeliveryReport
             if ($own !== null) {
                 [$result, $late] = $own;
                 $k[$result]++;
+                if (isset($byType[$it['type']][$result])) {
+                    $byType[$it['type']][$result]++;
+                }
                 if ($it['delivered'] !== '') {
                     $k['delivered']++;
                     $k['late_days'] += $late;
@@ -444,6 +449,7 @@ final class DeliveryReport
             'can_improvements' => self::canImprovements(),
             'kpi'      => $k + ['pct' => $pct($k), 'avg_late' => $avg($k)],
             'tkpi'     => $kt + ['pct' => $pct($kt), 'avg_late' => $avg($kt)],
+            'ontime'   => self::ontimeRows($kind, $byType, $kt, $k),
             'show_tasks' => $kind !== 'improvement' && self::canProjects(),
             'main_label' => $kind === 'project' ? 'Projetos' : ($kind === 'improvement' ? 'Melhorias' : 'Proj. e melhorias'),
             'chart'    => $chart,
@@ -452,6 +458,31 @@ final class DeliveryReport
             'rows'     => $rows,
             'export_url' => self::url(['p' => $preset, 'from' => $from, 'to' => $to, 'kind' => $kind, 'export' => 'csv']),
         ];
+    }
+
+    /**
+     * Linhas do card "Entregues no prazo": total somado e uma linha por tipo
+     * (Projetos e Tarefas com o filtro Projetos; so Melhorias com Melhorias).
+     *
+     * @return array{total: array<string, mixed>, rows: list<array<string, mixed>>}
+     */
+    private static function ontimeRows(string $kind, array $byType, array $kt, array $k): array
+    {
+        $line = static function (string $key, string $label, int $on, int $late): array {
+            $d = $on + $late;
+            return ['key' => $key, 'label' => $label, 'on' => $on, 'due' => $d, 'pct' => $d > 0 ? (int) round($on * 100 / $d) : null];
+        };
+        $rows = [];
+        if ($kind !== 'improvement' && self::canProjects()) {
+            $rows[] = $line('project', 'Projetos', $byType['project']['on_time'], $byType['project']['late']);
+            $rows[] = $line('task', 'Tarefas', $kt['on_time'], $kt['late']);
+        }
+        if ($kind !== 'project' && self::canImprovements()) {
+            $rows[] = $line('improvement', 'Melhorias', $byType['improvement']['on_time'], $byType['improvement']['late']);
+        }
+        $on = array_sum(array_column($rows, 'on'));
+        $due = array_sum(array_column($rows, 'due'));
+        return ['total' => ['on' => $on, 'due' => $due, 'pct' => $due > 0 ? (int) round($on * 100 / $due) : null], 'rows' => $rows];
     }
 
     /** CSV (Excel) com as linhas do relatorio. */

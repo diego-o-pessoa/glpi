@@ -5721,3 +5721,22 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-rep-table.is-people .ac-rep-pcol { width: 34%; }
 .ac-rep-table tr.ac-rep-person.is-none td { color: var(--ac-muted); }
 .ac-rep-table tr.ac-rep-person.is-none td:first-child b { font-weight: 500; font-style: italic; }
+/* Card Entregues no prazo: total + linha por tipo */
+.ac-rep-kpis { grid-template-columns: 1.6fr repeat(5, 1fr); }
+.ac-rep-tot { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ac-rep-kpi.is-main .ac-rep-tot b { font-size: 30px; }
+.ac-rep-kpi .ac-rep-tot span { font-size: 12px; }
+.ac-rep-types { display: flex; flex-direction: column; margin-top: 2px; }
+.ac-rep-trow { display: grid; grid-template-columns: 84px 1fr 42px 58px; align-items: center; gap: 8px; padding: 4px 0; }
+.ac-rep-trow + .ac-rep-trow { border-top: 1px dashed #e3e6f0; }
+.ac-rep-tlab { display: inline-flex; align-items: center; gap: 5px; color: #5b6582; font-size: 12px; font-weight: 600; }
+.ac-rep-tlab i { width: 8px; height: 8px; border-radius: 3px; }
+.ac-rep-trow .ac-rep-meter { height: 6px; }
+.ac-rep-kpi .ac-rep-trow b { font-size: 14px; text-align: right; }
+.ac-rep-kpi .ac-rep-trow small { display: block; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 11.5px; text-align: right; }
+.ac-rep-trow.is-project .ac-rep-tlab i { background: #6366f1; } .ac-rep-kpi .ac-rep-trow.is-project b { color: #4338ca; }
+.ac-rep-trow.is-task .ac-rep-tlab i { background: #14b8a6; } .ac-rep-kpi .ac-rep-trow.is-task b { color: #0f766e; }
+.ac-rep-trow.is-improvement .ac-rep-tlab i { background: #f59e0b; } .ac-rep-kpi .ac-rep-trow.is-improvement b { color: #b45309; }
+@media (max-width: 1200px) { .ac-rep-kpis { grid-template-columns: repeat(3, 1fr); } .ac-rep-kpi.is-main { grid-column: span 3; } }
+@media (max-width: 700px) { .ac-rep-kpis { grid-template-columns: 1fr 1fr; } .ac-rep-kpi.is-main { grid-column: span 2; } }
+.ac-rep-kpi .ac-rep-trow small { white-space: nowrap; }

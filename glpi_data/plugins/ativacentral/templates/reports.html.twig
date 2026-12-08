@@ -50,17 +50,20 @@
         <div class="ac-rep-kpis">
             <div class="ac-panel ac-rep-kpi is-main">
                 <small>Entregues no prazo</small>
-                {% if tx %}
-                    <div class="ac-rep-split">
-                        <div><em>{{ main_label }}</em><b>{{ kpi.pct is null ? '—' : kpi.pct ~ '%' }}</b></div>
-                        <div><em>Tarefas</em><b class="is-ok">{{ tkpi.pct is null ? '—' : tkpi.pct ~ '%' }}</b></div>
+                <div class="ac-rep-tot"><b>{{ ontime.total.pct is null ? '—' : ontime.total.pct ~ '%' }}</b><span>{{ ontime.total.on }} de {{ ontime.total.due }} com prazo{{ ontime.rows|length > 1 ? ', tudo somado' : '' }}</span></div>
+                {% if ontime.rows|length > 1 %}
+                    <div class="ac-rep-types">
+                        {% for t in ontime.rows %}
+                            <div class="ac-rep-trow is-{{ t.key }}">
+                                <span class="ac-rep-tlab"><i></i>{{ t.label }}</span>
+                                <div class="ac-rep-meter {{ t.pct is null ? 'is-soft' : '' }}">{% if t.pct is not null %}<i style="width: {{ t.pct }}%"></i>{% endif %}</div>
+                                <b>{{ t.pct is null ? '—' : t.pct ~ '%' }}</b>
+                                <small>{{ t.on }} de {{ t.due }}</small>
+                            </div>
+                        {% endfor %}
                     </div>
-                    <div class="ac-rep-meter"><i style="width: {{ tkpi.pct ?? 0 }}%"></i></div>
-                    <span>{{ kpi.on_time }} de {{ kpi.on_time + kpi.late }} com prazo · tarefas: {{ tkpi.on_time }} de {{ tkpi.on_time + tkpi.late }}</span>
                 {% else %}
-                    <b>{{ kpi.pct is null ? '—' : kpi.pct ~ '%' }}</b>
-                    <div class="ac-rep-meter"><i style="width: {{ kpi.pct ?? 0 }}%"></i></div>
-                    <span>{{ kpi.on_time }} de {{ kpi.on_time + kpi.late }} com prazo</span>
+                    <div class="ac-rep-meter"><i style="width: {{ ontime.total.pct ?? 0 }}%"></i></div>
                 {% endif %}
             </div>
             <div class="ac-panel ac-rep-kpi"><small><i class="ti ti-package"></i> Entregues</small><b>{{ kpi.delivered }}</b><span>no período</span>{% if tx %}<em class="ac-rep-plus">+ <b>{{ tkpi.delivered }}</b> {{ tkpi.delivered == 1 ? 'tarefa' : 'tarefas' }}</em>{% endif %}</div>
