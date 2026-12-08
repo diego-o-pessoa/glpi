@@ -5740,3 +5740,10 @@ body.ac-tel-locked { overflow: hidden; }
 @media (max-width: 1200px) { .ac-rep-kpis { grid-template-columns: repeat(3, 1fr); } .ac-rep-kpi.is-main { grid-column: span 3; } }
 @media (max-width: 700px) { .ac-rep-kpis { grid-template-columns: 1fr 1fr; } .ac-rep-kpi.is-main { grid-column: span 2; } }
 .ac-rep-kpi .ac-rep-trow small { white-space: nowrap; }
+/* Barra de filtros recolhida: mesmo tamanho compacto da expandida e grupos fechados escondidos */
+.ac-tk-layout:not(.is-expanded) .ac-tk-side button, .ac-tk-layout:not(.is-expanded) .ac-tk-side a { justify-content: center; padding: 6px 0; gap: 0; }
+.ac-tk-layout:not(.is-expanded) .ac-tk-side i.ti { font-size: 16px; }
+.ac-tk-layout:not(.is-expanded) .ac-tk-side-sec { padding-top: 2px; }
+.ac-tk-layout:not(.is-expanded) .ac-tk-side-sec + .ac-tk-side-sec { margin-top: 2px; padding-top: 4px; }
+.ac-tk-side-sec.is-closed > button:not(.is-active) { display: none; }
+.ac-tk-layout:not(.is-expanded) .ac-tk-side-sec.is-closed:not(:has(> button.is-active)) { display: none; }
