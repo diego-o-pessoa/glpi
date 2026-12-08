@@ -31,20 +31,32 @@ final class SshLink
         return preg_match('/^[A-Za-z0-9._-]{1,64}$/', $u) === 1 ? $u : '';
     }
 
-    /** @return array{url: string, command: string, host: string}|null */
-    public static function forHost(string $host): ?array
+    /** Conta do Windows aceita no link (letras, inclusive acentos, numeros, espaco, ponto, hifen, _). */
+    public static function cleanUser(string $u): string
+    {
+        $u = trim((string) preg_replace('/^.*\\\\/', '', trim($u)));
+        return preg_match('/^[\p{L}0-9._ -]{1,64}$/u', $u) === 1 ? $u : '';
+    }
+
+    /**
+     * @param string $user conta do Windows de quem usa o computador; vazio = usuario das opcoes
+     * @return array{url: string, command: string, host: string, user: string}|null
+     */
+    public static function forHost(string $host, string $user = ''): ?array
     {
         $host = trim($host);
         if ($host === '' || preg_match('/^[A-Za-z0-9.-]{1,253}$/', $host) !== 1) {
             return null;
         }
         $port = self::port();
-        $user = self::user();
-        $target = $user !== '' ? $user . '@' . $host : $host;
+        $user = self::cleanUser($user) ?: self::user();
+        // Nome com espaco vai entre aspas: "Lucas A"@10.0.0.1
+        $target = $user !== '' ? (str_contains($user, ' ') ? '"' . $user . '"' : $user) . '@' . $host : $host;
         return [
             'host'    => $host,
             'url'     => 'ativa-ssh://' . $host . ':' . $port . '/' . ($user !== '' ? '?u=' . rawurlencode($user) : ''),
             'command' => 'ssh -p ' . $port . ' ' . $target,
+            'user'    => $user,
         ];
     }
 
@@ -69,12 +81,15 @@ if ($uri.Query -match '[?&]u=([^&]*)') { $user = [Uri]::UnescapeDataString($Matc
 # Confere tudo antes de montar o comando (o link vem do navegador)
 if ($h -notmatch '^[A-Za-z0-9.\-]{1,253}$') { exit 1 }
 if ($p -lt 1 -or $p -gt 65535) { $p = 2222 }
-if ($user -ne '' -and $user -notmatch '^[A-Za-z0-9._\-]{1,64}$') { exit 1 }
-$target = if ($user) { "$user@$h" } else { $h }
+if ($user -ne '' -and $user -notmatch '^[\p{L}0-9._ \-]{1,64}$') { exit 1 }
+# Usuario com espaco precisa de aspas ("Lucas A"@IP); -l evita problema com o @
 if (Get-Command wt.exe -ErrorAction SilentlyContinue) {
-    Start-Process wt.exe -ArgumentList @('new-tab', '--title', "SSH-$h", 'ssh', '-p', "$p", $target)
+    $a = @('new-tab', '--title', "SSH-$h", 'ssh', '-p', "$p")
+    if ($user) { $a += @('-l', ('"' + $user + '"')) }
+    Start-Process wt.exe -ArgumentList ($a + @($h))
 } else {
-    Start-Process powershell.exe -ArgumentList @('-NoExit', '-Command', "ssh -p $p $target")
+    $cmd = "ssh -p $p " + $(if ($user) { "-l '$user' " } else { '' }) + $h
+    Start-Process powershell.exe -ArgumentList @('-NoExit', '-Command', $cmd)
 }
 PS;
         $setup = '$dir = Join-Path $env:LOCALAPPDATA \'AtivaSSH\'' . "\n"
