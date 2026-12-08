@@ -114,8 +114,9 @@ final class Nav
         }
         if (self::hasOwnPages($menu['tools'] ?? null, ['project'])) {
             // Relatorios = modulo Ferramentas do GLPI (relatorios, pesquisas salvas...)
-            $menu['tools']['default'] = self::hubUrl('tools');
-            $attend['ac_tools'] = self::link('Relatórios', 'ti ti-chart-bar', self::hubUrl('tools'));
+            $menu['tools']['default'] = DeliveryReport::url();
+            // Relatorios: tela nova (Entregas no prazo + atalhos do modulo Ferramentas)
+            $attend['ac_tools'] = self::link('Relatórios', 'ti ti-chart-bar', DeliveryReport::url());
             if (isset($menu['tools']['content']['knowbaseitem']['page'])) {
                 $attend['ac_kb'] = self::link('Base de conhecimento', 'ti ti-book', (string) $menu['tools']['content']['knowbaseitem']['page']);
             }

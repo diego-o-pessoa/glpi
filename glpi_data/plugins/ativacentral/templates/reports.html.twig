@@ -1,0 +1,199 @@
+{# Relatorios: Entregas no prazo (projetos e melhorias) + atalhos para os relatorios do GLPI #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{% set labels = {on_time: 'No prazo', late: 'Com atraso', no_due: 'Sem prazo', overdue: 'Em aberto atrasado', due_soon: 'Vence em breve'} %}
+<div class="ac-app ac-pnew ac-rep">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Ativa Central · Atendimento</div>
+            <h1 class="ac-title">Relatórios</h1>
+            <div class="ac-subtitle">Entregas de projetos e melhorias comparadas com o prazo, para saber o que foi entregue no tempo certo.</div>
+        </div>
+        <div class="ac-actions">
+            <a class="ac-btn" href="{{ export_url }}"><i class="ti ti-file-spreadsheet"></i> Exportar (Excel)</a>
+        </div>
+    </div>
+
+    {# Periodo e tipo #}
+    <form method="get" action="{{ action }}" class="ac-panel ac-rep-bar" id="ac-rep-form">
+        <div class="ac-rep-presets">
+            {% for key, label in presets %}
+                <label class="ac-rep-preset {{ key == preset ? 'is-on' : '' }}"><input type="radio" name="p" value="{{ key }}" {{ key == preset ? 'checked' : '' }}>{{ label }}</label>
+            {% endfor %}
+        </div>
+        <div class="ac-rep-dates" {{ preset != 'custom' ? 'hidden' : '' }}>
+            <input type="date" name="from" value="{{ from }}"> <span>até</span> <input type="date" name="to" value="{{ to }}">
+            <button class="ac-btn is-small is-primary">Aplicar</button>
+        </div>
+        <span class="ac-rep-range"><i class="ti ti-calendar"></i> {{ from_br }} a {{ to_br }}</span>
+        {% if can_projects and can_improvements %}
+            <div class="ac-rep-kind">
+                {% for key, label in {all: 'Tudo', project: 'Projetos', improvement: 'Melhorias'} %}
+                    <label class="{{ key == kind ? 'is-on' : '' }}"><input type="radio" name="kind" value="{{ key }}" {{ key == kind ? 'checked' : '' }}>{{ label }}</label>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </form>
+
+    {% if can_projects or can_improvements %}
+        {# Indicadores #}
+        <div class="ac-rep-kpis">
+            <div class="ac-panel ac-rep-kpi is-main">
+                <small>Entregues no prazo</small>
+                <b>{{ kpi.pct is null ? '—' : kpi.pct ~ '%' }}</b>
+                <div class="ac-rep-meter"><i style="width: {{ kpi.pct ?? 0 }}%"></i></div>
+                <span>{{ kpi.on_time }} de {{ kpi.on_time + kpi.late }} com prazo</span>
+            </div>
+            <div class="ac-panel ac-rep-kpi"><small><i class="ti ti-package"></i> Entregues</small><b>{{ kpi.delivered }}</b><span>no período</span></div>
+            <div class="ac-panel ac-rep-kpi is-ok"><small><i class="ti ti-circle-check"></i> No prazo</small><b>{{ kpi.on_time }}</b><span>entregues até o prazo</span></div>
+            <div class="ac-panel ac-rep-kpi is-bad"><small><i class="ti ti-clock-exclamation"></i> Com atraso</small><b>{{ kpi.late }}</b><span>{{ kpi.late ? 'atraso médio de ' ~ kpi.avg_late ~ ' dia(s)' : 'nenhum atraso' }}</span></div>
+            <div class="ac-panel ac-rep-kpi is-warn"><small><i class="ti ti-alert-triangle"></i> Em aberto atrasados</small><b>{{ kpi.overdue }}</b><span>{{ kpi.due_soon }} vencem em até 7 dias</span></div>
+            <div class="ac-panel ac-rep-kpi is-mute"><small><i class="ti ti-calendar-off"></i> Sem prazo</small><b>{{ kpi.no_due }}</b><span>entregues sem prazo definido</span></div>
+        </div>
+
+        <div class="ac-rep-grid">
+            {# Grafico por mes #}
+            <section class="ac-panel ac-rep-card">
+                <h3><i class="ti ti-chart-bar"></i> Entregas por mês</h3>
+                {% if kpi.delivered == 0 %}
+                    <div class="ac-ptasks-empty"><i class="ti ti-chart-bar"></i><b>Nenhuma entrega no período</b></div>
+                {% else %}
+                    <div class="ac-rep-chart" style="--n: {{ chart|length }}">
+                        {% for c in chart %}
+                            <div class="ac-rep-col" title="{{ c.label }}: {{ c.on_time }} no prazo, {{ c.late }} com atraso, {{ c.no_due }} sem prazo">
+                                <span class="ac-rep-total">{{ c.total ?: '' }}</span>
+                                <div class="ac-rep-stack" style="height: {{ (c.total / chart_max * 100)|round }}%">
+                                    {% if c.late %}<i class="is-late" style="flex: {{ c.late }}"></i>{% endif %}
+                                    {% if c.no_due %}<i class="is-nodue" style="flex: {{ c.no_due }}"></i>{% endif %}
+                                    {% if c.on_time %}<i class="is-ok" style="flex: {{ c.on_time }}"></i>{% endif %}
+                                </div>
+                                <small>{{ c.label }}</small>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    <div class="ac-rep-legend"><span class="is-ok">No prazo</span><span class="is-late">Com atraso</span><span class="is-nodue">Sem prazo</span></div>
+                {% endif %}
+            </section>
+
+            {# Por responsavel #}
+            <section class="ac-panel ac-rep-card">
+                <h3><i class="ti ti-users"></i> Por responsável</h3>
+                {% if people is empty %}
+                    <div class="ac-ptasks-empty"><i class="ti ti-users"></i><b>Nenhuma entrega no período</b></div>
+                {% else %}
+                    <table class="ac-rep-table is-people">
+                        <thead><tr><th>Responsável</th><th class="num">Entregas</th><th class="num">No prazo</th><th class="num">Atraso</th><th>% no prazo</th></tr></thead>
+                        <tbody>
+                            {% for p in people %}
+                                <tr>
+                                    <td><b>{{ p.name }}</b></td>
+                                    <td class="num">{{ p.delivered }}</td>
+                                    <td class="num is-ok">{{ p.on_time }}</td>
+                                    <td class="num {{ p.late ? 'is-bad' : '' }}">{{ p.late }}{% if p.late %} <small>({{ p.avg_late }}d)</small>{% endif %}</td>
+                                    <td>{% if p.pct is null %}<span class="ac-rep-dim">sem prazo</span>{% else %}<div class="ac-rep-pct"><div class="ac-rep-meter"><i style="width: {{ p.pct }}%"></i></div><b>{{ p.pct }}%</b></div>{% endif %}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                {% endif %}
+            </section>
+        </div>
+
+        {# Detalhe #}
+        <section class="ac-panel ac-rep-card ac-rep-detail">
+            <div class="ac-rep-dhead">
+                <h3><i class="ti ti-list-details"></i> Entregas e pendências</h3>
+                <div class="ac-rep-tabs" id="ac-rep-tabs">
+                    <button type="button" class="is-on" data-f="">Todos <span>{{ rows|length }}</span></button>
+                    <button type="button" data-f="on_time">No prazo <span>{{ kpi.on_time }}</span></button>
+                    <button type="button" data-f="late">Com atraso <span>{{ kpi.late }}</span></button>
+                    <button type="button" data-f="overdue">Em aberto atrasados <span>{{ kpi.overdue }}</span></button>
+                    <button type="button" data-f="due_soon">Vencem em 7 dias <span>{{ kpi.due_soon }}</span></button>
+                    <button type="button" data-f="no_due">Sem prazo <span>{{ kpi.no_due }}</span></button>
+                </div>
+                <label class="ac-rep-q"><i class="ti ti-search"></i><input type="search" id="ac-rep-q" placeholder="Buscar nome ou responsável"></label>
+            </div>
+            {% if rows is empty %}
+                <div class="ac-ptasks-empty"><i class="ti ti-calendar-check"></i><b>Nada no período</b><span>Escolha outro período acima.</span></div>
+            {% else %}
+                <div class="ac-rep-scroll">
+                    <table class="ac-rep-table">
+                        <thead><tr><th>Tipo</th><th>Nome</th><th>Responsável</th><th>Prazo</th><th>Entregue em</th><th>Resultado</th></tr></thead>
+                        <tbody>
+                            {% for r in rows %}
+                                <tr data-f="{{ r.result }}" data-q="{{ (r.ref ~ ' ' ~ r.name ~ ' ' ~ r.who)|lower }}">
+                                    <td><span class="ac-rep-type is-{{ r.type }}"><i class="ti {{ r.type == 'project' ? 'ti-briefcase' : 'ti-bulb' }}"></i> {{ r.type == 'project' ? 'Projeto' : 'Melhoria' }}</span></td>
+                                    <td><a href="{{ r.url }}"><small>{{ r.ref }}</small> {{ r.name }}</a></td>
+                                    <td>{{ r.who ?: '—' }}</td>
+                                    <td>{{ r.due_br ?: '—' }}</td>
+                                    <td>{{ r.done_br ?: '—' }}</td>
+                                    <td>
+                                        <span class="ac-rep-res is-{{ r.result }}">
+                                            {% if r.result == 'late' %}Atraso de {{ r.late }} {{ r.late == 1 ? 'dia' : 'dias' }}
+                                            {% elseif r.result == 'overdue' %}Atrasado há {{ r.late }} {{ r.late == 1 ? 'dia' : 'dias' }}
+                                            {% elseif r.result == 'due_soon' %}{{ r.late == 0 ? 'Vence hoje' : 'Vence em ' ~ r.late ~ (r.late == 1 ? ' dia' : ' dias') }}
+                                            {% else %}{{ labels[r.result] }}{% endif %}
+                                        </span>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="ac-ptasks-empty" id="ac-rep-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b></div>
+            {% endif %}
+        </section>
+        <p class="ac-rep-note"><i class="ti ti-info-circle"></i> Projeto: prazo = fim planejado, entrega = fim real. Melhoria: prazo = Previsão T.I. (ou o prazo do chamado), entrega = quando o T.I. finalizou. Canceladas ficam de fora.</p>
+    {% endif %}
+
+    {% if links is not empty %}
+        <section class="ac-rep-more">
+            <h3>Outros relatórios e ferramentas</h3>
+            <div class="ac-rep-links">
+                {% for l in links %}
+                    <a class="ac-panel ac-rep-link" href="{{ l.url }}"><span><i class="{{ l.icon }}"></i></span><div><b>{{ l.title }}</b><small>{{ l.desc }}</small></div><i class="ti ti-chevron-right"></i></a>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+</div>
+<script>
+(function () {
+    var form = document.getElementById('ac-rep-form');
+    if (form) {
+        // Periodo pronto e tipo aplicam na hora; "Período" mostra as datas
+        form.addEventListener('change', function (e) {
+            if (e.target.name === 'p') {
+                form.querySelectorAll('.ac-rep-preset').forEach(function (l) { l.classList.toggle('is-on', l.querySelector('input').checked); });
+                if (e.target.value === 'custom') { form.querySelector('.ac-rep-dates').hidden = false; return; }
+                form.submit();
+            } else if (e.target.name === 'kind') {
+                form.submit();
+            }
+        });
+    }
+    var tabs = document.getElementById('ac-rep-tabs');
+    var q = document.getElementById('ac-rep-q');
+    var rows = Array.prototype.slice.call(document.querySelectorAll('.ac-rep-detail tbody tr'));
+    var f = '';
+    var apply = function () {
+        var t = (q.value || '').trim().toLowerCase();
+        var n = 0;
+        rows.forEach(function (tr) {
+            var ok = (!f || tr.dataset.f === f) && (!t || tr.dataset.q.indexOf(t) !== -1);
+            tr.hidden = !ok;
+            if (ok) { n++; }
+        });
+        var none = document.getElementById('ac-rep-none');
+        if (none) { none.hidden = n > 0; }
+    };
+    if (tabs) {
+        tabs.addEventListener('click', function (e) {
+            var b = e.target.closest('button'); if (!b) { return; }
+            f = b.dataset.f;
+            tabs.querySelectorAll('button').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+            apply();
+        });
+    }
+    if (q) { q.addEventListener('input', apply); }
+})();
+</script>
