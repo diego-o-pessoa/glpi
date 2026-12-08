@@ -1,4 +1,4 @@
-{# Relatorios: Entregas no prazo (projetos e melhorias) + atalhos para os relatorios do GLPI #}
+{# Relatorios: Entregas no prazo (projetos e melhorias) #}
 <link rel="stylesheet" type="text/css" href="{{ css_url }}">
 {% set labels = {on_time: 'No prazo', late: 'Com atraso', no_due: 'Sem prazo', overdue: 'Em aberto atrasado', due_soon: 'Vence em breve'} %}
 <div class="ac-app ac-pnew ac-rep">
@@ -145,16 +145,6 @@
         <p class="ac-rep-note"><i class="ti ti-info-circle"></i> Projeto: prazo = fim planejado, entrega = fim real. Melhoria: prazo = Previsão T.I. (ou o prazo do chamado), entrega = quando o T.I. finalizou. Canceladas ficam de fora.</p>
     {% endif %}
 
-    {% if links is not empty %}
-        <section class="ac-rep-more">
-            <h3>Outros relatórios e ferramentas</h3>
-            <div class="ac-rep-links">
-                {% for l in links %}
-                    <a class="ac-panel ac-rep-link" href="{{ l.url }}"><span><i class="{{ l.icon }}"></i></span><div><b>{{ l.title }}</b><small>{{ l.desc }}</small></div><i class="ti ti-chevron-right"></i></a>
-                {% endfor %}
-            </div>
-        </section>
-    {% endif %}
 </div>
 <script>
 (function () {
