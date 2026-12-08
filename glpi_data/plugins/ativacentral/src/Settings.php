@@ -32,7 +32,7 @@ final class Settings
             'alert_disk'           => '90',
             // Botao Acesso SSH do computador (porta do Install-OpenSSH.ps1; usuario vazio = o do Windows de quem clica)
             'ssh_port'             => '2222',
-            'ssh_user'             => '',
+            'ssh_user'             => 'Ativa',
         ];
     }
 

@@ -49,7 +49,9 @@ final class SshLink
             return null;
         }
         $port = self::port();
-        $user = self::cleanUser($user) ?: self::user();
+        // Conta administradora das opcoes primeiro (a chave do T.I. so vale
+        // para administradores); sem ela, a conta de quem usa o computador
+        $user = self::user() ?: self::cleanUser($user);
         // Nome com espaco vai entre aspas: "Lucas A"@10.0.0.1
         $target = $user !== '' ? (str_contains($user, ' ') ? '"' . $user . '"' : $user) . '@' . $host : $host;
         return [
@@ -57,6 +59,23 @@ final class SshLink
             'url'     => 'ativa-ssh://' . $host . ':' . $port . '/' . ($user !== '' ? '?u=' . rawurlencode($user) : ''),
             'command' => 'ssh -p ' . $port . ' ' . $target,
             'user'    => $user,
+        ];
+    }
+
+    /** Link entrando com a conta do Windows de quem usa o computador. */
+    public static function forPerson(string $host, string $user): ?array
+    {
+        $u = self::cleanUser($user);
+        if ($u === '' || preg_match('/^[A-Za-z0-9.-]{1,253}$/', trim($host)) !== 1) {
+            return null;
+        }
+        $host = trim($host);
+        $port = self::port();
+        return [
+            'host'    => $host,
+            'user'    => $u,
+            'url'     => 'ativa-ssh://' . $host . ':' . $port . '/?u=' . rawurlencode($u),
+            'command' => 'ssh -p ' . $port . ' ' . (str_contains($u, ' ') ? '"' . $u . '"' : $u) . '@' . $host,
         ];
     }
 
