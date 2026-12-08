@@ -211,7 +211,20 @@ final class DeliveryReport
                 'sort'     => $done !== '' ? $done : $due,
             ];
         }
-        usort($rows, static fn (array $a, array $b): int => strcmp((string) $b['sort'], (string) $a['sort']));
+        // Ordem: no prazo (entrega mais recente primeiro), vence em breve (o mais proximo primeiro),
+        // atrasados (entregues ou em aberto) do menor para o maior atraso, sem prazo no fim
+        $rank = ['on_time' => 0, 'due_soon' => 1, 'late' => 2, 'overdue' => 2, 'no_due' => 3];
+        usort($rows, static function (array $a, array $b) use ($rank): int {
+            $ra = $rank[$a['result']] ?? 9;
+            $rb = $rank[$b['result']] ?? 9;
+            if ($ra !== $rb) {
+                return $ra <=> $rb;
+            }
+            if ($ra === 1 || $ra === 2) {
+                return [$a['late'], (string) $b['sort']] <=> [$b['late'], (string) $a['sort']];
+            }
+            return strcmp((string) $b['sort'], (string) $a['sort']);
+        });
 
         // Meses do periodo (mesmo os sem entrega), no maximo 12
         $chart = [];
