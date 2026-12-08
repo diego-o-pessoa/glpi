@@ -1,0 +1,78 @@
+{# Pendencias por atendente: carga de cada um e demandas em aberto #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{% set icons = {ticket: 'ti-ticket', improvement: 'ti-bulb', project: 'ti-layout-kanban'} %}
+<div class="ac-app ac-pnew ac-pend">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Ativa Central · Atendimento</div>
+            <h1 class="ac-title">Pendências por atendente</h1>
+            <div class="ac-subtitle">Carga de cada atendente pelas horas que precisam ficar prontas até cada prazo ({{ h }} h por dia útil). Use as horas livres para decidir para quem passar uma demanda nova.</div>
+        </div>
+    </div>
+
+    <form method="get" action="{{ action }}" class="ac-panel ac-pend-bar">
+        <label>Tipo
+            <select name="type" onchange="this.form.submit()">
+                <option value="">Todos</option>
+                {% for k, v in types %}<option value="{{ k }}" {{ type == k ? 'selected' }}>{{ v }}s</option>{% endfor %}
+            </select>
+        </label>
+        <label>Atendente
+            <select name="agent" onchange="this.form.submit()">
+                <option value="0">Todos</option>
+                {% for id, n in agents %}<option value="{{ id }}" {{ agent == id ? 'selected' }}>{{ n }}</option>{% endfor %}
+            </select>
+        </label>
+        {% if type or agent %}<a class="ac-btn" href="{{ action }}"><i class="ti ti-x"></i> Limpar</a>{% endif %}
+    </form>
+
+    <div class="ac-pend-kpis">
+        <div class="ac-panel ac-pend-kpi"><small>Demandas</small><b>{{ kpi.total }}</b><span>{{ kpi.hours_txt }} pendentes</span></div>
+        <div class="ac-panel ac-pend-kpi"><small><i class="ti ti-ticket"></i> Chamados</small><b>{{ kpi.ticket }}</b></div>
+        <div class="ac-panel ac-pend-kpi"><small><i class="ti ti-bulb"></i> Melhorias</small><b>{{ kpi.improvement }}</b></div>
+        <div class="ac-panel ac-pend-kpi"><small><i class="ti ti-layout-kanban"></i> Projetos</small><b>{{ kpi.project }}</b><span>tarefas</span></div>
+        <div class="ac-panel ac-pend-kpi is-bad"><small><i class="ti ti-alert-triangle"></i> Vencidas</small><b>{{ kpi.overdue }}</b></div>
+        <div class="ac-panel ac-pend-kpi is-mute"><small><i class="ti ti-user-off"></i> Sem atendente</small><b>{{ kpi.unassigned }}</b></div>
+    </div>
+
+    <div class="ac-pend-cards">
+        {% for c in cards %}
+            {% set on = agent == c.id %}
+            <a class="ac-panel ac-pend-card is-{{ c.status }}{{ on ? ' is-on' }}" href="{{ action }}?{{ {type: type, agent: on ? 0 : c.id}|url_encode }}" title="{{ on ? 'Tirar o filtro' : 'Ver só as demandas de ' ~ c.name }}">
+                <div class="ac-pend-top">
+                    <strong>{{ c.name }}</strong>
+                    <span class="ac-pend-chip">{{ c.label }}</span>
+                </div>
+                <div class="ac-pend-pct"><b>{{ c.pct }}%</b><div class="ac-pend-bar2"><i style="width: {{ min(100, c.pct) }}%"></i></div></div>
+                <p>{{ c.reason }}</p>
+                <div class="ac-pend-nums">
+                    <span><b>{{ c.pending|number_format(c.pending == c.pending|round ? 0 : 1, ',', '.') }} h</b> pendentes · {{ c.count }} {{ c.count == 1 ? 'demanda' : 'demandas' }}</span>
+                    <span class="ac-pend-free"><b>{{ c.free_week|number_format(c.free_week == c.free_week|round ? 0 : 1, ',', '.') }} h</b> livres até sex {{ friday }}</span>
+                </div>
+            </a>
+        {% else %}
+            <div class="ac-panel ac-empty">Nenhum atendente com demandas.</div>
+        {% endfor %}
+    </div>
+
+    <section class="ac-panel ac-pend-list">
+        <table class="ac-table">
+            <thead><tr><th>Demanda</th><th>Atendente</th><th>Prazo</th><th>Horas</th></tr></thead>
+            <tbody>
+            {% for r in rows %}
+                <tr class="{{ loop.index > 12 ? 'is-more' }}">
+                    <td><a href="{{ r.url }}"><i class="ti {{ icons[r.type] }}"></i> <small>{{ r.ref }}</small> {{ r.title }}</a></td>
+                    <td>{{ r.who ?: '—' }}</td>
+                    <td>{% if r.due %}<span class="{{ r.late ? 'ac-pend-late' }}">{{ r.due_txt }}{{ r.late ? ' · vencida' }}</span>{% else %}<span class="ac-muted">sem prazo</span>{% endif %}</td>
+                    <td>{{ r.hours_txt }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="4" class="ac-muted">Nenhuma demanda em aberto.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% if rows|length > 12 %}
+            <button type="button" class="ac-btn ac-pend-all" onclick="this.closest('.ac-pend-list').classList.add('is-all'); this.remove();">Ver todas ({{ rows|length }})</button>
+        {% endif %}
+    </section>
+</div>

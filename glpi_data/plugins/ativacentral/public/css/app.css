@@ -5805,3 +5805,46 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-sla-tto input { width: 70px; height: 34px; border: 1px solid #c7d2fe; border-radius: 8px; text-align: center; font: inherit; font-size: 15px; font-weight: 700; }
 .ac-sla-h { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; font-size: 14.5px; }
 .ac-sla-cell input { width: 64px; }
+
+/* Pendencias por atendente (front/pending.php) */
+.ac-pend-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 12px 14px; margin: 0 0 14px; }
+.ac-pend-bar label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ac-muted); }
+.ac-pend-bar select { min-width: 180px; padding: 6px 10px; border: 1px solid var(--ac-line); border-radius: 8px; background: #fff; }
+.ac-pend-kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin: 0 0 14px; }
+.ac-pend-kpi { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; margin: 0; }
+.ac-pend-kpi small { color: var(--ac-muted); font-size: 12px; font-weight: 600; }
+.ac-pend-kpi b { font-size: 24px; }
+.ac-pend-kpi span { color: var(--ac-muted); font-size: 12px; }
+.ac-pend-kpi.is-bad b { color: #b91c1c; } .ac-pend-kpi.is-mute b { color: #5b6582; }
+.ac-pend-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; margin: 0 0 14px; }
+.ac-pend-card { display: block; position: relative; overflow: hidden; padding: 14px 16px 14px 19px; margin: 0; color: inherit; text-decoration: none; border: 1px solid transparent; transition: box-shadow .15s, border-color .15s; }
+.ac-pend-card:hover { box-shadow: 0 6px 18px rgba(20, 30, 60, .10); color: inherit; }
+.ac-pend-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: #16a34a; }
+.ac-pend-card.is-on { border-color: #1e40af; }
+.ac-pend-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ac-pend-top strong { font-size: 14.5px; }
+.ac-pend-chip { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 2px 9px; background: #dcfce7; color: #166534; white-space: nowrap; }
+.ac-pend-pct { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
+.ac-pend-pct b { font-size: 24px; color: #15803d; min-width: 64px; }
+.ac-pend-bar2 { flex: 1; height: 6px; border-radius: 999px; background: #eef1f7; overflow: hidden; }
+.ac-pend-bar2 i { display: block; height: 100%; background: #16a34a; border-radius: 999px; }
+.ac-pend-card p { margin: 0 0 8px; font-size: 12.5px; color: #3b4256; }
+.ac-pend-nums { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--ac-muted); }
+.ac-pend-free b { color: #1e40af; }
+.ac-pend-card.is-warn::before, .ac-pend-card.is-warn .ac-pend-bar2 i { background: #f59e0b; } .ac-pend-card.is-warn .ac-pend-pct b { color: #b45309; } .ac-pend-card.is-warn .ac-pend-chip { background: #fef3c7; color: #92400e; }
+.ac-pend-card.is-bad::before, .ac-pend-card.is-bad .ac-pend-bar2 i { background: #dc2626; } .ac-pend-card.is-bad .ac-pend-pct b { color: #b91c1c; } .ac-pend-card.is-bad .ac-pend-chip { background: #fee2e2; color: #991b1b; }
+.ac-pend-list { padding: 4px 0 8px; }
+.ac-pend-list td small { color: var(--ac-muted); margin-right: 4px; }
+.ac-pend-list tr.is-more { display: none; }
+.ac-pend-list.is-all tr.is-more { display: table-row; }
+.ac-pend-all { margin: 8px 14px 4px; }
+.ac-pend-late { color: #b91c1c; font-weight: 600; }
+@media (max-width: 1100px) { .ac-pend-kpis { grid-template-columns: repeat(3, 1fr); } }
+.ac-pend-list table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ac-pend-list th { text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ac-muted); padding: 10px 14px; border-bottom: 1px solid var(--ac-line); }
+.ac-pend-list td { padding: 9px 14px; border-bottom: 1px solid #f0f2f7; vertical-align: middle; }
+.ac-pend-list td a { color: #1e2433; text-decoration: none; font-weight: 500; }
+.ac-pend-list td a:hover { color: #1e40af; }
+.ac-pend-list td a .ti { color: var(--ac-muted); margin-right: 2px; }
+.ac-pend-list td:nth-child(n+2) { white-space: nowrap; }
+.ac-pend-list td:last-child, .ac-pend-list th:last-child { text-align: right; }
