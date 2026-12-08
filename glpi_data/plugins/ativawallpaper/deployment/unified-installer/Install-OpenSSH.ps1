@@ -3,15 +3,20 @@
 
     Roda no final da instalacao do agente Ativa (chamado pelo
     AtivaWallpaperClient.iss). Le do bootstrap-config.json:
-      - ssh_authorized_key : CHAVE PUBLICA do T.I. (ssh-ed25519/ssh-rsa ...).
-                             A chave privada fica so com o T.I., nunca aqui.
+      - ssh_authorized_keys: lista de CHAVES PUBLICAS do T.I. (uma por pessoa,
+                             ssh-ed25519/ssh-rsa ...). Tambem aceita o campo
+                             antigo ssh_authorized_key (texto ou lista).
+                             As chaves privadas ficam so com o T.I., nunca aqui.
       - ssh_vpn_subnet     : sub-rede da VPN em CIDR (ex.: 10.100.0.0/16).
                              A porta do SSH so e liberada para essa faixa.
       - ssh_port           : porta do SSH (opcional, padrao 2222). NUNCA usa a
                              22 para nao disputar a porta com a VPN.
 
     Regras de seguranca:
-      - Sem ssh_authorized_key: nao faz nada (recurso desligado).
+      - Sem nenhuma chave: nao faz nada (recurso desligado).
+      - Chave que saiu da lista e removida da maquina no proximo pacote (as
+        chaves colocadas por este script ficam anotadas em ssh-managed-keys.txt;
+        chaves adicionadas a mao por outra via nao sao tocadas).
       - Sem ssh_vpn_subnet valido: instala o servico e a chave, mas NAO abre o
         firewall (fail-safe fechado: ninguem conecta ate a sub-rede ser definida).
       - Login so por chave (senha e teclado-interativo desligados).
@@ -39,22 +44,50 @@ try {
     exit 0
 }
 
-$pubKey = ''
-if ($cfg.PSObject.Properties.Name -contains 'ssh_authorized_key') {
-    $pubKey = ([string]$cfg.ssh_authorized_key).Trim()
+# Junta as chaves dos dois campos (lista JSON ou texto com uma por linha).
+$rawKeys = @()
+foreach ($field in @('ssh_authorized_keys', 'ssh_authorized_key')) {
+    if ($cfg.PSObject.Properties.Name -contains $field) {
+        foreach ($v in @($cfg.$field)) {
+            if ($null -ne $v) { $rawKeys += ([string]$v) -split "`r?`n" }
+        }
+    }
 }
-if ([string]::IsNullOrWhiteSpace($pubKey)) {
-    Write-Step "sem ssh_authorized_key no bootstrap; recurso desligado."
+$pubKeys = @()
+foreach ($k in $rawKeys) {
+    $k = $k.Trim()
+    if ($k -eq '') { continue }
+    if ($k -match 'PRIVATE KEY') {
+        Write-Step "uma das chaves e PRIVADA; abortando (so chaves publicas entram aqui)."
+        exit 1
+    }
+    # Aceita so o formato de chave publica OpenSSH.
+    if ($k -notmatch '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521) ') {
+        Write-Step ("chave ignorada (nao e chave publica OpenSSH): " + $k.Substring(0, [Math]::Min(20, $k.Length)) + "...")
+        continue
+    }
+    if ($pubKeys -notcontains $k) { $pubKeys += $k }
+}
+
+# Chaves que este script colocou antes (para tirar as que sairam da lista).
+$stateDir = Join-Path $env:ProgramData 'AtivaLocacao'
+$stateFile = Join-Path $stateDir 'ssh-managed-keys.txt'
+$managedBefore = @()
+if (Test-Path -LiteralPath $stateFile) {
+    $managedBefore = @(Get-Content -LiteralPath $stateFile -ErrorAction SilentlyContinue | Where-Object { $_ -and $_.Trim() -ne '' } | ForEach-Object { $_.Trim() })
+}
+
+if ($pubKeys.Count -eq 0) {
+    $adminKeysOff = Join-Path $env:ProgramData 'ssh\administrators_authorized_keys'
+    if ($managedBefore.Count -gt 0 -and (Test-Path -LiteralPath $adminKeysOff)) {
+        # Lista vazia: tira as chaves do T.I. que tinham sido colocadas.
+        $keep = @(Get-Content -LiteralPath $adminKeysOff | Where-Object { $_ -and $_.Trim() -ne '' -and ($managedBefore -notcontains $_.Trim()) })
+        Set-Content -LiteralPath $adminKeysOff -Value $keep -Encoding ascii
+        Remove-Item -LiteralPath $stateFile -Force -ErrorAction SilentlyContinue
+        Write-Step "lista de chaves vazia: chaves do T.I. removidas."
+    }
+    Write-Step "sem chaves SSH no bootstrap; recurso desligado."
     exit 0
-}
-# Aceita so o formato de chave publica OpenSSH (nunca uma chave privada).
-if ($pubKey -notmatch '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521) ') {
-    Write-Step "ssh_authorized_key nao parece uma chave publica OpenSSH; abortando por seguranca."
-    exit 1
-}
-if ($pubKey -match 'PRIVATE KEY') {
-    Write-Step "ssh_authorized_key contem uma chave PRIVADA; abortando (so a publica entra aqui)."
-    exit 1
 }
 
 $subnet = ''
@@ -109,16 +142,21 @@ try {
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     $existing = @()
     if (Test-Path -LiteralPath $adminKeys) {
-        $existing = Get-Content -LiteralPath $adminKeys -ErrorAction SilentlyContinue
+        $existing = @(Get-Content -LiteralPath $adminKeys -ErrorAction SilentlyContinue | Where-Object { $_ -and $_.Trim() -ne '' } | ForEach-Object { $_.Trim() })
     }
-    if ($existing -notcontains $pubKey) {
-        # Mantem outras chaves ja presentes e adiciona a do T.I.
-        $all = @($existing | Where-Object { $_ -and $_.Trim() -ne '' }) + $pubKey
-        Set-Content -LiteralPath $adminKeys -Value $all -Encoding ascii
-        Write-Step "chave do T.I. instalada em administrators_authorized_keys."
-    } else {
-        Write-Step "chave do T.I. ja estava instalada."
+    # Mantem chaves de fora (nao colocadas por este script), tira as do T.I.
+    # que sairam da lista e poe as da lista atual.
+    $removed = @($existing | Where-Object { ($managedBefore -contains $_) -and ($pubKeys -notcontains $_) })
+    $all = @($existing | Where-Object { -not (($managedBefore -contains $_) -and ($pubKeys -notcontains $_)) })
+    $added = 0
+    foreach ($k in $pubKeys) {
+        if ($all -notcontains $k) { $all += $k; $added++ }
     }
+    Set-Content -LiteralPath $adminKeys -Value $all -Encoding ascii
+    if (-not (Test-Path -LiteralPath $stateDir)) { New-Item -ItemType Directory -Path $stateDir -Force | Out-Null }
+    Set-Content -LiteralPath $stateFile -Value $pubKeys -Encoding ascii
+    icacls $stateFile /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F' | Out-Null
+    Write-Step ("chaves do T.I.: " + $pubKeys.Count + " na lista, " + $added + " nova(s), " + $removed.Count + " removida(s).")
     # ACL obrigatoria do OpenSSH: so Administrators e SYSTEM, sem heranca.
     icacls $adminKeys /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F' | Out-Null
 } catch {
