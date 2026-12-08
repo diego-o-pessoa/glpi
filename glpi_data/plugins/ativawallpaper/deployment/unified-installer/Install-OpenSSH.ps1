@@ -6,7 +6,9 @@
       - ssh_authorized_key : CHAVE PUBLICA do T.I. (ssh-ed25519/ssh-rsa ...).
                              A chave privada fica so com o T.I., nunca aqui.
       - ssh_vpn_subnet     : sub-rede da VPN em CIDR (ex.: 10.100.0.0/16).
-                             A porta 22 so e liberada para essa faixa.
+                             A porta do SSH so e liberada para essa faixa.
+      - ssh_port           : porta do SSH (opcional, padrao 2222). NUNCA usa a
+                             22 para nao disputar a porta com a VPN.
 
     Regras de seguranca:
       - Sem ssh_authorized_key: nao faz nada (recurso desligado).
@@ -60,6 +62,21 @@ if ($cfg.PSObject.Properties.Name -contains 'ssh_vpn_subnet') {
     $subnet = ([string]$cfg.ssh_vpn_subnet).Trim()
 }
 $subnetOk = $subnet -match '^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$'
+
+# Porta dedicada do SSH (padrao 2222), para NAO disputar a 22 com a VPN.
+$port = 2222
+if ($cfg.PSObject.Properties.Name -contains 'ssh_port') {
+    $p = 0
+    if ([int]::TryParse(([string]$cfg.ssh_port).Trim(), [ref]$p) -and $p -ge 1 -and $p -le 65535) {
+        $port = $p
+    } else {
+        Write-Step "ssh_port invalido; usando 2222."
+    }
+}
+if ($port -eq 22) {
+    Write-Step "ssh_port 22 conflita com a VPN; usando 2222."
+    $port = 2222
+}
 
 # 1) Instala o recurso OpenSSH Server (idempotente).
 try {
@@ -122,30 +139,31 @@ try {
             }
             return $text.TrimEnd() + "`r`n" + $line + "`r`n"
         }
+        $cfgText = & $set $cfgText 'Port' "$port"
         $cfgText = & $set $cfgText 'PubkeyAuthentication' 'yes'
         $cfgText = & $set $cfgText 'PasswordAuthentication' 'no'
         $cfgText = & $set $cfgText 'KbdInteractiveAuthentication' 'no'
         Set-Content -LiteralPath $sshdConfig -Value $cfgText -Encoding ascii
         Restart-Service -Name sshd
-        Write-Step "sshd_config: login so por chave."
+        Write-Step ("sshd_config: login so por chave, porta " + $port + ".")
     }
 } catch {
     Write-Step ("aviso: nao foi possivel ajustar o sshd_config: " + $_.Exception.Message)
 }
 
-# 5) Firewall: libera a porta 22 so para a VPN. Sem sub-rede valida, fecha tudo.
+# 5) Firewall: libera a porta dedicada so para a VPN. Sem sub-rede valida, fecha tudo.
 $ruleName = 'Ativa-OpenSSH-VPN'
 try {
     Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
-    # Remove a regra aberta que o recurso cria por padrao (libera para qualquer origem).
+    # Deixa DESLIGADA a regra que o recurso cria por padrao (abre a 22 para qualquer origem).
     Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue | Disable-NetFirewallRule -ErrorAction SilentlyContinue
     if ($subnetOk) {
         New-NetFirewallRule -Name $ruleName -DisplayName 'Ativa OpenSSH (somente VPN)' `
-            -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow `
+            -Direction Inbound -Protocol TCP -LocalPort $port -Action Allow `
             -RemoteAddress $subnet -Profile Any | Out-Null
-        Write-Step ("porta 22 liberada apenas para a VPN " + $subnet + ".")
+        Write-Step ("porta " + $port + " liberada apenas para a VPN " + $subnet + ".")
     } else {
-        Write-Step "sem ssh_vpn_subnet valido: porta 22 NAO foi aberta (defina a sub-rede para liberar)."
+        Write-Step ("sem ssh_vpn_subnet valido: porta " + $port + " NAO foi aberta (defina a sub-rede para liberar).")
     }
 } catch {
     Write-Step ("aviso: nao foi possivel ajustar o firewall: " + $_.Exception.Message)

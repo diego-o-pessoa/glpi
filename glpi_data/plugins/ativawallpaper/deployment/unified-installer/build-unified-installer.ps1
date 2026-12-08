@@ -339,6 +339,17 @@ if ($SshKey) {
     } elseif ($SshSubnet -notmatch '^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$') {
         throw "ssh_vpn_subnet do bootstrap-config.json deve ser uma sub-rede CIDR, ex.: 10.100.0.0/16."
     }
+    $SshPort = [string]$Bootstrap.ssh_port
+    if ($SshPort) {
+        if ($SshPort -notmatch '^\d{1,5}$' -or [int]$SshPort -lt 1 -or [int]$SshPort -gt 65535) {
+            throw "ssh_port do bootstrap-config.json deve ser uma porta entre 1 e 65535 (padrao 2222)."
+        }
+        if ([int]$SshPort -eq 22) {
+            throw "ssh_port nao pode ser 22 (conflita com a VPN). Use 2222 ou outra porta dedicada."
+        }
+    } else {
+        Write-Host "OpenSSH sem ssh_port definido: sera usada a porta padrao 2222."
+    }
 } else {
     Write-Host "bootstrap-config.json sem ssh_authorized_key: o OpenSSH Server nao sera habilitado (recurso desligado)."
 }
