@@ -17,8 +17,8 @@ use Toolbox;
  *   solicitante (acompanhamento ou solucao). Prazo em time_to_own.
  * - Execucao: glpi_plugin_ativacentral_sla (coluna ttr) por prioridade e
  *   categoria (categoria 0 = Padrao; vazio herda subcategoria -> categoria ->
- *   Padrao). Comeca quando o atendente assume (takeintoaccountdate) ou da a
- *   1a resposta, o que vier antes; termina em solvedate (Finalizar). Prazo em
+ *   Padrao). Comeca na 1a resposta (quando o SLA da 1a resposta para);
+ *   termina em solvedate (Finalizar). Prazo em
  *   time_to_resolve (vazio ate comecar).
  * - So "Aguardando usuario" e "Aguardando terceiro" pausam a execucao (nao
  *   "Aguardando aprovacao"): ao sair, o prazo anda o tempo comercial parado.
@@ -96,6 +96,13 @@ final class Sla
                 $backfill = true;
             }
             $ok = true;
+            // Uma vez: execucao passou a comecar so na 1a resposta (antes valia assumir)
+            $cfg = \Config::getConfigurationValues('plugin:ativacentral', ['sla_exec_reply_v1']);
+            if (empty($cfg['sla_exec_reply_v1'])) {
+                \Config::setConfigurationValues('plugin:ativacentral', ['sla_exec_reply_v1' => '1']);
+                $DB->update(self::STATE_TABLE, ['exec_start_at' => null], [new \Glpi\DBAL\QueryExpression('1=1')]);
+                $backfill = true;
+            }
             if ($backfill) {
                 // Uma vez: acha a 1a resposta e o inicio da execucao dos chamados que ja tem SLA
                 foreach ($DB->request(['SELECT' => 'tickets_id', 'FROM' => self::STATE_TABLE]) as $r) {
@@ -341,12 +348,8 @@ final class Sla
 
             // 1a resposta (guardada; senao procura no chamado)
             $reply = (string) ($state['first_reply_at'] ?? '') ?: (string) self::firstReply($ticketId, date('Y-m-d H:i:s', $open));
-            // Execucao: assumiu ou respondeu, o que vier antes
-            $exec = (string) ($state['exec_start_at'] ?? '');
-            if ($exec === '') {
-                $cands = array_filter([$reply, (string) ($t['takeintoaccountdate'] ?? '')], static fn ($v) => $v !== '' && strtotime($v) >= $open);
-                $exec = $cands !== [] ? min($cands) : '';
-            }
+            // Execucao: comeca na 1a resposta (quando o SLA da 1a resposta para)
+            $exec = (string) ($state['exec_start_at'] ?? '') ?: $reply;
             $started = $exec !== '' && empty($state['exec_start_at']);
             $paused = (int) ($state['paused_secs'] ?? 0);
             $pausedAt = $state['paused_at'] ?? null;
@@ -466,7 +469,7 @@ final class Sla
         }
     }
 
-    /** Gancho item_update de Ticket: assumiu comeca a execucao; prioridade/categoria recalculam; status pausa. */
+    /** Gancho item_update de Ticket: prioridade/categoria recalculam; status pausa. */
     public static function onTicketUpdate(Ticket $ticket): void
     {
         global $DB;
@@ -476,9 +479,7 @@ final class Sla
             return;
         }
         try {
-            $state = $DB->request(['SELECT' => ['exec_start_at'], 'FROM' => self::STATE_TABLE, 'WHERE' => ['tickets_id' => $id]])->current();
-            if (array_intersect(['priority', 'itilcategories_id'], $updates) !== []
-                || ($state && empty($state['exec_start_at']) && !empty($ticket->fields['takeintoaccountdate']))) {
+            if (array_intersect(['priority', 'itilcategories_id'], $updates) !== []) {
                 self::sync($id);
             }
             if (in_array('status', $updates, true)) {
