@@ -127,11 +127,11 @@ final class Nav
         if (self::hasOwnPages($menu['assets'] ?? null)) {
             $menu['assets']['default'] = self::hubUrl('assets');
             if (isset($menu['assets']['content']['computer']['page'])) {
-                $assets['ac_computers'] = self::link('Computadores', 'ti ti-device-desktop', self::hubUrl('computers'));
+                $assets['ac_computers'] = self::link('Computadores', 'ti ti-device-desktop', ComputersList::url());
                 // Nas telas de computador, o item ativo e "Computadores".
                 if (self::onComputerPages()) {
                     $menu['assets']['title'] = 'Computadores';
-                    $menu['assets']['default'] = self::hubUrl('computers');
+                    $menu['assets']['default'] = ComputersList::url();
                 }
             }
             $assetsHub = self::link('Todos os ativos', 'ti ti-package', self::hubUrl('assets'));
@@ -362,7 +362,7 @@ final class Nav
             return $GLOBALS['ATIVACENTRAL_SECTION'] === 'computers';
         }
         $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
-        return preg_match('#/front/computer(\.form)?\.php$#i', $path) === 1;
+        return preg_match('#/front/computers?(\.form)?\.php$#i', $path) === 1;
     }
 
     /** @return array<string, string> */
