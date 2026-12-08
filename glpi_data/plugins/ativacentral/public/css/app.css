@@ -5911,6 +5911,7 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-pc-person small { color: var(--ac-muted); }
 .ac-pc-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 12px; margin: 10px 0 0; font-size: 13px; }
 .ac-pc-kv dt { color: var(--ac-muted); font-weight: 400; }
+.ac-pc-kv dd a { color: inherit; }
 .ac-pc-kv dd { margin: 0; text-align: right; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .is-mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
 .ac-pc-copy { border: 0; background: none; color: #98a2b3; padding: 0 0 0 3px; }
@@ -5953,7 +5954,8 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-pc-tool { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .ac-pc-search { flex: 1; position: relative; margin: 0; }
 .ac-pc-search i { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--ac-muted); }
-.ac-pc-search input { width: 100%; border: 1px solid var(--ac-line); border-radius: 8px; padding: 8px 12px 8px 34px; font-size: 13px; background: var(--ac-surface); color: var(--ac-ink); }
+.ac-pc-search i { z-index: 1; pointer-events: none; }
+.ac-pc .ac-pc-search input { width: 100%; border: 1px solid var(--ac-line); border-radius: 8px; padding: 8px 12px 8px 36px !important; font-size: 13px; background: var(--ac-surface); color: var(--ac-ink); }
 .ac-pc-seg { display: inline-flex; background: rgba(100, 116, 139, .1); border-radius: 8px; padding: 3px; flex: none; }
 .ac-pc-seg button { border: 0; background: none; padding: 5px 10px; border-radius: 6px; color: var(--ac-muted); font-size: 13px; }
 .ac-pc-seg button.is-on { background: var(--ac-surface); color: var(--ac-ink); font-weight: 600; box-shadow: 0 1px 2px rgba(16, 24, 40, .08); }

@@ -62,7 +62,7 @@
                 </div>
                 <dl class="ac-pc-kv">
                     <dt>Usuário do Windows</dt><dd class="is-mono">{{ person.windows ?: '—' }}</dd>
-                    <dt>Usuário no GLPI</dt><dd>{{ person.glpi_user ?: '—' }}</dd>
+                    <dt>Usuário no GLPI</dt><dd>{% if person.glpi_user %}<a href="{{ person.glpi_user_url }}" title="{{ person.glpi_user_vpn ? 'Achado pela VPN (o computador não tem usuário no GLPI)' }}">{{ person.glpi_user }}</a>{% else %}—{% endif %}</dd>
                     <dt>Local</dt><dd>{{ pc.location_short ?: '—' }}</dd>
                 </dl>
             </section>

@@ -118,7 +118,9 @@ final class ComputerPage
         if ($windows === '') {
             $windows = self::shortUser((string) ($guardian['username'] ?? '') ?: (string) $f['contact']);
         }
-        $glpiUser = (int) $f['users_id'] > 0 ? UserNames::clean((string) getUserName((int) $f['users_id'])) : '';
+        // Usuario no GLPI: o do computador; sem ele, a pessoa achada pela VPN
+        $glpiUserId = (int) $f['users_id'] > 0 ? (int) $f['users_id'] : $person['user_id'];
+        $glpiUser = $glpiUserId > 0 ? UserNames::clean((string) getUserName($glpiUserId)) : '';
 
         $net = $inv['network'] ?? [];
         $sys = $inv['system'] ?? [];
@@ -259,7 +261,9 @@ final class ComputerPage
             'fields'      => $f + ['groups_id' => $groupIds[0] ?? 0],
             'online'      => $online,
             'seen'        => $lastSeen !== '' ? self::when($lastSeen) : '',
-            'person'      => $person + ['windows' => $windows, 'glpi_user' => $glpiUser, 'glpi_user_id' => (int) $f['users_id'],
+            'person'      => $person + ['windows' => $windows, 'glpi_user' => $glpiUser, 'glpi_user_id' => $glpiUserId,
+                'glpi_user_url' => $glpiUserId > 0 ? Shell::glpiUrl('/front/user.form.php?id=' . $glpiUserId) : '',
+                'glpi_user_vpn' => (int) $f['users_id'] <= 0 && $glpiUserId > 0,
                 'user_url' => $person['user_id'] > 0 ? Shell::glpiUrl('/front/user.form.php?id=' . $person['user_id']) : '',
                 'initials' => self::initials($person['name'] ?: $glpiUser ?: $windows)],
             'network'     => $network,
@@ -531,7 +535,7 @@ final class ComputerPage
         if ($kind === 'wifi') {
             $txt = 'Wi-Fi';
             if (($wifi['ssid'] ?? '') !== '') {
-                $txt .= ' “' . $wifi['ssid'] . '”';
+                $txt .= ' “' . self::fixText((string) $wifi['ssid']) . '”';
             }
             if (isset($wifi['signal']) && $wifi['signal'] !== null) {
                 $txt .= ' · ' . (int) $wifi['signal'] . '%';
@@ -542,6 +546,22 @@ final class ComputerPage
             return 'Cabo' . (($net['speed'] ?? '') !== '' ? ' · ' . $net['speed'] : '');
         }
         return '';
+    }
+
+    /**
+     * Texto que veio do Windows com acento quebrado ("LocaÃ§Ã£o" -> "Locação"):
+     * UTF-8 lido como Windows-1252, as vezes duas vezes.
+     */
+    private static function fixText(string $t): string
+    {
+        for ($i = 0; $i < 3 && preg_match('/[ÃÂ]/u', $t) === 1; $i++) {
+            $fixed = mb_convert_encoding($t, 'Windows-1252', 'UTF-8');
+            if ($fixed === $t || !mb_check_encoding($fixed, 'UTF-8') || str_contains($fixed, '?')) {
+                break;
+            }
+            $t = $fixed;
+        }
+        return $t;
     }
 
     private static function tone(int $p): string
