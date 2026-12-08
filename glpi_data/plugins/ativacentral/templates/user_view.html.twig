@@ -1,0 +1,338 @@
+{# Usuarios e equipes > tela do usuario numa tela so (mesmo layout da tela do computador). #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{% macro opts(map, sel, empty) %}{% if empty %}<option value="0">{{ empty }}</option>{% endif %}{% for k, v in map %}<option value="{{ k }}" {{ k == sel ? 'selected' }}>{{ v }}</option>{% endfor %}{% endmacro %}
+{% import _self as m %}
+{% macro copy(v) %}{% if v %}<button type="button" class="ac-pc-copy" data-copy="{{ v }}" title="Copiar"><i class="ti ti-copy"></i></button>{% endif %}{% endmacro %}
+{% import _self as c %}
+{% macro hid(csrf, act, tab) %}<input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="user_action" value="{{ act }}"><input type="hidden" name="tab" value="{{ tab }}">{% endmacro %}
+{% import _self as f %}
+<div class="ac-app ac-pc ac-us" data-pc data-tab="{{ tab }}">
+
+    <header class="ac-panel ac-pc-head">
+        <a class="ac-pc-back" href="{{ back }}" title="Voltar para Usuários"><i class="ti ti-arrow-left"></i></a>
+        <div class="ac-us-av is-big">{{ u.initials }}</div>
+        <div class="ac-pc-hmain">
+            <h1>{{ u.name }}
+                {% if u.deleted %}<span class="ac-pc-chip is-red">Na lixeira</span>
+                {% elseif not u.active %}<span class="ac-pc-chip is-muted">Inativo</span>
+                {% elseif u.expired %}<span class="ac-pc-chip is-orange">Acesso vencido</span>
+                {% else %}<span class="ac-pc-chip is-green">Ativo</span>{% endif %}
+            </h1>
+            <div class="ac-pc-sub">
+                <span><i class="ti ti-at"></i> {{ u.login }}</span>
+                {% if u.title %}<span><i class="ti ti-id-badge-2"></i> {{ u.title }}</span>{% endif %}
+                {% if groups %}<span><i class="ti ti-users-group"></i> {{ groups|map(g => g.short)|join(', ') }}</span>{% endif %}
+                <span><i class="ti ti-login"></i> {{ u.last_login ? 'Último acesso ' ~ u.last_login : 'Nunca entrou' }}</span>
+            </div>
+        </div>
+        <div class="ac-pc-acts">
+            {% if can_update %}<button type="button" class="ac-btn" data-pc-edit><i class="ti ti-pencil"></i> Editar</button>{% endif %}
+            {% if can_delete %}
+                <form method="post" action="{{ action }}" onsubmit="return confirm('Mover este usuário para a lixeira?');" style="display:contents">
+                    {{ f.hid(csrf, 'delete', 'main') }}
+                    <button type="submit" class="ac-btn ac-pc-del" title="Excluir"><i class="ti ti-trash"></i></button>
+                </form>
+            {% endif %}
+        </div>
+    </header>
+
+    <div class="ac-pc-body">
+        <aside class="ac-pc-side">
+            <section class="ac-panel ac-pc-card">
+                <h3><i class="ti ti-address-book"></i> Contato</h3>
+                <dl class="ac-pc-kv">
+                    <dt>E-mail</dt><dd title="{{ u.emails[0] ?? '' }}">{{ u.emails[0] ?? '—' }} {{ c.copy(u.emails[0] ?? '') }}</dd>
+                    {% for e in u.emails|slice(1) %}<dt></dt><dd>{{ e }}</dd>{% endfor %}
+                    <dt>Telefone</dt><dd>{{ u.phone ?: '—' }}</dd>
+                    <dt>Celular</dt><dd>{{ u.mobile ?: '—' }} {{ c.copy(u.mobile) }}</dd>
+                    {% if u.phone2 %}<dt>Telefone 2</dt><dd>{{ u.phone2 }}</dd>{% endif %}
+                    <dt>Local</dt><dd>{{ u.location ?: '—' }}</dd>
+                    <dt>Supervisor</dt><dd>{% if u.supervisor %}<a href="{{ u.supervisor_url }}">{{ u.supervisor }}</a>{% else %}—{% endif %}</dd>
+                </dl>
+            </section>
+
+            <section class="ac-panel ac-pc-card">
+                <h3><i class="ti ti-lock"></i> Acesso</h3>
+                <dl class="ac-pc-kv">
+                    <dt>Autenticação</dt><dd>{{ u.auth ?: '—' }}</dd>
+                    <dt>Perfil padrão</dt><dd>{{ u.profile ?: '—' }}</dd>
+                    <dt>Entidade padrão</dt><dd title="{{ u.entity }}">{{ u.entity ?: '—' }}</dd>
+                    <dt>Último acesso</dt><dd>{{ u.last_login ?: 'Nunca' }}</dd>
+                    {% if u.begin %}<dt>Válido desde</dt><dd>{{ u.begin }}</dd>{% endif %}
+                    <dt>Válido até</dt><dd class="{{ u.expired ? 'is-bad' }}">{{ u.end ?: 'Sem data' }}</dd>
+                    {% if u.created %}<dt>Cadastrado em</dt><dd>{{ u.created }}</dd>{% endif %}
+                </dl>
+            </section>
+
+            <section class="ac-panel ac-pc-card">
+                <h3><i class="ti ti-key"></i> Perfis e grupos</h3>
+                <div class="ac-us-tags">
+                    {% for p in profiles %}<span class="is-violet" title="{{ p.entity }}"><i class="ti ti-key"></i> {{ p.profile }}</span>{% endfor %}
+                    {% for g in groups %}<span class="is-blue" title="{{ g.name }}"><i class="ti ti-users-group"></i> {{ g.short }}{{ g.manager ? ' · gestor' }}</span>{% endfor %}
+                    {% if not profiles and not groups %}<p class="ac-pc-none">Sem perfis nem grupos.</p>{% endif %}
+                </div>
+            </section>
+        </aside>
+
+        <section class="ac-panel ac-pc-main">
+            <nav class="ac-pc-tabs">
+                {% for t in tabs %}
+                    <a href="?id={{ id }}&tab={{ t.key }}" data-pc-tab="{{ t.key }}" class="{{ t.key == tab ? 'is-on' }}"><i class="ti {{ t.icon }}"></i> {{ t.label }}{% if t.count > 0 %} <em>{{ t.count }}</em>{% endif %}</a>
+                {% endfor %}
+            </nav>
+
+            {# Visao geral #}
+            <div class="ac-pc-pane" data-pane="main">
+                <div data-pc-view>
+                    <div class="ac-pc-grid2">
+                        <div class="ac-pc-box"><h4>Dados pessoais</h4><dl class="ac-pc-kv2">
+                            <dt>Nome</dt><dd>{{ fields.firstname ?: '—' }}</dd>
+                            <dt>Sobrenome</dt><dd>{{ fields.realname ?: '—' }}</dd>
+                            <dt>Login</dt><dd>{{ u.login }}</dd>
+                            <dt>Título</dt><dd>{{ u.title ?: '—' }}</dd>
+                            <dt>Categoria</dt><dd>{{ u.category ?: '—' }}</dd>
+                            <dt>Nº administrativo</dt><dd>{{ u.registration ?: '—' }}</dd>
+                        </dl></div>
+                        <div class="ac-pc-box"><h4>Trabalho</h4><dl class="ac-pc-kv2">
+                            <dt>Local</dt><dd>{{ u.location ?: '—' }}</dd>
+                            <dt>Supervisor</dt><dd>{{ u.supervisor ?: '—' }}</dd>
+                            <dt>Grupo padrão</dt><dd>{{ u.group ?: '—' }}</dd>
+                            <dt>Perfil padrão</dt><dd>{{ u.profile ?: '—' }}</dd>
+                            <dt>Entidade padrão</dt><dd>{{ u.entity ?: '—' }}</dd>
+                            <dt>Situação</dt><dd>{% if u.active %}<span class="ac-pc-chip is-green">Ativo</span>{% else %}<span class="ac-pc-chip is-muted">Inativo</span>{% endif %}</dd>
+                        </dl></div>
+                        <div class="ac-pc-box is-wide"><h4>Comentários</h4><p class="ac-pc-note">{{ u.comment ?: 'Sem comentários.' }}</p></div>
+                    </div>
+                </div>
+                {% if can_update %}
+                    <form method="post" action="{{ action }}" class="ac-pc-form" data-pc-form hidden autocomplete="off">
+                        {{ f.hid(csrf, 'save', 'main') }}
+                        <div class="ac-pc-grid2">
+                            <div class="ac-pc-box"><h4>Dados pessoais</h4>
+                                <div class="ac-pc-two">
+                                    <label>Nome<input name="firstname" value="{{ fields.firstname }}"></label>
+                                    <label>Sobrenome<input name="realname" value="{{ fields.realname }}"></label>
+                                </div>
+                                <label>Login<input name="name" value="{{ fields.name }}" required></label>
+                                <label>E-mail principal<input type="email" name="email" value="{{ fields.email }}"></label>
+                                <div class="ac-pc-two">
+                                    <label>Telefone<input name="phone" value="{{ fields.phone }}"></label>
+                                    <label>Celular<input name="mobile" value="{{ fields.mobile }}"></label>
+                                </div>
+                                <div class="ac-pc-two">
+                                    <label>Título<select name="usertitles_id">{{ m.opts(options.titles, fields.usertitles_id, '—') }}</select></label>
+                                    <label>Categoria<select name="usercategories_id">{{ m.opts(options.categories, fields.usercategories_id, '—') }}</select></label>
+                                </div>
+                                <label>Nº administrativo<input name="registration_number" value="{{ fields.registration_number }}"></label>
+                            </div>
+                            <div class="ac-pc-box"><h4>Trabalho e acesso</h4>
+                                <label>Local<select name="locations_id">{{ m.opts(options.locations, fields.locations_id, '—') }}</select></label>
+                                <label>Supervisor<select name="users_id_supervisor">{{ m.opts(options.people, fields.users_id_supervisor, '—') }}</select></label>
+                                <div class="ac-pc-two">
+                                    <label>Grupo padrão<select name="groups_id">{{ m.opts(options.own_groups, fields.groups_id, '—') }}</select></label>
+                                    <label>Perfil padrão<select name="profiles_id">{{ m.opts(options.own_profiles, fields.profiles_id, '—') }}</select></label>
+                                </div>
+                                <label>Entidade padrão<select name="entities_id">{{ m.opts(options.own_entities, fields.entities_id, '—') }}</select></label>
+                                <div class="ac-pc-two">
+                                    <label>Situação<select name="is_active"><option value="1" {{ fields.is_active ? 'selected' }}>Ativo</option><option value="0" {{ not fields.is_active ? 'selected' }}>Inativo</option></select></label>
+                                    <label>Válido até<input type="date" name="end_date" value="{{ fields.end_d }}"></label>
+                                </div>
+                                {% if u.is_db %}
+                                    <div class="ac-pc-two">
+                                        <label>Nova senha<input type="password" name="password" autocomplete="new-password" placeholder="Deixe vazio para manter"></label>
+                                        <label>Repetir a senha<input type="password" name="password2" autocomplete="new-password"></label>
+                                    </div>
+                                {% endif %}
+                            </div>
+                            <div class="ac-pc-box is-wide"><h4>Comentários</h4><textarea name="comment" rows="3">{{ fields.comment }}</textarea></div>
+                        </div>
+                        <input type="hidden" name="begin_date" value="{{ fields.begin_d }}">
+                        <div class="ac-pc-formacts">
+                            <button type="button" class="ac-btn" data-pc-cancel>Cancelar</button>
+                            <button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> Salvar</button>
+                        </div>
+                    </form>
+                {% endif %}
+            </div>
+
+            {# Autorizacoes #}
+            <div class="ac-pc-pane" data-pane="profiles" hidden>
+                {% if can_profiles and options.profiles is defined and options.profiles %}
+                    <form method="post" action="{{ action }}" class="ac-us-add">
+                        {{ f.hid(csrf, 'profile_add', 'profiles') }}
+                        <span class="ac-us-addico"><i class="ti ti-key"></i></span>
+                        <label>Perfil<select name="profiles_id" required>{{ m.opts(options.profiles, 0, 'Escolha o perfil…') }}</select></label>
+                        <label>Entidade<select name="entities_id" required>{% for k, v in options.entities %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+                        <label class="ac-us-check"><input type="checkbox" name="is_recursive" value="1" checked> Vale para as unidades abaixo</label>
+                        <button type="submit" class="ac-btn is-primary"><i class="ti ti-plus"></i> Adicionar</button>
+                    </form>
+                {% endif %}
+                <div class="ac-us-list">
+                    {% for p in profiles %}
+                        <div class="ac-us-row">
+                            <span class="ac-us-ico is-violet"><i class="ti ti-key"></i></span>
+                            <div class="ac-us-main"><b>{{ p.profile }}</b><small>{{ p.entity }}{{ p.recursive ? ' · e unidades abaixo' }}</small></div>
+                            {% if p.default %}<span class="ac-pc-chip is-blue">Padrão</span>{% endif %}
+                            {% if p.dynamic %}<span class="ac-pc-chip is-muted" title="Vem de regra ou do LDAP">Automática</span>{% endif %}
+                            {% if p.can_remove %}
+                                <form method="post" action="{{ action }}" onsubmit="return confirm('Remover a autorização {{ p.profile|e('js') }}?');">
+                                    {{ f.hid(csrf, 'profile_remove', 'profiles') }}<input type="hidden" name="link_id" value="{{ p.id }}">
+                                    <button type="submit" class="ac-us-x" title="Remover"><i class="ti ti-x"></i></button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    {% else %}
+                        <div class="ac-pc-empty">Nenhuma autorização. Sem perfil a pessoa não consegue entrar no GLPI.</div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            {# Grupos #}
+            <div class="ac-pc-pane" data-pane="groups" hidden>
+                {% if can_groups and options.groups is defined %}
+                    <form method="post" action="{{ action }}" class="ac-us-add">
+                        {{ f.hid(csrf, 'group_add', 'groups') }}
+                        <span class="ac-us-addico is-blue"><i class="ti ti-users-group"></i></span>
+                        <label class="is-grow">Grupo<select name="groups_id" required>{{ m.opts(options.groups, 0, 'Escolha o grupo…') }}</select></label>
+                        <label class="ac-us-check"><input type="checkbox" name="is_manager" value="1"> Gestor do grupo</label>
+                        <label class="ac-us-check"><input type="checkbox" name="is_userdelegate" value="1"> Delegado</label>
+                        <button type="submit" class="ac-btn is-primary"><i class="ti ti-plus"></i> Adicionar</button>
+                    </form>
+                {% endif %}
+                <div class="ac-us-list">
+                    {% for g in groups %}
+                        <div class="ac-us-row">
+                            <span class="ac-us-ico is-blue"><i class="ti ti-users-group"></i></span>
+                            <div class="ac-us-main"><b>{{ g.short }}</b><small>{{ g.name }}</small></div>
+                            {% if g.default %}<span class="ac-pc-chip is-blue">Padrão</span>{% endif %}
+                            {% if g.dynamic %}<span class="ac-pc-chip is-muted" title="Vem de regra ou do LDAP">Automático</span>{% endif %}
+                            {% for flag, label in {'is_manager': 'Gestor', 'is_userdelegate': 'Delegado'} %}
+                                {% set on = flag == 'is_manager' ? g.manager : g.delegate %}
+                                {% if g.can_edit %}
+                                    <form method="post" action="{{ action }}">
+                                        {{ f.hid(csrf, 'group_flag', 'groups') }}<input type="hidden" name="link_id" value="{{ g.id }}"><input type="hidden" name="flag" value="{{ flag }}">
+                                        <button type="submit" class="ac-us-flag {{ on ? 'is-on' }}" title="{{ on ? 'Tirar' : 'Marcar como' }} {{ label|lower }}"><i class="ti {{ on ? 'ti-check' : 'ti-plus' }}"></i> {{ label }}</button>
+                                    </form>
+                                {% elseif on %}<span class="ac-pc-chip is-green">{{ label }}</span>{% endif %}
+                            {% endfor %}
+                            {% if g.can_remove %}
+                                <form method="post" action="{{ action }}" onsubmit="return confirm('Tirar do grupo {{ g.short|e('js') }}?');">
+                                    {{ f.hid(csrf, 'group_remove', 'groups') }}<input type="hidden" name="link_id" value="{{ g.id }}">
+                                    <button type="submit" class="ac-us-x" title="Tirar do grupo"><i class="ti ti-x"></i></button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    {% else %}
+                        <div class="ac-pc-empty">A pessoa não está em nenhum grupo.</div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            {# Itens #}
+            <div class="ac-pc-pane" data-pane="items" hidden>
+                <div class="ac-pc-grid2">
+                    {% for kind, label in {'used': 'Itens que usa', 'managed': 'Itens que gerencia (T.I.)'} %}
+                        <div class="ac-pc-box"><h4>{{ label }} <em class="ac-us-n">{{ items[kind]|length }}</em></h4>
+                            {% for it in items[kind] %}
+                                <a class="ac-pc-part ac-us-link" href="{{ it.url }}"><span class="ac-pc-pico"><i class="ti {{ it.icon }}"></i></span>
+                                    <div><small>{{ it.type }}</small><b>{{ it.name }}</b>{% if it.tag or it.serial %}<em>{{ it.tag ? 'Patrimônio ' ~ it.tag }}{{ it.tag and it.serial ? ' · ' }}{{ it.serial ? 'Série ' ~ it.serial }}</em>{% endif %}</div></a>
+                            {% else %}<p class="ac-pc-none">Nenhum item.</p>{% endfor %}
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            {# Chamados #}
+            <div class="ac-pc-pane" data-pane="tickets" hidden>
+                <div class="ac-pc-tool">
+                    <div class="ac-pc-seg" data-tk-seg>
+                        <button type="button" class="is-on" data-f="requester">Abertos pela pessoa {{ tickets.requester|length }}</button>
+                        <button type="button" data-f="assigned">Atendidos por ela {{ tickets.assigned|length }}</button>
+                    </div>
+                </div>
+                {% for kind in ['requester', 'assigned'] %}
+                    <table class="ac-pc-table" data-tk="{{ kind }}" {{ kind == 'assigned' ? 'hidden' }}>
+                        <thead><tr><th>Chamado</th><th>Status</th><th>Aberto em</th></tr></thead>
+                        <tbody>
+                        {% for t in tickets[kind] %}
+                            <tr><td><a href="{{ t.url }}"><b>#{{ t.id }}</b> {{ t.name }}</a></td><td><span class="ac-pc-chip {{ t.open ? 'is-orange' : 'is-muted' }}">{{ t.status }}</span></td><td>{{ t.date }}</td></tr>
+                        {% else %}
+                            <tr><td colspan="3" class="ac-pc-empty">Nenhum chamado.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                {% endfor %}
+            </div>
+
+            <div class="ac-pc-pane" data-pane="prefs" hidden></div>
+            <div class="ac-pc-pane" data-pane="docs" hidden></div>
+            <div class="ac-pc-pane" data-pane="more" hidden></div>
+        </section>
+    </div>
+    <div class="ac-pc-toast" data-pc-toast hidden></div>
+</div>
+<script>
+(function () {
+    var root = document.querySelector('[data-pc]');
+    if (!root) { return; }
+    var tabs = {{ tabs|json_encode|raw }};
+    var loaded = {};
+    var toastEl = root.querySelector('[data-pc-toast]');
+    function toast(msg) {
+        toastEl.textContent = msg;
+        toastEl.hidden = false;
+        clearTimeout(toast.t);
+        toast.t = setTimeout(function () { toastEl.hidden = true; }, 4000);
+    }
+    // Abas sem recarregar; as do GLPI carregam na primeira vez
+    function show(key) {
+        root.querySelectorAll('[data-pc-tab]').forEach(function (a) { a.classList.toggle('is-on', a.dataset.pcTab === key); });
+        root.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== key; });
+        var t = tabs.filter(function (x) { return x.key === key; })[0];
+        if (t && t.native.length && !loaded[key]) {
+            loaded[key] = true;
+            var pane = root.querySelector('[data-pane="' + key + '"]');
+            t.native.forEach(function (url) {
+                var box = document.createElement('div');
+                box.className = 'ac-pc-native';
+                box.innerHTML = '<div class="ac-pc-empty"><span class="spinner-border spinner-border-sm"></span> Carregando…</div>';
+                pane.appendChild(box);
+                $(box).load(url, function (r, status) {
+                    if (status === 'error') { box.innerHTML = '<div class="ac-pc-empty">Não foi possível carregar. Atualize a página.</div>'; }
+                    else if (!box.textContent.trim()) { box.remove(); }
+                });
+            });
+        }
+        var u = new URL(location.href);
+        if (key === 'main') { u.searchParams.delete('tab'); } else { u.searchParams.set('tab', key); }
+        history.replaceState(null, '', u);
+    }
+    root.querySelectorAll('[data-pc-tab]').forEach(function (a) {
+        a.addEventListener('click', function (e) { e.preventDefault(); show(a.dataset.pcTab); });
+    });
+    show(root.dataset.tab);
+
+    root.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-copy]');
+        if (b && navigator.clipboard) { navigator.clipboard.writeText(b.dataset.copy).then(function () { toast('Copiado: ' + b.dataset.copy); }); }
+    });
+
+    var form = root.querySelector('[data-pc-form]');
+    var view = root.querySelector('[data-pc-view]');
+    var editBtn = root.querySelector('[data-pc-edit]');
+    if (form && editBtn) {
+        editBtn.addEventListener('click', function () { show('main'); view.hidden = true; form.hidden = false; });
+        form.querySelector('[data-pc-cancel]').addEventListener('click', function () { form.reset(); form.hidden = true; view.hidden = false; });
+    }
+
+    var seg = root.querySelector('[data-tk-seg]');
+    if (seg) {
+        seg.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-f]');
+            if (!b) { return; }
+            seg.querySelectorAll('[data-f]').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+            root.querySelectorAll('[data-tk]').forEach(function (t) { t.hidden = t.dataset.tk !== b.dataset.f; });
+        });
+    }
+})();
+</script>

@@ -410,6 +410,12 @@ final class Shell
             && array_diff(array_keys($_GET), ['reset']) === []) {
             return ComputersList::url();
         }
+        // Usuario: tela nova numa tela so (novo usuario e classic=1 ficam no GLPI).
+        if (\User::canView() && preg_match('#/front/user\.form\.php$#i', $path) === 1
+            && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && Session::getCurrentInterface() === 'central'
+            && (int) ($_GET['id'] ?? 0) > 0) {
+            return UserPage::url((int) $_GET['id']);
+        }
         // Computador: tela nova numa tela so (novo computador e classic=1 ficam no GLPI).
         if (\Computer::canView() && preg_match('#/front/computer\.form\.php$#i', $path) === 1
             && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && Session::getCurrentInterface() === 'central'
