@@ -5740,10 +5740,14 @@ body.ac-tel-locked { overflow: hidden; }
 @media (max-width: 1200px) { .ac-rep-kpis { grid-template-columns: repeat(3, 1fr); } .ac-rep-kpi.is-main { grid-column: span 3; } }
 @media (max-width: 700px) { .ac-rep-kpis { grid-template-columns: 1fr 1fr; } .ac-rep-kpi.is-main { grid-column: span 2; } }
 .ac-rep-kpi .ac-rep-trow small { white-space: nowrap; }
-/* Barra de filtros recolhida: mesmo tamanho compacto da expandida e grupos fechados escondidos */
-.ac-tk-layout:not(.is-expanded) .ac-tk-side button, .ac-tk-layout:not(.is-expanded) .ac-tk-side a { justify-content: center; padding: 6px 0; gap: 0; }
-.ac-tk-layout:not(.is-expanded) .ac-tk-side i.ti { font-size: 16px; }
-.ac-tk-layout:not(.is-expanded) .ac-tk-side-sec { padding-top: 2px; }
-.ac-tk-layout:not(.is-expanded) .ac-tk-side-sec + .ac-tk-side-sec { margin-top: 2px; padding-top: 4px; }
+/* Barra de filtros recolhida: botoes quadrados iguais, centralizados, grupos fechados escondidos */
+.ac-tk-layout:not(.is-expanded) .ac-tk-side { padding: 8px 6px; }
+.ac-tk-layout:not(.is-expanded) .ac-tk-side button, .ac-tk-layout:not(.is-expanded) .ac-tk-side a { width: 36px; height: 32px; margin: 2px auto; padding: 0; gap: 0; justify-content: center; border-radius: 9px; }
+.ac-tk-layout:not(.is-expanded) .ac-tk-side i.ti { font-size: 17px; width: auto; }
+.ac-tk-layout:not(.is-expanded) .ac-tk-side i.ac-tk-dot { margin: 0; }
+.ac-tk-layout:not(.is-expanded) .ac-tk-side button.is-active i.ac-tk-dot { box-shadow: 0 0 0 2px #fff; }
+.ac-tk-layout:not(.is-expanded) .ac-tk-side-sec { padding: 0; }
+.ac-tk-layout:not(.is-expanded) .ac-tk-side-sec + .ac-tk-side-sec { margin: 4px 6px 0; padding-top: 4px; }
+.ac-tk-layout:not(.is-expanded) .ac-tk-side-toggle { margin-bottom: 4px !important; }
 .ac-tk-side-sec.is-closed > button:not(.is-active) { display: none; }
 .ac-tk-layout:not(.is-expanded) .ac-tk-side-sec.is-closed:not(:has(> button.is-active)) { display: none; }
