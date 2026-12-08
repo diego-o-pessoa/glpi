@@ -35,8 +35,15 @@
                     <button type="button" class="ac-btn ac-pc-ssh-more" data-ssh-menu title="Mais opções do SSH"><i class="ti ti-chevron-down"></i></button>
                     <div class="ac-pc-drop" hidden>
                         {% if ssh.link %}<button type="button" data-copy="{{ ssh.link.command }}"><i class="ti ti-copy"></i> Copiar comando ({{ ssh.link.user ?: 'meu usuário' }})</button>{% endif %}
-                        {% if ssh.person and ssh.person.user != ssh.link.user %}
-                            <a href="{{ ssh.person.url }}" title="Só funciona se essa conta for administradora da máquina"><i class="ti ti-user"></i> Entrar como {{ ssh.person.user }}</a>
+                        {% if ssh.accounts is not empty %}
+                            <div class="ac-pc-drop-h">Entrar como</div>
+                            {% for a in ssh.accounts %}
+                                <a href="{{ a.url }}" title="{{ a.command }}{{ a.admin is same as(false) ? ' · não é administradora: a chave do T.I. não vale para ela' : '' }}" class="{{ a.admin is same as(false) ? 'is-off' : '' }}">
+                                    <i class="ti {{ a.admin ? 'ti-shield-check' : 'ti-user' }}"></i> {{ a.user }}
+                                    {% if a.current %}<em class="ac-pc-drop-tag">usando</em>{% endif %}
+                                    {% if a.admin %}<em class="ac-pc-drop-tag is-admin">admin</em>{% endif %}
+                                </a>
+                            {% endfor %}
                         {% endif %}
                         <a href="{{ ssh.setup }}"><i class="ti ti-download"></i> Instalar atalho no meu Windows (1x)</a>
                     </div>

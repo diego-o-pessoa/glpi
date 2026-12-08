@@ -15,6 +15,7 @@ import subprocess
 import time
 from ctypes import wintypes
 
+import ativa_workspace_accounts as accounts
 import ativa_workspace_certificates as certificates
 import ativa_workspace_network as network
 
@@ -212,6 +213,8 @@ def collect(agent_version: str, server_url: str = "", vpn_profiles=None) -> dict
         "processes": safe(_processes, []),
         "network": safe(lambda: network.collect(server_url, vpn_profiles), {}),
         "certificates": safe(certificates.collect, []),
+        # Contas da maquina (botao Acesso SSH do GLPI): nome e se e administrador.
+        "accounts": safe(accounts.collect, []),
         # Diagnostico: o que deu errado ao ler os certificados (aparece na tela de Certificados).
         "certificates_errors": list(certificates.ERRORS)[:10],
     }

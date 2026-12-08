@@ -79,6 +79,36 @@ final class SshLink
         ];
     }
 
+    /**
+     * Uma entrada por conta da maquina (inventario do Workspace) para o menu
+     * do botao; sem inventario de contas, so a de quem usa o computador.
+     *
+     * @param list<array<string, mixed>> $accounts
+     * @return list<array<string, mixed>>
+     */
+    public static function accounts(string $host, array $accounts, string $current): array
+    {
+        $out = [];
+        $seen = [];
+        $cur = mb_strtolower(self::cleanUser($current));
+        if ($accounts === [] && $cur !== '') {
+            $accounts = [['name' => $current, 'admin' => null]];
+        }
+        foreach ($accounts as $a) {
+            $link = is_array($a) ? self::forPerson($host, (string) ($a['name'] ?? '')) : null;
+            $key = $link ? mb_strtolower($link['user']) : '';
+            if ($link === null || isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $out[] = $link + [
+                'admin'   => isset($a['admin']) ? (bool) $a['admin'] : null,
+                'current' => $key === $cur,
+            ];
+        }
+        return $out;
+    }
+
     public static function setupUrl(): string
     {
         return Shell::url('/front/ssh.setup.php');
