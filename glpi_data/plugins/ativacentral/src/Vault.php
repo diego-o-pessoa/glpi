@@ -350,7 +350,8 @@ final class Vault
     {
         $n = self::norm($branch);
         if ($n === '') {
-            return '#94a3b8';
+            // Grupo Ativa (vale para todas as filiais): azul-marinho da marca
+            return '#1a2340';
         }
         return self::BRANCH_COLORS[$n] ?? self::PALETTE[abs(crc32($n)) % count(self::PALETTE)];
     }
@@ -438,7 +439,7 @@ final class Vault
                 $info = self::categoryInfo($cat);
                 $branch = (string) ($r['branch'] ?? '');
                 $bkey = $branch !== '' ? self::norm($branch) : '_none';
-                $branches[$bkey] ??= ['key' => $bkey, 'name' => $branch !== '' ? $branch : 'Sem filial', 'color' => self::branchColor($branch), 'count' => 0];
+                $branches[$bkey] ??= ['key' => $bkey, 'name' => $branch !== '' ? $branch : 'Grupo Ativa', 'color' => self::branchColor($branch), 'count' => 0];
                 $branches[$bkey]['count']++;
                 $ckey = $cat !== '' ? $cat : 'Sem categoria';
                 $cats[$info['group']][$ckey] ??= ['name' => $ckey, 'icon' => $info['icon'], 'count' => 0];
@@ -467,7 +468,7 @@ final class Vault
                 ];
             }
         }
-        // Filiais: Matriz primeiro, depois em ordem, "Sem filial" por ultimo
+        // Filiais: Matriz primeiro, depois em ordem, "Grupo Ativa" (sem filial, vale para todas) por ultimo
         uasort($branches, static function (array $a, array $b): int {
             $rank = static fn (array $x): int => $x['key'] === 'matriz' ? 0 : ($x['key'] === '_none' ? 2 : 1);
             return [$rank($a), $a['name']] <=> [$rank($b), $b['name']];

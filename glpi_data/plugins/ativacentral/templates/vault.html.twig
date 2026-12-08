@@ -130,7 +130,7 @@
                             </td>
                             <td>
                                 {% if it.category %}<span class="ac-vault-tag"><i class="ti {{ it.cat_icon }}"></i> {{ it.category }}</span>{% else %}<span class="ac-vault-dim">—</span>{% endif %}
-                                <span class="ac-vault-bchip" style="--bc: {{ it.branch_color }}"><i></i>{{ it.branch ?: 'Sem filial' }}</span>
+                                <span class="ac-vault-bchip" style="--bc: {{ it.branch_color }}"><i></i>{{ it.branch ?: 'Grupo Ativa' }}</span>
                             </td>
                             <td>
                                 {% if it.username %}
@@ -193,7 +193,7 @@
                 <label class="is-span2"><span>Nome *</span><input type="text" name="name" required maxlength="255" placeholder="Ex.: Portal do banco, Firewall, Protheus admin"></label>
                 <label><span>Filial</span>
                     <select name="branch">
-                        <option value="">Sem filial (vale para todas)</option>
+                        <option value="">Grupo Ativa (vale para todas as filiais)</option>
                         {% for b in branch_options %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
                     </select>
                 </label>
@@ -321,14 +321,41 @@
             sec.style.setProperty('--bc', g.color);
             // Resumo: quantos de cada categoria (ou filial) tem no bloco
             var counts = {};
-            visible.forEach(function (tr) { var k = view.mode === 'group' ? JSON.parse(tr.dataset.item).branch || 'Sem filial' : tr.dataset.cat; counts[k] = (counts[k] || 0) + 1; });
+            visible.forEach(function (tr) { var k = view.mode === 'group' ? JSON.parse(tr.dataset.item).branch || 'Grupo Ativa' : tr.dataset.cat; counts[k] = (counts[k] || 0) + 1; });
             var chips = Object.keys(counts).sort().map(function (k) { return '<span>' + esc(k) + ' ' + counts[k] + '</span>'; }).join('');
             sec.innerHTML = '<button type="button" class="ac-vault-bhead"><span class="ac-vault-bic"><i class="ti ' + g.icon + '"></i></span>'
                 + '<span class="ac-vault-btitle"><b>' + esc(g.name) + '</b><small>' + visible.length + (visible.length === 1 ? ' acesso' : ' acessos') + '</small></span>'
                 + '<span class="ac-vault-bchips">' + chips + '</span><i class="ti ti-chevron-down ac-vault-bchev"></i></button>'
                 + '<table class="ac-vault-table"><thead><tr><th>Acesso</th><th>Categoria</th><th>Usuário</th><th>Senha</th><th>Atualizado</th><th class="act"></th></tr></thead><tbody></tbody></table>';
             var tbody = sec.querySelector('tbody');
-            visible.forEach(function (tr) { tbody.appendChild(tr); });
+            // Dentro do bloco: juntos por grupo de categoria (Seguranca, Rede, Telefonia...),
+            // depois categoria e nome; no modo por filial, um subtitulo por grupo
+            var ORDER = ['sec', 'net', 'tel', 'sys', 'oth'];
+            var GNAMES = {};
+            JSON.parse(holder.dataset.groups).forEach(function (x) { GNAMES[x.key] = x; });
+            var nameOf = function (tr) { return (JSON.parse(tr.dataset.item).name || '').toLowerCase(); };
+            visible.sort(function (a, b) {
+                var ka = view.mode === 'group' ? [a.dataset.cat.toLowerCase(), (JSON.parse(a.dataset.item).branch || '~').toLowerCase()] : [ORDER.indexOf(a.dataset.group), a.dataset.cat.toLowerCase()];
+                var kb = view.mode === 'group' ? [b.dataset.cat.toLowerCase(), (JSON.parse(b.dataset.item).branch || '~').toLowerCase()] : [ORDER.indexOf(b.dataset.group), b.dataset.cat.toLowerCase()];
+                for (var x = 0; x < 2; x++) { if (ka[x] !== kb[x]) { return ka[x] < kb[x] ? -1 : 1; } }
+                return nameOf(a).localeCompare(nameOf(b), 'pt-BR');
+            });
+            var lastSub = null;
+            visible.forEach(function (tr) {
+                var sub = view.mode === 'group' ? tr.dataset.cat : tr.dataset.group;
+                if (sub !== lastSub) {
+                    var n = visible.filter(function (t) { return (view.mode === 'group' ? t.dataset.cat : t.dataset.group) === sub; }).length;
+                    var g = GNAMES[tr.dataset.group] || { label: sub, icon: 'ti-key' };
+                    var label = view.mode === 'group' ? sub : g.label;
+                    var icon = view.mode === 'group' ? (tr.querySelector('.ac-vault-ic i') || {}).className || 'ti ti-key' : 'ti ' + g.icon;
+                    var h = document.createElement('tr');
+                    h.className = 'ac-vault-sub is-' + tr.dataset.group;
+                    h.innerHTML = '<td colspan="6"><i class="' + esc(icon) + '"></i> ' + esc(label) + ' <span>' + n + '</span></td>';
+                    tbody.appendChild(h);
+                    lastSub = sub;
+                }
+                tbody.appendChild(tr);
+            });
             sec.querySelector('.ac-vault-bhead').addEventListener('click', function () {
                 view.closed[closedKey] = !sec.classList.contains('is-closed');
                 sec.classList.toggle('is-closed');
