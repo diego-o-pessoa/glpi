@@ -73,23 +73,34 @@ final class SshLink
     {
         $handler = <<<'PS'
 param([string]$u)
-try { $uri = [Uri]$u } catch { exit 1 }
+# Registra o ultimo link recebido e mostra o motivo se nao der para abrir
+$log = Join-Path $PSScriptRoot 'ultimo.log'
+function Falha([string]$m) {
+    "$(Get-Date -Format s) ERRO $m | $u" | Out-File -FilePath $log -Encoding UTF8
+    Add-Type -AssemblyName System.Windows.Forms
+    [void][System.Windows.Forms.MessageBox]::Show($m, 'Acesso SSH')
+    exit 1
+}
+"$(Get-Date -Format s) $u" | Out-File -FilePath $log -Encoding UTF8
+try { $uri = [Uri]$u } catch { Falha 'Link invalido.' }
 $h = $uri.Host
 $p = $uri.Port
 $user = ''
 if ($uri.Query -match '[?&]u=([^&]*)') { $user = [Uri]::UnescapeDataString($Matches[1]) }
 # Confere tudo antes de montar o comando (o link vem do navegador)
-if ($h -notmatch '^[A-Za-z0-9.\-]{1,253}$') { exit 1 }
+if ($h -notmatch '^[A-Za-z0-9.\-]{1,253}$') { Falha "Endereco invalido: $h" }
 if ($p -lt 1 -or $p -gt 65535) { $p = 2222 }
-if ($user -ne '' -and $user -notmatch '^[\p{L}0-9._ \-]{1,64}$') { exit 1 }
+if ($user -ne '' -and $user -notmatch '^[\p{L}0-9._ \-]{1,64}$') { Falha "Usuario invalido: $user" }
+if (-not (Get-Command ssh.exe -ErrorAction SilentlyContinue)) { Falha 'O cliente ssh do Windows nao esta instalado (Configuracoes > Recursos opcionais > Cliente OpenSSH).' }
 # Usuario com espaco precisa de aspas ("Lucas A"@IP); -l evita problema com o @
 if (Get-Command wt.exe -ErrorAction SilentlyContinue) {
-    $a = @('new-tab', '--title', "SSH-$h", 'ssh', '-p', "$p")
-    if ($user) { $a += @('-l', ('"' + $user + '"')) }
-    Start-Process wt.exe -ArgumentList ($a + @($h))
+$cmd = "ssh -p $p " + $(if ($user) { "-l '$user' " } else { '' }) + $h
+# PowerShell com -NoExit: se o ssh falhar, a janela fica aberta com o erro
+$enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("Write-Host '> $cmd'; $cmd"))
+if (Get-Command wt.exe -ErrorAction SilentlyContinue) {
+    Start-Process wt.exe -ArgumentList @('new-tab', '--title', "SSH-$h", 'powershell.exe', '-NoExit', '-EncodedCommand', $enc)
 } else {
-    $cmd = "ssh -p $p " + $(if ($user) { "-l '$user' " } else { '' }) + $h
-    Start-Process powershell.exe -ArgumentList @('-NoExit', '-Command', $cmd)
+    Start-Process powershell.exe -ArgumentList @('-NoExit', '-EncodedCommand', $enc)
 }
 PS;
         $setup = '$dir = Join-Path $env:LOCALAPPDATA \'AtivaSSH\'' . "\n"
