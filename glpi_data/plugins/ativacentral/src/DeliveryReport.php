@@ -419,9 +419,15 @@ final class DeliveryReport
             $p['pct'] = $d > 0 ? (int) round($p['on_time'] * 100 / $d) : null;
             $p['avg_late'] = $p['late'] > 0 ? round($p['late_days'] / $p['late'], 1) : 0;
             $p['t_due'] = $p['t_on_time'] + $p['t_late'];
+            // Totais da pessoa: projetos, melhorias e tarefas juntos
+            $p['all_done'] = $p['delivered'] + $p['t_done'];
+            $p['all_on'] = $p['on_time'] + $p['t_on_time'];
+            $p['all_late'] = $p['late'] + $p['t_late'];
+            $p['all_pct'] = ($p['all_on'] + $p['all_late']) > 0 ? (int) round($p['all_on'] * 100 / ($p['all_on'] + $p['all_late'])) : null;
         }
         unset($p);
-        usort($people, static fn (array $a, array $b): int => [$b['delivered'] + $b['t_done'], $b['pending'], $a['name']] <=> [$a['delivered'] + $a['t_done'], $a['pending'], $b['name']]);
+        // Mais entregas primeiro; "Sem responsavel" sempre por ultimo
+        usort($people, static fn (array $a, array $b): int => [$a['name'] === 'Sem responsável', $b['all_done'], $b['pending'], $a['name']] <=> [$b['name'] === 'Sem responsável', $a['all_done'], $a['pending'], $b['name']]);
 
         $pct = static fn (array $x): ?int => ($x['on_time'] + $x['late']) > 0 ? (int) round($x['on_time'] * 100 / ($x['on_time'] + $x['late'])) : null;
         $avg = static fn (array $x): float => $x['late'] > 0 ? round($x['late_days'] / $x['late'], 1) : 0;

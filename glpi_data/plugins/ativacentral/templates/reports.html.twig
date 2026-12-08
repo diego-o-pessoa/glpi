@@ -102,16 +102,15 @@
                 {% else %}
                     <p class="ac-rep-hint"><i class="ti ti-pointer"></i> Clique na pessoa para ver as entregas e pendências dela abaixo.</p>
                     <table class="ac-rep-table is-people">
-                        <thead><tr><th>Responsável</th><th class="num">Entregas</th><th class="num">No prazo</th><th class="num">Atraso</th><th>% no prazo</th>{% if show_tasks %}<th class="num">Tarefas no prazo</th>{% endif %}<th class="num">Em aberto</th></tr></thead>
+                        <thead><tr><th>Responsável</th><th class="num" title="Projetos, melhorias{{ show_tasks ? ' e tarefas' : '' }} entregues no período">Entregas</th><th class="num">No prazo</th><th class="num">Atrasadas</th><th class="ac-rep-pcol">% no prazo</th><th class="num">Em aberto</th></tr></thead>
                         <tbody>
                             {% for p in people %}
-                                <tr class="ac-rep-person" data-who="{{ p.name }}" title="Ver as entregas e pendências de {{ p.name }}">
+                                <tr class="ac-rep-person {{ p.name == 'Sem responsável' ? 'is-none' : '' }}" data-who="{{ p.name }}" title="Ver as entregas e pendências de {{ p.name }}">
                                     <td><b>{{ p.name }}</b></td>
-                                    <td class="num">{{ p.delivered }}</td>
-                                    <td class="num is-ok">{{ p.on_time }}</td>
-                                    <td class="num {{ p.late ? 'is-bad' : '' }}">{{ p.late }}{% if p.late %} <small>({{ p.avg_late }}d)</small>{% endif %}</td>
-                                    <td>{% if p.delivered == 0 %}<span class="ac-rep-dim">—</span>{% elseif p.pct is null %}<span class="ac-rep-dim">sem prazo</span>{% else %}<div class="ac-rep-pct"><div class="ac-rep-meter"><i style="width: {{ p.pct }}%"></i></div><b>{{ p.pct }}%</b></div>{% endif %}</td>
-                                    {% if show_tasks %}<td class="num">{% if p.t_done == 0 %}<span class="ac-rep-dim">—</span>{% elseif p.t_due == 0 %}<span class="ac-rep-dim">{{ p.t_done }} sem prazo</span>{% else %}<b class="{{ p.t_late ? '' : 'is-okt' }}">{{ p.t_on_time }}</b> <small>de {{ p.t_due }}</small>{% endif %}</td>{% endif %}
+                                    <td class="num">{% if p.all_done %}{{ p.all_done }}{% else %}<span class="ac-rep-dim">—</span>{% endif %}</td>
+                                    <td class="num {{ p.all_on ? 'is-ok' : '' }}">{% if p.all_on %}{{ p.all_on }}{% else %}<span class="ac-rep-dim">—</span>{% endif %}</td>
+                                    <td class="num {{ p.all_late ? 'is-bad' : '' }}">{% if p.all_late %}{{ p.all_late }}{% else %}<span class="ac-rep-dim">—</span>{% endif %}</td>
+                                    <td class="ac-rep-pcol">{% if p.all_pct is null %}<span class="ac-rep-dim">—</span>{% else %}<div class="ac-rep-pct"><div class="ac-rep-meter"><i style="width: {{ p.all_pct }}%"></i></div><b>{{ p.all_pct }}%</b></div>{% endif %}</td>
                                     <td class="num">{% if p.pending %}<b class="ac-rep-pend">{{ p.pending }}</b>{% else %}<span class="ac-rep-dim">—</span>{% endif %}</td>
                                 </tr>
                             {% endfor %}

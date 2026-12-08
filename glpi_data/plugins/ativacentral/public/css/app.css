@@ -5716,3 +5716,8 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-rep .ac-rep-who button:hover { background: #c7d2fe; }
 .ac-rep-hint { display: flex; align-items: center; gap: 5px; margin: -6px 0 8px; color: var(--ac-muted); font-size: 12px; }
 .ac-rep-table b.ac-rep-pend { color: #b45309; }
+.ac-rep-table.is-people th { white-space: nowrap; }
+.ac-rep-table.is-people td:first-child { white-space: nowrap; }
+.ac-rep-table.is-people .ac-rep-pcol { width: 34%; }
+.ac-rep-table tr.ac-rep-person.is-none td { color: var(--ac-muted); }
+.ac-rep-table tr.ac-rep-person.is-none td:first-child b { font-weight: 500; font-style: italic; }
