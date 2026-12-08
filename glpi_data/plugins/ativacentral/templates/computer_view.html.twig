@@ -1,0 +1,454 @@
+{# Ativos > tela do computador numa tela so (cabecalho, coluna fixa e abas). #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{% macro opts(map, sel, empty) %}{% if empty %}<option value="0">{{ empty }}</option>{% endif %}{% for k, v in map %}<option value="{{ k }}" {{ k == sel ? 'selected' }}>{{ v }}</option>{% endfor %}{% endmacro %}
+{% import _self as m %}
+{% macro copy(v) %}{% if v %}<button type="button" class="ac-pc-copy" data-copy="{{ v }}" title="Copiar"><i class="ti ti-copy"></i></button>{% endif %}{% endmacro %}
+{% import _self as c %}
+<div class="ac-app ac-pc" data-pc data-tab="{{ tab }}" data-csrf="{{ csrf }}" data-id="{{ id }}"
+     data-ws-action="{{ ws_action }}" data-ws-data="{{ ws_data }}">
+
+    <header class="ac-panel ac-pc-head">
+        <a class="ac-pc-back" href="{{ back }}" title="Voltar para Computadores"><i class="ti ti-arrow-left"></i></a>
+        <div class="ac-pc-ico"><i class="ti {{ pc.is_note ? 'ti-device-laptop' : 'ti-device-desktop' }}"></i></div>
+        <div class="ac-pc-hmain">
+            <h1>{{ pc.name ?: 'Computador #' ~ id }}
+                {% if pc.state %}<span class="ac-pc-chip is-green">{{ pc.state }}</span>{% endif %}
+                {% if pc.deleted %}<span class="ac-pc-chip is-red">Na lixeira</span>{% endif %}
+            </h1>
+            <div class="ac-pc-sub">
+                <span class="{{ online ? 'is-on' : 'is-off' }}"><i class="ac-pc-dot"></i>
+                    {% if online %}Ligado agora{% if seen %} · visto {{ seen }}{% endif %}{% elseif seen %}Desligado · visto {{ seen }}{% else %}Sem contato dos agentes{% endif %}</span>
+                {% if pc.location %}<span><i class="ti ti-building"></i> {{ pc.location }}</span>{% endif %}
+                {% if pc.inventory %}<span><i class="ti ti-tag"></i> Patrimônio {{ pc.inventory }}</span>{% endif %}
+                {% if pc.os %}<span class="{{ 'Windows 10' in pc.os ? 'is-warn' }}"><i class="ti ti-brand-windows"></i> {{ pc.os }}</span>{% endif %}
+            </div>
+        </div>
+        <div class="ac-pc-acts">
+            {% if remote_url %}<a class="ac-btn is-primary" href="{{ remote_url }}"><i class="ti ti-screen-share"></i> Acesso remoto</a>{% endif %}
+            {% if remote_actions %}
+                <div class="ac-pc-menu">
+                    <button type="button" class="ac-btn" data-pc-menu><i class="ti ti-bolt"></i> Ações rápidas <i class="ti ti-chevron-down"></i></button>
+                    <div class="ac-pc-drop" hidden>
+                        {% for k, a in remote_actions %}{% if k != 'kill_process' %}
+                            <button type="button" data-remote="{{ k }}" data-label="{{ a.label }}"><i class="ti {{ a.icon }}"></i> {{ a.label }}</button>
+                        {% endif %}{% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+            {% if can_update %}<button type="button" class="ac-btn" data-pc-edit><i class="ti ti-pencil"></i> Editar</button>{% endif %}
+            {% if can_delete %}
+                <form method="post" action="{{ action }}" onsubmit="return confirm('Mover este computador para a lixeira?');" style="display:contents">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <input type="hidden" name="pc_action" value="delete">
+                    <button type="submit" class="ac-btn ac-pc-del" title="Excluir"><i class="ti ti-trash"></i></button>
+                </form>
+            {% endif %}
+        </div>
+    </header>
+
+    <div class="ac-pc-body">
+        <aside class="ac-pc-side">
+            <section class="ac-panel ac-pc-card">
+                <h3><i class="ti ti-user"></i> Quem usa</h3>
+                <div class="ac-pc-person">
+                    <div class="ac-pc-av">{{ person.initials }}</div>
+                    <div>
+                        {% if person.name %}
+                            <b>{% if person.user_url %}<a href="{{ person.user_url }}">{{ person.name }}</a>{% else %}{{ person.name }}{% endif %}</b>
+                        {% elseif person.glpi_user %}<b>{{ person.glpi_user }}</b>
+                        {% else %}<b class="is-muted">Sem usuário</b>{% endif %}
+                        <small>{{ pc.group ? pc.group ~ ' · ' }}{% if person.profile %}pela VPN “{{ person.profile }}”{% elseif person.name %}pela VPN{% else %}sem VPN identificada{% endif %}</small>
+                    </div>
+                </div>
+                <dl class="ac-pc-kv">
+                    <dt>Usuário do Windows</dt><dd class="is-mono">{{ person.windows ?: '—' }}</dd>
+                    <dt>Usuário no GLPI</dt><dd>{{ person.glpi_user ?: '—' }}</dd>
+                    <dt>Local</dt><dd>{{ pc.location_short ?: '—' }}</dd>
+                </dl>
+            </section>
+
+            <section class="ac-panel ac-pc-card">
+                <h3><i class="ti ti-world"></i> Rede</h3>
+                {% if network.has %}
+                    <dl class="ac-pc-kv">
+                        <dt>IP da VPN</dt><dd class="is-mono">{{ network.vpn_ip ?: '—' }} {{ c.copy(network.vpn_ip) }}</dd>
+                        {% if network.vpn_known %}<dt>VPN</dt><dd><span class="ac-pc-chip {{ network.vpn_on ? 'is-green' : 'is-muted' }}">{{ network.vpn_on ? 'Conectada' : 'Desconectada' }}</span></dd>{% endif %}
+                        <dt>IP local</dt><dd class="is-mono">{{ network.ip ?: '—' }} {{ c.copy(network.ip) }}</dd>
+                        <dt>IP da internet</dt><dd class="is-mono">{{ network.public_ip ?: '—' }} {{ c.copy(network.public_ip) }}</dd>
+                        {% if network.connection %}<dt>Conexão</dt><dd>{{ network.connection }}</dd>{% endif %}
+                        {% if network.latency %}<dt>Latência</dt><dd>{{ network.latency }}</dd>{% endif %}
+                        {% if network.mac %}<dt>MAC</dt><dd class="is-mono">{{ network.mac }}</dd>{% endif %}
+                    </dl>
+                {% else %}
+                    <p class="ac-pc-none">Sem dados: o Ativa Workspace e o Ativa Guardian ainda não reportaram este computador.</p>
+                {% endif %}
+            </section>
+
+            <section class="ac-panel ac-pc-card">
+                <h3><i class="ti ti-heartbeat"></i> Saúde (Ativa Guardian)
+                    {% if health.status_txt %}<span class="ac-pc-chip is-{{ health.status == 'healthy' ? 'green' : (health.status in ['warning', 'version_outdated', 'unknown'] ? 'orange' : (health.status == 'offline' ? 'muted' : 'red')) }}">{{ health.status_txt }}</span>{% endif %}
+                </h3>
+                {% if health.has %}
+                    {% if health.cpu is not null %}<div class="ac-pc-meter"><span>CPU</span><div class="ac-pc-bar is-{{ health.cpu_tone }}"><i style="width: {{ health.cpu }}%"></i></div><b>{{ health.cpu }}%</b></div>{% endif %}
+                    {% if health.ram is not null %}<div class="ac-pc-meter"><span>Memória</span><div class="ac-pc-bar is-{{ health.ram_tone }}"><i style="width: {{ health.ram }}%"></i></div><b>{{ health.ram }}%</b></div>{% endif %}
+                    {% for d in health.disks %}<div class="ac-pc-meter" title="{{ d.free }} GB livres de {{ d.total }} GB"><span>Disco {{ d.drive }}</span><div class="ac-pc-bar is-{{ d.tone }}"><i style="width: {{ d.percent }}%"></i></div><b>{{ d.percent }}%</b></div>{% endfor %}
+                    <dl class="ac-pc-kv">
+                        {% if health.uptime %}<dt>Ligado há</dt><dd>{{ health.uptime }}</dd>{% endif %}
+                        {% if health.antivirus %}<dt>Antivírus</dt><dd>{{ health.antivirus }}</dd>{% endif %}
+                        {% if health.reported %}<dt>Último inventário</dt><dd>{{ health.reported }}</dd>{% endif %}
+                    </dl>
+                    {% if health.components or health.workspace_v %}
+                        <div class="ac-pc-agents">
+                            {% for a in health.components %}
+                                <span class="{{ a.ok ? 'is-ok' : (a.warn ?? false ? 'is-warn' : 'is-bad') }}" title="{{ a.status }}"><i class="ti {{ a.ok ? 'ti-circle-check' : 'ti-alert-circle' }}"></i> {{ a.label }}{{ a.version ? ' ' ~ a.version }}</span>
+                            {% endfor %}
+                            {% if not health.components and health.workspace_v %}<span class="is-ok"><i class="ti ti-circle-check"></i> Workspace {{ health.workspace_v }}</span>{% endif %}
+                        </div>
+                    {% endif %}
+                {% else %}
+                    <p class="ac-pc-none">Sem dados do Ativa Guardian neste computador.</p>
+                {% endif %}
+            </section>
+        </aside>
+
+        <section class="ac-panel ac-pc-main">
+            <nav class="ac-pc-tabs">
+                {% for t in tabs %}
+                    <a href="?id={{ id }}&tab={{ t.key }}" data-pc-tab="{{ t.key }}" class="{{ t.key == tab ? 'is-on' }}"><i class="ti {{ t.icon }}"></i> {{ t.label }}{% if t.count > 0 %} <em>{{ t.count }}</em>{% endif %}</a>
+                {% endfor %}
+            </nav>
+
+            {# Visao geral #}
+            <div class="ac-pc-pane" data-pane="main">
+                <div class="ac-pc-view" data-pc-view>
+                    <div class="ac-pc-grid2">
+                        <div class="ac-pc-box"><h4>Equipamento</h4><dl class="ac-pc-kv2">
+                            <dt>Tipo</dt><dd>{{ pc.type ?: '—' }}</dd>
+                            <dt>Fabricante</dt><dd>{{ pc.maker ?: '—' }}</dd>
+                            <dt>Modelo</dt><dd>{{ pc.model ?: '—' }}</dd>
+                            <dt>Nº de série</dt><dd class="is-mono">{{ pc.serial ?: '—' }}</dd>
+                            <dt>Patrimônio</dt><dd>{{ pc.inventory ?: '—' }}</dd>
+                            <dt>Processador</dt><dd>{{ pc.cpu ?: '—' }}</dd>
+                            <dt>Memória</dt><dd>{{ pc.memory ?: '—' }}</dd>
+                        </dl></div>
+                        <div class="ac-pc-box"><h4>Sistema e gestão</h4><dl class="ac-pc-kv2">
+                            <dt>Sistema</dt><dd class="{{ 'Windows 10' in pc.os ? 'is-warn' }}">{{ pc.os ?: '—' }}</dd>
+                            <dt>Status</dt><dd>{% if pc.state %}<span class="ac-pc-chip is-green">{{ pc.state }}</span>{% else %}—{% endif %}</dd>
+                            <dt>Local</dt><dd>{{ pc.location ?: '—' }}</dd>
+                            <dt>Setor (grupo)</dt><dd>{{ pc.group ?: '—' }}</dd>
+                            <dt>Responsável T.I.</dt><dd>{{ pc.tech ?: '—' }}</dd>
+                            <dt>Garantia</dt><dd><span class="ac-pc-chip is-{{ warranty.tone }}">{{ warranty.label }}</span></dd>
+                            <dt>Última alteração</dt><dd>{{ pc.updated ?: '—' }}</dd>
+                        </dl></div>
+                        <div class="ac-pc-box is-wide"><h4>Observações</h4><p class="ac-pc-note">{{ pc.comment ?: 'Sem observações.' }}</p></div>
+                    </div>
+                </div>
+                {% if can_update %}
+                    <form method="post" action="{{ action }}" class="ac-pc-form" data-pc-form hidden autocomplete="off">
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                        <input type="hidden" name="pc_action" value="save">
+                        <div class="ac-pc-grid2">
+                            <div class="ac-pc-box"><h4>Equipamento</h4>
+                                <label>Nome<input name="name" value="{{ fields.name }}" required></label>
+                                <label>Tipo<select name="computertypes_id">{{ m.opts(options.types, fields.computertypes_id, '—') }}</select></label>
+                                <label>Fabricante<select name="manufacturers_id">{{ m.opts(options.makers, fields.manufacturers_id, '—') }}</select></label>
+                                <label>Modelo<select name="computermodels_id">{{ m.opts(options.models, fields.computermodels_id, '—') }}</select></label>
+                                <div class="ac-pc-two">
+                                    <label>Nº de série<input name="serial" value="{{ fields.serial }}"></label>
+                                    <label>Patrimônio<input name="otherserial" value="{{ fields.otherserial }}"></label>
+                                </div>
+                            </div>
+                            <div class="ac-pc-box"><h4>Gestão</h4>
+                                <label>Status<select name="states_id">{{ m.opts(options.states, fields.states_id, '—') }}</select></label>
+                                <label>Local<select name="locations_id">{{ m.opts(options.locations, fields.locations_id, '—') }}</select></label>
+                                <label>Setor (grupo)<select name="groups_id">{{ m.opts(options.groups, fields.groups_id, '—') }}</select></label>
+                                <label>Usuário no GLPI<select name="users_id">{{ m.opts(options.people, fields.users_id, '—') }}</select></label>
+                                <label>Responsável T.I.<select name="users_id_tech">{{ m.opts(options.people, fields.users_id_tech, '—') }}</select></label>
+                            </div>
+                            <div class="ac-pc-box is-wide"><h4>Observações</h4><textarea name="comment" rows="3">{{ fields.comment }}</textarea></div>
+                        </div>
+                        <div class="ac-pc-formacts">
+                            <button type="button" class="ac-btn" data-pc-cancel>Cancelar</button>
+                            <button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> Salvar</button>
+                        </div>
+                    </form>
+                {% endif %}
+            </div>
+
+            {# Softwares #}
+            <div class="ac-pc-pane" data-pane="software" hidden>
+                <div class="ac-pc-tool">
+                    <label class="ac-pc-search"><i class="ti ti-search"></i><input type="search" placeholder="Buscar programa ou fabricante…" data-soft-q></label>
+                    <div class="ac-pc-seg" data-soft-seg>
+                        <button type="button" class="is-on" data-f="all">Todos {{ programs|length }}</button>
+                        {% if soft_user %}<button type="button" data-f="user">Do usuário {{ soft_user }}</button>{% endif %}
+                    </div>
+                </div>
+                {% if soft_source == 'glpi' and programs %}<p class="ac-pc-hint"><i class="ti ti-info-circle"></i> Lista do inventário do GLPI. Para desinstalar por aqui, o computador precisa do Ativa Workspace.</p>{% endif %}
+                <table class="ac-pc-table">
+                    <thead><tr><th>Programa</th><th>Versão</th><th>Fabricante</th><th></th></tr></thead>
+                    <tbody>
+                    {% for p in programs %}
+                        <tr data-soft data-q="{{ (p.name ~ ' ' ~ p.publisher)|lower }}" data-user="{{ p.user ? 1 : 0 }}" data-key="{{ p.key }}">
+                            <td><b>{{ p.name }}</b>{% if p.user %} <span class="ac-pc-chip is-muted">do usuário</span>{% endif %}</td>
+                            <td>{{ p.version ?: '—' }}</td>
+                            <td>{{ p.publisher ?: '—' }}</td>
+                            <td class="is-r" data-st>
+                                {% if p.status in ['queued', 'running'] %}<span class="ac-pc-chip is-orange">{{ p.status == 'running' ? 'Desinstalando…' : 'Na fila' }}</span>
+                                {% elseif p.status == 'done' %}<span class="ac-pc-chip is-green">Desinstalado</span>
+                                {% elseif p.protected %}<span class="ac-pc-chip is-muted">Protegido</span>
+                                {% elseif p.can %}
+                                    {% if p.status == 'failed' %}<span class="ac-pc-chip is-red" title="{{ p.message }}">Falhou</span>{% endif %}
+                                    <button type="button" class="ac-pc-uninst" data-uninstall data-target="{{ p.name }}" data-scope="{{ p.scope }}" data-key="{{ p.key }}">Desinstalar</button>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="4" class="ac-pc-empty">Nenhum programa no inventário deste computador.</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                <div class="ac-pc-empty" data-soft-none hidden>Nenhum programa encontrado.</div>
+            </div>
+
+            {# Hardware #}
+            <div class="ac-pc-pane" data-pane="hardware" hidden>
+                <div class="ac-pc-grid2">
+                    <div class="ac-pc-box"><h4>Peças</h4>
+                        {% for p in hardware.parts %}
+                            <div class="ac-pc-part"><span class="ac-pc-pico"><i class="ti {{ p.icon }}"></i></span>
+                                <div><small>{{ p.kind }}</small><b>{{ p.name ?: '—' }}</b>{% if p.maker or p.detail %}<em>{{ p.maker }}{{ p.maker and p.detail ? ' · ' }}{{ p.detail }}</em>{% endif %}</div></div>
+                        {% else %}<p class="ac-pc-none">O inventário do GLPI ainda não trouxe as peças deste computador.</p>{% endfor %}
+                    </div>
+                    <div class="ac-pc-box"><h4>Discos</h4>
+                        {% if hardware.volumes %}
+                            {% for v in hardware.volumes %}
+                                <div class="ac-pc-vol"><div><b>{{ v.name }}</b><small>{{ v.free }} livres de {{ v.total }}</small></div>
+                                    <div class="ac-pc-bar is-{{ v.tone }}"><i style="width: {{ v.percent }}%"></i></div><b>{{ v.percent }}%</b></div>
+                            {% endfor %}
+                        {% elseif health.disks %}
+                            {% for d in health.disks %}
+                                <div class="ac-pc-vol"><div><b>{{ d.drive }}</b><small>{{ d.free }} GB livres de {{ d.total }} GB</small></div>
+                                    <div class="ac-pc-bar is-{{ d.tone }}"><i style="width: {{ d.percent }}%"></i></div><b>{{ d.percent }}%</b></div>
+                            {% endfor %}
+                        {% else %}<p class="ac-pc-none">Sem dados de discos.</p>{% endif %}
+                    </div>
+                </div>
+            </div>
+
+            {# Rede #}
+            <div class="ac-pc-pane" data-pane="network" hidden>
+                <div class="ac-pc-grid2">
+                    <div class="ac-pc-box"><h4>Conexão atual</h4><dl class="ac-pc-kv2">
+                        <dt>IP da VPN</dt><dd class="is-mono">{{ network.vpn_ip ?: '—' }}</dd>
+                        <dt>Perfil da VPN</dt><dd>{{ person.profile ?: '—' }}</dd>
+                        <dt>IP local</dt><dd class="is-mono">{{ network.ip ?: '—' }}</dd>
+                        <dt>IP da internet</dt><dd class="is-mono">{{ network.public_ip ?: '—' }}</dd>
+                        <dt>Gateway</dt><dd class="is-mono">{{ network.gateway ?: '—' }}</dd>
+                        <dt>DNS</dt><dd class="is-mono">{{ network.dns ?: '—' }}</dd>
+                        <dt>Conexão</dt><dd>{{ network.connection ?: '—' }}</dd>
+                        <dt>Latência</dt><dd>{{ network.latency ?: '—' }}</dd>
+                    </dl></div>
+                    <div class="ac-pc-box"><h4>Placas de rede</h4>
+                        {% for a in network.adapters %}
+                            <div class="ac-pc-part"><span class="ac-pc-pico"><i class="ti {{ a.type == 'vpn' ? 'ti-shield-lock' : (a.type == 'wifi' ? 'ti-wifi' : 'ti-ethernet') }}"></i></span>
+                                <div><small>{{ a.type == 'vpn' ? 'VPN' : (a.type == 'wifi' ? 'Wi-Fi' : 'Cabo') }}{{ a.speed ? ' · ' ~ a.speed }}</small><b>{{ a.description ?: a.name }}</b>
+                                    <em class="is-mono">{{ (a.ipv4 ?? [])|join(', ') ?: 'Sem IP' }}{{ a.mac ? ' · ' ~ a.mac|upper }}</em></div></div>
+                        {% else %}<p class="ac-pc-none">O Ativa Workspace ainda não enviou as placas de rede.</p>{% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            {# Garantia: resumo + formularios do GLPI #}
+            <div class="ac-pc-pane" data-pane="warranty" hidden>
+                <div class="ac-pc-wsum">
+                    <div><small>Garantia</small><span class="ac-pc-chip is-{{ warranty.tone }}">{{ warranty.label }}</span></div>
+                    <div><small>Compra</small><b>{{ warranty.buy ?: '—' }}</b></div>
+                    <div><small>Fornecedor</small><b>{{ warranty.supplier ?: '—' }}</b></div>
+                    <div><small>Valor</small><b>{{ warranty.value ?: '—' }}</b></div>
+                    <div><small>Contratos</small><b>{% for k in warranty.contracts %}<a href="{{ k.url }}">{{ k.name }}</a>{{ not loop.last ? ', ' }}{% else %}—{% endfor %}</b></div>
+                </div>
+            </div>
+
+            {# Chamados #}
+            <div class="ac-pc-pane" data-pane="tickets" hidden>
+                {% if new_ticket %}<div class="ac-pc-tool"><span></span><a class="ac-btn" href="{{ new_ticket }}"><i class="ti ti-plus"></i> Abrir chamado</a></div>{% endif %}
+                <table class="ac-pc-table">
+                    <thead><tr><th>Chamado</th><th>Status</th><th>Aberto em</th></tr></thead>
+                    <tbody>
+                    {% for t in tickets %}
+                        <tr><td><a href="{{ t.url }}"><b>#{{ t.id }}</b> {{ t.name }}</a></td><td><span class="ac-pc-chip {{ t.open ? 'is-orange' : 'is-muted' }}">{{ t.status }}</span></td><td>{{ t.date }}</td></tr>
+                    {% else %}
+                        <tr><td colspan="3" class="ac-pc-empty">Nenhum chamado ligado a este computador.</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="ac-pc-pane" data-pane="certs" hidden></div>
+            <div class="ac-pc-pane" data-pane="documents" hidden></div>
+        </section>
+    </div>
+    <div class="ac-pc-toast" data-pc-toast hidden></div>
+</div>
+<script>
+(function () {
+    var root = document.querySelector('[data-pc]');
+    if (!root) { return; }
+    var csrf = root.dataset.csrf;
+    var tabs = {{ tabs|json_encode|raw }};
+    var loaded = {};
+    var toastEl = root.querySelector('[data-pc-toast]');
+    function toast(msg, bad) {
+        toastEl.textContent = msg;
+        toastEl.className = 'ac-pc-toast' + (bad ? ' is-bad' : '');
+        toastEl.hidden = false;
+        clearTimeout(toast.t);
+        toast.t = setTimeout(function () { toastEl.hidden = true; }, 5000);
+    }
+
+    // Abas sem recarregar; as do GLPI carregam na primeira vez
+    function show(key) {
+        root.querySelectorAll('[data-pc-tab]').forEach(function (a) { a.classList.toggle('is-on', a.dataset.pcTab === key); });
+        root.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== key; });
+        var t = tabs.filter(function (x) { return x.key === key; })[0];
+        if (t && t.native.length && !loaded[key]) {
+            loaded[key] = true;
+            var pane = root.querySelector('[data-pane="' + key + '"]');
+            t.native.forEach(function (url) {
+                var box = document.createElement('div');
+                box.className = 'ac-pc-native';
+                box.innerHTML = '<div class="ac-pc-empty"><span class="spinner-border spinner-border-sm"></span> Carregando…</div>';
+                pane.appendChild(box);
+                $(box).load(url, function (r, status) {
+                    if (status === 'error') { box.innerHTML = '<div class="ac-pc-empty">Não foi possível carregar. Atualize a página.</div>'; }
+                });
+            });
+        }
+        var u = new URL(location.href);
+        if (key === 'main') { u.searchParams.delete('tab'); } else { u.searchParams.set('tab', key); }
+        history.replaceState(null, '', u);
+    }
+    root.querySelectorAll('[data-pc-tab]').forEach(function (a) {
+        a.addEventListener('click', function (e) { e.preventDefault(); show(a.dataset.pcTab); });
+    });
+    show(root.dataset.tab);
+
+    // Copiar IP
+    root.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-copy]');
+        if (!b) { return; }
+        navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy).then(function () { toast('Copiado: ' + b.dataset.copy); });
+    });
+
+    // Editar a visao geral
+    var form = root.querySelector('[data-pc-form]');
+    var view = root.querySelector('[data-pc-view]');
+    var editBtn = root.querySelector('[data-pc-edit]');
+    if (form && editBtn) {
+        editBtn.addEventListener('click', function () { show('main'); view.hidden = true; form.hidden = false; });
+        form.querySelector('[data-pc-cancel]').addEventListener('click', function () { form.reset(); form.hidden = true; view.hidden = false; });
+    }
+
+    // Softwares: busca e filtro
+    var q = root.querySelector('[data-soft-q]');
+    var seg = root.querySelector('[data-soft-seg]');
+    var only = 'all';
+    function filter() {
+        var term = (q.value || '').trim().toLowerCase();
+        var n = 0;
+        root.querySelectorAll('[data-soft]').forEach(function (tr) {
+            var ok = (!term || tr.dataset.q.indexOf(term) !== -1) && (only === 'all' || tr.dataset.user === '1');
+            tr.hidden = !ok;
+            n += ok ? 1 : 0;
+        });
+        root.querySelector('[data-soft-none]').hidden = n > 0 || !root.querySelector('[data-soft]');
+    }
+    if (q) { q.addEventListener('input', filter); }
+    if (seg) {
+        seg.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-f]');
+            if (!b) { return; }
+            only = b.dataset.f;
+            seg.querySelectorAll('[data-f]').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+            filter();
+        });
+    }
+
+    // Desinstalar pelo Ativa Workspace (mesmo caminho da tela do Workspace)
+    var wsAction = root.dataset.wsAction;
+    var wsData = root.dataset.wsData;
+    function post(body) {
+        body.append('_glpi_csrf_token', csrf);
+        body.append('computer', root.dataset.id);
+        return fetch(wsAction, { method: 'POST', credentials: 'same-origin', body: body,
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Glpi-Csrf-Token': csrf } })
+            .then(function (r) { return r.json().catch(function () { return {}; }); });
+    }
+    var chip = function (cls, txt, title) { return '<span class="ac-pc-chip ' + cls + '"' + (title ? ' title="' + title.replace(/"/g, '&quot;') + '"' : '') + '>' + txt + '</span>'; };
+    var polling = null;
+    function poll() {
+        if (!wsData) { return; }
+        fetch(wsData + '?computer=' + encodeURIComponent(root.dataset.id), { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                var last = {};
+                (d.items || []).forEach(function (it) { last[it.key] = it; });
+                Object.keys(last).forEach(function (k) {
+                    var tr = root.querySelector('[data-soft][data-key="' + CSS.escape(k) + '"]');
+                    if (!tr) { return; }
+                    var st = tr.querySelector('[data-st]'), it = last[k];
+                    if (it.status === 'queued') { st.innerHTML = chip('is-orange', 'Na fila'); }
+                    else if (it.status === 'running') { st.innerHTML = chip('is-orange', 'Desinstalando…'); }
+                    else if (it.status === 'done') { st.innerHTML = chip('is-green', 'Desinstalado'); }
+                    else if (it.status === 'failed' && !st.querySelector('.is-red')) { st.insertAdjacentHTML('afterbegin', chip('is-red', 'Falhou', it.message || '')); }
+                });
+                if (!d.active) { clearInterval(polling); polling = null; }
+            }).catch(function () {});
+    }
+    function startPolling() { if (!polling) { polling = setInterval(poll, 4000); } poll(); }
+    root.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-uninstall]');
+        if (!b) { return; }
+        if (!confirm('Desinstalar "' + b.dataset.target + '" deste computador?\nO Ativa Workspace remove em silêncio em até 1 minuto.')) { return; }
+        var body = new FormData();
+        body.append('action', 'uninstall');
+        body.append('target', b.dataset.target);
+        body.append('scope', b.dataset.scope);
+        body.append('key', b.dataset.key);
+        b.disabled = true;
+        post(body).then(function (r) {
+            if (r.ok) {
+                b.closest('[data-st]').innerHTML = chip('is-orange', 'Na fila');
+                toast('Desinstalação de ' + b.dataset.target + ' enviada.');
+                startPolling();
+            } else { b.disabled = false; toast('Não foi possível agendar a desinstalação.', true); }
+        });
+    });
+    if (root.querySelector('[data-soft] .ac-pc-chip.is-orange')) { startPolling(); }
+
+    // Acoes rapidas (Ativa Workspace)
+    var menuBtn = root.querySelector('[data-pc-menu]');
+    if (menuBtn) {
+        var drop = menuBtn.nextElementSibling;
+        menuBtn.addEventListener('click', function (e) { e.stopPropagation(); drop.hidden = !drop.hidden; });
+        document.addEventListener('click', function () { drop.hidden = true; });
+        drop.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-remote]');
+            if (!b) { return; }
+            var key = b.dataset.remote, body = new FormData();
+            body.append('action', 'remote');
+            body.append('remote', key);
+            if (key === 'message') {
+                var msg = prompt('Mensagem para quem está usando o computador:');
+                if (!msg) { return; }
+                body.append('message', msg);
+            } else if (!confirm(b.dataset.label + ' neste computador?' + (key === 'restart' || key === 'shutdown' ? '\nO usuário recebe um aviso e o computador executa em 1 minuto.' : ''))) {
+                return;
+            }
+            body.append('delay', '60');
+            post(body).then(function (r) { toast(r.message || (r.ok ? 'Enviado.' : 'Não foi possível enviar.'), !r.ok); });
+        });
+    }
+})();
+</script>

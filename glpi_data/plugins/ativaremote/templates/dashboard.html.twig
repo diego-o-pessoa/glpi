@@ -246,6 +246,13 @@
     };
     const icon = (name) => el('i', 'ti ' + name);
     const normalize = (text) => String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    // ?q= (ex.: botao Acesso remoto da tela do computador) ja abre filtrado
+    const initialQ = new URLSearchParams(location.search).get('q') || '';
+    if (initialQ) {
+        searchEl.value = initialQ;
+        state.search = normalize(initialQ.trim());
+        clearEl.classList.remove('d-none');
+    }
     const nowSec = () => Date.now() / 1000 + state.offset;
     const ago = (ts) => {
         if (!ts) return 'Nunca';

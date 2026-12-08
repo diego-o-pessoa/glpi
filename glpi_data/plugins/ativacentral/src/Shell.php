@@ -410,6 +410,12 @@ final class Shell
             && array_diff(array_keys($_GET), ['reset']) === []) {
             return ComputersList::url();
         }
+        // Computador: tela nova numa tela so (novo computador e classic=1 ficam no GLPI).
+        if (\Computer::canView() && preg_match('#/front/computer\.form\.php$#i', $path) === 1
+            && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && Session::getCurrentInterface() === 'central'
+            && (int) ($_GET['id'] ?? 0) > 0 && !isset($_GET['withtemplate'])) {
+            return ComputerPage::url((int) $_GET['id']);
+        }
         // Contratos: lista e ficha completa com abas (como Fornecedores).
         if (\Contract::canView()) {
             if (preg_match('#/front/contract\.php$#i', $path) === 1) {

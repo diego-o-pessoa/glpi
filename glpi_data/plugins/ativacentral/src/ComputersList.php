@@ -132,7 +132,7 @@ final class ComputersList
             $list[] = [
                 'id'        => $id,
                 'name'      => (string) $r['name'],
-                'url'       => Shell::glpiUrl('/front/computer.form.php?id=' . $id),
+                'url'       => ComputerPage::url($id),
                 'type'      => $type,
                 'is_note'   => $isNote,
                 'inventory' => (string) $r['otherserial'],
@@ -173,6 +173,36 @@ final class ComputersList
             'classic_url' => self::classicUrl(),
             'css_url'   => Shell::assetUrl('css/app.css'),
         ];
+    }
+
+    /**
+     * Pessoa de um computador pela VPN (mesma regra da lista), para a tela do
+     * computador. Nome aproximado so para mostrar.
+     *
+     * @return array{user_id: int, name: string, vpn: string, profile: string}
+     */
+    public static function personFor(int $id, string $name): array
+    {
+        try {
+            $vpn = self::vpnProfiles([$id => ['name' => $name]]);
+        } catch (\Throwable $e) {
+            $vpn = [];
+        }
+        $users = self::userIndex();
+        $out = ['user_id' => 0, 'name' => '', 'vpn' => '', 'profile' => ''];
+        foreach ($vpn[$id] ?? [] as $profile) {
+            $v = CertRequests::vpnUser($profile);
+            if ($v === '') {
+                continue;
+            }
+            $out['vpn'] = $v;
+            $out['profile'] = $profile;
+            $uid = self::matchUser($users, $v);
+            if ($uid > 0) {
+                return ['user_id' => $uid, 'name' => $users['names'][$uid], 'vpn' => $v, 'profile' => $profile];
+            }
+        }
+        return $out;
     }
 
     /**
