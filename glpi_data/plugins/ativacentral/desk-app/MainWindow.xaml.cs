@@ -1,0 +1,1049 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using WinForms = System.Windows.Forms;
+
+namespace AtivaAtendimento
+{
+    /// <summary>
+    /// Janela principal: lateral com Chamados e Meus chamados (com filtros), lista
+    /// e o chamado aberto (fases, conversa, resposta e dados). Tudo vem do GLPI
+    /// pela API (desk.api.php); as acoes usam as mesmas regras da tela do GLPI.
+    /// </summary>
+    public partial class MainWindow : Window
+    {
+        private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+        private readonly Settings settings;
+        private readonly GlpiClient client;
+        private Me me = new Me();
+        private List<Row> rows = new List<Row>();
+        private string filter = "all:open";
+        private string stFilter = "";
+        private string query = "";
+        private TicketData ticket;
+        private bool filling;
+        private bool exiting;
+        private bool loggingIn;
+        private readonly Dictionary<string, TextBlock> badges = new Dictionary<string, TextBlock>();
+        private readonly Dictionary<string, RadioButton> sideItems = new Dictionary<string, RadioButton>();
+        private readonly DispatcherTimer listTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+        private readonly DispatcherTimer ticketTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        private readonly DispatcherTimer noticeTimer = new DispatcherTimer();
+        private readonly DispatcherTimer toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        private readonly WinForms.NotifyIcon tray = new WinForms.NotifyIcon();
+        private readonly HashSet<string> known = new HashSet<string>();
+        private readonly string knownFile = System.IO.Path.Combine(Settings.DataDir, "avisos.txt");
+        private bool firstNotice;
+        private int balloonTicket;
+
+        internal MainWindow(Settings settings, GlpiClient client)
+        {
+            InitializeComponent();
+            this.settings = settings;
+            this.client = client;
+            try { filter = File.ReadAllText(System.IO.Path.Combine(Settings.DataDir, "filtro.txt")).Trim(); } catch { }
+            if (string.IsNullOrEmpty(filter)) filter = "all:open";
+
+            listTimer.Tick += async (s, e) => await LoadList(true);
+            ticketTimer.Tick += async (s, e) => { if (ticket != null && Box.Text.Trim() == "" && IsActive) await OpenTicket(ticket.id, true); };
+            noticeTimer.Interval = TimeSpan.FromSeconds(Math.Max(10, settings.NotifySeconds));
+            noticeTimer.Tick += async (s, e) => await CheckNotices();
+            toastTimer.Tick += (s, e) => { Toast.Visibility = Visibility.Collapsed; toastTimer.Stop(); };
+
+            tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location);
+            tray.Text = "Ativa Atendimento";
+            tray.Visible = true;
+            tray.DoubleClick += (s, e) => ShowMain();
+            tray.BalloonTipClicked += async (s, e) => { ShowMain(); if (balloonTicket > 0) await OpenTicket(balloonTicket); };
+            tray.ContextMenuStrip = BuildTrayMenu();
+
+            LoadKnown();
+            firstNotice = known.Count == 0;
+
+            PreviewKeyDown += Window_KeyDown;
+            SourceInitialized += (s, e) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(WndProc);
+        }
+
+        // ------------------------------------------------------------- inicio e login
+
+        internal async void Start()
+        {
+            if (!await Login(false)) return;
+            Show();
+            await AfterLogin();
+        }
+
+        /// <summary>Janela de login (conta Microsoft). Falso = programa fecha.</summary>
+        private async Task<bool> Login(bool force)
+        {
+            if (loggingIn) return false;
+            loggingIn = true;
+            try
+            {
+                if (force) client.ClearCookies();
+                var win = new LoginWindow(settings, client, force);
+                if (IsVisible) win.Owner = this;
+                bool ok = win.ShowDialog() == true;
+                if (!ok)
+                {
+                    if (win.Error != "")
+                    {
+                        MessageBox.Show(win.Error, "Ativa Atendimento", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        if (win.Error.Contains("só para o T.I.") && MessageBox.Show("Entrar com outra conta Microsoft?", "Ativa Atendimento", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                        {
+                            loggingIn = false;
+                            return await Login(true);
+                        }
+                    }
+                    Quit();
+                    return false;
+                }
+                await Task.Yield();
+                return true;
+            }
+            finally
+            {
+                loggingIn = false;
+            }
+        }
+
+        private async Task AfterLogin()
+        {
+            try
+            {
+                me = await client.Get<Me>("me");
+            }
+            catch (Exception ex)
+            {
+                await Handle(ex);
+                return;
+            }
+            UserName.Text = me.name;
+            UserInitials.Text = Initials(me.name);
+            NewBtn.Visibility = me.can_create ? Visibility.Visible : Visibility.Collapsed;
+            BuildSide();
+            BuildChips();
+            await LoadList(false);
+            listTimer.Start();
+            ticketTimer.Start();
+            noticeTimer.Start();
+            await CheckNotices();
+        }
+
+        /// <summary>Erros da API: sessao caiu = login de novo; o resto vira aviso.</summary>
+        private async Task Handle(Exception ex)
+        {
+            if (ex is LoginRequiredException)
+            {
+                if (loggingIn) return;
+                listTimer.Stop();
+                if (await Login(false)) await AfterLogin();
+                return;
+            }
+            if (ex is NotAllowedException)
+            {
+                MessageBox.Show(ex.Message, "Ativa Atendimento", MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (await Login(true)) await AfterLogin();
+                return;
+            }
+            Sync.Text = ex is System.Net.Http.HttpRequestException || ex is TaskCanceledException ? "Sem conexão com o GLPI" : "";
+            if (!(ex is System.Net.Http.HttpRequestException) && !(ex is TaskCanceledException)) ShowToast(ex.Message);
+        }
+
+        // ------------------------------------------------------------- lateral
+
+        private void BuildSide()
+        {
+            Side.Children.Clear();
+            badges.Clear();
+            sideItems.Clear();
+            var all = Group("Chamados", "");
+            Sec(all, "Situação");
+            Item(all, "all:all", "Chamados: Todos", "Todos", "");
+            Item(all, "all:new", "Chamados: Não iniciados", "Não iniciados", "");
+            Item(all, "all:open", "Chamados: Abertos", "Abertos", "");
+            Item(all, "all:wuser", "Chamados: Aguardando usuário", "Aguardando usuário", "");
+            Item(all, "all:done", "Chamados: Finalizados", "Finalizados", "");
+            Sec(all, "Prazos");
+            Item(all, "all:late", "Chamados: SLA estourado", "SLA estourado", "");
+            Item(all, "all:soon", "Chamados: Vencendo", "Vencendo", "");
+            Sec(all, "Prioridade");
+            foreach (var p in me.priorities.OrderByDescending(x => int.TryParse(x.key, out var n) ? n : 0))
+                Item(all, "all:prio:" + p.key, "Chamados: Prioridade " + p.label, p.label, null, Tones.Prio(int.TryParse(p.key, out var n2) ? n2 : 3));
+            Sec(all, "Categoria");
+            foreach (var c in me.categories) Item(all, "all:cat:" + c, "Chamados: " + c, c, "");
+            Side.Children.Add(new Border { Height = 1, Background = Tones.B("#22FFFFFF"), Margin = new Thickness(4, 10, 4, 10) });
+            var mine = Group("Meus chamados", "");
+            Item(mine, "me:all", "Meus chamados: Todos", "Todos", "");
+            Item(mine, "me:open", "Meus chamados: Abertos", "Abertos", "");
+            Item(mine, "me:wuser", "Meus chamados: Aguardando usuário", "Aguardando usuário", "");
+            Item(mine, "me:late", "Meus chamados: SLA estourado", "SLA estourado", "");
+            Item(mine, "me:watch", "Meus chamados: Acompanhando", "Acompanhando", "");
+            Item(mine, "me:done", "Meus chamados: Finalizados", "Finalizados", "");
+            if (!sideItems.ContainsKey(filter)) filter = "all:open";
+            sideItems[filter].IsChecked = true;
+        }
+
+        private StackPanel Group(string title, string icon)
+        {
+            var body = new StackPanel();
+            var head = new Button { Cursor = Cursors.Hand, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(8, 9, 8, 9), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            head.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+                "<ControlTemplate TargetType=\"Button\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Border Background=\"Transparent\" Padding=\"{TemplateBinding Padding}\"><ContentPresenter/></Border></ControlTemplate>");
+            var caret = new TextBlock { Text = "", FontFamily = (FontFamily)FindResource("Icons"), Foreground = Tones.B("#8EA0D8"), FontSize = 10, VerticalAlignment = VerticalAlignment.Center };
+            var dock = new DockPanel();
+            DockPanel.SetDock(caret, Dock.Right);
+            dock.Children.Add(caret);
+            dock.Children.Add(new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children =
+                {
+                    new TextBlock { Text = icon, FontFamily = (FontFamily)FindResource("Icons"), Foreground = Brushes.White, Margin = new Thickness(0, 2, 8, 0) },
+                    new TextBlock { Text = title, Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 13.5 },
+                },
+            });
+            head.Content = dock;
+            head.Click += (s, e) =>
+            {
+                body.Visibility = body.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+                caret.Text = body.Visibility == Visibility.Visible ? "" : "";
+            };
+            Side.Children.Add(head);
+            Side.Children.Add(body);
+            return body;
+        }
+
+        private static void Sec(StackPanel p, string text) =>
+            p.Children.Add(new TextBlock { Text = text.ToUpperInvariant(), Foreground = Tones.B("#8EA0D8"), FontSize = 10, FontWeight = FontWeights.Bold, Margin = new Thickness(14, 12, 8, 4) });
+
+        private void Item(StackPanel p, string key, string title, string label, string icon, Brush dot = null)
+        {
+            var badge = new TextBlock { Foreground = Brushes.White, FontSize = 10.5, FontWeight = FontWeights.SemiBold };
+            var badgeBox = new Border { CornerRadius = new CornerRadius(999), Padding = new Thickness(7, 1, 7, 1), Background = Tones.B("#1FFFFFFF"), Child = badge, VerticalAlignment = VerticalAlignment.Center };
+            badge.Tag = badgeBox;
+            var dock = new DockPanel { LastChildFill = true };
+            DockPanel.SetDock(badgeBox, Dock.Right);
+            dock.Children.Add(badgeBox);
+            UIElement lead = dot != null
+                ? (UIElement)new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(2), Background = dot, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center }
+                : new TextBlock { Text = icon ?? "", FontFamily = (FontFamily)FindResource("Icons"), Foreground = Tones.B("#C9D3F2"), Margin = new Thickness(0, 2, 9, 0), FontSize = 12 };
+            DockPanel.SetDock(lead, Dock.Left);
+            dock.Children.Add(lead);
+            dock.Children.Add(new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Tones.B("#E8EDFF") });
+            var rb = new RadioButton { Style = (Style)FindResource("SideItem"), Content = dock, Tag = title };
+            rb.Checked += (s, e) =>
+            {
+                filter = key;
+                try { Directory.CreateDirectory(Settings.DataDir); File.WriteAllText(System.IO.Path.Combine(Settings.DataDir, "filtro.txt"), key); } catch { }
+                if (ticket != null) CloseTicket();
+                Render();
+            };
+            p.Children.Add(rb);
+            badges[key] = badge;
+            sideItems[key] = rb;
+        }
+
+        private void BuildChips()
+        {
+            Chips.Children.Clear();
+            var opts = new List<Option> { new Option { key = "", label = "Todos os status" } };
+            opts.AddRange(me.all_statuses);
+            foreach (var o in opts)
+            {
+                var rb = new RadioButton { Style = (Style)FindResource("Chip"), Content = o.label, GroupName = "chips", IsChecked = o.key == stFilter };
+                var k = o.key;
+                rb.Checked += (s, e) => { stFilter = k; Render(); };
+                Chips.Children.Add(rb);
+            }
+            filling = true;
+            After.Items.Clear();
+            After.Items.Add(new Option { key = "", label = "Não mudar o status" });
+            foreach (var s in me.statuses) After.Items.Add(s);
+            After.SelectedIndex = 0;
+            filling = false;
+        }
+
+        // ------------------------------------------------------------- lista
+
+        private async Task LoadList(bool quiet)
+        {
+            try
+            {
+                var r = await client.Get<ApiReply>("list");
+                rows = r.rows ?? new List<Row>();
+                Sync.Text = "Atualizado às " + DateTime.Now.ToString("HH:mm");
+                Counts();
+                Techs();
+                Render();
+            }
+            catch (Exception ex)
+            {
+                if (!quiet || ex is LoginRequiredException) await Handle(ex);
+                else Sync.Text = "Sem conexão com o GLPI";
+            }
+        }
+
+        private static bool InFilter(Row r, string f)
+        {
+            var p = f.Split(new[] { ':' }, 3);
+            string scope = p[0], k = p.Length > 1 ? p[1] : "", v = p.Length > 2 ? p[2] : "";
+            if (scope == "me")
+            {
+                if (k == "watch") return r.watching && r.open;
+                if (!r.mine) return false;
+            }
+            switch (k)
+            {
+                case "all": return true;
+                case "new": return r.sit == "waiting_tech";
+                case "open": return r.open;
+                case "wuser": return r.open && r.st == "waiting_user";
+                case "done": return !r.open;
+                case "late": return r.open && r.sla_key == "late";
+                case "soon": return r.open && r.sla_key == "soon";
+                case "prio": return r.open && r.prio.ToString() == v;
+                case "cat": return r.open && r.cat == v;
+            }
+            return true;
+        }
+
+        private void Counts()
+        {
+            foreach (var kv in badges)
+            {
+                int n = rows.Count(r => InFilter(r, kv.Key));
+                bool hide = n == 0 || kv.Key.EndsWith(":done");
+                kv.Value.Text = n.ToString();
+                var box = (Border)kv.Value.Tag;
+                box.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+                box.Background = kv.Key.EndsWith(":late") ? Tones.B("#E11D48") : Tones.B("#1FFFFFFF");
+            }
+            int late = rows.Count(r => r.mine && r.open && r.sla_key == "late");
+            tray.Text = late > 0 ? $"Ativa Atendimento – {late} seu(s) com SLA estourado" : "Ativa Atendimento";
+        }
+
+        private void Techs()
+        {
+            filling = true;
+            var cur = (TechFilter.SelectedItem as string) ?? "";
+            var list = rows.SelectMany(r => (r.techs ?? "").Split(new[] { ", " }, StringSplitOptions.RemoveEmptyEntries)).Distinct().OrderBy(x => x).ToList();
+            TechFilter.Items.Clear();
+            TechFilter.Items.Add("Atendente: Todos");
+            foreach (var t in list) TechFilter.Items.Add(t);
+            TechFilter.SelectedItem = list.Contains(cur) ? cur : "Atendente: Todos";
+            filling = false;
+        }
+
+        private void Render()
+        {
+            string tech = TechFilter.SelectedIndex > 0 ? (string)TechFilter.SelectedItem : "";
+            string sort = (Sort.SelectedItem as ComboBoxItem)?.Tag as string ?? "new";
+            var rank = new Dictionary<string, int> { ["late"] = 0, ["soon"] = 1, ["ok"] = 2 };
+            IEnumerable<Row> list = rows.Where(r => InFilter(r, filter)
+                && (stFilter == "" || r.st == stFilter)
+                && (tech == "" || (r.techs ?? "").Split(new[] { ", " }, StringSplitOptions.None).Contains(tech))
+                && (query == "" || r.Search.Contains(query)));
+            switch (sort)
+            {
+                case "old": list = list.OrderBy(r => r.ts); break;
+                case "prio": list = list.OrderByDescending(r => r.prio).ThenByDescending(r => r.ts); break;
+                case "sla": list = list.OrderBy(r => rank.TryGetValue(r.sla_key ?? "", out var n) ? n : 3).ThenBy(r => r.ts); break;
+                default: list = list.OrderByDescending(r => r.ts); break;
+            }
+            var items = list.ToList();
+            int? selected = (Tickets.SelectedItem as Row)?.id;
+            Tickets.ItemsSource = items;
+            if (selected != null) Tickets.SelectedItem = items.FirstOrDefault(r => r.id == selected);
+            Tickets.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Empty.Visibility = items.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+            ListTitle.Text = sideItems.TryGetValue(filter, out var rb) ? (string)rb.Tag : "Chamados";
+            Foot.Text = items.Count + (items.Count == 1 ? " chamado" : " chamados") + " · faixa à esquerda = SLA (verde no prazo, amarelo vence logo, vermelho estourou) · Finalizados: os 200 mais recentes";
+            if (ticket == null) Title = ListTitle.Text + " – Ativa Atendimento";
+        }
+
+        private void Filter_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (!filling && IsLoaded) Render();
+        }
+
+        private void Search_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            SearchHint.Visibility = Search.Text == "" ? Visibility.Visible : Visibility.Collapsed;
+            query = Search.Text.Trim().ToLowerInvariant();
+            if (ticket != null && query != "") CloseTicket();
+            Render();
+        }
+
+        private async void Search_KeyDown(object sender, KeyEventArgs e)
+        {
+            // Enter com um numero abre o chamado direto.
+            var m = Regex.Match(Search.Text.Trim(), @"^#?(\d+)$");
+            if (e.Key == Key.Enter && m.Success) await OpenTicket(int.Parse(m.Groups[1].Value));
+            else if (e.Key == Key.Down && Tickets.Items.Count > 0) { Tickets.SelectedIndex = 0; Tickets.Focus(); }
+        }
+
+        private async void Grid_Open(object sender, MouseButtonEventArgs e)
+        {
+            var dep = e.OriginalSource as DependencyObject;
+            while (dep != null && !(dep is DataGridRow)) dep = VisualTreeHelper.GetParent(dep);
+            if (dep is DataGridRow row && row.Item is Row r) await OpenTicket(r.id);
+        }
+
+        private async void Grid_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter && Tickets.SelectedItem is Row r)
+            {
+                e.Handled = true;
+                await OpenTicket(r.id);
+            }
+        }
+
+        private async void Refresh_Click(object sender, RoutedEventArgs e)
+        {
+            if (ticket != null) await OpenTicket(ticket.id, true);
+            await LoadList(false);
+        }
+
+        // ------------------------------------------------------------- chamado
+
+        private async Task OpenTicket(int id, bool quiet = false)
+        {
+            try
+            {
+                var r = await client.Get<ApiReply>("ticket", "&id=" + id);
+                if (!r.ok || r.ticket == null)
+                {
+                    ShowToast(r.error != "" ? r.error : "Chamado não encontrado.");
+                    return;
+                }
+                bool same = ticket != null && ticket.id == id;
+                ticket = r.ticket;
+                RenderTicket(same && quiet);
+                if (!same)
+                {
+                    Box.Text = "";
+                    TabReply.IsChecked = true;
+                    After.SelectedIndex = 0;
+                }
+                ListPane.Visibility = Visibility.Collapsed;
+                TicketView.Visibility = Visibility.Visible;
+            }
+            catch (Exception ex)
+            {
+                if (!quiet || ex is LoginRequiredException) await Handle(ex);
+            }
+        }
+
+        private void CloseTicket()
+        {
+            ticket = null;
+            TicketView.Visibility = Visibility.Collapsed;
+            ListPane.Visibility = Visibility.Visible;
+            Render();
+        }
+
+        private async void Back_Click(object sender, RoutedEventArgs e)
+        {
+            CloseTicket();
+            await LoadList(true);
+        }
+
+        private void RenderTicket(bool keepScroll)
+        {
+            var t = ticket;
+            Title = "#" + t.id + " · " + t.title + " – Ativa Atendimento";
+            Crumb.Text = (t.improvement ? "Melhoria" : "Chamado") + " · " + t.situation;
+            TkTitle.Text = "#" + t.id + " · " + t.title;
+            AssignBtn.Visibility = t.can_update && t.is_open && !t.i_am_assigned ? Visibility.Visible : Visibility.Collapsed;
+            CancelBtn.Visibility = t.is_open && !t.is_solved && t.can_update ? Visibility.Visible : Visibility.Collapsed;
+            SolveBtn.Visibility = t.is_open && !t.is_solved && t.can_update ? Visibility.Visible : Visibility.Collapsed;
+            ReopenBtn.Visibility = !t.is_open && t.can_update ? Visibility.Visible : Visibility.Collapsed;
+            BoxBorder.IsEnabled = SendBtn.IsEnabled = t.can_reply;
+            Box.ToolTip = t.can_reply ? null : "Chamado encerrado: não aceita resposta.";
+
+            // Fases
+            var phases = new List<UIElement>();
+            for (int i = 0; i < t.phases.Count; i++)
+            {
+                var p = t.phases[i];
+                if (i > 0) phases.Add(new Border { Width = 26, Height = 2, Background = Tones.B(p.state == "done" || p.state == "cur" ? "#86EFAC" : "#E5E7EB"), Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+                string bg = p.state == "done" ? "#22C55E" : p.state == "cur" ? "#0B457E" : p.state == "no" ? "#EF4444" : "#E5E7EB";
+                string fg = p.state == "done" ? "#15803D" : p.state == "cur" ? "#0B457E" : p.state == "no" ? "#B91C1C" : "#6B7280";
+                var dot = new Grid { Width = 18, Height = 18, Margin = new Thickness(0, 0, 6, 0) };
+                dot.Children.Add(new Ellipse { Fill = Tones.B(bg) });
+                dot.Children.Add(new TextBlock { Text = p.state == "done" ? "✓" : p.state == "no" ? "✕" : (i + 1).ToString(), Foreground = p.state == "todo" ? Tones.B("#6B7280") : Brushes.White, FontSize = 10, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                phases.Add(new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    ToolTip = p.sub,
+                    Children = { dot, new TextBlock { Text = p.label, Foreground = Tones.B(fg), FontSize = 11.5, FontWeight = p.state == "cur" ? FontWeights.Bold : p.state == "done" ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center } },
+                });
+            }
+            Phases.ItemsSource = phases;
+            Phases.Visibility = phases.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            // Conversa
+            double offset = ConvScroll.VerticalOffset;
+            bool atEnd = ConvScroll.VerticalOffset >= ConvScroll.ScrollableHeight - 20;
+            Conv.Children.Clear();
+            foreach (var m in t.messages) Conv.Children.Add(m.kind == "event" ? EventLine(m) : Bubble(m));
+            if (keepScroll && !atEnd) ConvScroll.ScrollToVerticalOffset(offset);
+            else Dispatcher.BeginInvoke(new Action(() => ConvScroll.ScrollToEnd()), DispatcherPriority.Loaded);
+
+            RenderPanel();
+        }
+
+        private UIElement EventLine(Message m)
+        {
+            return new Border
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Background = Tones.B("#FFF7E6"),
+                BorderBrush = Tones.B("#FDE3B0"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(999),
+                Padding = new Thickness(10, 3, 10, 3),
+                Margin = new Thickness(0, 2, 0, 14),
+                Child = new TextBlock { Text = m.text + (m.date != "" ? " · " + m.date : ""), Foreground = Tones.B("#B45309"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap },
+            };
+        }
+
+        private UIElement Bubble(Message m)
+        {
+            bool staff = m.side == "staff";
+            string bg = m.@private ? "#FFFBEB" : m.type == "ITILSolution" ? "#F0FDF4" : staff ? "#F3F7FF" : "#FFFFFF";
+            string bd = m.@private ? "#FDE68A" : m.type == "ITILSolution" ? "#BBF7D0" : staff ? "#D5E3FF" : "#E6E9F0";
+            var avatar = new Grid { Width = 32, Height = 32, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 10, 0) };
+            avatar.Children.Add(new Ellipse { Fill = Tones.B(m.@private ? "#FEF3C7" : staff ? "#DBEAFE" : "#EDE9FE") });
+            avatar.Children.Add(new TextBlock { Text = m.initials, FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Tones.B(m.@private ? "#B45309" : staff ? "#1D4ED8" : "#6D28D9"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+
+            var who = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+            var date = new TextBlock { Text = m.date, Foreground = Tones.B("#6B7490"), FontSize = 12 };
+            DockPanel.SetDock(date, Dock.Right);
+            who.Children.Add(date);
+            string role = m.@private ? "🔒 Nota privada · só o T.I. vê" : m.label != "" ? m.label : staff ? "Atendente" : "Solicitante";
+            who.Children.Add(new TextBlock
+            {
+                FontSize = 12,
+                Inlines =
+                {
+                    new System.Windows.Documents.Run(m.author) { FontWeight = FontWeights.Bold },
+                    new System.Windows.Documents.Run("   " + role) { Foreground = Tones.B("#6B7490") },
+                },
+            });
+
+            var body = new StackPanel();
+            body.Children.Add(new TextBox
+            {
+                Text = m.text,
+                TextWrapping = TextWrapping.Wrap,
+                IsReadOnly = true,
+                BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent,
+                FontSize = 13,
+                Padding = new Thickness(0),
+            });
+            if (m.docs.Count > 0)
+            {
+                var docs = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+                foreach (var d in m.docs)
+                {
+                    var b = new Button { Style = (Style)FindResource("Btn"), Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 0), FontWeight = FontWeights.Normal, FontSize = 11.5, Content = "📎 " + d.name, ToolTip = "Abrir anexo" };
+                    var doc = d;
+                    b.Click += async (s, e) => await OpenDoc(doc);
+                    docs.Children.Add(b);
+                }
+                body.Children.Add(docs);
+            }
+            var box = new Border { Background = Tones.B(bg), BorderBrush = Tones.B(bd), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(13, 10, 13, 11), Child = body };
+
+            var right = new StackPanel { Children = { who, box } };
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 16) };
+            DockPanel.SetDock(avatar, Dock.Left);
+            row.Children.Add(avatar);
+            row.Children.Add(right);
+            return row;
+        }
+
+        private async Task OpenDoc(Doc d)
+        {
+            try
+            {
+                var file = await client.Download(d.url, d.name);
+                Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                await Handle(ex);
+            }
+        }
+
+        // ------------------------------------------------------------- painel da direita
+
+        private void RenderPanel()
+        {
+            var t = ticket;
+            filling = true;
+            Panel.Children.Clear();
+            if (t.requester != null)
+            {
+                var r = t.requester;
+                var av = new Grid { Width = 40, Height = 40, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top };
+                av.Children.Add(new Ellipse { Fill = Tones.B("#EDE9FE") });
+                av.Children.Add(new TextBlock { Text = r.initials, FontWeight = FontWeights.Bold, Foreground = Tones.B("#6D28D9"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                var info = new StackPanel();
+                info.Children.Add(new TextBlock { Text = r.name, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap });
+                foreach (var line in new[] { string.Join(" · ", new[] { r.dept, r.location }.Where(x => x != "")), r.phone, r.email }.Where(x => !string.IsNullOrEmpty(x)))
+                    info.Children.Add(new TextBox { Text = line, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = Tones.B("#6B7490"), FontSize = 11.5, Padding = new Thickness(0), TextWrapping = TextWrapping.Wrap });
+                Panel.Children.Add(new TextBlock { Text = "SOLICITANTE", Style = (Style)FindResource("H4") });
+                Panel.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 18), Children = { av, info } });
+            }
+
+            if (t.sla != null)
+            {
+                Panel.Children.Add(new TextBlock { Text = "PRAZOS (SLA)", Style = (Style)FindResource("H4") });
+                Panel.Children.Add(SlaBlock("1ª resposta", t.sla.tto, "Sem prazo"));
+                Panel.Children.Add(SlaBlock("Execução", t.sla.ttr, t.sla.exec_wait ? "Não iniciou (começa na 1ª resposta)" : "Sem prazo"));
+                ((FrameworkElement)Panel.Children[Panel.Children.Count - 1]).Margin = new Thickness(0, 0, 0, 18);
+            }
+
+            Panel.Children.Add(new TextBlock { Text = t.improvement ? "MELHORIA" : "CHAMADO", Style = (Style)FindResource("H4") });
+            var grid = new Grid { Margin = new Thickness(0, 0, 0, 18) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
+            bool edit = t.can_update && t.is_open;
+
+            var techs = new List<Option> { new Option { id = 0, name = "Ninguém" } };
+            techs.AddRange(me.techs);
+            if (t.responsible != null && techs.All(x => x.id != t.responsible.id)) techs.Add(new Option { id = t.responsible.id, name = t.responsible.name });
+            Field(grid, "Responsável", Combo(techs, techs.FirstOrDefault(x => x.id == (t.responsible?.id ?? 0)), edit, async o =>
+                await Act(o.id == 0 ? new Dictionary<string, string> { ["ticket_action"] = "details", ["responsible_id"] = "0" }
+                                    : new Dictionary<string, string> { ["ticket_action"] = "assign", ["users_id"] = o.id.ToString() })));
+            if (t.is_open)
+            {
+                var sts = me.statuses.ToList();
+                var cur = sts.FirstOrDefault(x => x.key == t.status_key);
+                if (cur == null) { cur = new Option { key = t.status_key, label = t.status }; sts.Insert(0, cur); }
+                Field(grid, "Status", Combo(sts, cur, edit, async o => await Act(new Dictionary<string, string> { ["ticket_action"] = "status", ["status"] = o.key })));
+            }
+            else
+            {
+                Field(grid, "Status", Text(t.status));
+            }
+            var prios = me.priorities.ToList();
+            var pc = prios.FirstOrDefault(x => x.key == Math.Min(5, Math.Max(2, t.priority)).ToString());
+            Field(grid, "Prioridade", Combo(prios, pc, edit, async o => await Act(new Dictionary<string, string> { ["ticket_action"] = "details", ["priority"] = o.key })));
+            var kinds = me.kinds.ToList();
+            var kc = kinds.FirstOrDefault(x => x.key == t.kind);
+            if (kc == null && t.kind != "") { kc = new Option { key = t.kind, label = t.kind == "project" ? "Projeto" : t.kind }; kinds.Add(kc); }
+            Field(grid, "Tipo", Combo(kinds, kc, edit && !t.improvement, async o => await Act(new Dictionary<string, string> { ["ticket_action"] = "details", ["kind"] = o.key })));
+            Field(grid, "Categoria", Text(t.category == "" ? "—" : t.category));
+            if (t.module != "") Field(grid, "Módulo", Text(t.module));
+            Field(grid, "Visualizadores", Text(t.observers.Count == 0 ? "—" : string.Join(", ", t.observers)));
+            Field(grid, "Aberto em", Text(t.date));
+            Panel.Children.Add(grid);
+
+            if (t.validations.Count > 0)
+            {
+                Panel.Children.Add(new TextBlock { Text = "APROVAÇÃO", Style = (Style)FindResource("H4") });
+                foreach (var v in t.validations)
+                {
+                    var tone = v.label == "Aprovado" ? "green" : v.label == "Recusado" ? "red" : "orange";
+                    var sp = new StackPanel();
+                    sp.Children.Add(new TextBlock { Text = v.who, FontWeight = FontWeights.SemiBold });
+                    sp.Children.Add(new TextBlock { Text = v.label + " · " + v.date, Foreground = Tones.Fg(tone), FontSize = 11.5 });
+                    if (v.comment != "") sp.Children.Add(new TextBlock { Text = v.comment, Foreground = Tones.B("#6B7490"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap });
+                    Panel.Children.Add(new Border { BorderBrush = Tones.B("#E6E9F0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10), Margin = new Thickness(0, 0, 0, 8), Child = sp });
+                }
+            }
+            filling = false;
+        }
+
+        private UIElement SlaBlock(string title, Sla s, string empty)
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(new TextBlock { Text = title, Foreground = Tones.B("#6B7490"), FontSize = 11 });
+            sp.Children.Add(new TextBlock { Text = s?.label ?? empty, FontWeight = FontWeights.Bold, FontSize = 14, Foreground = s == null ? Tones.B("#6B7490") : Tones.Fg(s.tone), Margin = new Thickness(0, 2, 0, 6), TextWrapping = TextWrapping.Wrap });
+            if (s != null)
+            {
+                var bar = new Grid { Height = 5 };
+                bar.Children.Add(new Border { Background = Tones.B("#EEF1F7"), CornerRadius = new CornerRadius(3) });
+                bar.Children.Add(new Border { Background = Tones.Fg(s.tone), CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(4, 2.9 * Math.Min(100, Math.Max(0, s.pct))) });
+                sp.Children.Add(bar);
+                if (s.due != "") sp.Children.Add(new TextBlock { Text = "Prazo: " + s.due, Foreground = Tones.B("#6B7490"), FontSize = 11, Margin = new Thickness(0, 5, 0, 0) });
+            }
+            return new Border { BorderBrush = Tones.B("#E6E9F0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10), Margin = new Thickness(0, 0, 0, 8), Child = sp };
+        }
+
+        private static void Field(Grid g, string label, UIElement value)
+        {
+            int row = g.RowDefinitions.Count;
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var l = new TextBlock { Text = label, Foreground = Tones.B("#6B7490"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 8, 4), FontSize = 12.5 };
+            Grid.SetRow(l, row);
+            Grid.SetRow(value, row);
+            Grid.SetColumn(value, 1);
+            ((FrameworkElement)value).Margin = new Thickness(0, 4, 0, 4);
+            g.Children.Add(l);
+            g.Children.Add(value);
+        }
+
+        private static UIElement Text(string s) =>
+            new TextBlock { Text = s, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5 };
+
+        private ComboBox Combo(List<Option> items, Option selected, bool enabled, Func<Option, Task> onChange)
+        {
+            var cb = new ComboBox { Style = (Style)FindResource("Field"), ItemsSource = items, SelectedItem = selected, IsEnabled = enabled };
+            cb.SelectionChanged += async (s, e) =>
+            {
+                if (filling || !(cb.SelectedItem is Option o) || o == selected) return;
+                await onChange(o);
+            };
+            return cb;
+        }
+
+        // ------------------------------------------------------------- acoes
+
+        private async Task<bool> Act(Dictionary<string, string> data)
+        {
+            if (ticket == null) return false;
+            try
+            {
+                Cursor = Cursors.Wait;
+                var r = await client.Act(ticket.id, data);
+                if (!r.ok)
+                {
+                    ShowToast(r.error != "" ? r.error : "Não foi possível concluir.");
+                    if (ticket != null) RenderPanel();
+                    return false;
+                }
+                ShowToast(r.message);
+                if (r.ticket != null)
+                {
+                    ticket = r.ticket;
+                    RenderTicket(false);
+                }
+                _ = LoadList(true);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                await Handle(ex);
+                return false;
+            }
+            finally
+            {
+                Cursor = null;
+            }
+        }
+
+        private void ComposeTab_Changed(object sender, RoutedEventArgs e)
+        {
+            if (!IsLoaded) return;
+            bool sol = TabSolution.IsChecked == true, priv = TabPrivate.IsChecked == true;
+            After.Visibility = AfterLabel.Visibility = sol ? Visibility.Collapsed : Visibility.Visible;
+            SendText.Text = sol ? "Finalizar com esta solução" : priv ? "Salvar nota" : "Enviar";
+            BoxBorder.Background = priv ? Tones.B("#FFFBEB") : sol ? Tones.B("#F0FDF4") : Brushes.White;
+            BoxHint.Text = sol ? "O solicitante recebe a solução e aprova a entrega." : priv ? "Só o T.I. vê esta nota." : "Ctrl+Enter envia";
+            Box.Focus();
+        }
+
+        private async void Send_Click(object sender, RoutedEventArgs e) => await Send();
+
+        private async void Box_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            {
+                e.Handled = true;
+                await Send();
+            }
+        }
+
+        private async Task Send()
+        {
+            if (ticket == null) return;
+            var text = Box.Text.Trim();
+            if (text == "")
+            {
+                ShowToast(TabSolution.IsChecked == true ? "Descreva a solução para finalizar." : "Escreva a mensagem antes de enviar.");
+                return;
+            }
+            SendBtn.IsEnabled = false;
+            try
+            {
+                bool ok;
+                if (TabSolution.IsChecked == true)
+                {
+                    ok = await Act(new Dictionary<string, string> { ["ticket_action"] = "solve", ["solution"] = Html(text) });
+                }
+                else
+                {
+                    ok = await Act(new Dictionary<string, string> { ["ticket_action"] = "reply", ["content"] = Html(text), ["is_private"] = TabPrivate.IsChecked == true ? "1" : "0" });
+                    if (ok && After.SelectedItem is Option o && o.key != "" && ticket != null && ticket.is_open)
+                        await Act(new Dictionary<string, string> { ["ticket_action"] = "status", ["status"] = o.key });
+                }
+                if (ok)
+                {
+                    Box.Text = "";
+                    TabReply.IsChecked = true;
+                    After.SelectedIndex = 0;
+                }
+            }
+            finally
+            {
+                SendBtn.IsEnabled = ticket?.can_reply ?? true;
+            }
+        }
+
+        /// <summary>Texto digitado vira HTML simples (paragrafos e quebras).</summary>
+        private static string Html(string text)
+        {
+            var paras = Regex.Split(text.Replace("\r\n", "\n"), @"\n{2,}");
+            return string.Concat(paras.Select(p => "<p>" + WebUtility.HtmlEncode(p).Replace("\n", "<br>") + "</p>"));
+        }
+
+        private async void Assign_Click(object sender, RoutedEventArgs e) =>
+            await Act(new Dictionary<string, string> { ["ticket_action"] = "assign_me" });
+
+        private async void Reopen_Click(object sender, RoutedEventArgs e) =>
+            await Act(new Dictionary<string, string> { ["ticket_action"] = "reopen" });
+
+        private void Solve_Click(object sender, RoutedEventArgs e)
+        {
+            TabSolution.IsChecked = true;
+            Box.Focus();
+            ShowToast("Escreva a solução e clique em \"Finalizar com esta solução\".");
+        }
+
+        private async void Cancel_Click(object sender, RoutedEventArgs e)
+        {
+            var reason = Prompt.Ask(this, "Cancelar " + (ticket.improvement ? "melhoria" : "chamado") + " #" + ticket.id, "Motivo do cancelamento (o solicitante vê):");
+            if (reason == null) return;
+            await Act(new Dictionary<string, string> { ["ticket_action"] = ticket.improvement ? "improvement_cancel" : "cancel", ["cancel_reason"] = reason });
+        }
+
+        private void Web_Click(object sender, RoutedEventArgs e)
+        {
+            if (ticket == null) return;
+            OpenExternal(Absolute(ticket.web_url));
+        }
+
+        private void NewTicket_Click(object sender, RoutedEventArgs e)
+        {
+            // Abertura de chamado fica no GLPI (formulario completo, com categorias e anexos).
+            OpenExternal(Absolute(me.new_url));
+        }
+
+        private string Absolute(string url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.ToString() : new Uri(new Uri(settings.GlpiUrl), url).ToString();
+
+        private static void OpenExternal(string uri)
+        {
+            try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); } catch { }
+        }
+
+        private void ShowToast(string msg)
+        {
+            if (string.IsNullOrEmpty(msg)) return;
+            ToastText.Text = msg;
+            Toast.Visibility = Visibility.Visible;
+            toastTimer.Stop();
+            toastTimer.Start();
+        }
+
+        private void User_Click(object sender, RoutedEventArgs e)
+        {
+            UserBtn.ContextMenu.PlacementTarget = UserBtn;
+            UserBtn.ContextMenu.Placement = PlacementMode.Bottom;
+            UserBtn.ContextMenu.IsOpen = true;
+        }
+
+        private async void Logout_Click(object sender, RoutedEventArgs e)
+        {
+            CloseTicket();
+            listTimer.Stop();
+            noticeTimer.Stop();
+            if (await Login(true)) await AfterLogin();
+        }
+
+        private void Exit_Click(object sender, RoutedEventArgs e) => Quit();
+
+        private async void Window_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.K && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            {
+                e.Handled = true;
+                Search.Focus();
+                Search.SelectAll();
+            }
+            else if (e.Key == Key.F5)
+            {
+                e.Handled = true;
+                if (ticket != null) await OpenTicket(ticket.id, true);
+                await LoadList(false);
+            }
+            else if (e.Key == Key.Escape && ticket != null && !Box.IsKeyboardFocused)
+            {
+                e.Handled = true;
+                CloseTicket();
+            }
+        }
+
+        private static string Initials(string name)
+        {
+            var p = name.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (p.Length == 0) return "?";
+            return (p[0].Substring(0, 1) + (p.Length > 1 ? p[p.Length - 1].Substring(0, 1) : "")).ToUpperInvariant();
+        }
+
+        // ------------------------------------------------------------- avisos do Windows
+
+        private async Task CheckNotices()
+        {
+            if (loggingIn) return;
+            try
+            {
+                var r = await client.Get<ApiReply>("notif");
+                var fresh = new List<NoticeItem>();
+                foreach (var g in r.groups ?? new List<NoticeGroup>())
+                {
+                    foreach (var it in g.items)
+                    {
+                        if (it.key == "" || known.Contains(it.key)) continue;
+                        known.Add(it.key);
+                        if (it.unseen) fresh.Add(it);
+                    }
+                }
+                if (fresh.Count > 0) SaveKnown();
+                if (firstNotice)
+                {
+                    firstNotice = false; // na primeira vez so guarda o que ja existia
+                    return;
+                }
+                if (fresh.Count == 0) return;
+                var first = fresh[0];
+                var m = Regex.Match(first.url ?? "", @"ticket\.(?:view|form)\.php\?(?:.*&)?id=(\d+)");
+                balloonTicket = fresh.Count == 1 && m.Success ? int.Parse(m.Groups[1].Value) : 0;
+                string title = fresh.Count == 1 ? first.title : fresh.Count + " novidades no GLPI";
+                string text = fresh.Count == 1 ? first.sub : string.Join("\n", fresh.Take(3).Select(f => "• " + f.title)) + (fresh.Count > 3 ? "\n+ " + (fresh.Count - 3) + " novidade(s)" : "");
+                tray.ShowBalloonTip(8000, title == "" ? "Ativa Atendimento" : title, text == "" ? " " : text, WinForms.ToolTipIcon.Info);
+                await LoadList(true);
+            }
+            catch (LoginRequiredException ex)
+            {
+                await Handle(ex);
+            }
+            catch
+            {
+                // sem rede: tenta no proximo ciclo
+            }
+        }
+
+        private void LoadKnown()
+        {
+            try
+            {
+                if (File.Exists(knownFile))
+                    foreach (var line in File.ReadAllLines(knownFile)) if (line != "") known.Add(line);
+            }
+            catch { }
+        }
+
+        private void SaveKnown()
+        {
+            try
+            {
+                Directory.CreateDirectory(Settings.DataDir);
+                File.WriteAllLines(knownFile, known.Reverse().Take(1000).Reverse());
+            }
+            catch { }
+        }
+
+        // ------------------------------------------------------------- bandeja e janela
+
+        private WinForms.ContextMenuStrip BuildTrayMenu()
+        {
+            var menu = new WinForms.ContextMenuStrip();
+            menu.Items.Add("Abrir Ativa Atendimento", null, (s, e) => ShowMain());
+            menu.Items.Add("Atualizar", null, async (s, e) => { ShowMain(); await LoadList(false); });
+            var startup = new WinForms.ToolStripMenuItem("Iniciar com o Windows") { Checked = StartsWithWindows(), CheckOnClick = true };
+            startup.CheckedChanged += (s, e) => SetStartsWithWindows(startup.Checked);
+            menu.Items.Add(startup);
+            menu.Items.Add(new WinForms.ToolStripSeparator());
+            menu.Items.Add("Sair", null, (s, e) => Quit());
+            return menu;
+        }
+
+        private void ShowMain()
+        {
+            if (loggingIn) return;
+            Show();
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Maximized;
+            Activate();
+            Topmost = true;
+            Topmost = false;
+        }
+
+        private void Quit()
+        {
+            exiting = true;
+            tray.Visible = false;
+            tray.Dispose();
+            Application.Current.Shutdown();
+        }
+
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            // Fechar no X so esconde: os avisos continuam chegando pela bandeja.
+            if (!exiting)
+            {
+                e.Cancel = true;
+                Hide();
+                tray.ShowBalloonTip(4000, "Ativa Atendimento", "Continua aberto aqui na bandeja. Para fechar de vez, clique com o botão direito e escolha Sair.", WinForms.ToolTipIcon.None);
+                return;
+            }
+            base.OnClosing(e);
+        }
+
+        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == NativeMethods.ShowMessage)
+            {
+                ShowMain();
+                handled = true;
+            }
+            return IntPtr.Zero;
+        }
+
+        private static bool StartsWithWindows()
+        {
+            using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
+                return key?.GetValue("AtivaAtendimento") != null;
+        }
+
+        private static void SetStartsWithWindows(bool on)
+        {
+            using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
+            {
+                if (on) key.SetValue("AtivaAtendimento", "\"" + System.Reflection.Assembly.GetExecutingAssembly().Location + "\"");
+                else key.DeleteValue("AtivaAtendimento", false);
+            }
+        }
+    }
+}

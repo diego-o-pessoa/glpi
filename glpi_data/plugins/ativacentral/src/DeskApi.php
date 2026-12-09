@@ -1,0 +1,144 @@
+<?php
+
+declare(strict_types=1);
+
+namespace GlpiPlugin\Ativacentral;
+
+use Session;
+use Ticket;
+
+/**
+ * API JSON do programa Ativa Atendimento (Windows, nativo). Usa a sessao do
+ * GLPI (login com a conta Microsoft pelo SAML, feito na janela de login do
+ * programa) e reaproveita as regras da tela do chamado (TicketView::handle).
+ * Toda resposta leva um token CSRF novo para a proxima acao.
+ */
+final class DeskApi
+{
+    /** @return array<string, mixed> */
+    public static function me(): array
+    {
+        $me = (int) Session::getLoginUserID();
+        $name = self::clean((string) getUserName($me));
+        $statuses = [];
+        foreach (['backlog', 'running', 'waiting_user', 'waiting_third', 'waiting_approval'] as $k) {
+            $statuses[] = ['key' => $k, 'label' => Statuses::STATUS[$k][0]];
+        }
+        $techs = [];
+        foreach (TicketView::technicians() as $id => $n) {
+            $techs[] = ['id' => $id, 'name' => $n];
+        }
+        $kinds = [];
+        foreach (TicketCategories::kindOptions() as $k => $label) {
+            $kinds[] = ['key' => (string) $k, 'label' => (string) $label];
+        }
+        $prios = [];
+        foreach (TicketForm::PRIORITIES as $k => $label) {
+            $prios[] = ['key' => (string) $k, 'label' => $label];
+        }
+        $cats = [];
+        foreach (TicketCategories::CATEGORIES as $c => $_) {
+            $cats[] = (string) $c;
+        }
+        return [
+            'id'         => $me,
+            'name'       => $name,
+            'allowed'    => Desk::allowed(),
+            'statuses'   => $statuses,
+            'all_statuses' => array_map(static fn ($k, $v) => ['key' => $k, 'label' => $v[0]], array_keys(Statuses::STATUS), Statuses::STATUS),
+            'priorities' => $prios,
+            'kinds'      => $kinds,
+            'techs'      => $techs,
+            'categories' => $cats,
+            'can_create' => (bool) Session::haveRight('ticket', CREATE),
+            'new_url'    => TicketForm::newUrl(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function ticket(Ticket $ticket): array
+    {
+        $v = TicketView::viewData($ticket, 'chat');
+        $id = (int) $ticket->getID();
+        $msgs = [];
+        foreach ($v['timeline'] ?? [] as $it) {
+            if (($it['type'] ?? '') === 'Updates') {
+                foreach ($it['updates'] as $u) {
+                    $msgs[] = ['kind' => 'event', 'text' => self::text((string) $u['html']), 'date' => (string) ($u['date'] ?? '')];
+                }
+                continue;
+            }
+            $type = (string) $it['type'];
+            $msgs[] = [
+                'kind'    => 'msg',
+                'type'    => $type,
+                'label'   => match ($type) {
+                    'Ticket'       => 'Abertura',
+                    'TicketTask'   => 'Tarefa',
+                    'ITILSolution' => 'Solução',
+                    default        => !empty($it['private']) ? 'Nota privada' : '',
+                },
+                'author'  => (string) $it['author'],
+                'initials' => (string) $it['initials'],
+                'side'    => (string) $it['side'],
+                'private' => !empty($it['private']),
+                'date'    => (string) $it['date'],
+                'text'    => self::text((string) ($it['html'] ?? '')),
+                'docs'    => array_map(static fn ($d) => ['name' => $d['name'], 'url' => $d['url']], $it['docs'] ?? []),
+            ];
+        }
+        $sla = $v['sla'];
+        $part = static fn (?array $p): ?array => $p === null ? null : ['label' => (string) $p['label'], 'tone' => (string) $p['tone'], 'pct' => (int) ($p['pct'] ?? 0), 'due' => !empty($p['due']) ? date('d/m H:i', strtotime((string) $p['due'])) : ''];
+        $phases = [];
+        foreach (TicketPhases::build($id) ?? [] as $p) {
+            $phases[] = ['label' => (string) $p['label'], 'state' => (string) $p['state'], 'sub' => (string) ($p['sub'] ?? '')];
+        }
+        $req = $v['requester'];
+        return [
+            'id'          => $id,
+            'title'       => (string) $v['title'],
+            'improvement' => $v['improvement'] !== null,
+            'situation'   => (string) $v['sit_label'],
+            'status_key'  => (string) $v['status_key'],
+            'status'      => (string) $v['status_label'],
+            'is_open'     => (bool) $v['is_open'],
+            'is_solved'   => (bool) $v['is_solved'],
+            'can_update'  => (bool) $v['can_update'],
+            'can_reply'   => (bool) $v['can_reply'],
+            'category'    => (string) $v['category'],
+            'module'      => (string) $v['module'],
+            'priority'    => (int) $v['priority'],
+            'kind'        => (string) $v['kind'],
+            'date'        => (string) $v['date'],
+            'responsible' => $v['responsible'] ? ['id' => (int) $v['responsible']['id'], 'name' => (string) $v['responsible']['name']] : null,
+            'i_am_assigned' => (bool) $v['i_am_assigned'],
+            'observers'   => array_map(static fn ($o) => (string) $o['name'], $v['observers']),
+            'requester'   => $req === null ? null : [
+                'name' => (string) $req['name'], 'initials' => (string) $req['initials'], 'email' => (string) $req['email'],
+                'phone' => (string) $req['phone'], 'dept' => (string) $req['dept'], 'location' => (string) $req['location'],
+            ],
+            'sla'         => $sla === null ? null : ['tto' => $part($sla['tto']), 'ttr' => $part($sla['ttr']), 'exec_wait' => (bool) $sla['exec_wait']],
+            'phases'      => $phases,
+            'validations' => array_map(static fn ($x) => ['who' => $x['who'], 'label' => $x['label'], 'date' => $x['date'], 'comment' => $x['comment']], $v['validations']),
+            'messages'    => $msgs,
+            'web_url'     => TicketView::url($id),
+        ];
+    }
+
+    /** HTML da conversa em texto simples (o programa mostra texto). */
+    public static function text(string $html): string
+    {
+        $s = preg_replace('~<\s*br\s*/?>~i', "\n", $html) ?? $html;
+        $s = preg_replace('~</\s*(p|div|li|tr|h[1-6])\s*>~i', "\n", $s) ?? $s;
+        $s = preg_replace('~<\s*li[^>]*>~i', '• ', $s) ?? $s;
+        $s = html_entity_decode(strip_tags($s), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $s = preg_replace("/[ \t\x{00A0}]+/u", ' ', $s) ?? $s;
+        $s = preg_replace("/ *\n */", "\n", $s) ?? $s;
+        return trim((string) preg_replace("/\n{3,}/", "\n\n", $s));
+    }
+
+    private static function clean(string $name): string
+    {
+        return trim((string) preg_replace('/\s+-\s+Ativa\s+Loca\S*o$/iu', '', $name));
+    }
+}

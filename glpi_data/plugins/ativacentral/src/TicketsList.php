@@ -204,7 +204,6 @@ final class TicketsList
             'more_url'   => Shell::glpiUrl(Nav::hubUrl('helpdesk')),
             'finished_limit' => self::FINISHED_LIMIT,
             'css_url'    => Shell::assetUrl('css/app.css'),
-            'desk_url'   => Desk::allowed() ? Desk::url() : '',
         ];
     }
 

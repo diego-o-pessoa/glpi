@@ -1,0 +1,120 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace AtivaAtendimento
+{
+    /// <summary>Sessao do GLPI caiu (precisa entrar de novo com a conta Microsoft).</summary>
+    internal sealed class LoginRequiredException : Exception { }
+
+    /// <summary>Conta sem acesso (nao e do T.I.).</summary>
+    internal sealed class NotAllowedException : Exception
+    {
+        public NotAllowedException(string msg) : base(msg) { }
+    }
+
+    /// <summary>
+    /// Conversa com o GLPI pela API do Ativa Central, usando o cookie de sessao
+    /// que o login (janela da Microsoft) deixou.
+    /// </summary>
+    internal sealed class GlpiClient
+    {
+        private readonly Settings settings;
+        private readonly CookieContainer cookies = new CookieContainer();
+        private readonly HttpClient http;
+        private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        private string csrf = "";
+
+        public GlpiClient(Settings settings)
+        {
+            this.settings = settings;
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            http = new HttpClient(new HttpClientHandler { CookieContainer = cookies, UseCookies = true, AllowAutoRedirect = false })
+            {
+                Timeout = TimeSpan.FromSeconds(40),
+            };
+            http.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("AtivaAtendimento/" + typeof(GlpiClient).Assembly.GetName().Version);
+        }
+
+        public Uri BaseUri => new Uri(settings.GlpiUrl + "/");
+
+        /// <summary>Cookies copiados da janela de login.</summary>
+        public void SetCookie(string name, string value, string domain, string path, bool secure)
+        {
+            try
+            {
+                cookies.Add(new Cookie(name, value, string.IsNullOrEmpty(path) ? "/" : path, domain.TrimStart('.')) { Secure = secure });
+            }
+            catch
+            {
+                // cookie estranho: ignora
+            }
+        }
+
+        public void ClearCookies()
+        {
+            foreach (Cookie c in cookies.GetCookies(BaseUri)) c.Expired = true;
+        }
+
+        public async Task<T> Get<T>(string action, string extra = "") where T : class
+        {
+            var resp = await http.GetAsync(settings.ApiUrl + "?a=" + action + extra);
+            return await Read<T>(resp);
+        }
+
+        public async Task<ApiReply> Act(int ticketId, Dictionary<string, string> data)
+        {
+            data["id"] = ticketId.ToString();
+            var req = new HttpRequestMessage(HttpMethod.Post, settings.ApiUrl + "?a=act&id=" + ticketId)
+            {
+                Content = new FormUrlEncodedContent(data),
+            };
+            req.Headers.Add("X-Glpi-Csrf-Token", csrf);
+            var resp = await http.SendAsync(req);
+            return await Read<ApiReply>(resp);
+        }
+
+        /// <summary>Baixa um anexo para a pasta temporaria (com a sessao) e devolve o caminho.</summary>
+        public async Task<string> Download(string url, string name)
+        {
+            var abs = Uri.TryCreate(url, UriKind.Absolute, out var u) ? u : new Uri(new Uri(settings.GlpiUrl), url);
+            var resp = await http.GetAsync(abs);
+            if (!resp.IsSuccessStatusCode) throw new Exception("Não foi possível baixar o anexo (" + (int)resp.StatusCode + ").");
+            var dir = Path.Combine(Path.GetTempPath(), "AtivaAtendimento");
+            Directory.CreateDirectory(dir);
+            foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            var file = Path.Combine(dir, name);
+            File.WriteAllBytes(file, await resp.Content.ReadAsByteArrayAsync());
+            return file;
+        }
+
+        private async Task<T> Read<T>(HttpResponseMessage resp) where T : class
+        {
+            var body = await resp.Content.ReadAsStringAsync();
+            int code = (int)resp.StatusCode;
+            // Sem sessao: o GLPI responde 401 ou manda para a tela de login.
+            if (code == 401 || (code >= 300 && code < 400) || (resp.Content.Headers.ContentType?.MediaType ?? "") == "text/html")
+                throw new LoginRequiredException();
+            Dictionary<string, object> raw;
+            try
+            {
+                raw = json.Deserialize<Dictionary<string, object>>(body);
+            }
+            catch
+            {
+                throw new Exception("Resposta inesperada do GLPI (" + code + "). Confira se o servidor foi atualizado (git pull).");
+            }
+            if (raw != null && raw.TryGetValue("csrf", out var tok) && tok is string t && t != "") csrf = t;
+            if (code == 403) throw new NotAllowedException(raw != null && raw.TryGetValue("error", out var e) ? Convert.ToString(e) : "Sem acesso.");
+            if (code == 404 && typeof(T) == typeof(ApiReply) && body.Contains("\"ok\"")) return json.Deserialize<T>(body);
+            if (code >= 400 && !(body.Contains("\"ok\"")))
+                throw new Exception("O GLPI respondeu " + code + ". Confira se o servidor foi atualizado (git pull).");
+            return json.Deserialize<T>(body);
+        }
+    }
+}

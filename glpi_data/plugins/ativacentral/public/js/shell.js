@@ -9,11 +9,6 @@
 (function () {
     'use strict';
 
-    // Pagina aberta dentro da Central de Atendimento (iframe "ac-desk"): sem menu e topo.
-    try {
-        if (window.name === 'ac-desk') { document.documentElement.classList.add('ac-in-desk'); }
-    } catch (error) { /* segue normal */ }
-
     var data = {};
     try {
         var meta = document.querySelector('meta[name="ativacentral"]');

@@ -1,0 +1,218 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows.Media;
+
+// Nomes iguais aos campos do JSON (desk.api.php), por isso em snake_case.
+#pragma warning disable IDE1006
+
+namespace AtivaAtendimento
+{
+    internal static class Tones
+    {
+        private static readonly Dictionary<string, (string fg, string bg, string bd)> Map = new Dictionary<string, (string, string, string)>
+        {
+            ["gray"] = ("#475569", "#F8FAFC", "#CBD5E1"),
+            ["cyan"] = ("#0E7490", "#ECFEFF", "#67E8F9"),
+            ["orange"] = ("#B45309", "#FFFBEB", "#FCD34D"),
+            ["pink"] = ("#BE185D", "#FDF2F8", "#F9A8D4"),
+            ["purple"] = ("#7E22CE", "#FAF5FF", "#D8B4FE"),
+            ["green"] = ("#15803D", "#F0FDF4", "#86EFAC"),
+            ["red"] = ("#B91C1C", "#FEF2F2", "#FCA5A5"),
+            ["blue"] = ("#1D4ED8", "#EFF6FF", "#93C5FD"),
+            ["ok"] = ("#15803D", "#DCFCE7", "#DCFCE7"),
+            ["warn"] = ("#B45309", "#FEF3C7", "#FEF3C7"),
+            ["bad"] = ("#B91C1C", "#FEE2E2", "#FEE2E2"),
+            ["mute"] = ("#5B6582", "#EEF1F7", "#EEF1F7"),
+        };
+
+        public static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex);
+        public static Brush Fg(string tone) => B(Map.TryGetValue(tone ?? "", out var t) ? t.fg : "#475569");
+        public static Brush Bg(string tone) => B(Map.TryGetValue(tone ?? "", out var t) ? t.bg : "#F1F3F8");
+        public static Brush Bd(string tone) => B(Map.TryGetValue(tone ?? "", out var t) ? t.bd : "#CBD5E1");
+
+        public static Brush Prio(int p) => B(p >= 5 ? "#EF4444" : p == 4 ? "#F97316" : p == 3 ? "#3B82F6" : "#94A3B8");
+    }
+
+    internal sealed class Sla
+    {
+        public string label { get; set; } = "";
+        public string tone { get; set; } = "";
+        public int pct { get; set; }
+        public string due { get; set; } = "";
+    }
+
+    internal sealed class Row
+    {
+        public int id { get; set; }
+        public string name { get; set; } = "";
+        public string category { get; set; } = "";
+        public string cat { get; set; } = "";
+        public string module { get; set; } = "";
+        public int prio { get; set; }
+        public string prio_label { get; set; } = "";
+        public string requester { get; set; } = "";
+        public string techs { get; set; } = "";
+        public bool mine { get; set; }
+        public bool watching { get; set; }
+        public bool open { get; set; }
+        public string sit { get; set; } = "";
+        public string sit_label { get; set; } = "";
+        public string st { get; set; } = "";
+        public string st_label { get; set; } = "";
+        public string st_tone { get; set; } = "";
+        public Sla sla { get; set; }
+        public string sla_key { get; set; } = "";
+        public string date { get; set; } = "";
+        public long ts { get; set; }
+        public string age { get; set; } = "";
+
+        // Para a tela
+        public string Protocol => "#" + id;
+        public string DateDay => date.Split(' ').FirstOrDefault() ?? "";
+        public string DateTime => date.Contains(" ") ? date.Substring(date.IndexOf(' ') + 1) : "";
+        public string RequesterText => string.IsNullOrEmpty(requester) ? "—" : requester;
+        public string TechText => string.IsNullOrEmpty(techs) ? "Não definido" : techs;
+        public Brush TechBrush => string.IsNullOrEmpty(techs) ? Tones.B("#8B93A8") : Tones.B("#1D2433");
+        public Brush StFg => Tones.Fg(st_tone);
+        public Brush StBg => Tones.Bg(st_tone);
+        public Brush StBd => Tones.Bd(st_tone);
+        public string SlaText => sla?.label ?? "—";
+        public Brush SlaFg => sla == null ? Tones.B("#8B93A8") : Tones.Fg(sla.tone);
+        public Brush SlaBg => sla == null ? Brushes.Transparent : Tones.Bg(sla.tone);
+        public Brush PrioBrush => Tones.Prio(prio);
+        public Brush Stripe => !open ? Brushes.Transparent : sla_key == "late" ? Tones.B("#EF4444") : sla_key == "soon" ? Tones.B("#F59E0B") : sla_key == "ok" ? Tones.B("#22C55E") : Brushes.Transparent;
+        public string Search => ("#" + id + " " + id + " " + name + " " + requester + " " + techs + " " + category + " " + module).ToLowerInvariant();
+    }
+
+    internal sealed class Option
+    {
+        public string key { get; set; } = "";
+        public int id { get; set; }
+        public string label { get; set; } = "";
+        public string name { get; set; } = "";
+        public override string ToString() => label != "" ? label : name;
+    }
+
+    internal sealed class Me
+    {
+        public int id { get; set; }
+        public string name { get; set; } = "";
+        public bool allowed { get; set; }
+        public List<Option> statuses { get; set; } = new List<Option>();
+        public List<Option> all_statuses { get; set; } = new List<Option>();
+        public List<Option> priorities { get; set; } = new List<Option>();
+        public List<Option> kinds { get; set; } = new List<Option>();
+        public List<Option> techs { get; set; } = new List<Option>();
+        public List<string> categories { get; set; } = new List<string>();
+        public bool can_create { get; set; }
+        public string new_url { get; set; } = "";
+    }
+
+    internal sealed class Person
+    {
+        public int id { get; set; }
+        public string name { get; set; } = "";
+        public string initials { get; set; } = "";
+        public string email { get; set; } = "";
+        public string phone { get; set; } = "";
+        public string dept { get; set; } = "";
+        public string location { get; set; } = "";
+    }
+
+    internal sealed class Doc
+    {
+        public string name { get; set; } = "";
+        public string url { get; set; } = "";
+    }
+
+    internal sealed class Message
+    {
+        public string kind { get; set; } = "";
+        public string type { get; set; } = "";
+        public string label { get; set; } = "";
+        public string author { get; set; } = "";
+        public string initials { get; set; } = "";
+        public string side { get; set; } = "";
+        public bool @private { get; set; }
+        public string date { get; set; } = "";
+        public string text { get; set; } = "";
+        public List<Doc> docs { get; set; } = new List<Doc>();
+    }
+
+    internal sealed class Phase
+    {
+        public string label { get; set; } = "";
+        public string state { get; set; } = "";
+        public string sub { get; set; } = "";
+    }
+
+    internal sealed class Validation
+    {
+        public string who { get; set; } = "";
+        public string label { get; set; } = "";
+        public string date { get; set; } = "";
+        public string comment { get; set; } = "";
+    }
+
+    internal sealed class SlaInfo
+    {
+        public Sla tto { get; set; }
+        public Sla ttr { get; set; }
+        public bool exec_wait { get; set; }
+    }
+
+    internal sealed class TicketData
+    {
+        public int id { get; set; }
+        public string title { get; set; } = "";
+        public bool improvement { get; set; }
+        public string situation { get; set; } = "";
+        public string status_key { get; set; } = "";
+        public string status { get; set; } = "";
+        public bool is_open { get; set; }
+        public bool is_solved { get; set; }
+        public bool can_update { get; set; }
+        public bool can_reply { get; set; }
+        public string category { get; set; } = "";
+        public string module { get; set; } = "";
+        public int priority { get; set; }
+        public string kind { get; set; } = "";
+        public string date { get; set; } = "";
+        public Person responsible { get; set; }
+        public bool i_am_assigned { get; set; }
+        public List<string> observers { get; set; } = new List<string>();
+        public Person requester { get; set; }
+        public SlaInfo sla { get; set; }
+        public List<Phase> phases { get; set; } = new List<Phase>();
+        public List<Validation> validations { get; set; } = new List<Validation>();
+        public List<Message> messages { get; set; } = new List<Message>();
+        public string web_url { get; set; } = "";
+    }
+
+    internal sealed class NoticeItem
+    {
+        public string key { get; set; } = "";
+        public string title { get; set; } = "";
+        public string sub { get; set; } = "";
+        public string url { get; set; } = "";
+        public bool unseen { get; set; }
+    }
+
+    internal sealed class NoticeGroup
+    {
+        public string key { get; set; } = "";
+        public string title { get; set; } = "";
+        public List<NoticeItem> items { get; set; } = new List<NoticeItem>();
+    }
+
+    internal sealed class ApiReply
+    {
+        public bool ok { get; set; }
+        public string error { get; set; } = "";
+        public string message { get; set; } = "";
+        public string csrf { get; set; } = "";
+        public List<Row> rows { get; set; }
+        public TicketData ticket { get; set; }
+        public List<NoticeGroup> groups { get; set; }
+    }
+}

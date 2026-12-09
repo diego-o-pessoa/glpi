@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+use GlpiPlugin\Ativacentral\Desk;
+use GlpiPlugin\Ativacentral\DeskApi;
+use GlpiPlugin\Ativacentral\NotificationsMenu;
+use GlpiPlugin\Ativacentral\TicketView;
+
+include '../../../inc/includes.php';
+
+// API JSON do programa Ativa Atendimento (sessao do GLPI, so para o T.I.).
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+
+$out = static function (int $code, array $data): void {
+    http_response_code($code);
+    $data['csrf'] = Session::getLoginUserID() ? Session::getNewCSRFToken() : '';
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+};
+
+if (!Session::getLoginUserID()) {
+    $out(401, ['ok' => false, 'error' => 'login']);
+    return;
+}
+if (Session::getCurrentInterface() !== 'central' || !Desk::allowed()) {
+    $out(403, ['ok' => false, 'error' => 'O Ativa Atendimento é só para o T.I.', 'name' => DeskApi::me()['name']]);
+    return;
+}
+
+$a = (string) ($_GET['a'] ?? '');
+try {
+    switch ($a) {
+        case 'me':
+            $out(200, ['ok' => true] + DeskApi::me());
+            return;
+        case 'list':
+            $out(200, ['ok' => true, 'rows' => Desk::rows()]);
+            return;
+        case 'notif':
+            $out(200, ['ok' => true] + NotificationsMenu::data(''));
+            return;
+        case 'ticket':
+        case 'act':
+            $ticket = new Ticket();
+            $id = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
+            if ($id <= 0 || !$ticket->getFromDB($id) || !$ticket->canViewItem()) {
+                $out(404, ['ok' => false, 'error' => 'Chamado não encontrado.']);
+                return;
+            }
+            if ($a === 'act') {
+                if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+                    $out(405, ['ok' => false, 'error' => 'Use POST.']);
+                    return;
+                }
+                try {
+                    $msg = TicketView::handle($ticket, $_POST);
+                } catch (InvalidArgumentException $e) {
+                    $out(200, ['ok' => false, 'error' => $e->getMessage()]);
+                    return;
+                }
+                $ticket->getFromDB($id);
+                $out(200, ['ok' => true, 'message' => $msg, 'ticket' => DeskApi::ticket($ticket)]);
+                return;
+            }
+            $out(200, ['ok' => true, 'ticket' => DeskApi::ticket($ticket)]);
+            return;
+    }
+    $out(400, ['ok' => false, 'error' => 'Ação inválida.']);
+} catch (Throwable $e) {
+    Toolbox::logInFile('ativacentral', 'desk.api: ' . $e->getMessage() . "\n" . $e->getTraceAsString() . "\n");
+    $out(500, ['ok' => false, 'error' => 'Erro no GLPI: ' . $e->getMessage()]);
+}

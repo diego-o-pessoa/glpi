@@ -5,19 +5,34 @@ using System.Web.Script.Serialization;
 namespace AtivaAtendimento
 {
     /// <summary>
-    /// Endereco da Central e intervalo das notificacoes. Le, nesta ordem:
-    /// --url na linha de comando, config.json ao lado do exe,
-    /// %ProgramData%\AtivaLocacao\Atendimento\config.json e o padrao.
+    /// Endereco do GLPI e intervalos. Le, nesta ordem: --url na linha de comando,
+    /// config.json ao lado do exe, %ProgramData%\AtivaLocacao\Atendimento\config.json e o padrao.
     /// </summary>
     internal sealed class Settings
     {
-        public const string DefaultUrl = "https://chamados.ativalocacao.com.br:8443/plugins/ativacentral/front/desk.php";
+        public const string DefaultUrl = "https://chamados.ativalocacao.com.br:8443";
 
         public string Url { get; set; } = DefaultUrl;
         public int NotifySeconds { get; set; } = 20;
 
         public static string DataDir =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AtivaAtendimento");
+
+        /// <summary>Raiz do GLPI, sem barra no fim (aceita o endereco antigo da desk.php).</summary>
+        public string GlpiUrl
+        {
+            get
+            {
+                var u = (Url ?? DefaultUrl).Trim();
+                int p = u.IndexOf("/plugins/", StringComparison.OrdinalIgnoreCase);
+                if (p > 0) u = u.Substring(0, p);
+                p = u.IndexOf("/front/", StringComparison.OrdinalIgnoreCase);
+                if (p > 0) u = u.Substring(0, p);
+                return u.TrimEnd('/');
+            }
+        }
+
+        public string ApiUrl => GlpiUrl + "/plugins/ativacentral/front/desk.api.php";
 
         public static Settings Load(string[] args)
         {
@@ -47,8 +62,5 @@ namespace AtivaAtendimento
             }
             return s;
         }
-
-        /// <summary>Raiz do plugin (.../plugins/ativacentral/front/) para montar outros enderecos.</summary>
-        public string FrontBase => Url.Substring(0, Url.LastIndexOf('/') + 1);
     }
 }
