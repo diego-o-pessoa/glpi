@@ -30,7 +30,7 @@ Fora do instalador unificado (é só do T.I.). O instalador próprio
 `C:\Program Files\Ativa Atendimento`; instalar uma versão nova por cima fecha o
 programa, troca os arquivos e abre de novo, mantendo login e configuração.
 
-A cada entrega suba `<Version>` no `AtivaAtendimento.csproj`. O GitHub Actions
-(`.github/workflows/ativa-atendimento.yml`) gera
-`AtivaAtendimento-Setup-<versão>.exe` e publica em Releases. Para gerar no
-Windows: `.\build-desk.ps1` (.NET SDK 8+ e Inno Setup 6).
+A cada entrega suba `<Version>` no `AtivaAtendimento.csproj`. Para gerar,
+no Windows: `git pull` em `C:\Github\glpi` e duplo clique em
+`desk-app\Criar-Instalador.cmd` (instala o .NET SDK 8 e o Inno Setup 6 pelo
+winget se faltarem). Sai em `desk-app\output\AtivaAtendimento-Setup-<versão>.exe`.
