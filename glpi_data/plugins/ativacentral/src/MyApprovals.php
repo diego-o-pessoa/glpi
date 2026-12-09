@@ -21,8 +21,10 @@ final class MyApprovals
     /** O card so aparece para quem aprova alguma coisa. */
     public static function isApprover(int $uid, array $pending): bool
     {
-        // So quem tem algo para decidir agora ou e aprovador fixo (certificados, melhorias)
-        return $pending !== [] || Certificates::canDecide($uid) || in_array($uid, Managers::improvementApprovers(), true);
+        // So quem tem algo para decidir agora ou e aprovador fixo (certificados, melhorias,
+        // gestor de modulo do Protheus): sem pendentes continua com as abas e o historico
+        return $pending !== [] || Certificates::canDecide($uid) || in_array($uid, Managers::improvementApprovers(), true)
+            || Managers::isModuleApprover($uid);
     }
 
     /** @return list<array<string, mixed>> pendentes, mais novos primeiro */
@@ -200,6 +202,7 @@ final class MyApprovals
         $state = static fn (string $st): string => match ($st) {
             'approved', 'accepted' => 'Aprovado',
             'refused', 'rejected'  => 'Recusado',
+            'cancelled'            => 'Cancelado',
             default                => 'Aguardando aprovação',
         };
         $add = static function (array $it, string $st, int $by) use (&$out, $state): void {
@@ -239,7 +242,7 @@ final class MyApprovals
                 }
             }
             // Aprovacoes de chamado do GLPI nos chamados em que a pessoa e o solicitante
-            foreach ($DB->request(['SELECT' => ['v.id', 'v.tickets_id', 'v.status', 'v.users_id_validate', 'v.items_id_target', 'v.itemtype_target', 'v.submission_date', 'v.validation_date', 't.name', 't.itilcategories_id'],
+            foreach ($DB->request(['SELECT' => ['v.id', 'v.tickets_id', 'v.status', 'v.users_id_validate', 'v.items_id_target', 'v.itemtype_target', 'v.submission_date', 'v.validation_date', 't.name', 't.itilcategories_id', 't.status AS ticket_status'],
                 'FROM' => 'glpi_ticketvalidations AS v',
                 'INNER JOIN' => [
                     'glpi_tickets AS t'       => ['ON' => ['t' => 'id', 'v' => 'tickets_id']],
@@ -250,6 +253,10 @@ final class MyApprovals
                 [, $sub] = TicketCategories::split((int) $r['itilcategories_id']);
                 $kind = ['Onboarding de Colaborador' => 'Onboarding', 'Solicitar certificado' => 'Certificado'][$sub] ?? ($sub !== '' ? $sub : 'Chamado');
                 $st = match ((int) $r['status']) { TicketValidation::ACCEPTED => 'approved', TicketValidation::REFUSED => 'refused', default => 'pending' };
+                // Chamado encerrado antes da decisao: nao fica "Aguardando" para sempre
+                if ($st === 'pending' && (int) $r['ticket_status'] >= Ticket::SOLVED) {
+                    $st = 'cancelled';
+                }
                 $by = (int) $r['users_id_validate'] ?: ($r['itemtype_target'] === 'User' ? (int) $r['items_id_target'] : 0);
                 $add(self::item('validation', (int) $r['id'], $kind, '#' . (int) $r['tickets_id'] . ' ' . $r['name'], '',
                     (string) ($r['validation_date'] ?: $r['submission_date']), self::portal('/front/ticket.form.php?id=' . (int) $r['tickets_id']), false), $st, $by);

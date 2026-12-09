@@ -423,12 +423,12 @@ $token = static fn (): string => Session::getNewCSRFToken();
                             <div class="ov-ap-list" data-ap-pane="mine"<?= $isApprover && $tab !== 'mine' ? ' hidden' : '' ?>>
                                 <?php if ($myReqs === []): ?><div class="ov-ap-empty"><i class="fa-solid fa-circle-check"></i>Nenhum pedido com aprovação.</div><?php endif; ?>
                                 <?php foreach ($myReqs as $a):
-                                    $tone = $a['extra'] === 'Aprovado' ? 'ok' : ($a['extra'] === 'Recusado' ? 'no' : 'wait'); ?>
+                                    $tone = $a['extra'] === 'Aprovado' ? 'ok' : (in_array($a['extra'], ['Recusado', 'Cancelado'], true) ? 'no' : 'wait'); ?>
                                     <div class="ov-it">
                                         <span class="ov-k k-<?= $h($a['type']) ?>"><i class="fa-solid <?= $h($kindIcon[$a['type']] ?? 'fa-circle') ?>"></i></span>
                                         <div class="ov-it-body">
                                             <div class="ov-it-top"><a class="tt" href="<?= $h($a['url']) ?>" title="<?= $h($a['title']) ?>"><?= $h($a['title']) ?></a>
-                                                <span class="ov-st <?= $tone ?>"><i class="fa-solid <?= $tone === 'ok' ? 'fa-check' : ($tone === 'no' ? 'fa-xmark' : 'fa-hourglass-half') ?>"></i> <?= $tone === 'wait' ? 'Aguardando' : $h($a['extra']) ?></span></div>
+                                                <span class="ov-st <?= $tone ?>"><i class="fa-solid <?= $tone === 'ok' ? 'fa-check' : ($a['extra'] === 'Cancelado' ? 'fa-ban' : ($tone === 'no' ? 'fa-xmark' : 'fa-hourglass-half')) ?>"></i> <?= $tone === 'wait' ? 'Aguardando' : $h($a['extra']) ?></span></div>
                                             <div class="meta"><?= $h($a['kind']) ?> · <?= $h($a['when']) ?><?= $a['by'] !== '' ? ' · por ' . $h($a['by']) : '' ?></div>
                                         </div>
                                     </div>

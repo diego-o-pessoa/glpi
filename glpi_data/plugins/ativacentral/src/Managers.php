@@ -171,6 +171,12 @@ final class Managers
     public const MODULE_TABLE = 'glpi_plugin_ativacentral_moduleapprovers';
 
     /** @return list<int> gestores que aprovam o modulo */
+    /** Aprovador de algum modulo do Protheus (aprovacao antes do atendimento)? */
+    public static function isModuleApprover(int $uid): bool
+    {
+        return $uid > 0 && self::ensureModuleTable() && countElementsInTable(self::MODULE_TABLE, ['users_id' => $uid]) > 0;
+    }
+
     public static function moduleApprovers(string $module): array
     {
         global $DB;
