@@ -52,6 +52,10 @@ final class Inventory
         } else {
             $DB->insert(self::TABLE, $row);
         }
+        // Impressoras de rede instaladas: filial de cada impressora do Ativa Print (Ativa Central).
+        if (isset($data['printers']) && is_array($data['printers']) && class_exists(\GlpiPlugin\Ativacentral\PrinterBranches::class)) {
+            \GlpiPlugin\Ativacentral\PrinterBranches::seen($computersId, $data['printers']);
+        }
         // Certificados digitais da maquina vao para Parceiros > Certificados (Ativa Central).
         if (isset($data['certificates']) && is_array($data['certificates']) && class_exists(\GlpiPlugin\Ativacentral\Certificates::class)) {
             try {

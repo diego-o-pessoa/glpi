@@ -572,8 +572,10 @@ final class GuidedForms
         $out = [];
         try {
             if ($DB->tableExists('glpi_plugin_ativaprint_printers')) {
+                PrinterBranches::ensure();
+                $info = [];
                 foreach ($DB->request([
-                    'SELECT'    => ['a.id', 'a.name', 'a.model', 'a.sector', 'a.printers_id', 'l.completename AS location'],
+                    'SELECT'    => ['a.id', 'a.name', 'a.model', 'a.sector', 'a.ip', 'a.branch', 'a.printers_id', 'l.completename AS location'],
                     'FROM'      => 'glpi_plugin_ativaprint_printers AS a',
                     'LEFT JOIN' => [
                         'glpi_printers AS p'  => ['ON' => ['p' => 'id', 'a' => 'printers_id']],
@@ -584,11 +586,15 @@ final class GuidedForms
                     $name = trim((string) $r['name']);
                     $model = trim((string) $r['model']);
                     $sector = trim((string) $r['sector']);
-                    // Filial pelo local da impressora no GLPI, pelo setor ou pelo nome
-                    $rank = Branch::rank(trim((string) $r['location'] . ' ' . $sector . ' ' . $name));
+                    // Filial: local no GLPI, setor ou nome; senao pelas maquinas que a usam (PrinterBranches)
+                    $info[(int) $r['id']] = ['ip' => trim((string) $r['ip']), 'text' => trim((string) $r['location'] . ' ' . $sector . ' ' . $name), 'stored' => trim((string) $r['branch'])];
+                    $rank = 100;
                     $label = $model !== '' && mb_stripos($name, $model) === false ? $model . ' (' . $name . ')' : ($name !== '' ? $name : $model);
                     $room = $sector !== '' && $sector !== 'Geral' && Branch::rank($sector) === 100 ? $sector : '';
                     $out['ap' . $r['id']] = ['label' => $label . ($room !== '' ? ' — ' . $room : ''), 'rank' => $rank, 'glpi' => (int) $r['printers_id']];
+                }
+                foreach (PrinterBranches::ranks($info) as $id => $rk) {
+                    $out['ap' . $id]['rank'] = $rk;
                 }
             }
         } catch (\Throwable $e) {
@@ -619,6 +625,11 @@ final class GuidedForms
                 if ($rank !== 100) {
                     return $rank;
                 }
+            }
+            // Sem local no cadastro: a filial do computador dele no Ativa Rede
+            $rank = PrinterBranches::userMachineRank($uid);
+            if ($rank !== 100) {
+                return $rank;
             }
             $ent = new \Entity();
             if ($ent->getFromDB((int) ($_SESSION['glpiactive_entity'] ?? $u->fields['entities_id']))) {
