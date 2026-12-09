@@ -516,9 +516,15 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .msg-event span { font-weight: 600; color: #374151; }
         .msg-event small { color: #9CA3AF; }
         .msg { display: flex; gap: 14px; padding: 22px 0; border-bottom: 1px solid #F1F2F4; }
+        /* Lados: quem pediu a direita, T.I. a esquerda (no Super-Admin e o contrario) */
+        .msg:not(.is-staff) { flex-direction: row-reverse; }
+        .msg:not(.is-staff) .msg-main { margin-left: auto; }
+        .msg:not(.is-staff) .msg-head { flex-direction: row-reverse; }
+        .msg-main { max-width: 82%; }
+        @media (max-width: 700px) { .msg-main { max-width: 100%; } }
         .msg-avatar { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #FFF; font-size: 12px; font-weight: 700; background: #9333EA; }
         .msg.is-staff .msg-avatar { background: #0b457e; }
-        .msg-main { flex: 1; min-width: 0; }
+        .msg-main { flex: 0 1 auto; min-width: 0; }
         .msg-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
         .msg-author { font-size: 14px; font-weight: 600; color: #4B5563; display: flex; align-items: center; gap: 8px; }
         .msg-date { font-size: 12px; color: #6B7280; white-space: nowrap; }
