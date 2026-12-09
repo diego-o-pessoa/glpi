@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Glpi\Application\View\TemplateRenderer;
 use GlpiPlugin\Ativacentral\Vault;
 use GlpiPlugin\Ativacentral\VaultImport;
+use GlpiPlugin\Ativacentral\VaultLock;
+use GlpiPlugin\Ativacentral\Shell;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 include '../../../inc/includes.php';
@@ -13,6 +15,42 @@ include '../../../inc/includes.php';
 Session::checkCentralAccess();
 if (!Vault::canView()) {
     throw new AccessDeniedHttpException();
+}
+
+// Senha do cofre: sem ela (ou depois de 15 min parado) so aparece a tela de senha
+$lockAction = (string) ($_POST['lock_action'] ?? '');
+if ($lockAction !== '') {
+    try {
+        if ($lockAction === 'unlock') {
+            VaultLock::unlock((string) ($_POST['vault_password'] ?? ''));
+        } elseif ($lockAction === 'set') {
+            // Primeira definicao (cofre ainda sem senha) ou troca com o cofre aberto
+            if (VaultLock::hasPassword() && !VaultLock::isUnlocked()) {
+                throw new InvalidArgumentException('Abra o cofre antes de trocar a senha.');
+            }
+            VaultLock::setPassword((string) ($_POST['vault_password'] ?? ''), (string) ($_POST['vault_password2'] ?? ''));
+            Session::addMessageAfterRedirect('Senha do cofre salva.');
+        } elseif ($lockAction === 'lock') {
+            VaultLock::lock();
+        }
+    } catch (InvalidArgumentException $exception) {
+        Session::addMessageAfterRedirect($exception->getMessage(), false, ERROR);
+    }
+    Html::redirect(Vault::url());
+}
+if (!VaultLock::isUnlocked()) {
+    $GLOBALS['ATIVACENTRAL_SECTION'] = 'vault';
+    Html::header('Cofre de acessos', '', 'ac_vault');
+    TemplateRenderer::getInstance()->display('@ativacentral/vault_lock.html.twig', [
+        'has_password' => VaultLock::hasPassword(),
+        'can_manage'   => Vault::canManage(),
+        'blocked'      => VaultLock::blockedMinutes(),
+        'csrf'         => Session::getNewCSRFToken(),
+        'action'       => Vault::url(),
+        'css_url'      => Shell::assetUrl('css/app.css'),
+    ]);
+    Html::footer();
+    return;
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {

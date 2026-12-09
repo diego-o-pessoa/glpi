@@ -34,6 +34,10 @@ final class Vault
         'notes'  => 'Viu as observações',
         'delete' => 'Excluiu',
         'confirm' => 'Confirmou que a senha continua',
+        'unlock'  => 'Abriu o cofre com a senha',
+        'lock_fail' => 'Errou a senha do cofre',
+        'lock_set' => 'Definiu a senha do cofre',
+        'lock_change' => 'Trocou a senha do cofre',
     ];
 
     public static function url(): string
@@ -553,6 +557,7 @@ final class Vault
             'categories'  => array_values($catNames),
             'branch_options' => self::branchOptions(),
             'can_manage'  => self::canManage(),
+            'lock_idle'   => 15,
             'history'     => self::history(0, 60),
             'csrf'        => Session::getNewCSRFToken(),
             'action'      => self::url(),

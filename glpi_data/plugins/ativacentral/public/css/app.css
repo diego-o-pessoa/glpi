@@ -6077,3 +6077,18 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
 .ac-rep .ac-rep-kinds { padding-left: 10px; border-left: 1px solid var(--ac-line); }
 .ac-rep .ac-rep-kinds button { display: inline-flex; align-items: center; gap: 4px; }
 .ac-rep .ac-rep-kinds button.is-on { background: #3c5ce8; border-color: #3c5ce8; color: #fff; }
+
+/* Senha do cofre */
+.ac-vault-lock { display: flex; justify-content: center; padding: 64px 16px; }
+.ac-vault-lockcard { width: 100%; max-width: 400px; background: var(--ac-surface, #fff); border: 1px solid var(--ac-border, #e3e7ef); border-radius: 16px; padding: 32px 28px; text-align: center; box-shadow: 0 8px 28px rgba(20, 30, 60, .08); }
+.ac-vault-lockcard h2 { margin: 12px 0 6px; font-size: 20px; }
+.ac-vault-lockcard > p { color: var(--ac-muted); font-size: 14px; margin: 0 0 18px; }
+.ac-vault-lockicon { width: 56px; height: 56px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; background: #eef1fd; color: #3c5ce8; font-size: 28px; }
+.ac-vault-lockcard form { display: flex; flex-direction: column; gap: 12px; text-align: left; }
+.ac-vault-lockcard form .ac-btn { justify-content: center; }
+.ac-vault-lockfield { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+.ac-vault-lockcard .ac-vault-lockfield { margin-bottom: 0; }
+.ac-vault-lockfield input { height: 40px; border: 1px solid var(--ac-border, #d5dbe7); border-radius: 8px; padding: 0 12px; font-size: 15px; font-weight: 400; }
+.ac-vault-lockwarn { background: #fff6e6; color: #8a5a00; border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-bottom: 14px; text-align: left; }
+.ac-vault-locknote { color: var(--ac-muted); font-size: 12px; margin: 16px 0 0; }
+.ac-vault-lockf { display: inline; margin: 0; }

@@ -1,0 +1,38 @@
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{# Tela da senha do cofre: a mesma senha para todo o T.I. #}
+<div class="ac-page ac-vault-lock">
+    <div class="ac-vault-lockcard">
+        <div class="ac-vault-lockicon"><i class="ti ti-lock"></i></div>
+        <h2>Cofre de acessos</h2>
+        {% if has_password %}
+            <p>Digite a senha do cofre para ver os acessos.</p>
+            {% if blocked > 0 %}
+                <div class="ac-vault-lockwarn"><i class="ti ti-alert-triangle"></i> Muitas tentativas erradas. Tente de novo em {{ blocked }} min.</div>
+            {% endif %}
+            <form method="post" action="{{ action }}">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="lock_action" value="unlock">
+                <label class="ac-vault-lockfield">Senha do cofre
+                    <input type="password" name="vault_password" required autofocus autocomplete="off" {{ blocked > 0 ? 'disabled' }}>
+                </label>
+                <button class="ac-btn is-primary" {{ blocked > 0 ? 'disabled' }}><i class="ti ti-lock-open"></i> Abrir cofre</button>
+            </form>
+            <p class="ac-vault-locknote">O cofre fecha sozinho depois de 15 min parado. Cada acesso fica no histórico.</p>
+        {% elseif can_manage %}
+            <p>O cofre ainda não tem senha. Defina a senha que todo o T.I. vai usar para abrir o cofre.</p>
+            <form method="post" action="{{ action }}">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="lock_action" value="set">
+                <label class="ac-vault-lockfield">Senha do cofre (mín. 8 caracteres)
+                    <input type="password" name="vault_password" minlength="8" required autofocus autocomplete="new-password">
+                </label>
+                <label class="ac-vault-lockfield">Repita a senha
+                    <input type="password" name="vault_password2" minlength="8" required autocomplete="new-password">
+                </label>
+                <button class="ac-btn is-primary"><i class="ti ti-device-floppy"></i> Definir senha do cofre</button>
+            </form>
+        {% else %}
+            <div class="ac-vault-lockwarn"><i class="ti ti-info-circle"></i> A senha do cofre ainda não foi definida. Peça a quem administra o cofre.</div>
+        {% endif %}
+    </div>
+</div>

@@ -8,6 +8,12 @@
             <div class="ac-subtitle">Logins e senhas de sistemas, portais e equipamentos. Só o T.I. tem acesso. As senhas e observações ficam criptografadas, e cada vez que alguém vê ou copia uma senha fica registrado.</div>
         </div>
         <div class="ac-actions">
+            {% if can_manage %}<button type="button" class="ac-btn" data-open="ac-vault-pass" title="Trocar a senha do cofre"><i class="ti ti-key"></i> Senha do cofre</button>{% endif %}
+            <form method="post" action="{{ action }}" class="ac-vault-lockf">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="lock_action" value="lock">
+                <button class="ac-btn" title="Fechar o cofre agora (fecha sozinho depois de {{ lock_idle }} min parado)"><i class="ti ti-lock"></i> Bloquear</button>
+            </form>
             <button type="button" class="ac-btn" data-open="ac-vault-import"><i class="ti ti-file-import"></i> Importar planilha</button>
             <button type="button" class="ac-btn is-primary" id="ac-vault-new"><i class="ti ti-plus"></i> Novo acesso</button>
         </div>
@@ -274,6 +280,24 @@
         </form>
     </dialog>
 
+    {% if can_manage %}
+    {# Trocar a senha do cofre (a mesma para todo o T.I.) #}
+    <dialog class="ac-imp-dialog ac-vault-dlg" id="ac-vault-pass">
+        <form method="post" action="{{ action }}">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="lock_action" value="set">
+            <h3><i class="ti ti-key"></i> Senha do cofre</h3>
+            <p class="ac-vault-help">A mesma senha para todo o T.I., pedida antes de abrir o cofre. Ao trocar, avise a equipe: a senha antiga deixa de valer na hora.</p>
+            <label class="ac-vault-lockfield">Nova senha<input type="password" name="vault_password" minlength="8" required autocomplete="new-password"></label>
+            <label class="ac-vault-lockfield">Repita a nova senha<input type="password" name="vault_password2" minlength="8" required autocomplete="new-password"></label>
+            <div class="ac-imp-dialog-actions">
+                <button type="button" class="ac-btn" data-close>Voltar</button>
+                <button class="ac-btn is-primary"><i class="ti ti-device-floppy"></i> Salvar senha</button>
+            </div>
+        </form>
+    </dialog>
+    {% endif %}
+
     {# Historico / observacoes #}
     <dialog class="ac-imp-dialog ac-vault-dlg" id="ac-vault-info">
         <h3 id="ac-vault-info-title"></h3>
@@ -290,7 +314,11 @@
     var esc = function (s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
     var fetchSecret = function (id, what) {
         return fetch(secretUrl + '?id=' + encodeURIComponent(id) + '&what=' + what, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-            .then(function (r) { return r.json(); });
+            .then(function (r) {
+                // Cofre fechou (senha ou tempo parado): recarrega para pedir a senha
+                if (r.status === 423) { location.reload(); throw new Error('locked'); }
+                return r.json();
+            });
     };
     var toast = function (btn, ok) {
         var i = btn.querySelector('i');
