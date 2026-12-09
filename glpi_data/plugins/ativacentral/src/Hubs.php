@@ -232,6 +232,19 @@ final class Hubs
                 'cta'   => 'Abrir',
             ];
         }
+        if (ShiftLog::canView()) {
+            $cards[] = [
+                'key'   => 'shift',
+                'title' => 'Diário do plantão',
+                'desc'  => 'O que foi feito no dia (sábado): chamados, melhorias e projetos, com o resumo do Jarbas e a aprovação do gestor.',
+                'icon'  => 'ti ti-notebook',
+                'url'   => ShiftLog::url(),
+                'count' => null,
+                'unit'  => '',
+                'add'   => '',
+                'cta'   => 'Abrir',
+            ];
+        }
         if ($cards === []) {
             return null;
         }
@@ -241,7 +254,7 @@ final class Hubs
             'section'  => 'reports',
             'eyebrow'  => 'Ativa Central · Atendimento',
             'title'    => 'Relatórios',
-            'subtitle' => 'Entregas no prazo e pendências de cada atendente.',
+            'subtitle' => 'Entregas no prazo, pendências de cada atendente e diário do plantão.',
             'actions'  => [],
             'groups'   => [['title' => 'Relatórios', 'cards' => $cards]],
         ];

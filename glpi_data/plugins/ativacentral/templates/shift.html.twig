@@ -1,0 +1,144 @@
+{# Relatorios > Diario do plantao: o que foi feito no dia, resumo do Jarbas e aprovacao do gestor #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{% set st = {running: ['Em andamento', 'is-run'], waiting: ['Aguardando aprovação', 'is-wait'], done: ['Concluído', 'is-done']} %}
+{% set kinds = {ticket: ['Chamado', 'ti ti-headset'], improvement: ['Melhoria', 'ti ti-bulb'], project: ['Projeto', 'ti ti-briefcase']} %}
+<div class="ac-app ac-pnew ac-shf">
+    <div class="ac-shf-head">
+        <div>
+            <div class="ac-pend-eyebrow">Relatórios · Diário do plantão</div>
+            <h1>{{ day_txt }} <span class="ac-shf-st {{ st[status][1] }}">{{ st[status][0] }}</span></h1>
+            <div class="ac-shf-who"><i class="ti ti-users"></i>
+                {% if who %}Quem atuou: <b>{{ who|join(', ') }}</b>{% else %}Ninguém do T.I. mexeu em chamados ou projetos neste dia{% endif %}
+            </div>
+        </div>
+        <div class="ac-shf-acts ac-shf-noprint">
+            <button type="button" class="ac-btn" onclick="window.print()"><i class="ti ti-printer"></i> Imprimir / PDF</button>
+            {% if can_approve and status != 'running' %}
+                <button type="button" class="ac-btn is-primary" data-open="ac-shf-approve"><i class="ti ti-circle-check"></i> {{ status == 'done' ? 'Editar aprovação' : 'Aprovar plantão' }}</button>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="ac-shf-days ac-shf-noprint">
+        {% for d in days %}
+            <a class="ac-shf-day {{ d.on ? 'is-on' }}" href="{{ action }}?day={{ d.day }}"><small>{{ d.label }}</small><span class="ac-shf-dot {{ st[d.status][1] }}"></span>{{ d.status == 'done' ? 'Concluído' : (d.status == 'running' ? 'Hoje' : 'Aguardando') }}</a>
+        {% endfor %}
+        <form method="get" action="{{ action }}" class="ac-shf-day is-pick">
+            <small>Outro dia</small>
+            <input type="date" name="day" value="{{ day }}" max="{{ today }}" onchange="this.form.submit()">
+        </form>
+    </div>
+
+    <div class="ac-pend-kpis ac-shf-kpis">
+        <div class="ac-pend-box ac-pend-kpi"><small>Chamados abertos no dia</small><b>{{ summary.opened }}</b><span>Média dos dias úteis: {{ summary.avg }}{{ summary.opened_imp ? ' · ' ~ summary.opened_imp ~ ' melhoria(s)' }}</span></div>
+        <div class="ac-pend-box ac-pend-kpi is-blue"><small>Chamados com movimento</small><b>{{ summary.moved }}</b><span>Abertos, respondidos ou solucionados</span></div>
+        <div class="ac-pend-box ac-pend-kpi is-ok"><small>Solucionados no dia</small><b>{{ summary.solved }}</b><span>Chamados e melhorias</span></div>
+        <div class="ac-pend-box ac-pend-kpi {{ summary.open ? 'is-warn' }}"><small>Abertos e não encerrados</small><b>{{ summary.open|length }}</b><span>Dos abertos neste dia</span></div>
+        <div class="ac-pend-box ac-pend-kpi"><small>Tarefas de projeto</small><b>{{ summary.tasks }}</b><span>Criadas, atualizadas ou concluídas</span></div>
+    </div>
+
+    <div class="ac-shf-grid">
+        <section class="ac-pend-box ac-shf-card">
+            <div class="ac-shf-cardh">
+                <h3><i class="ti ti-timeline"></i> O que foi feito no dia</h3>
+                <div class="ac-shf-chips ac-shf-noprint">
+                    <button type="button" class="is-on" data-kind="">Tudo <b>{{ items|length }}</b></button>
+                    {% for k, v in kinds %}<button type="button" data-kind="{{ k }}">{{ v[0] }}s <b>{{ counts[k] }}</b></button>{% endfor %}
+                </div>
+            </div>
+            {% if items %}
+            <div class="ac-shf-tl">
+                {% for it in items %}
+                <article class="ac-shf-item is-{{ it.kind }}" data-kind="{{ it.kind }}">
+                    <div class="ac-shf-ih">
+                        <span class="ac-rep-type is-{{ it.kind }}"><i class="{{ kinds[it.kind][1] }}"></i> {{ kinds[it.kind][0] }}</span>
+                        <a href="{{ it.url }}" class="ac-shf-title"><span>{{ it.ref }}</span> {{ it.title }}</a>
+                        <span class="ac-shf-pill is-{{ it.color }}">{{ it.status }}</span>
+                    </div>
+                    {% if it.sub %}<div class="ac-shf-sub">{{ it.sub }}</div>{% endif %}
+                    <ul class="ac-shf-ev">
+                        {% for e in it.events %}
+                        <li><time>{{ e.time }}</time><i class="{{ e.icon }}"></i><span><b>{{ e.text }}</b>{% if e.note %}<em>{{ e.note }}</em>{% endif %}</span></li>
+                        {% endfor %}
+                    </ul>
+                </article>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="ac-shf-empty"><i class="ti ti-mood-empty"></i> Nenhum chamado, melhoria ou projeto teve movimento neste dia.</div>
+            {% endif %}
+        </section>
+
+        <aside>
+            <section class="ac-pend-box ac-shf-card ac-shf-jar">
+                <h3><i class="ti ti-robot"></i> Resumo do dia — Jarbas</h3>
+                {% for p in summary.text %}<p>{{ p }}</p>{% endfor %}
+                <h4>Abertos e não encerrados</h4>
+                {% if summary.open %}
+                    <ul class="ac-shf-open">
+                        {% for o in summary.open %}
+                        <li><a href="{{ o.url }}"><span>{{ o.ref }}</span> {{ o.title }}</a><small><span class="ac-shf-pill is-{{ o.color }}">{{ o.status }}</span> {{ o.tech }}</small></li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <div class="ac-shf-ok"><i class="ti ti-circle-check"></i> Nenhum: tudo que entrou no dia foi encerrado.</div>
+                {% endif %}
+            </section>
+
+            <section class="ac-pend-box ac-shf-card ac-shf-appr {{ status == 'done' ? 'is-done' }}">
+                <h3><i class="ti ti-user-check"></i> Aprovação do gestor</h3>
+                {% if status == 'done' and row %}
+                    <div class="ac-shf-by">Aprovado por <b>{{ row.approver }}</b> em {{ row.approved_txt }}</div>
+                    {% if row.notes %}<div class="ac-shf-notes">{{ row.notes|nl2br }}</div>{% else %}<div class="ac-shf-muted">Sem observações.</div>{% endif %}
+                    {% if row.summary %}<details class="ac-shf-snap"><summary>Resumo no momento da aprovação</summary>{{ row.summary|nl2br }}</details>{% endif %}
+                {% elseif status == 'running' %}
+                    <div class="ac-shf-muted">O plantão ainda está em andamento. O gestor do T.I. aprova depois que o dia terminar.</div>
+                {% else %}
+                    <div class="ac-shf-muted">Aguardando o gestor do T.I. conferir o dia e aprovar.</div>
+                    {% if can_approve %}<button type="button" class="ac-btn is-primary ac-shf-noprint" data-open="ac-shf-approve"><i class="ti ti-circle-check"></i> Aprovar plantão</button>{% endif %}
+                {% endif %}
+            </section>
+        </aside>
+    </div>
+
+    {% if can_approve and status != 'running' %}
+    <dialog class="ac-imp-dialog ac-vault-dlg" id="ac-shf-approve">
+        <form method="post" action="{{ action }}">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="shift_action" value="approve">
+            <input type="hidden" name="day" value="{{ day }}">
+            <h3><i class="ti ti-circle-check"></i> Aprovar plantão de {{ day_txt }}</h3>
+            <p class="ac-vault-help">O dia fica como Concluído e o resumo de agora é guardado junto da aprovação.</p>
+            <label class="ac-vault-lockfield">Observações sobre o plantão (opcional)
+                <textarea name="notes" rows="5" placeholder="Ex.: Plantão tranquilo, só 2 chamados simples. Backup conferido.">{{ row.notes ?? '' }}</textarea>
+            </label>
+            <div class="ac-imp-dialog-actions">
+                <button type="button" class="ac-btn" data-close>Voltar</button>
+                <button class="ac-btn is-primary"><i class="ti ti-circle-check"></i> Aprovar e concluir</button>
+            </div>
+        </form>
+    </dialog>
+    {% endif %}
+</div>
+<script>
+(function () {
+    var root = document.querySelector('.ac-shf');
+    if (!root) { return; }
+    root.querySelectorAll('[data-open]').forEach(function (b) {
+        b.addEventListener('click', function () { var d = document.getElementById(b.getAttribute('data-open')); if (d) { d.showModal(); } });
+    });
+    root.querySelectorAll('dialog [data-close]').forEach(function (b) {
+        b.addEventListener('click', function () { b.closest('dialog').close(); });
+    });
+    var chips = root.querySelectorAll('.ac-shf-chips button');
+    chips.forEach(function (c) {
+        c.addEventListener('click', function () {
+            var k = c.getAttribute('data-kind');
+            chips.forEach(function (x) { x.classList.toggle('is-on', x === c); });
+            root.querySelectorAll('.ac-shf-item').forEach(function (it) {
+                it.hidden = k !== '' && it.getAttribute('data-kind') !== k;
+            });
+        });
+    });
+})();
+</script>
