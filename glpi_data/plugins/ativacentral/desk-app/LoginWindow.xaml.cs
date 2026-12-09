@@ -19,6 +19,7 @@ namespace AtivaAtendimento
         private bool checking;
         private bool done;
         private bool wantLogin;
+        private bool samlDone;
         private int clicks;
         private int noSession;
 
@@ -144,7 +145,12 @@ namespace AtivaAtendimento
                 ShowProblem("Não foi possível abrir o GLPI (" + status + ").\n\nConfira a internet ou a VPN e tente de novo.");
                 return;
             }
-            if (IsGlpiLogin(src))
+            var uri = new Uri(src);
+            // Voltou da Microsoft (acs.php): a sessao do GLPI ja foi aberta. Dali em
+            // diante a pagina "/" nao e mais a tela de login: testa a API direto.
+            if (uri.AbsolutePath.ToLowerInvariant().Contains("/glpisaml/front/acs.php")) samlDone = true;
+            var afterSaml = samlDone && (IsLoginForm(uri) || uri.AbsolutePath.ToLowerInvariant().Contains("/glpisaml/"));
+            if (IsGlpiLogin(src) && !afterSaml)
             {
                 if (!IsLoginForm(new Uri(src))) return; // retorno do SAML: o GLPI segue sozinho
                 if (!wantLogin)
@@ -178,6 +184,15 @@ namespace AtivaAtendimento
             catch (LoginRequiredException)
             {
                 Log.Write("Login: API sem sessao");
+                if (samlDone && noSession < 3)
+                {
+                    // O GLPI ainda pode estar terminando o login: confere de novo em 1 s.
+                    noSession++;
+                    await Task.Delay(1000);
+                    checking = false;
+                    await Check(true, "");
+                    return;
+                }
                 if (++noSession >= 2)
                     ShowProblem("Você entrou, mas o programa não conseguiu usar a sessão do GLPI.\n\nConfira se o servidor foi atualizado (git pull) e tente de novo.");
                 else
@@ -252,6 +267,7 @@ namespace AtivaAtendimento
         private void MsLogin_Click(object sender, RoutedEventArgs e)
         {
             wantLogin = true;
+            samlDone = false;
             clicks = 0;
             noSession = 0;
             ShowWait("Abrindo a Microsoft…");
