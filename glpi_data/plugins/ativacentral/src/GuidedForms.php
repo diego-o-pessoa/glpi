@@ -443,6 +443,8 @@ final class GuidedForms
             'subject' => '[Compras] {item} – {qty} – {who}',
             // Chamados informados ficam ligados ao de compras
             'link_tickets' => ['defect_ticket'],
+            // Nao vai direto para Compras: fica com o gestor do T.I. (PurchaseRequest)
+            'to_manager' => true,
             'kind' => ['default' => 'service'],
             'prio' => ['default' => 3, 'rules' => [['if' => ['reason' => ['replace']], 'then' => 4]]],
             'fields' => [
@@ -824,6 +826,10 @@ final class GuidedForms
             $html .= '<b>' . self::e($k) . ':</b> ' . nl2br(self::e($v)) . '<br>';
         }
         $html .= '</p>';
+        if (!empty($form['to_manager'])) {
+            $opt = static fn (string $k): string => (string) (self::options($form['fields'][$k])[$values[$k] ?? ''] ?? ($values[$k] ?? ''));
+            $html = PurchaseRequest::summary($uid, trim(($values['qty'] ?? '1') . ' × ' . $opt('item') . (($values['desc'] ?? '') !== '' ? ' (' . $values['desc'] . ')' : '')), (string) ($values['who'] ?? ''), mb_strtolower($opt('reason'))) . $html;
+        }
 
         $catId = TicketCategories::idOf($form['cat'], $form['sub']);
         $input = [
@@ -858,6 +864,9 @@ final class GuidedForms
         }
         PrinterRequest::attach($id, $files, $uid);
         self::links($form, $values, $id, $uid);
+        if (!empty($form['to_manager'])) {
+            PurchaseRequest::toManager($id, (string) $input['name']);
+        }
         if ($approval !== null) {
             OpenApproval::request($id, $approval, (string) $form['approval']['what']);
         }

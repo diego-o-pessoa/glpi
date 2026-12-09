@@ -200,7 +200,7 @@ final class Onboarding
             $notes[] = 'Pedido fora do prazo de ' . self::MIN_DAYS . ' dias úteis: será atendido conforme disponibilidade.';
         }
         if ($buy !== []) {
-            $notes[] = 'Sem estoque de ' . implode(' e ', $buy) . ': aberto chamado de Compras; prazo de ' . self::BUY_DAYS . ' dias úteis.';
+            $notes[] = 'Sem estoque de ' . implode(' e ', $buy) . ': aberto pedido de compra para o gestor do T.I.; prazo de ' . self::BUY_DAYS . ' dias úteis.';
         }
         $content = ($notes !== [] ? self::box($notes) : '')
             . self::table('Dados do colaborador', $person)
@@ -216,7 +216,7 @@ final class Onboarding
         if ($buy !== []) {
             $purchase = self::ticket(
                 '[Compras] ' . implode(' + ', $buy) . ' para ' . $name . ' – início ' . $start->format('d/m/Y'),
-                '<p>Compra de equipamento para o onboarding de <b>' . self::e($name) . '</b> (' . self::e($sector) . '), chamado #' . $id . '.</p>'
+                PurchaseRequest::summary($uid, implode(' e ', $buy), $name . ' no setor ' . $sector, 'é novo colaborador (onboarding #' . $id . ')')
                     . self::table('Itens', ['Comprar' => implode(', ', $buy), 'Data de início' => $start->format('d/m/Y'), 'Unidade' => $unit !== '' ? $unit : '—'])
                     . '<p>Prazo de ' . self::BUY_DAYS . ' dias úteis.</p>',
                 'Administrativo',
@@ -225,6 +225,7 @@ final class Onboarding
                 $locationId
             );
             if ($purchase > 0) {
+                PurchaseRequest::toManager($purchase, '[Compras] ' . implode(' + ', $buy) . ' para ' . $name);
                 try {
                     (new \Ticket_Ticket())->add(['tickets_id_1' => $id, 'tickets_id_2' => $purchase, 'link' => \Ticket_Ticket::LINK_TO]);
                 } catch (\Throwable $e) {
