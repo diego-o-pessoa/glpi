@@ -1178,11 +1178,39 @@
         }).observe(document.body, { childList: true, subtree: true, characterData: true });
     }
 
+    // Editores de altura fixa (descricao de tarefa/projeto): o autoresize do
+    // GLPI esconde a barra de rolagem dentro do editor, entao o texto longo
+    // ficava cortado sem dar para descer. Libera a rolagem dentro dele.
+    function scrollEditors() {
+        var css = 'html,body{overflow-y:auto !important;}';
+        function fix(ed) {
+            try {
+                var el = ed.getContainer && ed.getContainer();
+                if (!el || !el.closest('.ac-pnew-editor') || ed.__acScroll) { return; }
+                var doc = ed.getDoc();
+                var st = doc.createElement('style');
+                st.textContent = css;
+                doc.head.appendChild(st);
+                ed.__acScroll = true;
+            } catch (e) { /* editor ainda carregando */ }
+        }
+        function hook() {
+            if (!window.tinymce) { return false; }
+            (window.tinymce.get() || []).forEach(function (ed) { if (ed.initialized) { fix(ed); } else { ed.on('init', function () { fix(ed); }); } });
+            window.tinymce.on('AddEditor', function (e) { e.editor.on('init', function () { fix(e.editor); }); });
+            return true;
+        }
+        if (!document.querySelector('.ac-pnew-editor')) { return; }
+        if (!hook()) {
+            var tries = 0, t = setInterval(function () { if (hook() || ++tries > 40) { clearInterval(t); } }, 250);
+        }
+    }
+
     function start() {
         if (redirectHome()) {
             return;
         }
-        [sidebar, header, userMenus, finishTicket, branchColumn, fitItilForm, companyNames].forEach(function (step) {
+        [sidebar, header, userMenus, finishTicket, branchColumn, fitItilForm, companyNames, scrollEditors].forEach(function (step) {
             try {
                 step();
             } catch (error) {
