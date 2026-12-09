@@ -92,7 +92,7 @@
                         </tr>
                         {% for t in r.tasks %}
                             {% set tWhen %}<span class="ac-rep-res {{ t.when ? (t.late ? 'is-overdue' : (t.soon ? 'is-due_soon' : 'is-open')) : 'is-no_due' }}">{{ t.when ?: 'Sem prazo' }}</span>{% endset %}
-                            <tr class="ac-rep-task ac-pend-task is-hide" data-p="{{ r.id }}" data-type="project" data-late="{{ t.late ? 1 : 0 }}" data-soon="{{ t.soon ? 1 : 0 }}" data-agents="{{ t.agents_attr }}" data-hours="{{ t.hours }}" data-who="{{ t.who }}" data-started="{{ t.situation == 'Em andamento' ? 1 : 0 }}" data-q="{{ (t.task ~ ' ' ~ t.who)|lower }}">
+                            <tr class="ac-rep-task ac-pend-task is-hide" data-p="{{ r.id }}" data-type="project" data-late="{{ t.late ? 1 : 0 }}" data-soon="{{ t.soon ? 1 : 0 }}" data-agents="{{ t.agents_attr }}" data-hours="{{ t.hours }}" data-who="{{ t.who }}" data-started="{{ t.situation == 'Em andamento' ? 1 : 0 }}" data-urg="{{ t.urg }}" data-q="{{ (t.task ~ ' ' ~ t.who)|lower }}">
                                 <td></td>
                                 <td><a href="{{ t.url }}"><span class="ac-rep-tk">Tarefa</span> {{ t.task }}</a></td>
                                 <td>{{ t.who ?: '—' }}</td>
@@ -183,8 +183,10 @@
         cell(p, 'who').textContent = Object.keys(who).join(', ') || '—';
         cell(p, 'sit').textContent = n + (n === 1 ? ' tarefa em aberto' : ' tarefas em aberto') + (started ? ' · ' + started + ' em andamento' : '');
         cell(p, 'hours').textContent = hours > 0 ? fmtH(hours) + ' est.' : 'sem estimativa';
-        cell(p, 'due').innerHTML = cell(list[0], 'due').innerHTML;
-        cell(p, 'when').innerHTML = cell(list[0], 'when').innerHTML;
+        // Prazo do projeto = tarefa mais urgente (vencida mais antiga, senao a que vence antes)
+        var rep = list.reduce(function (a, b) { return +b.getAttribute('data-urg') < +a.getAttribute('data-urg') ? b : a; });
+        cell(p, 'due').innerHTML = cell(rep, 'due').innerHTML;
+        cell(p, 'when').innerHTML = cell(rep, 'when').innerHTML;
     }
     function draw() {
         var late = 0, soon = 0, hours = 0, count = 0;

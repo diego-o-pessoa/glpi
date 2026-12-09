@@ -217,14 +217,14 @@ final class AgentLoad
         foreach ($items as $it) {
             $allRows[] = $it;
         }
-        // Ordem: a vencer (mais dias primeiro: 5, 4... hoje), depois vencidas
-        // (mais atrasada primeiro: ha 10, 9...), por ultimo sem prazo.
+        // Ordem: sem prazo primeiro, depois a vencer (mais dias primeiro: 5, 4...
+        // hoje), por ultimo vencidas (pela data: mais atrasada primeiro).
         $key = static function (array $r): array {
             if ($r['due'] === null) {
-                return [2, 0, $r['type'], $r['id']];
+                return [0, 0, $r['type'], $r['id']];
             }
             $ts = strtotime($r['due']);
-            return $r['late'] ? [1, $ts, $r['type'], $r['id']] : [0, -$ts, $r['type'], $r['id']];
+            return $r['late'] ? [2, $ts, $r['type'], $r['id']] : [1, -$ts, $r['type'], $r['id']];
         };
         $withWho = static function (array $list) use ($names): array {
             foreach ($list as &$r) {
@@ -286,6 +286,11 @@ final class AgentLoad
             // Tarefas do projeto: mais urgente primeiro (vencida mais antiga, depois a que vence antes)
             usort($tasks, static fn (array $a, array $b): int => [$a['due'] === null, (string) $a['due']] <=> [$b['due'] === null, (string) $b['due']]);
             $rep = $tasks[0];
+            // urg = posicao por urgencia (a tela usa a mais urgente para o prazo do projeto)
+            foreach ($tasks as $i => &$t) {
+                $t['urg'] = $i;
+            }
+            unset($t);
             $agents = [];
             $hours = 0.0;
             $late = $soon = $started = 0;
@@ -313,6 +318,8 @@ final class AgentLoad
                 'n_late'      => $late,
                 'n_soon'      => $soon,
             ];
+            // Tarefas na mesma ordem da lista
+            usort($tasks, static fn (array $a, array $b): int => $key($a) <=> $key($b));
             $g['tasks'] = $tasks;
         }
         unset($g);
