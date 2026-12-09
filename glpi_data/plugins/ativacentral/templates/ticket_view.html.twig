@@ -80,6 +80,28 @@
                 });
             })();
         </script>
+    {% elseif changelog is defined %}
+        {# Log de alteracoes da melhoria: historico do GLPI + campos da melhoria #}
+        <div class="ac-panel ac-implog">
+            <div class="ac-implog-head"><h3><i class="ti ti-history"></i> Log de alterações</h3><span>{{ changelog|length }} {{ changelog|length == 1 ? 'alteração' : 'alterações' }}</span></div>
+            {% if changelog %}
+            <table class="ac-implog-table">
+                <thead><tr><th>Quando</th><th>Quem</th><th>Campo</th><th>Alteração</th></tr></thead>
+                <tbody>
+                {% for c in changelog %}
+                    <tr>
+                        <td class="nw">{{ c.date_txt }}</td>
+                        <td class="nw">{{ c.user }}</td>
+                        <td><b>{{ c.field }}</b>{% if c.source == 'imp' %} <span class="ac-implog-tag">Melhoria</span>{% endif %}</td>
+                        <td>{% if c.source == 'imp' %}<span class="ac-implog-old">{{ c.old }}</span> <i class="ti ti-arrow-right"></i> <span class="ac-implog-new">{{ c.new }}</span>{% else %}{{ c.change }}{% endif %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <div class="ac-implog-empty">Nenhuma alteração registrada ainda.</div>
+            {% endif %}
+        </div>
     {% else %}
     <div class="ac-tv-grid">
         <section class="ac-panel ac-tv-chat">

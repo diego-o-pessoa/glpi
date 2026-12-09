@@ -80,7 +80,13 @@ final class Improvements
         if (!self::ensureTable()) {
             return;
         }
-        if ((int) self::row($ticketId)['id'] > 0) {
+        $old = self::row($ticketId);
+        try {
+            ImprovementLog::diff($ticketId, $old, $fields);
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativacentral', 'Log da melhoria: ' . $e->getMessage() . "\n");
+        }
+        if ((int) $old['id'] > 0) {
             $DB->update(self::TABLE, $fields, ['tickets_id' => $ticketId]);
         } else {
             $DB->insert(self::TABLE, $fields + ['tickets_id' => $ticketId, 'number' => self::nextNumber()]);

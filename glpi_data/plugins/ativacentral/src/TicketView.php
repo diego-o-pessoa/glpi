@@ -32,6 +32,7 @@ final class TicketView
         'problems'  => ['Problemas', 'ti-alert-triangle', 'Problem_Ticket$1'],
         'contracts' => ['Contratos', 'ti-file-certificate', 'Ticket_Contract$1'],
         'documents' => ['Documentos', 'ti-files', 'Document_Item$1'],
+        'log'       => ['Log de alterações', 'ti-history', null],
         'stats'     => ['Estatísticas', 'ti-chart-bar', 'Ticket$4'],
     ];
 
@@ -169,8 +170,12 @@ final class TicketView
         $improvement = Improvements::summary($id, (int) Session::getLoginUserID());
         $tabs = [];
         foreach (self::TABS as $key => [$label, $icon]) {
-            // Melhoria: so Conversa e Documentos (tela mais limpa).
-            if ($improvement !== null && !in_array($key, ['chat', 'documents'], true)) {
+            // Melhoria: so Conversa, Documentos e Log de alteracoes (tela mais limpa).
+            if ($improvement !== null && !in_array($key, ['chat', 'documents', 'log'], true)) {
+                continue;
+            }
+            // Log de alteracoes: so nas melhorias
+            if ($improvement === null && $key === 'log') {
                 continue;
             }
             $tabs[] = ['key' => $key, 'label' => $label, 'icon' => $icon, 'url' => self::url($id, $key), 'active' => $key === $tab];
@@ -242,6 +247,11 @@ final class TicketView
             'can_validate'  => TicketValidation::canCreate(),
             'category_tree' => TicketForm::tree(),
         ];
+
+        if ($tab === 'log' && $improvement !== null) {
+            $data['changelog'] = ImprovementLog::entries($ticket);
+            return $data;
+        }
 
         $glpiTab = self::TABS[$tab][2] ?? null;
         if ($glpiTab !== null) {
