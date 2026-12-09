@@ -53,8 +53,8 @@
                     <ControlTemplate TargetType="Button">
                         <Grid>
                             <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="999"/>
-                            <Border x:Name="h" Background="#1A0B1640" CornerRadius="999" Opacity="0"/>
+                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"/>
+                            <Border x:Name="h" Background="#1A0B1640" CornerRadius="8" Opacity="0"/>
                             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Grid>
                         <ControlTemplate.Triggers>
@@ -187,7 +187,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="b" Background="White" BorderBrush="#DDE2EE" BorderThickness="1" CornerRadius="999" Padding="13,5">
+                        <Border x:Name="b" Background="White" BorderBrush="#DDE2EE" BorderThickness="1" CornerRadius="8" Padding="13,5">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -212,7 +212,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="b" Background="Transparent" CornerRadius="999" Padding="13,6">
+                        <Border x:Name="b" Background="Transparent" CornerRadius="8" Padding="13,6">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -297,7 +297,7 @@
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
                                         <Border x:Name="b" Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}"
-                                                BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=ComboBox}}" BorderThickness="1" CornerRadius="999">
+                                                BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=ComboBox}}" BorderThickness="1" CornerRadius="8">
                                             <Path Data="M0,0 L4,4 L8,0" Stroke="#6B7490" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                   HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,1,13,0"/>
                                         </Border>

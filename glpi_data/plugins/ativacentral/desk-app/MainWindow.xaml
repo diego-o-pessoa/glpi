@@ -55,13 +55,13 @@
                     <Button DockPanel.Dock="Left" Style="{StaticResource BtnIconGhost}" Click="ToggleSide_Click" ToolTip="Mostrar ou esconder a lateral (Ctrl+B)" Margin="0,0,10,0">
                         <local:Ico Kind="sidebar" Size="18"/>
                     </Button>
-                    <Border DockPanel.Dock="Left" Width="540" Height="40" BorderBrush="#DDE2EE" BorderThickness="1" CornerRadius="999" Background="#F7F8FC" x:Name="SearchBox">
+                    <Border DockPanel.Dock="Left" Width="540" Height="40" BorderBrush="#DDE2EE" BorderThickness="1" CornerRadius="10" Background="#F7F8FC" x:Name="SearchBox">
                         <Grid>
                             <local:Ico Kind="search" Size="16" HorizontalAlignment="Left" Margin="15,0,0,0" TextElement.Foreground="#8B93A8"/>
                             <TextBlock x:Name="SearchHint" Text="Pesquisar chamado, pessoa ou #número…" Foreground="#8B93A8" VerticalAlignment="Center" Margin="40,0,0,0" IsHitTestVisible="False"/>
                             <TextBox x:Name="Search" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center" Margin="36,0,74,0"
                                      TextChanged="Search_TextChanged" KeyDown="Search_KeyDown" GotFocus="Search_Focus" LostFocus="Search_Focus"/>
-                            <Border HorizontalAlignment="Right" Margin="0,0,10,0" Background="White" BorderBrush="#E1E5EF" BorderThickness="1" CornerRadius="999" Padding="8,2" VerticalAlignment="Center">
+                            <Border HorizontalAlignment="Right" Margin="0,0,10,0" Background="White" BorderBrush="#E1E5EF" BorderThickness="1" CornerRadius="6" Padding="8,2" VerticalAlignment="Center">
                                 <TextBlock Text="Ctrl K" FontSize="10.5" Foreground="#6B7490"/>
                             </Border>
                         </Grid>
@@ -136,7 +136,7 @@
                 <WrapPanel x:Name="Chips" Grid.Row="1" Margin="0,0,0,4"/>
 
                 <!-- Barra da selecao (aparece ao marcar chamados) -->
-                <Border x:Name="PickBar" Grid.Row="2" Background="#0B1640" CornerRadius="999" Padding="18,7,7,7" Margin="0,0,0,10" Visibility="Collapsed" HorizontalAlignment="Left">
+                <Border x:Name="PickBar" Grid.Row="2" Background="#0B1640" CornerRadius="10" Padding="18,7,7,7" Margin="0,0,0,10" Visibility="Collapsed" HorizontalAlignment="Left">
                     <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
                     <StackPanel Orientation="Horizontal">
                         <local:Ico Kind="check" Size="15" TextElement.Foreground="#A78BFA" Margin="0,0,8,0"/>
@@ -249,7 +249,7 @@
                                 <DataGridTemplateColumn Header="Status" Width="150">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Border Background="{Binding StBg}" BorderBrush="{Binding StBd}" BorderThickness="1" CornerRadius="999" Padding="9,2" HorizontalAlignment="Left">
+                                            <Border Background="{Binding StBg}" BorderBrush="{Binding StBd}" BorderThickness="1" CornerRadius="6" Padding="9,2" HorizontalAlignment="Left">
                                                 <TextBlock Text="{Binding st_label}" Foreground="{Binding StFg}" FontSize="10.5" FontWeight="Bold"/>
                                             </Border>
                                         </DataTemplate>
@@ -283,7 +283,7 @@
                                 <DataGridTemplateColumn Header="SLA" Width="140">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Border Background="{Binding SlaBg}" CornerRadius="999" Padding="8,2" HorizontalAlignment="Left">
+                                            <Border Background="{Binding SlaBg}" CornerRadius="6" Padding="8,2" HorizontalAlignment="Left">
                                                 <TextBlock Text="{Binding SlaText}" Foreground="{Binding SlaFg}" FontSize="11" FontWeight="Bold"/>
                                             </Border>
                                         </DataTemplate>
@@ -338,7 +338,7 @@
                                         <TextBlock Text="Voltar"/>
                                     </StackPanel>
                                 </Button>
-                                <Border x:Name="CrumbBox" DockPanel.Dock="Left" Background="#F1F3F9" CornerRadius="999" Padding="11,4" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <Border x:Name="CrumbBox" DockPanel.Dock="Left" Background="#F1F3F9" CornerRadius="10" Padding="11,4" Margin="12,0,0,0" VerticalAlignment="Center">
                                     <TextBlock x:Name="Crumb" Foreground="#4B5470" FontSize="12" FontWeight="SemiBold"/>
                                 </Border>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -434,7 +434,7 @@
 
             <!-- Aviso rapido (resultado das acoes) -->
             <Border x:Name="Toast" Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,26"
-                    Background="#1B2233" CornerRadius="999" Padding="18,11" Visibility="Collapsed" Effect="{StaticResource Lift}">
+                    Background="#1B2233" CornerRadius="10" Padding="18,11" Visibility="Collapsed" Effect="{StaticResource Lift}">
                 <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
                 <StackPanel Orientation="Horizontal">
                     <local:Ico Kind="bell" Size="15" TextElement.Foreground="#A78BFA" Margin="0,0,10,0"/>

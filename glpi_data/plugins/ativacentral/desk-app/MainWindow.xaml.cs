@@ -248,7 +248,7 @@ namespace AtivaAtendimento
         private void Item(StackPanel p, string key, string title, string label, string icon, Brush dot = null)
         {
             var badge = new TextBlock { Foreground = Brushes.White, FontSize = 10.5, FontWeight = FontWeights.SemiBold };
-            var badgeBox = new Border { CornerRadius = new CornerRadius(999), Padding = new Thickness(7, 1, 7, 1), Background = Tones.B("#1FFFFFFF"), Child = badge, VerticalAlignment = VerticalAlignment.Center, MinWidth = 22 };
+            var badgeBox = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(7, 1, 7, 1), Background = Tones.B("#1FFFFFFF"), Child = badge, VerticalAlignment = VerticalAlignment.Center, MinWidth = 22 };
             badge.HorizontalAlignment = HorizontalAlignment.Center;
             badge.Tag = badgeBox;
             var dock = new DockPanel { LastChildFill = true };
@@ -685,7 +685,7 @@ namespace AtivaAtendimento
                 Background = Tones.B("#FFF7E6"),
                 BorderBrush = Tones.B("#FDE3B0"),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(999),
+                CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(10, 3, 10, 3),
                 Margin = new Thickness(0, 2, 0, 14),
                 Child = new TextBlock { Text = m.text + (m.date != "" ? " · " + m.date : ""), Foreground = Tones.B("#B45309"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap },
@@ -716,7 +716,7 @@ namespace AtivaAtendimento
                     new System.Windows.Documents.InlineUIContainer(new Border
                     {
                         Background = Tones.B(m.@private ? "#FEF3C7" : staff ? "#E7EEFF" : "#F1EDFF"),
-                        CornerRadius = new CornerRadius(999),
+                        CornerRadius = new CornerRadius(6),
                         Padding = new Thickness(8, 1, 8, 1),
                         Child = new StackPanel
                         {
