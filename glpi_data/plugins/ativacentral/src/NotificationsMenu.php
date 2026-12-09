@@ -49,7 +49,8 @@ final class NotificationsMenu
             static fn () => self::improvementsWaiting($me),
             static fn () => self::shiftsToApprove($me),
             static fn () => self::certificatesToApprove($me),
-            static fn () => self::lateTickets($me),
+            static fn () => self::lateTickets($me, false),
+            static fn () => self::lateTickets($me, true),
             static fn () => self::myTasksDue($me),
             static fn () => self::approvedTasks($me),
             static fn () => self::newReplies($me),
@@ -313,8 +314,8 @@ final class NotificationsMenu
         return ['key' => 'feed', 'title' => 'Novidades para você', 'icon' => 'ti-user-plus', 'tone' => 'green', 'count' => count($items), 'items' => $items, 'more' => ''];
     }
 
-    /** Chamados meus atrasados (passou do prazo) ou parados ha 3 dias ou mais. */
-    private static function lateTickets(int $me): ?array
+    /** Chamados (ou melhorias) meus atrasados (passou do prazo) ou parados ha 3 dias ou mais. */
+    private static function lateTickets(int $me, bool $improvements): ?array
     {
         global $DB;
         $now = date('Y-m-d H:i:s');
@@ -333,10 +334,19 @@ final class NotificationsMenu
             ],
             'ORDER'      => 't.date_mod ASC',
         ]) as $r) {
+            // Melhorias num grupo proprio, com o numero delas
+            if (Improvements::isImprovement((int) $r['id']) !== $improvements) {
+                continue;
+            }
+            $num = $improvements ? (int) (Improvements::row((int) $r['id'])['number'] ?? 0) : 0;
             $count++;
             $late = !empty($r['time_to_resolve']) && $r['time_to_resolve'] < $now;
             $sub = $late ? 'Prazo venceu em ' . date('d/m H:i', strtotime((string) $r['time_to_resolve'])) : 'Sem movimento ' . self::ago((string) $r['date_mod']);
-            $items[] = self::item('late:' . $r['id'] . ':' . date('Y-m-d'), '#' . $r['id'] . ' ' . $r['name'], $sub, TicketView::url((int) $r['id']));
+            $ref = $improvements && $num > 0 ? 'Melhoria #' . $num : '#' . $r['id'];
+            $items[] = self::item('late:' . $r['id'] . ':' . date('Y-m-d'), $ref . ' ' . $r['name'], $sub, TicketView::url((int) $r['id']));
+        }
+        if ($improvements) {
+            return ['key' => 'lateimp', 'title' => 'Suas melhorias atrasadas ou paradas', 'icon' => 'ti-bulb', 'tone' => 'red', 'count' => $count, 'items' => $items, 'more' => Improvements::url()];
         }
         return ['key' => 'late', 'title' => 'Seus chamados atrasados ou parados', 'icon' => 'ti-alarm', 'tone' => 'red', 'count' => $count, 'items' => $items, 'more' => TicketsList::url()];
     }
