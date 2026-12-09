@@ -290,6 +290,7 @@ final class GuidedForms
             'subject' => '[Software] {name} – {need}',
             'kind' => ['default' => 'service', 'rules' => [['if' => ['need' => ['error']], 'then' => 'incident']]],
             'prio' => ['default' => 3, 'rules' => [['if' => ['need' => ['update', 'uninstall']], 'then' => 2]]],
+            'link_asset' => ['asset' => 'Computer'],
             'fields' => [
                 'name' => ['type' => 'text', 'label' => 'Nome do software', 'required' => true, 'placeholder' => 'Ex.: AutoCAD, 7-Zip'],
                 'need' => ['type' => 'choice', 'label' => 'O que você precisa?', 'msg' => 'O que você precisa', 'required' => true, 'options' => [
@@ -301,7 +302,7 @@ final class GuidedForms
                 'license' => ['type' => 'seg', 'options' => ['free' => 'Gratuito', 'paid' => 'Pago', 'unknown' => 'Não sei'], 'label' => 'É gratuito ou precisa de licença?', 'msg' => 'Gratuito ou pago', 'show' => ['need' => ['install']], 'required' => true],
                 'license_tip' => ['type' => 'note', 'tone' => 'warn', 'show' => ['need' => ['install'], 'license' => ['paid']], 'text' => 'Software pago pode precisar de compra de licença: talvez seja preciso abrir também um chamado em Administrativo › Compras.'],
                 'usage' => ['type' => 'textarea', 'label' => 'Para que vai usar?', 'msg' => 'Para que vai usar', 'show' => ['need' => ['install']], 'required' => true],
-                'asset' => ['type' => 'text', 'label' => 'Patrimônio / nome do computador', 'msg' => 'Patrimônio / computador', 'placeholder' => 'Ex.: ATV-0123'],
+                'asset' => ['type' => 'text', 'label' => 'Patrimônio', 'msg' => 'Patrimônio / computador', 'prefill' => 'computer', 'placeholder' => 'Ex.: ATV-0123', 'hint' => 'Já vem o do seu computador; troque se for outro equipamento. Vazio = o computador do seu cadastro.'],
                 'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
                 'notes' => ['type' => 'textarea', 'label' => 'Observação'],
             ],
