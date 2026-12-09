@@ -24,8 +24,9 @@
         <Border x:Name="Wait" Grid.Row="1" Background="White">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Image Source="pack://application:,,,/Assets/ativa-wordmark.png" Width="220" Margin="0,0,0,18"/>
-                <TextBlock x:Name="WaitText" Text="Conectando ao GLPI…" HorizontalAlignment="Center" Foreground="#6B7490" FontSize="13"/>
-                <ProgressBar IsIndeterminate="True" Width="200" Height="4" Margin="0,14,0,0" Foreground="#0B457E" BorderThickness="0" Background="#EEF1F7"/>
+                <TextBlock x:Name="WaitText" Text="Conectando ao GLPI…" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="400" Foreground="#6B7490" FontSize="13"/>
+                <ProgressBar x:Name="Bar" IsIndeterminate="True" Width="200" Height="4" Margin="0,14,0,0" Foreground="#0B457E" BorderThickness="0" Background="#EEF1F7"/>
+                <Button x:Name="Retry" Style="{StaticResource BtnPrimary}" Content="Tentar de novo" Margin="0,16,0,0" HorizontalAlignment="Center" Visibility="Collapsed" Click="Retry_Click"/>
             </StackPanel>
         </Border>
     </Grid>

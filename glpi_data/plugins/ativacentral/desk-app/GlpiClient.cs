@@ -11,6 +11,12 @@ namespace AtivaAtendimento
     /// <summary>Sessao do GLPI caiu (precisa entrar de novo com a conta Microsoft).</summary>
     internal sealed class LoginRequiredException : Exception { }
 
+    /// <summary>Servidor sem a API do programa (falta o git pull no servidor) ou com erro.</summary>
+    internal sealed class ServerException : Exception
+    {
+        public ServerException(string msg) : base(msg) { }
+    }
+
     /// <summary>Conta sem acesso (nao e do T.I.).</summary>
     internal sealed class NotAllowedException : Exception
     {
@@ -97,8 +103,15 @@ namespace AtivaAtendimento
         {
             var body = await resp.Content.ReadAsStringAsync();
             int code = (int)resp.StatusCode;
+            bool html = (resp.Content.Headers.ContentType?.MediaType ?? "") == "text/html";
+            Log.Write("API " + resp.RequestMessage?.RequestUri?.PathAndQuery + " -> " + code + (html ? " (html)" : ""));
+            // Pagina do GLPI em vez da API: arquivo nao existe no servidor ou erro.
+            if (html && (code == 404 || code >= 500))
+                throw new ServerException(code == 404
+                    ? "O servidor do GLPI ainda não tem a API do Ativa Atendimento.\n\nNo servidor, rode:  cd /opt/glpi && git pull origin main"
+                    : "O GLPI respondeu com erro (" + code + "). Veja o log do GLPI (ativacentral).");
             // Sem sessao: o GLPI responde 401 ou manda para a tela de login.
-            if (code == 401 || (code >= 300 && code < 400) || (resp.Content.Headers.ContentType?.MediaType ?? "") == "text/html")
+            if (code == 401 || (code >= 300 && code < 400) || html)
                 throw new LoginRequiredException();
             Dictionary<string, object> raw;
             try
