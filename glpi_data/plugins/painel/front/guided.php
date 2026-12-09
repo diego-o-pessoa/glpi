@@ -89,7 +89,7 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
         case 'choice':
             $out .= $label . '<div class="opts">';
             foreach ($f['options'] as $ov => [$ol, $oi]) {
-                $out .= '<label><input type="radio" name="' . $h($key) . '" value="' . $h($ov) . '"' . ((string) $ov === $val ? ' checked' : '') . '><span class="oc"><i class="' . $h($oi) . '"></i><b>' . $h($ol) . '</b></span></label>';
+                $out .= '<label><input type="radio" name="' . $h($key) . '" value="' . $h($ov) . '"' . ((string) $ov === $val ? ' checked' : '') . '><span class="oc"><i class="' . $h($oi) . '"></i><b>' . str_replace('/', '/<wbr>', $h($ol)) . '</b></span></label>';
             }
             $out .= '</div>';
             break;
@@ -132,6 +132,7 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
         .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 14px; }
         .fld { grid-column: 1 / -1; }
         .fld.half { grid-column: auto; }
+        .fld.half.solo { grid-column: 1 / -1; }
         .lb { display: block; margin-bottom: 6px; color: #374151; font-size: 12.5px; font-weight: 700; }
         .lb .rq { margin-left: 3px; color: #dc2626; }
         .in { width: 100%; height: 40px; padding: 0 12px; border: 1px solid #E5E7EB; border-radius: 8px; background: #F3F4F6; color: #374151; font-size: 13.5px; outline: none; }
@@ -142,7 +143,7 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
         .opts input { position: absolute; opacity: 0; pointer-events: none; }
         .opts .oc { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; height: 100%; padding: 13px 14px; border: 1px solid #E5E7EB; border-radius: 12px; background: #fff; transition: .15s; }
         .opts .oc i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: #f3f4f6; color: #4b5563; font-size: 14px; }
-        .opts .oc b { color: #1A1F36; font-size: 13px; line-height: 1.3; }
+        .opts .oc b { color: #1A1F36; font-size: 13px; line-height: 1.3; overflow-wrap: break-word; }
         .opts label:hover .oc { border-color: #c7d6e8; }
         .opts input:checked + .oc { border-color: #0b457e; background: #f4f8fc; box-shadow: 0 0 0 3px rgba(11,69,126,.1); }
         .opts input:checked + .oc i { background: #0b457e; color: #fff; }
@@ -223,6 +224,14 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
                 box.querySelectorAll('input,select,textarea').forEach(function (el) { if (el.type !== 'file') { el.disabled = !on; } });
                 var rq = box.querySelector('.rq'); if (rq) { rq.hidden = !required(f); }
             });
+            // Campo de meia largura sem par visivel (ex.: Modulo sem Rotina) ocupa a linha toda
+            var halves = [];
+            function pair() { halves.forEach(function (x, i) { x.classList.toggle('solo', halves.length % 2 === 1 && i === halves.length - 1); }); halves = []; }
+            form.querySelectorAll('.grid > .fld').forEach(function (el) {
+                if (el.hidden) { return; }
+                if (el.classList.contains('half')) { halves.push(el); } else { pair(); }
+            });
+            pair();
             // Prioridade pela regra (muda com as respostas)
             if (prio) {
                 var pv = String(rule(C.prio));
