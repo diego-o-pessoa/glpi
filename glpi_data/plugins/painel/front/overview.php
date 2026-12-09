@@ -321,40 +321,6 @@ $token = static fn (): string => Session::getNewCSRFToken();
                         <div class="ov-bar"><i style="width: <?= (int) $s['bar'] ?>%"></i></div>
                     </a>
                 <?php endforeach; ?>
-                <?php // Missao, visao e valores da TI (texto fixo) ?>
-                <section class="card ov-ti" id="ov-ti">
-                    <div class="ov-ti-head"><span class="ic"><i class="fa-solid fa-bullseye"></i></span><div><b>Tecnologia da Informação</b><small>Missão, visão e valores</small></div></div>
-                    <div class="ov-ti-tabs" role="tablist">
-                        <button type="button" class="on" data-ti="0">Missão</button><button type="button" data-ti="1">Visão</button><button type="button" data-ti="2">Valores</button>
-                    </div>
-                    <div class="ov-ti-body" data-ti-pane="0"><p>Prover soluções de tecnologia seguras, confiáveis e eficientes, garantindo a continuidade das operações, a integridade das informações e o suporte estratégico ao negócio, contribuindo para a inovação e a excelência operacional da empresa.</p></div>
-                    <div class="ov-ti-body" data-ti-pane="1" hidden><p>Ser reconhecida como uma área estratégica e parceira do negócio, impulsionando a inovação, a sustentabilidade e a escalabilidade das soluções corporativas, em alinhamento com os objetivos estratégicos da organização e sua liderança nacional.</p></div>
-                    <div class="ov-ti-body" data-ti-pane="2" hidden><ul>
-                        <li><b>Honestidade</b>Ética, transparência e responsabilidade na gestão das informações, recursos tecnológicos e decisões estratégicas.</li>
-                        <li><b>Respeito</b>Relacionamento profissional, colaborativo e respeitoso com todas as áreas da organização, valorizando pessoas e processos.</li>
-                        <li><b>Compromisso</b>Responsabilidade com a continuidade dos serviços, a segurança da informação e a entrega de resultados consistentes ao negócio.</li>
-                    </ul></div>
-                    <div class="ov-ti-dots"><i class="on"></i><i></i><i></i></div>
-                </section>
-                <script>
-                (function () {
-                    var box = document.getElementById('ov-ti');
-                    if (!box) { return; }
-                    var tabs = box.querySelectorAll('[data-ti]'), panes = box.querySelectorAll('[data-ti-pane]'), dots = box.querySelectorAll('.ov-ti-dots i');
-                    var cur = 0, timer = null, hold = false;
-                    function show(n) {
-                        cur = n;
-                        tabs.forEach(function (t, i) { t.classList.toggle('on', i === n); });
-                        panes.forEach(function (p, i) { p.hidden = i !== n; });
-                        dots.forEach(function (d, i) { d.classList.toggle('on', i === n); });
-                    }
-                    // Troca sozinha a cada 10 s; parada enquanto o mouse esta em cima ou depois de clicar
-                    timer = setInterval(function () { if (!hold) { show((cur + 1) % 3); } }, 10000);
-                    box.addEventListener('mouseenter', function () { hold = true; });
-                    box.addEventListener('mouseleave', function () { if (timer) { hold = false; } });
-                    tabs.forEach(function (t, i) { t.addEventListener('click', function () { clearInterval(timer); timer = null; hold = true; show(i); }); });
-                })();
-                </script>
             </aside>
 
             <main class="ov-col" id="ov-cats">
@@ -467,6 +433,40 @@ $token = static fn (): string => Session::getNewCSRFToken();
                         <?php endif; ?>
                     </section>
                 <?php endif; ?>
+                <?php // Missao, visao e valores da TI (texto fixo) ?>
+                <section class="card ov-ti" id="ov-ti">
+                    <div class="ov-ti-head"><span class="ic"><i class="fa-solid fa-bullseye"></i></span><div><b>Tecnologia da Informação</b><small>Missão, visão e valores</small></div></div>
+                    <div class="ov-ti-tabs" role="tablist">
+                        <button type="button" class="on" data-ti="0">Missão</button><button type="button" data-ti="1">Visão</button><button type="button" data-ti="2">Valores</button>
+                    </div>
+                    <div class="ov-ti-body" data-ti-pane="0"><p>Prover soluções de tecnologia seguras, confiáveis e eficientes, garantindo a continuidade das operações, a integridade das informações e o suporte estratégico ao negócio, contribuindo para a inovação e a excelência operacional da empresa.</p></div>
+                    <div class="ov-ti-body" data-ti-pane="1" hidden><p>Ser reconhecida como uma área estratégica e parceira do negócio, impulsionando a inovação, a sustentabilidade e a escalabilidade das soluções corporativas, em alinhamento com os objetivos estratégicos da organização e sua liderança nacional.</p></div>
+                    <div class="ov-ti-body" data-ti-pane="2" hidden><ul>
+                        <li><b>Honestidade</b>Ética, transparência e responsabilidade na gestão das informações, recursos tecnológicos e decisões estratégicas.</li>
+                        <li><b>Respeito</b>Relacionamento profissional, colaborativo e respeitoso com todas as áreas da organização, valorizando pessoas e processos.</li>
+                        <li><b>Compromisso</b>Responsabilidade com a continuidade dos serviços, a segurança da informação e a entrega de resultados consistentes ao negócio.</li>
+                    </ul></div>
+                    <div class="ov-ti-dots"><i class="on"></i><i></i><i></i></div>
+                </section>
+                <script>
+                (function () {
+                    var box = document.getElementById('ov-ti');
+                    if (!box) { return; }
+                    var tabs = box.querySelectorAll('[data-ti]'), panes = box.querySelectorAll('[data-ti-pane]'), dots = box.querySelectorAll('.ov-ti-dots i');
+                    var cur = 0, timer = null, hold = false;
+                    function show(n) {
+                        cur = n;
+                        tabs.forEach(function (t, i) { t.classList.toggle('on', i === n); });
+                        panes.forEach(function (p, i) { p.hidden = i !== n; });
+                        dots.forEach(function (d, i) { d.classList.toggle('on', i === n); });
+                    }
+                    // Troca sozinha a cada 10 s; parada enquanto o mouse esta em cima ou depois de clicar
+                    timer = setInterval(function () { if (!hold) { show((cur + 1) % 3); } }, 10000);
+                    box.addEventListener('mouseenter', function () { hold = true; });
+                    box.addEventListener('mouseleave', function () { if (timer) { hold = false; } });
+                    tabs.forEach(function (t, i) { t.addEventListener('click', function () { clearInterval(timer); timer = null; hold = true; show(i); }); });
+                })();
+                </script>
             </aside>
         </div>
     </div>
