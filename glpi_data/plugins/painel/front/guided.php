@@ -172,7 +172,9 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
         .in { width: 100%; height: 40px; padding: 0 12px; border: 1px solid #E5E7EB; border-radius: 8px; background: #F3F4F6; color: #374151; font-size: 13.5px; outline: none; }
         .in:focus { border-color: #0b457e; background: #fff; box-shadow: 0 0 0 3px rgba(11,69,126,.1); }
         textarea.in { height: 92px; padding: 10px 12px; resize: vertical; }
-        .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+        .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-rows: 1fr; gap: 10px; }
+        .opts label { display: flex; min-width: 0; }
+        .opts .oc { width: 100%; }
         .opts label { cursor: pointer; }
         .opts input { position: absolute; opacity: 0; pointer-events: none; }
         .opts .oc { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; height: 100%; padding: 13px 14px; border: 1px solid #E5E7EB; border-radius: 12px; background: #fff; transition: .15s; }

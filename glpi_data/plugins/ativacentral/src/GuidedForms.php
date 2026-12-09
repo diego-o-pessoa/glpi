@@ -310,10 +310,11 @@ final class GuidedForms
             'cat' => 'Infraestrutura', 'sub' => 'Computador e Notebook',
             'notice' => ['info', 'Antes de abrir, reinicie o equipamento. Troca ou equipamento novo depende de aprovação do gestor e pode exigir compra (até 30 dias úteis).'],
             'subject' => '[Computador] {need} – {asset}',
+            // Computador do patrimonio (ou o do usuario) fica ligado ao chamado
+            'link_asset' => ['asset' => 'Computer'],
             'kind' => ['default' => 'incident'],
             'prio' => ['default' => 3, 'rules' => [['if' => ['need' => ['noboot', 'crash', 'virus']], 'then' => 4]]],
             'fields' => [
-                'device' => ['type' => 'seg', 'options' => ['Desktop' => 'Desktop', 'Notebook' => 'Notebook'], 'label' => 'Tipo de equipamento', 'required' => true],
                 'need' => ['type' => 'choice', 'label' => 'O que está acontecendo?', 'msg' => 'O que está acontecendo', 'required' => true, 'options' => [
                     'noboot' => ['Não liga', 'fa-solid fa-power-off'],
                     'slow'   => ['Lento', 'fa-solid fa-hourglass-half'],
@@ -324,7 +325,8 @@ final class GuidedForms
                     'other'  => ['Outro', 'fa-solid fa-ellipsis'],
                 ]],
                 'virus_tip' => ['type' => 'note', 'tone' => 'warn', 'show' => ['need' => ['virus']], 'text' => 'Desconecte o cabo de rede ou o Wifi e não desligue o computador até a TI responder.'],
-                'asset' => ['type' => 'text', 'label' => 'Patrimônio', 'required' => true, 'prefill' => 'computer', 'placeholder' => 'Ex.: ATV-0123', 'hint' => 'Já vem o do seu cadastro; troque se for outro equipamento.'],
+                'device' => ['type' => 'seg', 'options' => ['Desktop' => 'Desktop', 'Notebook' => 'Notebook'], 'label' => 'Tipo de equipamento', 'required' => true],
+                'asset' => ['type' => 'text', 'label' => 'Patrimônio', 'prefill' => 'computer', 'placeholder' => 'Ex.: ATV-0123', 'hint' => 'Já vem o do seu computador; troque se for outro equipamento. Vazio = o computador do seu cadastro.'],
                 'damage' => ['type' => 'seg', 'options' => self::YN, 'label' => 'Teve queda, líquido ou dano físico?', 'msg' => 'Teve queda, líquido ou dano físico', 'show' => ['need' => ['noboot', 'hw']], 'required' => true],
                 'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
                 'notes' => ['type' => 'textarea', 'label' => 'Observação'],
@@ -664,6 +666,12 @@ final class GuidedForms
             throw new \InvalidArgumentException('Preencha: ' . implode(', ', $missing) . '.');
         }
 
+        // Patrimonio vazio: usa o computador/celular do cadastro do usuario
+        foreach ($shown as $key => $f) {
+            if (in_array($f['prefill'] ?? '', ['computer', 'phone'], true) && ($values[$key] ?? '') === '') {
+                $values[$key] = self::assetOf($uid, (string) $f['prefill']);
+            }
+        }
         $kind = (string) self::rule($form['kind'], $values);
         // Nome de quem abre, para o assunto ({_user})
         $values['_user'] = TaskApproval::userName($uid);
@@ -739,7 +747,7 @@ final class GuidedForms
             }
         }
         PrinterRequest::attach($id, $files, $uid);
-        self::links($form, $values, $id);
+        self::links($form, $values, $id, $uid);
         if ($approval !== null) {
             OpenApproval::request($id, $approval, (string) $form['approval']['what']);
         }
@@ -747,10 +755,16 @@ final class GuidedForms
     }
 
     /** Liga ao chamado o item escolhido (link_item) e os chamados informados (link_tickets). */
-    private static function links(array $form, array $values, int $id): void
+    private static function links(array $form, array $values, int $id, int $uid): void
     {
         global $DB;
         try {
+            foreach ($form['link_asset'] ?? [] as $key => $itemtype) {
+                $iid = self::findAsset($itemtype, (string) ($values[$key] ?? ''), $uid);
+                if ($iid > 0) {
+                    $DB->insert('glpi_items_tickets', ['itemtype' => $itemtype, 'items_id' => $iid, 'tickets_id' => $id]);
+                }
+            }
             foreach ($form['link_item'] ?? [] as $key => $itemtype) {
                 $iid = (int) ($values[$key] ?? 0);
                 if ($iid > 0) {
@@ -766,6 +780,31 @@ final class GuidedForms
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Ligacoes da abertura guiada: ' . $e->getMessage() . "\n");
         }
+    }
+
+    /** Item pelo patrimonio ou nome (o do usuario primeiro); sem texto, o do usuario. */
+    private static function findAsset(string $itemtype, string $text, int $uid): int
+    {
+        global $DB;
+        $table = $itemtype === 'Phone' ? 'glpi_phones' : 'glpi_computers';
+        $text = trim($text);
+        $where = ['is_deleted' => 0, 'is_template' => 0];
+        $rows = [];
+        $where[] = $text !== '' ? ['OR' => ['otherserial' => $text, 'name' => $text]] : ['users_id' => $uid];
+        foreach ($DB->request([
+            'SELECT' => ['id', 'users_id'], 'FROM' => $table, 'WHERE' => $where, 'ORDER' => 'date_mod DESC', 'LIMIT' => 5,
+        ]) as $r) {
+            $rows[] = $r;
+        }
+        if (empty($rows)) {
+            return 0;
+        }
+        foreach ($rows as $r) {
+            if ((int) $r['users_id'] === $uid) {
+                return (int) $r['id'];
+            }
+        }
+        return (int) $rows[0]['id'];
     }
 
     /** Patrimonio do cadastro do usuario: computador ou celular mais recente dele. */
