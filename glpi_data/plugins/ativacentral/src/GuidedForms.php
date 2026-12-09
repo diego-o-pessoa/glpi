@@ -353,9 +353,8 @@ final class GuidedForms
                     'scan'    => ['Scanner não envia', 'fa-solid fa-file-import'],
                     'install' => ['Instalar impressora no meu computador', 'fa-solid fa-plug'],
                 ]],
-                'branch' => ['type' => 'select', 'source' => 'branches', 'label' => 'Filial', 'required' => true, 'half' => true, 'prefill' => 'branch'],
                 // Lista filtrada pela filial; "Outra" pede o modelo
-                'printer' => ['type' => 'select', 'source' => 'printers', 'filter_by' => 'branch', 'other' => ['Outra', 'printer_model'], 'label' => 'Qual impressora?', 'msg' => 'Qual impressora', 'required' => true, 'half' => true],
+                'printer' => ['type' => 'select', 'source' => 'printers', 'filter_by' => 'user', 'other' => ['Outra', 'printer_model'], 'label' => 'Qual impressora?', 'msg' => 'Qual impressora', 'required' => true],
                 'printer_model' => ['type' => 'text', 'label' => 'Modelo da impressora e onde fica', 'msg' => 'Modelo', 'show' => ['printer' => ['other']], 'required' => true, 'placeholder' => 'Ex.: HP LaserJet M428, sala do financeiro'],
                 'scope' => ['type' => 'seg', 'options' => ['me' => 'Só o meu', 'all' => 'Todos'], 'label' => 'Afeta só o seu computador ou todos?', 'msg' => 'Afeta', 'hide' => ['need' => ['toner', 'install']], 'required' => true],
                 'display' => ['type' => 'text', 'label' => 'Mensagem no visor', 'hide' => ['need' => ['toner', 'install']], 'placeholder' => 'O que aparece no painel da impressora'],
@@ -531,15 +530,7 @@ final class GuidedForms
         if (($field['source'] ?? '') === 'modules') {
             $list = TicketCategories::MODULES;
         } elseif (($field['source'] ?? '') === 'printers') {
-            // id => "Impressora (modelo) — sala"; a filial ja vem do filtro, entao so
-            // mostra o ultimo nivel do local quando ele nao e a propria filial
-            $out = [];
-            foreach (PrinterRequest::printers() as $id => $pr) {
-                $loc = trim((string) preg_replace('/^.*>\s*/', '', $pr['location']));
-                $room = $loc !== '' && Branch::rank($loc) === 100 ? $loc : '';
-                $out[(string) $id] = PrinterRequest::label($pr) . ($room !== '' ? ' — ' . $room : '');
-            }
-            return $out;
+            return array_map(static fn (array $p): string => $p['label'], self::printerList());
         } elseif (($field['source'] ?? '') === 'sectors') {
             $list = self::sectors();
         } elseif (($field['source'] ?? '') === 'branches') {
@@ -557,9 +548,7 @@ final class GuidedForms
     {
         $out = [];
         if (($field['source'] ?? '') === 'printers') {
-            foreach (PrinterRequest::printers() as $id => $pr) {
-                $out[(string) $id] = Branch::rank($pr['location']);
-            }
+            $out = array_map(static fn (array $p): int => $p['rank'], self::printerList());
         } elseif (($field['source'] ?? '') === 'branches') {
             foreach (self::options($field) as $k => $n) {
                 $out[(string) $k] = Branch::rank((string) $n);
@@ -568,19 +557,83 @@ final class GuidedForms
         return $out;
     }
 
-    /** Filial do cadastro do usuario (nome da lista de filiais). */
-    public static function branchOf(int $uid): string
+    /**
+     * Impressoras do Ativa Print (modelo e setor de cada filial): 'ap<id>' =>
+     * [label, rank da filial, id da impressora no GLPI]. Sem o Ativa Print,
+     * as impressoras do GLPI.
+     */
+    public static function printerList(): array
+    {
+        global $DB;
+        static $cache = null;
+        if ($cache !== null) {
+            return $cache;
+        }
+        $out = [];
+        try {
+            if ($DB->tableExists('glpi_plugin_ativaprint_printers')) {
+                foreach ($DB->request([
+                    'SELECT'    => ['a.id', 'a.name', 'a.model', 'a.sector', 'a.printers_id', 'l.completename AS location'],
+                    'FROM'      => 'glpi_plugin_ativaprint_printers AS a',
+                    'LEFT JOIN' => [
+                        'glpi_printers AS p'  => ['ON' => ['p' => 'id', 'a' => 'printers_id']],
+                        'glpi_locations AS l' => ['ON' => ['l' => 'id', 'p' => 'locations_id']],
+                    ],
+                    'WHERE'     => ['a.is_active' => 1],
+                ]) as $r) {
+                    $name = trim((string) $r['name']);
+                    $model = trim((string) $r['model']);
+                    $sector = trim((string) $r['sector']);
+                    // Filial pelo local da impressora no GLPI, pelo setor ou pelo nome
+                    $rank = Branch::rank(trim((string) $r['location'] . ' ' . $sector . ' ' . $name));
+                    $label = $model !== '' && mb_stripos($name, $model) === false ? $model . ' (' . $name . ')' : ($name !== '' ? $name : $model);
+                    $room = $sector !== '' && $sector !== 'Geral' && Branch::rank($sector) === 100 ? $sector : '';
+                    $out['ap' . $r['id']] = ['label' => $label . ($room !== '' ? ' — ' . $room : ''), 'rank' => $rank, 'glpi' => (int) $r['printers_id']];
+                }
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Impressoras do Ativa Print: ' . $e->getMessage() . "\n");
+        }
+        if ($out === []) {
+            foreach (PrinterRequest::printers() as $id => $pr) {
+                $loc = trim((string) preg_replace('/^.*>\s*/', '', $pr['location']));
+                $room = $loc !== '' && Branch::rank($loc) === 100 ? $loc : '';
+                $out[(string) $id] = ['label' => PrinterRequest::label($pr) . ($room !== '' ? ' — ' . $room : ''), 'rank' => Branch::rank($pr['location']), 'glpi' => (int) $id];
+            }
+        }
+        uasort($out, static fn (array $a, array $b): int => ($a['rank'] <=> $b['rank']) ?: strnatcasecmp($a['label'], $b['label']));
+        return $cache = $out;
+    }
+
+    /** Filial do usuario (Branch::rank) pelo local do cadastro ou, sem local, pela entidade; 100 = nao sabe. */
+    public static function userRank(int $uid): int
     {
         try {
             $u = new \User();
-            if (!$u->getFromDB($uid) || (int) $u->fields['locations_id'] <= 0) {
-                return '';
+            if (!$u->getFromDB($uid)) {
+                return 100;
             }
             $loc = new \Location();
-            $rank = $loc->getFromDB((int) $u->fields['locations_id']) ? Branch::rank((string) $loc->fields['completename']) : 100;
+            if ((int) $u->fields['locations_id'] > 0 && $loc->getFromDB((int) $u->fields['locations_id'])) {
+                $rank = Branch::rank((string) $loc->fields['completename']);
+                if ($rank !== 100) {
+                    return $rank;
+                }
+            }
+            $ent = new \Entity();
+            if ($ent->getFromDB((int) ($_SESSION['glpiactive_entity'] ?? $u->fields['entities_id']))) {
+                return Branch::rank((string) $ent->fields['completename']);
+            }
         } catch (\Throwable $e) {
-            return '';
+            return 100;
         }
+        return 100;
+    }
+
+    /** Filial do cadastro do usuario (nome da lista de filiais). */
+    public static function branchOf(int $uid): string
+    {
+        $rank = self::userRank($uid);
         if ($rank === 100) {
             return '';
         }
@@ -816,7 +869,9 @@ final class GuidedForms
                 }
             }
             foreach ($form['link_item'] ?? [] as $key => $itemtype) {
-                $iid = (int) ($values[$key] ?? 0);
+                $v = (string) ($values[$key] ?? '');
+                // Impressora do Ativa Print: liga a do GLPI correspondente
+                $iid = ($form['fields'][$key]['source'] ?? '') === 'printers' ? (int) (self::printerList()[$v]['glpi'] ?? 0) : (int) $v;
                 if ($iid > 0) {
                     $DB->insert('glpi_items_tickets', ['itemtype' => $itemtype, 'items_id' => $iid, 'tickets_id' => $id]);
                 }

@@ -84,7 +84,7 @@ try {
 $noticeText = str_replace('{ti_phone}', $tiPhone !== '' ? ' (' . $tiPhone . ')' : '', (string) ($form['notice'][1] ?? ''));
 $icons = ['Protheus' => 'fa-solid fa-cubes', 'Dados / BI' => 'fa-solid fa-chart-pie', 'Software Diversos' => 'fa-solid fa-laptop-code', 'Infraestrutura' => 'fa-solid fa-server', 'Administrativo' => 'fa-solid fa-briefcase'];
 
-$renderField = static function (string $key, array $f) use ($h, $v): string {
+$renderField = static function (string $key, array $f) use ($h, $v, $ctx): string {
     $req = !empty($f['required']) ? ' <b>*</b>' : '';
     $out = '<div class="fld' . (!empty($f['half']) ? ' half' : '') . '" data-key="' . $h($key) . '">';
     $label = '<label class="lb">' . $h($f['label'] ?? '') . '<b class="rq"' . (!empty($f['required']) ? '' : ' hidden') . '>*</b></label>';
@@ -111,8 +111,15 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
         case 'select':
             // data-rank = filial da opcao (lista filtrada por outra, 'filter_by')
             $ranks = GuidedForms::optionRanks($f);
-            $out .= $label . '<select class="in" name="' . $h($key) . '"' . (isset($f['filter_by']) ? ' data-filter="' . $h($f['filter_by']) . '"' : '') . '><option value="">Selecione</option>';
+            $byField = isset($f['filter_by']) && $f['filter_by'] !== 'user';
+            // 'filter_by' => 'user': so as opcoes da filial do usuario (e as sem filial)
+            $myRank = ($f['filter_by'] ?? '') === 'user' ? GuidedForms::userRank((int) $ctx['uid']) : 100;
+            $out .= $label . '<select class="in" name="' . $h($key) . '"' . ($byField ? ' data-filter="' . $h($f['filter_by']) . '"' : '') . '><option value="">Selecione</option>';
             foreach (GuidedForms::options($f) as $ov => $ol) {
+                $or = $ranks[(string) $ov] ?? 100;
+                if ($myRank !== 100 && $or !== 100 && $or !== $myRank && (string) $ov !== $val) {
+                    continue;
+                }
                 $rk = isset($ranks[(string) $ov]) ? ' data-rank="' . (int) $ranks[(string) $ov] . '"' : '';
                 $out .= '<option value="' . $h($ov) . '"' . $rk . ((string) $ov === $val ? ' selected' : '') . '>' . $h($ol) . '</option>';
             }
