@@ -292,7 +292,7 @@ $token = static fn (): string => Session::getNewCSRFToken();
         .ov-ti-head .ic { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: #0b2d5b; color: #fff; font-size: 13px; }
         .ov-ti-head b { display: block; color: #1A1F36; font-size: 14px; font-weight: 700; }
         .ov-ti-head small { color: #6b7280; font-size: 11.5px; }
-        .ov-ti-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 14px 14px 0; padding: 4px; border-radius: 999px; background: #f1f3f7; }
+        .ov-ti-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 0 14px; padding: 4px; border-radius: 999px; background: #f1f3f7; }
         .ov-ti-tabs button { border: 0; background: transparent; border-radius: 999px; padding: 5px 0; font: inherit; font-size: 12px; font-weight: 600; color: #4b5563; cursor: pointer; }
         .ov-ti-tabs button.on { background: #fff; color: #0b2d5b; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
         .ov-ti-body { padding: 12px 16px 6px; color: #374151; font-size: 12.8px; line-height: 1.55; }
@@ -323,6 +323,7 @@ $token = static fn (): string => Session::getNewCSRFToken();
                 <?php endforeach; ?>
                 <?php // Missao, visao e valores da TI (texto fixo) ?>
                 <section class="card ov-ti" id="ov-ti">
+                    <div class="ov-ti-head"><span class="ic"><i class="fa-solid fa-bullseye"></i></span><div><b>Tecnologia da Informação</b><small>Missão, visão e valores</small></div></div>
                     <div class="ov-ti-tabs" role="tablist">
                         <button type="button" class="on" data-ti="0">Missão</button><button type="button" data-ti="1">Visão</button><button type="button" data-ti="2">Valores</button>
                     </div>
