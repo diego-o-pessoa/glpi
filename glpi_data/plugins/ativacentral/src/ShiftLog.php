@@ -18,6 +18,12 @@ final class ShiftLog
 {
     public const TABLE = 'glpi_plugin_ativacentral_shiftdays';
 
+    /** Primeiro sabado com plantao (antes disso nao ha registro); muda em Config shift_start. */
+    private const START = '2026-12-12';
+
+    /** Acao automatica roda sem sessao: ai vale para todas as entidades. */
+    private static bool $allEntities = false;
+
     private const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
     public static function url(array $params = []): string
@@ -40,11 +46,17 @@ final class ShiftLog
         return (bool) Session::haveRight('config', UPDATE);
     }
 
-    /** Hoje se for sabado, senao o ultimo sabado. */
+    public static function startDay(): string
+    {
+        $v = (string) (\Config::getConfigurationValues('plugin:ativacentral', ['shift_start'])['shift_start'] ?? '');
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : self::START;
+    }
+
+    /** Hoje se for sabado, senao o ultimo sabado (nunca antes do primeiro plantao). */
     public static function defaultDay(): string
     {
         $t = strtotime('today');
-        return date('Y-m-d', (int) date('w', $t) === 6 ? $t : strtotime('last saturday', $t));
+        return max(self::startDay(), date('Y-m-d', (int) date('w', $t) === 6 ? $t : strtotime('last saturday', $t)));
     }
 
     private static function cleanDay(string $day): string
@@ -53,7 +65,84 @@ final class ShiftLog
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) || $ts === false) {
             return self::defaultDay();
         }
-        return date('Y-m-d', min($ts, strtotime('today')));
+        return max(self::startDay(), date('Y-m-d', min($ts, strtotime('today'))));
+    }
+
+    private static function entities(string $table, bool $tree = false): array
+    {
+        if (self::$allEntities) {
+            return [];
+        }
+        return $tree ? getEntitiesRestrictCriteria($table, '', '', true) : getEntitiesRestrictCriteria($table);
+    }
+
+    /** Registra a acao automatica uma unica vez. */
+    public static function ensureCron(): void
+    {
+        if (!empty(\Config::getConfigurationValues('plugin:ativacentral', ['shift_cron_v1'])['shift_cron_v1'])) {
+            return;
+        }
+        try {
+            \CronTask::register(self::class, 'ShiftLog', HOUR_TIMESTAMP, [
+                'state'   => \CronTask::STATE_WAITING,
+                'comment' => 'Ativa Central - salva sozinho o Diário do plantão dos sábados',
+            ]);
+            \Config::setConfigurationValues('plugin:ativacentral', ['shift_cron_v1' => '1']);
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativacentral', 'Falha ao registrar o diario do plantao: ' . $e->getMessage() . "\n");
+        }
+    }
+
+    public static function cronInfo(string $name): array
+    {
+        return $name === 'ShiftLog' ? ['description' => 'Ativa Central: salva sozinho o Diário do plantão dos sábados'] : [];
+    }
+
+    /**
+     * A cada hora: no sabado salva o andamento do dia; depois que o sabado
+     * acaba salva a versao final (fica guardada mesmo se os chamados mudarem).
+     */
+    public static function cronShiftLog(\CronTask $task): int
+    {
+        $today = date('Y-m-d');
+        $start = self::startDay();
+        $done = 0;
+        if ((int) date('w') === 6 && $today >= $start) {
+            self::save($today, false);
+            $done++;
+        }
+        $last = date('Y-m-d', strtotime('last saturday'));
+        if ($last >= $start && $last < $today) {
+            $row = self::row($last);
+            if ($row === null || (int) ($row['final'] ?? 0) !== 1) {
+                self::save($last, true);
+                $done++;
+            }
+        }
+        $task->addVolume($done);
+        return $done > 0 ? 1 : 0;
+    }
+
+    /** Salva o dia (sabado) no banco: cartoes, numeros e resumo. Nao mexe na aprovacao. */
+    public static function save(string $day, bool $final): void
+    {
+        global $DB;
+        if (!self::ensureTable()) {
+            return;
+        }
+        $old = self::$allEntities;
+        self::$allEntities = true;
+        try {
+            $live = self::live($day);
+        } finally {
+            self::$allEntities = $old;
+        }
+        $fields = ['snapshot' => json_encode($live, JSON_UNESCAPED_UNICODE), 'saved_at' => date('Y-m-d H:i:s'), 'final' => $final ? 1 : 0];
+        if (self::row($day) !== null) {
+            $DB->update(self::TABLE, $fields, ['day' => $day]);
+        } else {
+            $DB->insert(self::TABLE, $fields + ['day' => $day, 'status' => '']);
+        }
     }
 
     /** @throws \InvalidArgumentException */
@@ -68,6 +157,9 @@ final class ShiftLog
             throw new \InvalidArgumentException('Não foi possível gravar a aprovação.');
         }
         $data = self::data(['day' => $day]);
+        if (!empty($data['not_started'])) {
+            throw new \InvalidArgumentException('O plantão ainda não começou.');
+        }
         $fields = [
             'status'      => 'done',
             'notes'       => mb_substr(trim($notes), 0, 5000),
@@ -86,6 +178,58 @@ final class ShiftLog
     public static function data(array $get): array
     {
         $day = self::cleanDay((string) ($get['day'] ?? ''));
+        $start = self::startDay();
+        $dayInfo = [
+            'day'       => $day,
+            'day_txt'   => self::WEEKDAYS[(int) date('w', strtotime($day))] . ', ' . date('d/m/Y', strtotime($day)),
+            'today'     => date('Y-m-d'),
+            'start'     => $start,
+            'start_txt' => date('d/m/Y', strtotime($start)),
+        ];
+        if ($start > date('Y-m-d')) {
+            // Plantao ainda nao comecou: so o aviso
+            return $dayInfo + ['not_started' => true, 'status' => 'waiting', 'days' => [], 'can_approve' => false];
+        }
+        $isSaturday = (int) date('w', strtotime($day)) === 6;
+        $row = self::row($day);
+        // Sabado que ja passou sem a versao final salva (acao automatica atrasada): salva agora
+        if ($isSaturday && $day < date('Y-m-d') && ($row === null || (int) ($row['final'] ?? 0) !== 1)) {
+            self::save($day, true);
+            $row = self::row($day);
+        }
+        $snap = $row !== null && (int) ($row['final'] ?? 0) === 1 ? json_decode((string) ($row['snapshot'] ?? ''), true) : null;
+        if (is_array($snap) && isset($snap['items'])) {
+            // Links refeitos aqui (a acao automatica roda fora do navegador)
+            foreach ($snap['items'] as &$it) {
+                $it['url'] = $it['kind'] === 'project' ? TaskForm::editUrl((int) ($it['id'] ?? 0)) : TicketView::url((int) ($it['id'] ?? 0));
+            }
+            unset($it);
+            foreach ($snap['summary']['open'] as &$o) {
+                $o['url'] = TicketView::url((int) ($o['id'] ?? 0));
+            }
+            unset($o);
+            $live = $snap;
+        } else {
+            $live = self::live($day);
+        }
+        $status = $row !== null && $row['status'] === 'done' ? 'done' : ($day === date('Y-m-d') ? 'running' : 'waiting');
+        $approver = $row !== null && (int) $row['users_id'] > 0 ? self::userName((int) $row['users_id']) : '';
+
+        return $dayInfo + $live + [
+            'status'      => $status,
+            'row'         => $row === null ? null : $row + [
+                'approver'     => $approver,
+                'approved_txt' => $row['approved_at'] ? date('d/m/Y H:i', strtotime((string) $row['approved_at'])) : '',
+            ],
+            'saved_txt'   => is_array($snap) && !empty($row['saved_at']) ? date('d/m/Y H:i', strtotime((string) $row['saved_at'])) : '',
+            'days'        => self::recentDays($day),
+            'can_approve' => self::canApprove(),
+        ];
+    }
+
+    /** O dia montado agora a partir do GLPI. */
+    private static function live(string $day): array
+    {
         $from = $day . ' 00:00:00';
         $to = $day . ' 23:59:59';
         $names = [];
@@ -103,8 +247,6 @@ final class ShiftLog
         uasort($items, static fn (array $a, array $b): int => strcmp($a['first'], $b['first']));
 
         $summary = self::summary($day, $tickets, $items, $name);
-        $row = self::row($day);
-        $status = $row !== null && $row['status'] === 'done' ? 'done' : ($day === date('Y-m-d') ? 'running' : 'waiting');
 
         $counts = ['ticket' => 0, 'improvement' => 0, 'project' => 0];
         foreach ($items as $it) {
@@ -120,20 +262,10 @@ final class ShiftLog
         sort($who);
 
         return [
-            'day'          => $day,
-            'day_txt'      => self::WEEKDAYS[(int) date('w', strtotime($day))] . ', ' . date('d/m/Y', strtotime($day)),
-            'today'        => date('Y-m-d'),
-            'status'       => $status,
-            'row'          => $row === null ? null : $row + [
-                'approver'    => $name((int) $row['users_id']),
-                'approved_txt' => $row['approved_at'] ? date('d/m/Y H:i', strtotime((string) $row['approved_at'])) : '',
-            ],
-            'items'        => array_values($items),
-            'counts'       => $counts,
-            'who'          => $who,
-            'summary'      => $summary,
-            'days'         => self::recentDays($day),
-            'can_approve'  => self::canApprove(),
+            'items'   => array_values($items),
+            'counts'  => $counts,
+            'who'     => $who,
+            'summary' => $summary,
         ];
     }
 
@@ -173,7 +305,7 @@ final class ShiftLog
         }
         $tickets = [];
         foreach ($DB->request(['SELECT' => ['id', 'name', 'date', 'status', 'closedate', 'users_id_recipient', 'entities_id'], 'FROM' => 'glpi_tickets',
-            'WHERE' => ['id' => array_keys($ids), 'is_deleted' => 0] + getEntitiesRestrictCriteria('glpi_tickets')]) as $t) {
+            'WHERE' => ['id' => array_keys($ids), 'is_deleted' => 0] + self::entities('glpi_tickets')]) as $t) {
             $tickets[(int) $t['id']] = $t;
         }
         if ($tickets === []) {
@@ -231,6 +363,7 @@ final class ShiftLog
             $key = Statuses::status((int) $t['status'], '', in_array($id, $cancelled, true));
             $tech = $people[$id][2][0] ?? 0;
             $items['t' . $id] = [
+                'id'     => $id,
                 'kind'   => $isImp ? 'improvement' : 'ticket',
                 'ref'    => $isImp ? 'M-' . $improvements[$id] : 'C-' . $id,
                 'title'  => (string) $t['name'],
@@ -277,7 +410,7 @@ final class ShiftLog
         $items = [];
         foreach ($DB->request(['SELECT' => ['t.id', 't.name', 't.percent_done', 't.projects_id', 'p.name AS project'], 'FROM' => 'glpi_projecttasks AS t',
             'INNER JOIN' => ['glpi_projects AS p' => ['ON' => ['t' => 'projects_id', 'p' => 'id']]],
-            'WHERE' => ['t.id' => array_keys($events), 'p.is_deleted' => 0, 'p.is_template' => 0] + getEntitiesRestrictCriteria('p', '', '', true)]) as $t) {
+            'WHERE' => ['t.id' => array_keys($events), 'p.is_deleted' => 0, 'p.is_template' => 0] + self::entities('p', true)]) as $t) {
             $id = (int) $t['id'];
             $list = [];
             foreach ($events[$id] as $e) {
@@ -289,6 +422,7 @@ final class ShiftLog
             }
             usort($list, static fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
             $items['p' . $id] = [
+                'id'     => $id,
                 'kind'   => 'project',
                 'ref'    => 'P-' . (int) $t['projects_id'],
                 'title'  => (string) $t['name'],
@@ -318,6 +452,7 @@ final class ShiftLog
                 // Nao encerrado: nem solucionado/fechado nem cancelado
                 if ((int) $t['status'] < 5 && $t['_status'] !== 'cancelled') {
                     $open[] = [
+                        'id'     => (int) $id,
                         'ref'    => $t['_ref'],
                         'title'  => (string) $t['name'],
                         'url'    => TicketView::url((int) $id),
@@ -377,7 +512,7 @@ final class ShiftLog
         global $DB;
         $start = date('Y-m-d', strtotime($day . ' -56 days'));
         $n = 0;
-        foreach ($DB->request(['SELECT' => 'date', 'FROM' => 'glpi_tickets', 'WHERE' => ['is_deleted' => 0, ['date' => ['>=', $start . ' 00:00:00']], ['date' => ['<', $day . ' 00:00:00']]] + getEntitiesRestrictCriteria('glpi_tickets')]) as $r) {
+        foreach ($DB->request(['SELECT' => 'date', 'FROM' => 'glpi_tickets', 'WHERE' => ['is_deleted' => 0, ['date' => ['>=', $start . ' 00:00:00']], ['date' => ['<', $day . ' 00:00:00']]] + self::entities('glpi_tickets')]) as $r) {
             $w = (int) date('w', strtotime((string) $r['date']));
             if ($w >= 1 && $w <= 5) {
                 $n++;
@@ -392,8 +527,12 @@ final class ShiftLog
         global $DB;
         $days = [];
         $s = strtotime(self::defaultDay());
+        $start = self::startDay();
         for ($i = 5; $i >= 0; $i--) {
-            $days[] = date('Y-m-d', strtotime('-' . (7 * $i) . ' days', $s));
+            $d = date('Y-m-d', strtotime('-' . (7 * $i) . ' days', $s));
+            if ($d >= $start) {
+                $days[] = $d;
+            }
         }
         if (!in_array($current, $days, true)) {
             $days[] = $current;
@@ -458,9 +597,15 @@ final class ShiftLog
                     `summary` text,
                     `users_id` int unsigned NOT NULL DEFAULT 0,
                     `approved_at` timestamp NULL DEFAULT NULL,
+                    `snapshot` longtext,
+                    `saved_at` timestamp NULL DEFAULT NULL,
+                    `final` tinyint NOT NULL DEFAULT 0,
                     PRIMARY KEY (`id`),
                     UNIQUE KEY `day` (`day`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC");
+            }
+            if (!$DB->fieldExists(self::TABLE, 'snapshot')) {
+                $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `snapshot` longtext, ADD `saved_at` timestamp NULL DEFAULT NULL, ADD `final` tinyint NOT NULL DEFAULT 0");
             }
             $ok = true;
         } catch (\Throwable $e) {

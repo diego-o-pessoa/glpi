@@ -3,15 +3,28 @@
 {% set st = {running: ['Em andamento', 'is-run'], waiting: ['Aguardando aprovação', 'is-wait'], done: ['Concluído', 'is-done']} %}
 {% set kinds = {ticket: ['Chamado', 'ti ti-headset'], improvement: ['Melhoria', 'ti ti-bulb'], project: ['Projeto', 'ti ti-briefcase']} %}
 <div class="ac-app ac-pnew ac-shf">
+    {% if not_started ?? false %}
+    <div class="ac-pend-eyebrow">Relatórios · Diário do plantão</div>
+    <div class="ac-pend-box ac-shf-card ac-shf-start">
+        <i class="ti ti-calendar-event"></i>
+        <h2>O plantão começa no sábado, {{ start_txt }}</h2>
+        <p>A partir desse dia o Jarbas salva sozinho, todo sábado, os chamados, melhorias e projetos do dia. Os sábados anteriores não tiveram plantão.</p>
+    </div>
+    {% else %}
     <div class="ac-shf-head">
         <div>
             <div class="ac-pend-eyebrow">Relatórios · Diário do plantão</div>
             <h1>{{ day_txt }} <span class="ac-shf-st {{ st[status][1] }}">{{ st[status][0] }}</span></h1>
             <div class="ac-shf-who"><i class="ti ti-users"></i>
                 {% if who %}Quem atuou: <b>{{ who|join(', ') }}</b>{% else %}Ninguém do T.I. mexeu em chamados ou projetos neste dia{% endif %}
+                {% if saved_txt %}<span class="ac-shf-saved"><i class="ti ti-device-floppy"></i> Salvo automaticamente pelo Jarbas em {{ saved_txt }}</span>{% elseif status == 'running' %}<span class="ac-shf-saved"><i class="ti ti-refresh"></i> O Jarbas salva sozinho a cada hora e fecha o dia depois da meia-noite</span>{% endif %}
             </div>
         </div>
         <div class="ac-shf-acts ac-shf-noprint">
+            <form method="get" action="{{ action }}" class="ac-shf-pick" title="Ver outro dia">
+                <i class="ti ti-calendar"></i>
+                <input type="date" name="day" value="{{ day }}" min="{{ start }}" max="{{ today }}" onchange="this.form.submit()" aria-label="Outro dia">
+            </form>
             <button type="button" class="ac-btn" onclick="window.print()"><i class="ti ti-printer"></i> Imprimir / PDF</button>
             {% if can_approve and status != 'running' %}
                 <button type="button" class="ac-btn is-primary" data-open="ac-shf-approve"><i class="ti ti-circle-check"></i> {{ status == 'done' ? 'Editar aprovação' : 'Aprovar plantão' }}</button>
@@ -23,10 +36,6 @@
         {% for d in days %}
             <a class="ac-shf-day {{ d.on ? 'is-on' }}" href="{{ action }}?day={{ d.day }}"><small>{{ d.label }}</small><span class="ac-shf-dot {{ st[d.status][1] }}"></span>{{ d.status == 'done' ? 'Concluído' : (d.status == 'running' ? 'Hoje' : 'Aguardando') }}</a>
         {% endfor %}
-        <form method="get" action="{{ action }}" class="ac-shf-day is-pick">
-            <small>Outro dia</small>
-            <input type="date" name="day" value="{{ day }}" max="{{ today }}" onchange="this.form.submit()">
-        </form>
     </div>
 
     <div class="ac-pend-kpis ac-shf-kpis">
@@ -117,6 +126,7 @@
             </div>
         </form>
     </dialog>
+    {% endif %}
     {% endif %}
 </div>
 <script>

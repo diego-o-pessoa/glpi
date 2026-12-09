@@ -92,6 +92,8 @@ function plugin_init_ativacentral(): void
             \GlpiPlugin\Ativacentral\ServerHealth::ensureCron();
             // Lembrete diario do aceite do projeto (acao automatica, registrada 1x).
             ProjectClosure::ensureCron();
+            // Diario do plantao: salva os sabados sozinho (acao automatica, registrada 1x).
+            \GlpiPlugin\Ativacentral\ShiftLog::ensureCron();
         } catch (Throwable $exception) {
             Toolbox::logInFile('ativacentral', 'Falha nos modelos de e-mail: ' . $exception->getMessage() . "\n");
         }
