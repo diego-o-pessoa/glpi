@@ -117,7 +117,7 @@ class TicketPhases
             if ($forUser && $key === 'waiting_user') {
                 $statusLabel = 'Aguardando você';
             }
-        } elseif ($st >= 5 && $lastStatus !== '' && !in_array($lastStatus, ['Backlog', 'Concluído', 'Cancelado'], true)) {
+        } elseif ($st >= 5 && $lastStatus !== '' && !in_array($lastStatus, ['Backlog', 'Concluído', 'Cancelado', 'Aguardando aprovação'], true)) {
             $statusLabel = $lastStatus;
         } elseif ($st >= 5) {
             $statusLabel = 'Em execução';
@@ -140,6 +140,11 @@ class TicketPhases
         $early = $approval !== null && OpenApproval::has($ticketId);
         if ($early && $approval['state'] === 'cur') {
             $approval['label'] = 'Aguardando aprovação';
+        }
+        // Encerrado/cancelado sem decisao: a aprovacao nao andou (cinza, "nao decidida")
+        $undecided = $approval !== null && $approval['state'] === 'cur' && $st >= 5;
+        if ($undecided) {
+            $approval = ['label' => 'Aprovação', 'state' => 'skip', 'tone' => '', 'sub' => 'não decidida'];
         }
 
         $steps = [];
@@ -166,6 +171,14 @@ class TicketPhases
         $passed = true;
         foreach ($steps as $k => $s) {
             if ($cancelled && ($k === 'delivery' || $k === 'end' || !$passed)) {
+                continue;
+            }
+            if (!empty($s['fixed']) && $s['state'] === 'skip') {
+                $out[] = ['label' => $s['label'], 'state' => 'todo', 'sub' => $s['sub'], 'tone' => ''];
+                // Antes do atendimento: o chamado parou ali, nao passou pelo T.I.
+                if ($early) {
+                    $passed = false;
+                }
                 continue;
             }
             if (!empty($s['fixed']) && $s['state'] !== 'cur') {
