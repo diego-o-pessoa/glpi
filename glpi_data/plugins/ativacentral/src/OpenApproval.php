@@ -46,6 +46,11 @@ final class OpenApproval
                 'items_id_target'    => $uid,
                 'comment_submission' => $what . ' (módulo ' . $module . '): aprove para o T.I. fazer a liberação.',
             ]);
+            // Gestor entra como visualizador (so leitura no portal, sem responder);
+            // sem o aviso de "incluido", ele ja recebe o pedido de aprovacao
+            if (countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticketId, 'users_id' => $uid]) === 0) {
+                (new \Ticket_User())->add(['tickets_id' => $ticketId, 'users_id' => $uid, 'type' => \CommonITILActor::OBSERVER, '_disablenotif' => true]);
+            }
             NotificationsMenu::pushFeed($uid, 'approval', 'Chamado #' . $ticketId . ' ' . $ticket->fields['name'], 'Aguardando a sua aprovação (gestor do módulo ' . $module . ')', People::ticketUrl($ticketId));
         }
         try {
