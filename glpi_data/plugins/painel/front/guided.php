@@ -65,7 +65,7 @@ $js = [
     'fields' => $jsFields, 'kind' => $form['kind'], 'prio' => $form['prio'],
     'prios' => GuidedForms::PRIORITIES,
 ];
-$icons = ['Protheus' => 'fa-solid fa-cubes', 'Dados / BI' => 'fa-solid fa-chart-pie', 'Software Diversos' => 'fa-solid fa-laptop-code'];
+$icons = ['Protheus' => 'fa-solid fa-cubes', 'Dados / BI' => 'fa-solid fa-chart-pie', 'Software Diversos' => 'fa-solid fa-laptop-code', 'Infraestrutura' => 'fa-solid fa-server'];
 
 $renderField = static function (string $key, array $f) use ($h, $v): string {
     $req = !empty($f['required']) ? ' <b>*</b>' : '';
