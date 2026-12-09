@@ -47,6 +47,7 @@ final class NotificationsMenu
             static fn () => self::projectsToClose($me),
             static fn () => self::ticketApprovals($me),
             static fn () => self::improvementsWaiting($me),
+            static fn () => self::shiftsToApprove($me),
             static fn () => self::certificatesToApprove($me),
             static fn () => self::lateTickets($me),
             static fn () => self::myTasksDue($me),
@@ -537,6 +538,19 @@ final class NotificationsMenu
             $items[] = self::item('r:' . $id . ':' . $r['date'], '#' . $id . ' ' . $r['name'], TaskApproval::userName((int) $r['users_id']) . ' respondeu ' . self::ago((string) $r['date']), TicketView::url($id));
         }
         return ['key' => 'replies', 'title' => 'Respostas novas nos seus chamados', 'icon' => 'ti-message-dots', 'tone' => 'violet', 'count' => count($items), 'items' => $items, 'more' => ''];
+    }
+
+    /** Plantoes de sabado fechados esperando a aprovacao do gestor do T.I. */
+    private static function shiftsToApprove(int $me): ?array
+    {
+        if (!in_array($me, Managers::improvementApprovers(), true)) {
+            return null;
+        }
+        $items = [];
+        foreach (ShiftLog::waitingDays() as $d) {
+            $items[] = self::item('shift:' . $d['day'], 'Plantão de sábado ' . date('d/m/Y', strtotime($d['day'])), 'Aguardando sua aprovação · ' . self::ago($d['saved_at']), ShiftLog::url(['day' => $d['day']]));
+        }
+        return ['key' => 'shifts', 'title' => 'Plantões para aprovar', 'icon' => 'ti-notebook', 'tone' => 'orange', 'count' => count($items), 'items' => $items, 'more' => ''];
     }
 
     /** Melhorias novas aguardando o gestor (para quem e do setor de T.I., menos o proprio gestor). */

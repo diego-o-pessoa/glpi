@@ -138,7 +138,12 @@ final class ShiftLog
             self::$allEntities = $old;
         }
         $fields = ['snapshot' => json_encode($live, JSON_UNESCAPED_UNICODE), 'saved_at' => date('Y-m-d H:i:s'), 'final' => $final ? 1 : 0];
-        if (self::row($day) !== null) {
+        $before = self::row($day);
+        // Sabado fechou agora (primeira versao final, ainda sem aprovacao): avisa o gestor
+        if ($final && ($before === null || (int) ($before['final'] ?? 0) !== 1) && ($before['status'] ?? '') !== 'done') {
+            self::notifyApprovers($day, $live['summary'] ?? []);
+        }
+        if ($before !== null) {
             $DB->update(self::TABLE, $fields, ['day' => $day]);
         } else {
             $DB->insert(self::TABLE, $fields + ['day' => $day, 'status' => '']);
@@ -172,6 +177,47 @@ final class ShiftLog
         } else {
             $DB->insert(self::TABLE, $fields + ['day' => $day]);
         }
+    }
+
+    /** Aviso ao gestor do T.I.: sino, notificacao no Windows (Guardian) e e-mail. */
+    private static function notifyApprovers(string $day, array $summary): void
+    {
+        $base = rtrim((string) ($GLOBALS['CFG_GLPI']['url_base'] ?? ''), '/');
+        $url = $base . '/plugins/ativacentral/front/shift.php?day=' . $day;
+        $dayTxt = date('d/m/Y', strtotime($day));
+        $title = 'Plantão de sábado ' . date('d/m', strtotime($day)) . ' para aprovar';
+        $sub = sprintf('%d chamado(s) aberto(s), %d solucionado(s), %d em aberto', (int) ($summary['opened'] ?? 0), (int) ($summary['solved'] ?? 0), count((array) ($summary['open'] ?? [])));
+        $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES);
+        $body = '';
+        foreach ((array) ($summary['text'] ?? []) as $p) {
+            $body .= '<p>' . $e((string) $p) . '</p>';
+        }
+        foreach (Managers::improvementApprovers() as $uid) {
+            try {
+                NotificationsMenu::pushFeed($uid, 'shift', $title, $sub, $url);
+                $email = (string) \UserEmail::getDefaultForUser($uid);
+                if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    $html = Mail::layoutPublic($title, 'Diário do plantão · ' . $dayTxt, $body . '<p>Confira o dia e aprove para ficar como Concluído.</p>', 'Abrir o diário', $e($url), 'Aviso automático do Ativa Central.');
+                    Mail::queueSystemMail($email, $title, $html, strip_tags(str_replace('</p>', "\n", $body)) . "\n" . $url, 'ativa_shift');
+                }
+            } catch (\Throwable $ex) {
+                \Toolbox::logInFile('ativacentral', 'Falha no aviso do plantao: ' . $ex->getMessage() . "\n");
+            }
+        }
+    }
+
+    /** Sabados ja fechados que esperam a aprovacao (para o sino do gestor). @return list<array{day: string, saved_at: string}> */
+    public static function waitingDays(): array
+    {
+        global $DB;
+        if (!self::ensureTable()) {
+            return [];
+        }
+        $out = [];
+        foreach ($DB->request(['SELECT' => ['day', 'saved_at'], 'FROM' => self::TABLE, 'WHERE' => ['final' => 1, 'NOT' => ['status' => 'done'], 'day' => ['>=', self::startDay()]], 'ORDER' => 'day DESC']) as $r) {
+            $out[] = ['day' => (string) $r['day'], 'saved_at' => (string) $r['saved_at']];
+        }
+        return $out;
     }
 
     /** @return array<string, mixed> */
