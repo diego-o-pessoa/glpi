@@ -112,15 +112,13 @@ final class Nav
                 'content' => ['project' => $project],
             ];
         }
-        if (self::hasOwnPages($menu['helpdesk'] ?? null) && AgentLoad::canView()) {
-            // Pendencias (abaixo de Projetos): carga e demandas em aberto de cada atendente
-            $attend['ac_pending'] = self::link('Pendências', 'ti ti-users-group', AgentLoad::url());
-        }
         if (self::hasOwnPages($menu['tools'] ?? null, ['project'])) {
-            // Relatorios = modulo Ferramentas do GLPI (relatorios, pesquisas salvas...)
-            $menu['tools']['default'] = DeliveryReport::url();
-            // Relatorios: tela nova (Entregas no prazo + atalhos do modulo Ferramentas)
-            $attend['ac_tools'] = self::link('Relatórios', 'ti ti-chart-bar', DeliveryReport::url());
+            // Relatorios = tela com os cards Entregas no prazo e Pendencias
+            // (Pendencias saiu do menu Atendimento e fica so dentro de Relatorios)
+            if (DeliveryReport::canProjects() || DeliveryReport::canImprovements() || AgentLoad::canView()) {
+                $menu['tools']['default'] = self::hubUrl('reports');
+                $attend['ac_tools'] = self::link('Relatórios', 'ti ti-chart-bar', self::hubUrl('reports'));
+            }
             if (isset($menu['tools']['content']['knowbaseitem']['page'])) {
                 $attend['ac_kb'] = self::link('Base de conhecimento', 'ti ti-book', (string) $menu['tools']['content']['knowbaseitem']['page']);
             }

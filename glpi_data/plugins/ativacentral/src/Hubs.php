@@ -173,6 +173,9 @@ final class Hubs
         if ($key === 'registers') {
             return self::registers();
         }
+        if ($key === 'reports') {
+            return self::reports();
+        }
         if ($key === 'preference' || !preg_match('/^[a-z0-9_\\\\-]{1,80}$/i', $key)) {
             return null;
         }
@@ -197,6 +200,51 @@ final class Hubs
             ];
         }
         return $hub;
+    }
+
+    /** Relatorios (Atendimento): Entregas no prazo e Pendencias por atendente. */
+    private static function reports(): ?array
+    {
+        $cards = [];
+        if (DeliveryReport::canProjects() || DeliveryReport::canImprovements()) {
+            $cards[] = [
+                'key'   => 'delivery',
+                'title' => 'Entregas no prazo',
+                'desc'  => 'Projetos, tarefas e melhorias entregues no período: no prazo, com atraso e por responsável.',
+                'icon'  => 'ti ti-calendar-check',
+                'url'   => DeliveryReport::url(),
+                'count' => null,
+                'unit'  => '',
+                'add'   => '',
+                'cta'   => 'Abrir',
+            ];
+        }
+        if (AgentLoad::canView()) {
+            $cards[] = [
+                'key'   => 'pending',
+                'title' => 'Pendências',
+                'desc'  => 'Demandas em aberto e carga de cada atendente: vencidas, vencendo e quem pode receber.',
+                'icon'  => 'ti ti-users-group',
+                'url'   => AgentLoad::url(),
+                'count' => null,
+                'unit'  => '',
+                'add'   => '',
+                'cta'   => 'Abrir',
+            ];
+        }
+        if ($cards === []) {
+            return null;
+        }
+        return [
+            'key'      => 'reports',
+            'sector'   => 'tools',
+            'section'  => 'reports',
+            'eyebrow'  => 'Ativa Central · Atendimento',
+            'title'    => 'Relatórios',
+            'subtitle' => 'Entregas no prazo e pendências de cada atendente.',
+            'actions'  => [],
+            'groups'   => [['title' => 'Relatórios', 'cards' => $cards]],
+        ];
     }
 
     /** Cadastros (Gestao e sistema): atalhos para cadastros usados no dia a dia. */

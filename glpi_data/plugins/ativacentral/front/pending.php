@@ -25,6 +25,6 @@ $data['export_url'] = AgentLoad::url(array_filter(['type' => $data['type'], 'age
 $data['css_url'] = Shell::assetUrl('css/app.css');
 
 $GLOBALS['ATIVACENTRAL_SECTION'] = 'pending';
-Html::header('Pendências por atendente', '', 'helpdesk');
+Html::header('Pendências por atendente', '', 'tools');
 TemplateRenderer::getInstance()->display('@ativacentral/pending.html.twig', $data);
 Html::footer();

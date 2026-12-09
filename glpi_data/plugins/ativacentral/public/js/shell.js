@@ -337,6 +337,11 @@
                     && (url.searchParams.get('s') || '') === (hereQuery.get('s') || '')) {
                     score = 100;
                 }
+                // Entregas no prazo e Pendencias ficam dentro de Relatorios
+                if (!score && /^(reports|pending)\.php$/.test(fileOf(location.pathname))
+                    && fileOf(url.pathname) === 'hub.php' && url.searchParams.get('s') === 'reports') {
+                    score = 100;
+                }
             } else if (!herePlugin && /^project/.test(hereFront) && plugin === 'ativacentral' && fileOf(url.pathname) === 'projects.php') {
                 score = 90;
             } else if (!herePlugin && !plugin && hereFront) {
