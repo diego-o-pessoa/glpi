@@ -461,6 +461,9 @@ final class Certificates
                     'edited'     => 1,
                 ]);
                 CertRegistry::saveSecrets($id, (string) ($post['cert_username'] ?? ''), (string) ($post['cert_password'] ?? ''), CertRegistry::upload($files));
+                if (isset($post['branch'])) {
+                    CertRegistry::saveBranch($id, (string) $post['branch']);
+                }
                 return 'Certificado salvo.';
 
             case 'approve':
@@ -514,9 +517,10 @@ final class Certificates
         global $DB;
         self::ensureTables();
         $me = (int) Session::getLoginUserID();
+        CertRegistry::ensureColumns();
         $rows = [];
         foreach ($DB->request([
-            'SELECT'    => ['c.id', 'c.name', 'c.serial', 'c.date_expiration', 'm.name AS manufacturer', 'ct.name AS type', 'i.issuer', 'i.issuer_org', 'i.subject_org', 'i.valid_from', 'i.valid_to', 'i.approval', 'i.approval_requested_at', 'i.approval_requested_by', 'i.last_seen'],
+            'SELECT'    => ['i.branch', 'c.id', 'c.name', 'c.serial', 'c.date_expiration', 'm.name AS manufacturer', 'ct.name AS type', 'i.issuer', 'i.issuer_org', 'i.subject_org', 'i.valid_from', 'i.valid_to', 'i.approval', 'i.approval_requested_at', 'i.approval_requested_by', 'i.last_seen'],
             'FROM'      => 'glpi_certificates AS c',
             'LEFT JOIN' => [
                 self::INFO . ' AS i' => ['ON' => ['i' => 'certificates_id', 'c' => 'id']],
@@ -580,6 +584,9 @@ final class Certificates
                 'name'        => (string) $r['name'],
                 'issuer'      => (string) ($r['issuer'] ?: $r['manufacturer'] ?: ''),
                 'type'        => (string) ($r['type'] ?? ''),
+                'branch'      => (string) ($r['branch'] ?? '') !== '' ? (string) $r['branch'] : 'Grupo Ativa',
+                'branch_color' => Vault::branchColor((string) ($r['branch'] ?? '')),
+                'branch_rank' => Branch::rank((string) ($r['branch'] ?? '')),
                 'serial'      => (string) ($r['serial'] ?? ''),
                 'status'      => $status,
                 'valid_from'  => $r['valid_from'] ? date('d/m/Y', strtotime((string) $r['valid_from'])) : '—',
@@ -625,6 +632,7 @@ final class Certificates
             'can_register'  => Certificate::canCreate(),
             'known_types'   => ['e-CNPJ A1', 'e-CPF A1', 'e-CNPJ', 'e-CPF', 'ICP-Brasil', 'Outro'],
             'agent'         => self::agentStatus(),
+            'branch_options' => Vault::branchOptions(),
             'approver_html' => Session::haveRight('config', UPDATE) ? User::dropdown(['name' => 'approver', 'value' => $approver, 'right' => 'all', 'display' => false, 'width' => '100%']) : '',
             'action'        => self::listUrl(),
             'csrf'          => Session::getNewCSRFToken(),
@@ -735,6 +743,8 @@ final class Certificates
             'requests_url' => self::url($id, 'requests'),
             'progress_url' => Shell::url('/front/certificate.progress.php?id=' . $id),
             'cert_username' => (string) ($info['username'] ?? ''),
+            'f_branch'      => (string) ($info['branch'] ?? ''),
+            'branch_options' => Vault::branchOptions(),
             'has_password'  => (string) ($info['password_enc'] ?? '') !== '',
             'file_name'     => (string) ($info['file_name'] ?? ''),
             'file_size'     => (int) ($info['file_size'] ?? 0) > 0 ? round((int) $info['file_size'] / 1024, 1) . ' KB' : '',

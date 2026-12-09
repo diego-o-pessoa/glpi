@@ -19,6 +19,11 @@
                 <div class="ac-cert-newgrid">
                     <label class="ac-pnew-field is-wide"><span class="ac-pnew-label">Arquivo do certificado (.pfx, .p12, .cer) <b>*</b></span>
                         <input type="file" name="cert_file" accept=".pfx,.p12,.cer,.crt,.pem,.der" class="ac-pnew-input" required></label>
+                    <label class="ac-pnew-field"><span class="ac-pnew-label">Filial</span>
+                        <select name="branch" class="ac-pnew-input">
+                            <option value="">Grupo Ativa (todas as filiais)</option>
+                            {% for b in branch_options %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
+                        </select></label>
                     <label class="ac-pnew-field"><span class="ac-pnew-label">Usuário</span>
                         <input type="text" name="cert_username" class="ac-pnew-input" maxlength="255" autocomplete="off"></label>
                     <label class="ac-pnew-field"><span class="ac-pnew-label">Senha</span>
@@ -108,14 +113,15 @@
             <div class="ac-imp-scroll">
                 <table class="ac-imp-table is-compact" id="ac-cert-table">
                     <thead><tr>
-                        <th>Emitido para</th><th>Emitido por</th><th>Tipo</th><th>Status</th><th>Válido a partir de</th><th>Válido até</th>
+                        <th>Emitido para</th><th>Filial</th><th>Emitido por</th><th>Tipo</th><th>Status</th><th>Válido a partir de</th><th>Válido até</th>
                         <th class="num">Usuários</th><th class="num">Máquinas</th><th class="num">Pedidos</th><th class="act"></th>
                     </tr></thead>
                     <tbody>
                         {% for it in items %}
                             <tr data-status="{{ it.status.key }}" data-type="{{ it.type }}" data-url="{{ it.url }}"
-                                data-q="{{ (it.name ~ ' ' ~ it.issuer ~ ' ' ~ it.serial ~ ' ' ~ it.users|join(' '))|lower }}">
+                                data-q="{{ (it.name ~ ' ' ~ it.branch ~ ' ' ~ it.issuer ~ ' ' ~ it.serial ~ ' ' ~ it.users|join(' '))|lower }}">
                                 <td class="subject"><a class="ac-imp-id" href="{{ it.url }}">{{ it.name }}</a></td>
+                                <td><span class="ac-cert-branch"><i style="background:{{ it.branch_color }}"></i>{{ it.branch }}</span></td>
                                 <td>{{ it.issuer ?: '—' }}</td>
                                 <td>{{ it.type ?: '—' }}</td>
                                 <td><span class="ac-tk-sit is-{{ it.status.tone == 'red' ? 'pink' : it.status.tone }}">{{ it.status.label }}</span></td>

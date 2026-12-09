@@ -6194,3 +6194,6 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
 
 .ac-cert-left { display: block; font-size: 11px; color: var(--ac-muted, #6b7490); font-weight: 400; white-space: normal; }
 .ac-cert-left.is-warn { color: #b45309; font-weight: 600; }
+/* Filial na lista de certificados */
+.ac-cert-branch{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ac-cert-branch i{width:8px;height:8px;border-radius:50%;display:inline-block}

@@ -38,6 +38,9 @@ class CertRegistry
                 // Os que ja estavam na lista (achados antes do cadastro) ficam como cadastrados.
                 $DB->doQuery("UPDATE `$t` SET `registered` = 1");
             }
+            if (!$DB->fieldExists($t, 'branch')) {
+                $DB->doQuery("ALTER TABLE `$t` ADD `branch` varchar(100) NOT NULL DEFAULT ''");
+            }
             // A lista mostra so o que foi cadastrado pelo botao Cadastrar certificado (tem o
             // arquivo .pfx/.cer). Os achados nas maquinas antes do cadastro saem uma vez.
             if (!\Config::getConfigurationValues('plugin:ativacentral', ['cert_registered_only_v1'])) {
@@ -212,6 +215,18 @@ class CertRegistry
     }
 
     /** Grava usuario, senha (vazia = mantem) e arquivo, criptografados. */
+    /** Filial do certificado: uma das filiais do Cofre ou vazio (Grupo Ativa = todas). */
+    public static function saveBranch(int $certId, string $branch): void
+    {
+        global $DB;
+        self::ensureColumns();
+        $branch = trim($branch);
+        if ($branch !== '' && !in_array($branch, \GlpiPlugin\Ativacentral\Vault::branchOptions(), true)) {
+            $branch = '';
+        }
+        $DB->update(Certificates::INFO, ['branch' => $branch], ['certificates_id' => $certId]);
+    }
+
     public static function saveSecrets(int $certId, string $username, string $password, ?array $file): void
     {
         global $DB;
@@ -314,6 +329,7 @@ class CertRegistry
             'edited'     => 1,
         ], ['certificates_id' => $certId]);
         self::saveSecrets($certId, (string) ($post['cert_username'] ?? ''), $password, $file);
+        self::saveBranch($certId, (string) ($post['branch'] ?? ''));
         return $certId;
     }
 

@@ -122,7 +122,12 @@
                             <div class="ac-pnew-field"><span class="ac-pnew-label">Status</span>
                                 <div class="ac-cert-status is-{{ status.tone }}" id="ac-cert-status" title="Calculado pela data de validade"><i></i> {{ status.label }}</div></div>
                         </div>
-                        <label class="ac-pnew-field"><span class="ac-pnew-label">Número de série</span>
+                        <label class="ac-pnew-field"><span class="ac-pnew-label">Filial</span>
+                        <select name="branch" class="ac-pnew-input" {{ ro ? 'disabled' : '' }}>
+                            <option value="">Grupo Ativa (todas as filiais)</option>
+                            {% for b in branch_options %}<option value="{{ b }}"{{ b == f_branch ? ' selected' : '' }}>{{ b }}</option>{% endfor %}
+                        </select></label>
+                    <label class="ac-pnew-field"><span class="ac-pnew-label">Número de série</span>
                             <input type="text" name="serial" value="{{ f_serial }}" class="ac-pnew-input ac-cert-mono" maxlength="255" {{ ro ? 'readonly' : '' }}></label>
                         <div class="ac-pnew-dates">
                             <div class="ac-pnew-field"><span class="ac-pnew-label">Nomes dos usuários</span>
