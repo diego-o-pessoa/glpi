@@ -40,15 +40,23 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     }
 }
 $csrf = Session::getNewCSRFToken();
-$v = static function (string $k, array $f) use ($old): string {
-    return (string) ($old[$k] ?? ($f['default'] ?? ''));
+// 'prefill' => 'email': o e-mail do usuario ja vem preenchido
+$myEmail = '';
+try {
+    $myEmail = (string) UserEmail::getDefaultForUser((int) $ctx['uid']);
+} catch (\Throwable $e) {
+    $myEmail = '';
+}
+$v = static function (string $k, array $f) use ($old, $myEmail): string {
+    $pre = ($f['prefill'] ?? '') === 'email' ? $myEmail : '';
+    return (string) ($old[$k] ?? ($f['default'] ?? $pre));
 };
 
 // Configuracao para o navegador (regras iguais as do servidor)
 $jsFields = [];
 foreach ($form['fields'] as $key => $f) {
     $jsFields[$key] = [
-        'type' => $f['type'], 'label' => $f['label'], 'required' => !empty($f['required']),
+        'type' => $f['type'], 'label' => $f['label'] ?? '', 'required' => !empty($f['required']),
         'show' => $f['show'] ?? null, 'hide' => $f['hide'] ?? null, 'req_if' => $f['req_if'] ?? null,
         'options' => in_array($f['type'], ['select', 'choice', 'seg'], true) ? GuidedForms::options($f) : null,
     ];
@@ -57,16 +65,21 @@ $js = [
     'fields' => $jsFields, 'kind' => $form['kind'], 'prio' => $form['prio'],
     'prios' => GuidedForms::PRIORITIES,
 ];
-$icons = ['Protheus' => 'fa-solid fa-cubes', 'Dados / BI' => 'fa-solid fa-chart-pie'];
+$icons = ['Protheus' => 'fa-solid fa-cubes', 'Dados / BI' => 'fa-solid fa-chart-pie', 'Software Diversos' => 'fa-solid fa-laptop-code'];
 
 $renderField = static function (string $key, array $f) use ($h, $v): string {
     $req = !empty($f['required']) ? ' <b>*</b>' : '';
     $out = '<div class="fld' . (!empty($f['half']) ? ' half' : '') . '" data-key="' . $h($key) . '">';
-    $label = '<label class="lb">' . $h($f['label']) . '<b class="rq"' . (!empty($f['required']) ? '' : ' hidden') . '>*</b></label>';
+    $label = '<label class="lb">' . $h($f['label'] ?? '') . '<b class="rq"' . (!empty($f['required']) ? '' : ' hidden') . '>*</b></label>';
     $val = $v($key, $f);
     switch ($f['type']) {
         case 'text':
-            $out .= $label . '<input class="in" name="' . $h($key) . '" maxlength="250" placeholder="' . $h($f['placeholder'] ?? '') . '" value="' . $h($val) . '">';
+            $out .= $label . '<input class="in" name="' . $h($key) . '" maxlength="250" placeholder="' . $h($f['placeholder'] ?? '') . '" value="' . $h($val) . '">'
+                . (isset($f['hint']) ? '<div class="hint">' . $h($f['hint']) . '</div>' : '');
+            break;
+        case 'note':
+            // Aviso que aparece conforme as respostas (nao vai para o chamado)
+            $out .= '<div class="notice ' . $h($f['tone'] ?? 'info') . '" style="margin:0"><i class="fa-solid ' . (($f['tone'] ?? '') === 'warn' ? 'fa-triangle-exclamation' : 'fa-circle-info') . '"></i><div>' . $h($f['text']) . '</div></div>';
             break;
         case 'textarea':
             $out .= $label . '<textarea class="in" name="' . $h($key) . '" maxlength="5000" placeholder="' . $h($f['placeholder'] ?? '') . '">' . $h($val) . '</textarea>';
@@ -137,6 +150,7 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
         .fld.half { grid-column: span 3; }
         .lb { display: block; margin-bottom: 6px; color: #374151; font-size: 12.5px; font-weight: 700; }
         .lb .rq { margin-left: 3px; color: #dc2626; }
+        .hint { margin-top: 5px; color: #6b7280; font-size: 12px; }
         .in { width: 100%; height: 40px; padding: 0 12px; border: 1px solid #E5E7EB; border-radius: 8px; background: #F3F4F6; color: #374151; font-size: 13.5px; outline: none; }
         .in:focus { border-color: #0b457e; background: #fff; box-shadow: 0 0 0 3px rgba(11,69,126,.1); }
         textarea.in { height: 92px; padding: 10px 12px; resize: vertical; }

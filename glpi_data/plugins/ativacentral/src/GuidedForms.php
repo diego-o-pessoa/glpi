@@ -18,6 +18,9 @@ use Toolbox;
  * 'msg_join' => [outro campo, ' – texto: '] junta os dois numa linha da mensagem
  * (o outro tem 'in_msg' => false); no assunto {campo:N} = primeiras N palavras.
  * 'req_if' => [campo => [valores]] (obrigatorio so nesses casos).
+ * 'note': aviso na tela (com 'show'), nao vai para o chamado; 'prefill' =>
+ * 'email' traz o e-mail do usuario; no assunto {_user} = nome de quem abre e
+ * 'subject_empty' => [campo => texto] quando o campo fica vazio/escondido.
  * Tipo e prioridade: lista de ['if' => [campo => [valores]], 'then' => x],
  * vale a primeira que bater, senao o padrao. A prioridade e so sugestao: o
  * usuario so ve; tipo e prioridade sao fixos.
@@ -202,6 +205,103 @@ final class GuidedForms
                 'files' => ['type' => 'files', 'label' => 'Planilha ou relatório de hoje', 'req_if' => ['exists' => ['yes']], 'show' => ['exists' => ['yes']], 'hint' => 'Anexe a planilha ou o relatório usado hoje.'],
             ],
         ],
+        'sw-email' => [
+            'cat' => 'Software Diversos', 'sub' => 'E-mail',
+            'notice' => ['warn', 'Recebeu e-mail suspeito pedindo senha, pagamento ou com anexo estranho? Não clique, não responda e marque a opção "E-mail suspeito". Criação de conta nova é feita pelo Onboarding.'],
+            'subject' => '[E-mail] {need} – {email}',
+            'kind' => ['default' => 'service', 'rules' => [['if' => ['need' => ['send', 'full', 'phishing']], 'then' => 'incident']]],
+            'prio' => ['default' => 3, 'rules' => [
+                ['if' => ['need' => ['send', 'phishing']], 'then' => 4],
+                ['if' => ['need' => ['signature']], 'then' => 2],
+            ]],
+            'fields' => [
+                'need' => ['type' => 'choice', 'label' => 'O que você precisa?', 'msg' => 'O que você precisa', 'required' => true, 'options' => [
+                    'send'      => ['Não envia/recebe', 'fa-solid fa-envelope-circle-check'],
+                    'full'      => ['Caixa cheia', 'fa-solid fa-inbox'],
+                    'phishing'  => ['E-mail suspeito/phishing', 'fa-solid fa-shield-halved'],
+                    'shared'    => ['Acesso a caixa compartilhada', 'fa-solid fa-users'],
+                    'list'      => ['Criar lista/grupo', 'fa-solid fa-list-ul'],
+                    'forward'   => ['Redirecionamento ou resposta automática', 'fa-solid fa-share'],
+                    'signature' => ['Assinatura', 'fa-solid fa-signature'],
+                ]],
+                'email' => ['type' => 'text', 'label' => 'E-mail afetado ou caixa desejada', 'msg' => 'E-mail afetado', 'required' => true, 'prefill' => 'email', 'placeholder' => 'nome@ativalocacao.com.br', 'hint' => 'Já vem o seu; troque se o pedido for para uma caixa compartilhada ou outra pessoa.'],
+                'desc' => ['type' => 'textarea', 'label' => 'Mensagem de erro / descrição', 'required' => true],
+                'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
+                'files' => ['type' => 'files', 'label' => 'Anexo', 'hint' => 'Opcional: print da mensagem ou do e-mail.'],
+            ],
+        ],
+        'sw-m365' => [
+            'cat' => 'Software Diversos', 'sub' => 'Microsoft 365',
+            'notice' => ['info', 'Para Teams, OneDrive, SharePoint, Word/Excel/PowerPoint e licenças.'],
+            'subject' => '[M365] {app} – {need}',
+            // Senha e MFA valem para a conta toda
+            'subject_empty' => ['app' => 'Conta Microsoft'],
+            'kind' => ['default' => 'service', 'rules' => [['if' => ['need' => ['error']], 'then' => 'incident']]],
+            'prio' => ['default' => 3, 'rules' => [['if' => ['need' => ['error', 'mfa', 'password']], 'then' => 4]]],
+            'fields' => [
+                'app' => ['type' => 'select', 'label' => 'Qual aplicativo?', 'msg' => 'Qual aplicativo', 'required' => true, 'hide' => ['need' => ['mfa', 'password']], 'options' => [
+                    'Teams' => 'Teams', 'OneDrive' => 'OneDrive', 'SharePoint' => 'SharePoint', 'Word/Excel/PowerPoint' => 'Word/Excel/PowerPoint',
+                    'Licença' => 'Licença', 'Autenticação (MFA)' => 'Autenticação (MFA)', 'Outro' => 'Outro',
+                ]],
+                'need' => ['type' => 'choice', 'label' => 'O que você precisa?', 'msg' => 'O que você precisa', 'required' => true, 'options' => [
+                    'error'    => ['Erro/não funciona', 'fa-solid fa-triangle-exclamation'],
+                    'install'  => ['Instalar/licenciar', 'fa-solid fa-download'],
+                    'access'   => ['Acesso a pasta/site/equipe', 'fa-solid fa-folder-open'],
+                    'mfa'      => ['Reconfigurar MFA / troca de celular', 'fa-solid fa-mobile-screen'],
+                    'recover'  => ['Recuperar arquivo apagado', 'fa-solid fa-trash-arrow-up'],
+                    'password' => ['Senha', 'fa-solid fa-key'],
+                ]],
+                'desc' => ['type' => 'textarea', 'label' => 'Descrição / mensagem de erro', 'msg' => 'Descrição', 'required' => true],
+                'recover_file' => ['type' => 'text', 'label' => 'Para recuperação: nome do arquivo', 'msg' => 'Arquivo e data aproximada', 'show' => ['need' => ['recover']], 'required' => true, 'half' => true, 'msg_join' => ['recover_date', ' – ']],
+                'recover_date' => ['type' => 'date', 'label' => 'Data aproximada', 'show' => ['need' => ['recover']], 'half' => true, 'in_msg' => false],
+                'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
+            ],
+        ],
+        'sw-vpn' => [
+            'cat' => 'Software Diversos', 'sub' => 'VPN',
+            'notice' => ['info', 'Antes de abrir por erro, confira se a internet está funcionando e reinicie o computador.'],
+            'subject' => '[VPN] {need} – {_user}',
+            'kind' => ['default' => 'service', 'rules' => [['if' => ['need' => ['noconn', 'nosys', 'drops']], 'then' => 'incident']]],
+            'prio' => ['default' => 3, 'rules' => [['if' => ['need' => ['noconn', 'nosys', 'password']], 'then' => 4]]],
+            'fields' => [
+                'need' => ['type' => 'choice', 'label' => 'O que você precisa?', 'msg' => 'O que você precisa', 'required' => true, 'options' => [
+                    'noconn'   => ['Não conecta', 'fa-solid fa-plug-circle-xmark'],
+                    'nosys'    => ['Conecta mas não acessa sistemas', 'fa-solid fa-server'],
+                    'drops'    => ['Cai com frequência', 'fa-solid fa-wifi'],
+                    'grant'    => ['Liberar acesso VPN', 'fa-solid fa-user-shield'],
+                    'install'  => ['Instalar em novo equipamento', 'fa-solid fa-laptop'],
+                    'password' => ['Senha', 'fa-solid fa-key'],
+                ]],
+                'internet' => ['type' => 'seg', 'options' => self::YN, 'label' => 'A internet funciona sem a VPN?', 'msg' => 'A internet funciona sem a VPN', 'show' => ['need' => ['noconn', 'nosys', 'drops']], 'required' => true],
+                'internet_tip' => ['type' => 'note', 'tone' => 'warn', 'show' => ['need' => ['noconn', 'nosys', 'drops'], 'internet' => ['no']], 'text' => 'Sem internet a VPN não conecta: o problema parece ser a conexão de casa. Teste outra rede (ex.: o roteador do celular) antes de enviar.'],
+                'error' => ['type' => 'textarea', 'label' => 'Mensagem de erro', 'show' => ['need' => ['noconn', 'nosys', 'drops']]],
+                'manager' => ['type' => 'text', 'label' => 'Gestor que aprova', 'show' => ['need' => ['grant']], 'required' => true, 'placeholder' => 'Nome do seu gestor'],
+                'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
+                'files' => ['type' => 'files', 'label' => 'Print', 'show' => ['need' => ['noconn', 'nosys', 'drops']], 'hint' => 'Opcional: print da mensagem de erro.'],
+            ],
+        ],
+        'sw-outros' => [
+            'cat' => 'Software Diversos', 'sub' => 'Outros',
+            'notice' => ['warn', 'Para softwares que não estão na lista. Instalação de software novo precisa de aprovação do gestor e pode exigir compra de licença (ver Compras).'],
+            'subject' => '[Software] {name} – {need}',
+            'kind' => ['default' => 'service', 'rules' => [['if' => ['need' => ['error']], 'then' => 'incident']]],
+            'prio' => ['default' => 3, 'rules' => [['if' => ['need' => ['update', 'uninstall']], 'then' => 2]]],
+            'fields' => [
+                'name' => ['type' => 'text', 'label' => 'Nome do software', 'required' => true, 'placeholder' => 'Ex.: AutoCAD, 7-Zip'],
+                'need' => ['type' => 'choice', 'label' => 'O que você precisa?', 'msg' => 'O que você precisa', 'required' => true, 'options' => [
+                    'error'     => ['Erro/não funciona', 'fa-solid fa-triangle-exclamation'],
+                    'install'   => ['Instalar', 'fa-solid fa-download'],
+                    'update'    => ['Atualizar', 'fa-solid fa-rotate'],
+                    'uninstall' => ['Desinstalar', 'fa-solid fa-trash-can'],
+                ]],
+                'license' => ['type' => 'seg', 'options' => ['free' => 'Gratuito', 'paid' => 'Pago', 'unknown' => 'Não sei'], 'label' => 'É gratuito ou precisa de licença?', 'msg' => 'Gratuito ou pago', 'show' => ['need' => ['install']], 'required' => true],
+                'license_tip' => ['type' => 'note', 'tone' => 'warn', 'show' => ['need' => ['install'], 'license' => ['paid']], 'text' => 'Software pago pode precisar de compra de licença: talvez seja preciso abrir também um chamado em Administrativo › Compras.'],
+                'usage' => ['type' => 'textarea', 'label' => 'Para que vai usar?', 'msg' => 'Para que vai usar', 'show' => ['need' => ['install']], 'required' => true],
+                'asset' => ['type' => 'text', 'label' => 'Patrimônio / nome do computador', 'msg' => 'Patrimônio / computador', 'placeholder' => 'Ex.: ATV-0123'],
+                'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
+                'notes' => ['type' => 'textarea', 'label' => 'Observação'],
+            ],
+        ],
     ];
 
     /** Card da Visao Geral (categoria/subcategoria) => chave do formulario. */
@@ -320,7 +420,7 @@ final class GuidedForms
         foreach ($form['fields'] as $key => $f) {
             if ($f['type'] === 'multi') {
                 $values[$key] = array_values(array_intersect(array_keys(self::options($f)), array_map('strval', (array) ($p[$key] ?? []))));
-            } elseif ($f['type'] !== 'files') {
+            } elseif (!in_array($f['type'], ['files', 'note'], true)) {
                 $values[$key] = trim((string) ($p[$key] ?? ($f['default'] ?? '')));
             }
         }
@@ -358,13 +458,15 @@ final class GuidedForms
         }
 
         $kind = (string) self::rule($form['kind'], $values);
+        // Nome de quem abre, para o assunto ({_user})
+        $values['_user'] = TaskApproval::userName($uid);
         // Prioridade fixa pela regra (o usuario nao escolhe)
         $priority = (int) self::rule($form['prio'], $values);
 
         // Mensagem: cabecalho + "Pergunta: resposta"
         $lines = [];
         foreach ($shown as $key => $f) {
-            if ($f['type'] === 'priority' || ($f['in_msg'] ?? true) === false) {
+            if (in_array($f['type'], ['priority', 'note'], true) || ($f['in_msg'] ?? true) === false) {
                 continue;
             }
             $label = $f['msg'] ?? $f['label'];
@@ -441,7 +543,15 @@ final class GuidedForms
             $empty = false;
             $txt = preg_replace_callback('/\{(\w+)(?::(\d+))?\}/', static function (array $m) use ($form, $values, &$empty): string {
                 $f = $form['fields'][$m[1]] ?? null;
-                $v = $f !== null && self::visible($f, $values) ? self::display($f, $values[$m[1]] ?? '') : '';
+                if ($f === null) {
+                    // {_user} e outros valores que nao sao campos
+                    $v = str_starts_with($m[1], '_') ? trim((string) ($values[$m[1]] ?? '')) : '';
+                } else {
+                    $v = self::visible($f, $values) ? self::display($f, $values[$m[1]] ?? '') : '';
+                }
+                if ($v === '' && isset($form['subject_empty'][$m[1]])) {
+                    $v = $form['subject_empty'][$m[1]];
+                }
                 // {campo:N}: so as primeiras N palavras, numa linha
                 if (($m[2] ?? '') !== '' && $v !== '') {
                     $words = preg_split('/\s+/u', trim($v)) ?: [];
