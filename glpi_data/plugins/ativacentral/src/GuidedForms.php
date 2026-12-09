@@ -24,6 +24,10 @@ use Toolbox;
  * Tipo e prioridade: lista de ['if' => [campo => [valores]], 'then' => x],
  * vale a primeira que bater, senao o padrao. A prioridade e so sugestao: o
  * usuario so ve; tipo e prioridade sao fixos.
+ * Tambem: 'number' (so digitos; 'ticket' => true confere se o chamado existe),
+ * 'prefill' => 'computer'|'phone' (patrimonio do cadastro do usuario),
+ * files com 'msg'/'empty', 'msg_join' com varios campos, 'link_item' (liga o
+ * item escolhido ao chamado) e 'link_tickets' (liga os chamados informados).
  */
 final class GuidedForms
 {
@@ -304,79 +308,159 @@ final class GuidedForms
         ],
         'infra-computador' => [
             'cat' => 'Infraestrutura', 'sub' => 'Computador e Notebook',
-            'notice' => ['info', 'Antes de abrir, reinicie o computador; no notebook, confira se o carregador está ligado. Equipamento para colaborador novo é pelo Onboarding.'],
+            'notice' => ['info', 'Antes de abrir, reinicie o equipamento. Troca ou equipamento novo depende de aprovação do gestor e pode exigir compra (até 30 dias úteis).'],
             'subject' => '[Computador] {need} – {asset}',
-            'kind' => ['default' => 'incident', 'rules' => [['if' => ['need' => ['setup', 'move']], 'then' => 'service']]],
-            'prio' => ['default' => 3, 'rules' => [
-                ['if' => ['need' => ['noboot', 'crash', 'login'], 'other' => ['no']], 'then' => 4],
-                ['if' => ['need' => ['setup', 'move']], 'then' => 2],
-            ]],
+            'kind' => ['default' => 'incident'],
+            'prio' => ['default' => 3, 'rules' => [['if' => ['need' => ['noboot', 'crash', 'virus']], 'then' => 4]]],
             'fields' => [
+                'device' => ['type' => 'seg', 'options' => ['Desktop' => 'Desktop', 'Notebook' => 'Notebook'], 'label' => 'Tipo de equipamento', 'required' => true],
                 'need' => ['type' => 'choice', 'label' => 'O que está acontecendo?', 'msg' => 'O que está acontecendo', 'required' => true, 'options' => [
                     'noboot' => ['Não liga', 'fa-solid fa-power-off'],
-                    'slow'   => ['Lento ou travando', 'fa-solid fa-hourglass-half'],
-                    'crash'  => ['Tela azul / reinicia sozinho', 'fa-solid fa-rotate'],
-                    'login'  => ['Não entra no Windows', 'fa-solid fa-right-to-bracket'],
-                    'setup'  => ['Instalar, formatar ou trocar', 'fa-solid fa-screwdriver-wrench'],
-                    'move'   => ['Mudar de lugar', 'fa-solid fa-truck-ramp-box'],
+                    'slow'   => ['Lento', 'fa-solid fa-hourglass-half'],
+                    'crash'  => ['Tela azul / reinicia', 'fa-solid fa-rotate'],
+                    'av'     => ['Sem som ou vídeo', 'fa-solid fa-volume-xmark'],
+                    'hw'     => ['Tela/teclado/bateria com defeito', 'fa-solid fa-keyboard'],
+                    'virus'  => ['Vírus ou comportamento estranho', 'fa-solid fa-virus'],
+                    'other'  => ['Outro', 'fa-solid fa-ellipsis'],
                 ]],
-                'asset' => ['type' => 'text', 'label' => 'Patrimônio / nome do computador', 'msg' => 'Patrimônio / computador', 'required' => true, 'half' => true, 'placeholder' => 'Ex.: ATV-0123'],
-                'branch' => ['type' => 'select', 'source' => 'branches', 'label' => 'Unidade', 'required' => true, 'half' => true],
-                'other' => ['type' => 'seg', 'options' => self::YN, 'label' => 'Consegue trabalhar em outro computador?', 'msg' => 'Consegue trabalhar em outro computador', 'hide' => ['need' => ['setup', 'move']], 'required' => true],
-                'error' => ['type' => 'textarea', 'label' => 'Mensagem de erro / descrição', 'required' => true],
+                'virus_tip' => ['type' => 'note', 'tone' => 'warn', 'show' => ['need' => ['virus']], 'text' => 'Desconecte o cabo de rede ou o Wifi e não desligue o computador até a TI responder.'],
+                'asset' => ['type' => 'text', 'label' => 'Patrimônio', 'required' => true, 'prefill' => 'computer', 'placeholder' => 'Ex.: ATV-0123', 'hint' => 'Já vem o do seu cadastro; troque se for outro equipamento.'],
+                'damage' => ['type' => 'seg', 'options' => self::YN, 'label' => 'Teve queda, líquido ou dano físico?', 'msg' => 'Teve queda, líquido ou dano físico', 'show' => ['need' => ['noboot', 'hw']], 'required' => true],
                 'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
-                'files' => ['type' => 'files', 'label' => 'Print ou foto', 'hint' => 'Opcional: foto da tela ou da mensagem.'],
+                'notes' => ['type' => 'textarea', 'label' => 'Observação'],
+                'files' => ['type' => 'files', 'label' => 'Fotos ou print', 'hint' => 'Opcional: foto do equipamento ou print da tela.'],
+            ],
+        ],
+        'infra-impressoras' => [
+            'cat' => 'Infraestrutura', 'sub' => 'Impressoras',
+            'notice' => ['info', 'Falta de papel é com o setor de compras. Falta de toner, atolamento ou erro na impressora são com a TI.'],
+            'subject' => '[Impressora] {need} – {printer}',
+            // Impressora escolhida fica ligada ao chamado
+            'link_item' => ['printer' => 'Printer'],
+            'kind' => ['default' => 'incident', 'rules' => [['if' => ['need' => ['toner', 'install']], 'then' => 'service']]],
+            'prio' => ['default' => 3, 'rules' => [
+                ['if' => ['need' => ['noprint', 'scan'], 'scope' => ['all']], 'then' => 4],
+                ['if' => ['need' => ['install']], 'then' => 2],
+            ]],
+            'fields' => [
+                'printer' => ['type' => 'select', 'source' => 'printers', 'label' => 'Qual impressora?', 'msg' => 'Qual impressora', 'required' => true],
+                'need' => ['type' => 'choice', 'label' => 'O que está acontecendo?', 'msg' => 'O que está acontecendo', 'required' => true, 'options' => [
+                    'noprint' => ['Não imprime', 'fa-solid fa-print'],
+                    'jam'     => ['Atolamento de papel', 'fa-solid fa-file-circle-exclamation'],
+                    'toner'   => ['Toner/tinta acabando', 'fa-solid fa-droplet'],
+                    'faded'   => ['Impressão falhada/manchada', 'fa-solid fa-brush'],
+                    'scan'    => ['Scanner não envia', 'fa-solid fa-file-import'],
+                    'install' => ['Instalar impressora no meu computador', 'fa-solid fa-plug'],
+                ]],
+                'scope' => ['type' => 'seg', 'options' => ['me' => 'Só o meu', 'all' => 'Todos'], 'label' => 'Afeta só o seu computador ou todos?', 'msg' => 'Afeta', 'hide' => ['need' => ['toner', 'install']], 'required' => true],
+                'display' => ['type' => 'text', 'label' => 'Mensagem no visor', 'hide' => ['need' => ['toner', 'install']], 'placeholder' => 'O que aparece no painel da impressora'],
+                'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
+                'notes' => ['type' => 'textarea', 'label' => 'Observação'],
+                'files' => ['type' => 'files', 'label' => 'Foto', 'hide' => ['need' => ['toner', 'install']], 'hint' => 'Opcional: foto do visor ou da impressão.'],
             ],
         ],
         'infra-internet' => [
             'cat' => 'Infraestrutura', 'sub' => 'Internet e Wifi',
-            'notice' => ['info', 'Em casa, a internet é da sua operadora (para a VPN, use Software Diversos › VPN). Antes de abrir, desligue e ligue o Wi-Fi do computador.'],
+            'notice' => ['warn', 'Antes de abrir, veja se o celular ou outro computador conecta na mesma rede. Se a filial inteira estiver sem internet, avise também a TI por telefone{ti_phone}.'],
             'subject' => '[Internet] {need} – {branch}',
-            'kind' => ['default' => 'incident', 'rules' => [['if' => ['need' => ['guest', 'site']], 'then' => 'service']]],
+            'kind' => ['default' => 'incident', 'rules' => [['if' => ['need' => ['guest']], 'then' => 'service']]],
             'prio' => ['default' => 3, 'rules' => [
-                ['if' => ['need' => ['down'], 'scope' => ['many']], 'then' => 5],
-                ['if' => ['need' => ['down']], 'then' => 4],
-                ['if' => ['need' => ['slow', 'drops'], 'scope' => ['many']], 'then' => 4],
+                ['if' => ['need' => ['down'], 'others' => ['yes']], 'then' => 5],
+                ['if' => ['need' => ['down', 'nowifi']], 'then' => 4],
+                ['if' => ['need' => ['slow', 'drops'], 'others' => ['yes']], 'then' => 4],
                 ['if' => ['need' => ['guest']], 'then' => 2],
             ]],
             'fields' => [
-                'need' => ['type' => 'choice', 'label' => 'O que você precisa?', 'msg' => 'O que você precisa', 'required' => true, 'options' => [
-                    'down'  => ['Sem internet', 'fa-solid fa-plug-circle-xmark'],
-                    'slow'  => ['Internet lenta', 'fa-solid fa-gauge-simple'],
-                    'drops' => ['Caindo toda hora', 'fa-solid fa-wifi'],
-                    'guest' => ['Wi-Fi para visitante', 'fa-solid fa-user-tag'],
-                    'site'  => ['Liberar site bloqueado', 'fa-solid fa-unlock'],
+                'need' => ['type' => 'choice', 'label' => 'O que está acontecendo?', 'msg' => 'O que está acontecendo', 'required' => true, 'options' => [
+                    'down'   => ['Sem internet', 'fa-solid fa-plug-circle-xmark'],
+                    'slow'   => ['Lenta', 'fa-solid fa-gauge-simple'],
+                    'drops'  => ['Cai com frequência', 'fa-solid fa-arrow-trend-down'],
+                    'nowifi' => ['Não conecta no Wifi', 'fa-solid fa-wifi'],
+                    'site'   => ['Site específico não abre', 'fa-solid fa-globe'],
+                    'guest'  => ['Liberar Wifi para dispositivo', 'fa-solid fa-mobile-screen'],
                 ]],
-                'branch' => ['type' => 'select', 'source' => 'branches', 'label' => 'Unidade', 'required' => true, 'half' => true],
-                'conn' => ['type' => 'select', 'label' => 'Como está conectado?', 'msg' => 'Conexão', 'show' => ['need' => ['down', 'slow', 'drops']], 'required' => true, 'half' => true, 'options' => ['Cabo' => 'Cabo', 'Wi-Fi' => 'Wi-Fi', 'Não sei' => 'Não sei']],
-                'scope' => ['type' => 'seg', 'options' => ['me' => 'Só comigo', 'many' => 'Vários na unidade'], 'label' => 'Acontece com quem?', 'msg' => 'Acontece com', 'show' => ['need' => ['down', 'slow', 'drops']], 'required' => true],
-                'site' => ['type' => 'text', 'label' => 'Endereço do site', 'show' => ['need' => ['site']], 'required' => true, 'placeholder' => 'Ex.: www.exemplo.com.br'],
-                'guest' => ['type' => 'text', 'label' => 'Para quem e por quanto tempo?', 'msg' => 'Visitante e período', 'show' => ['need' => ['guest']], 'required' => true],
-                'desc' => ['type' => 'textarea', 'label' => 'Descrição / motivo', 'required' => true],
+                'conn' => ['type' => 'seg', 'options' => ['Cabo' => 'Cabo', 'Wifi' => 'Wifi'], 'label' => 'Conexão', 'hide' => ['need' => ['guest']], 'required' => true],
+                'branch' => ['type' => 'select', 'source' => 'branches', 'label' => 'Filial', 'required' => true, 'half' => true],
+                'site' => ['type' => 'text', 'label' => 'Site ou sistema que não abre', 'show' => ['need' => ['site']], 'required' => true, 'half' => true],
+                'others' => ['type' => 'seg', 'options' => self::YNU, 'label' => 'Afeta outras pessoas no mesmo local?', 'msg' => 'Afeta outras pessoas', 'hide' => ['need' => ['guest']], 'required' => true],
                 'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
+                'notes' => ['type' => 'textarea', 'label' => 'Observação', 'hide' => ['need' => ['guest']]],
+                'device' => ['type' => 'textarea', 'label' => 'Tipo de dispositivo e para quem é', 'msg' => 'Observação', 'show' => ['need' => ['guest']], 'required' => true, 'placeholder' => 'Ex.: celular do visitante João, da empresa X, até sexta'],
             ],
         ],
         'infra-perifericos' => [
             'cat' => 'Infraestrutura', 'sub' => 'Periféricos',
-            'notice' => ['info', 'Antes de abrir, teste o periférico em outra porta USB ou em outro computador. Periférico novo depende de estoque; se não houver, vira compra.'],
+            'notice' => ['info', 'Troca de periférico com defeito: devolva o item antigo à TI. Itens novos sem estoque entram em Compras.'],
             'subject' => '[Periférico] {item} – {need}',
-            'kind' => ['default' => 'service', 'rules' => [['if' => ['need' => ['defect']], 'then' => 'incident']]],
+            'kind' => ['default' => 'incident', 'rules' => [['if' => ['need' => ['new']], 'then' => 'service']]],
             'prio' => ['default' => 3, 'rules' => [['if' => ['need' => ['new']], 'then' => 2]]],
             'fields' => [
+                'item' => ['type' => 'select', 'label' => 'Qual item?', 'msg' => 'Qual item', 'required' => true, 'options' => [
+                    'Mouse' => 'Mouse', 'Teclado' => 'Teclado', 'Fone/headset' => 'Fone/headset', 'Monitor' => 'Monitor',
+                    'Webcam' => 'Webcam', 'Dock/adaptador' => 'Dock/adaptador', 'Cabo' => 'Cabo', 'Outro' => 'Outro',
+                ]],
                 'need' => ['type' => 'choice', 'label' => 'O que você precisa?', 'msg' => 'O que você precisa', 'required' => true, 'options' => [
-                    'defect'  => ['Está com defeito', 'fa-solid fa-triangle-exclamation'],
-                    'new'     => ['Pedir novo', 'fa-solid fa-box-open'],
-                    'install' => ['Instalar / configurar', 'fa-solid fa-plug'],
+                    'defect' => ['Está com defeito', 'fa-solid fa-triangle-exclamation'],
+                    'new'    => ['Preciso de um novo/adicional', 'fa-solid fa-box-open'],
                 ]],
-                'item' => ['type' => 'select', 'label' => 'Qual periférico?', 'msg' => 'Periférico', 'required' => true, 'half' => true, 'options' => [
-                    'Mouse' => 'Mouse', 'Teclado' => 'Teclado', 'Fone / headset' => 'Fone / headset', 'Monitor' => 'Monitor',
-                    'Webcam' => 'Webcam', 'Dock / adaptador' => 'Dock / adaptador', 'Outro' => 'Outro',
-                ]],
-                'asset' => ['type' => 'text', 'label' => 'Patrimônio do item ou do computador', 'msg' => 'Patrimônio', 'half' => true],
-                'why' => ['type' => 'textarea', 'label' => 'Por que precisa?', 'msg' => 'Por que precisa', 'show' => ['need' => ['new']], 'required' => true],
-                'desc' => ['type' => 'textarea', 'label' => 'Descrição', 'hide' => ['need' => ['new']], 'required' => true],
+                'defect' => ['type' => 'textarea', 'label' => 'Descreva o defeito', 'msg' => 'Descrição do defeito', 'show' => ['need' => ['defect']], 'required' => true],
+                'why' => ['type' => 'text', 'label' => 'Justificativa', 'show' => ['need' => ['new']], 'required' => true],
+                'branch' => ['type' => 'select', 'source' => 'branches', 'label' => 'Filial para entrega', 'required' => true],
                 'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
-                'files' => ['type' => 'files', 'label' => 'Foto', 'hint' => 'Opcional: foto do defeito.'],
+            ],
+        ],
+        'infra-telefonia' => [
+            'cat' => 'Infraestrutura', 'sub' => 'Telefonia',
+            'notice' => ['warn', 'Celular corporativo novo depende de aprovação e exige compra. Em caso de perda ou roubo, o chamado já abre com prioridade Urgente para bloqueio imediato.'],
+            'subject' => '[Telefonia] {need} – {number}',
+            'kind' => ['default' => 'service', 'rules' => [['if' => ['need' => ['ramal', 'phone', 'lost']], 'then' => 'incident']]],
+            'prio' => ['default' => 3, 'rules' => [
+                ['if' => ['need' => ['lost']], 'then' => 5],
+                ['if' => ['need' => ['ramal', 'phone']], 'then' => 4],
+            ]],
+            'fields' => [
+                'need' => ['type' => 'choice', 'label' => 'O que você precisa?', 'msg' => 'O que você precisa', 'required' => true, 'options' => [
+                    'ramal'     => ['Ramal sem linha/defeito', 'fa-solid fa-phone-slash'],
+                    'phone'     => ['Celular corporativo com problema', 'fa-solid fa-mobile-screen'],
+                    'lost'      => ['Perda ou roubo', 'fa-solid fa-user-secret'],
+                    'newramal'  => ['Novo ramal', 'fa-solid fa-phone'],
+                    'newphone'  => ['Novo celular/chip', 'fa-solid fa-sim-card'],
+                    'transfer'  => ['Transferir linha', 'fa-solid fa-right-left'],
+                ]],
+                'number' => ['type' => 'text', 'label' => 'Número ou ramal', 'msg' => 'Número', 'hide' => ['need' => ['newramal', 'newphone']], 'required' => true, 'half' => true],
+                'imei' => ['type' => 'text', 'label' => 'Patrimônio / IMEI', 'show' => ['need' => ['phone', 'lost', 'newphone']], 'prefill' => 'phone', 'half' => true],
+                'desc' => ['type' => 'textarea', 'label' => 'Descrição', 'required' => true],
+                'bo' => ['type' => 'files', 'label' => 'Boletim de ocorrência', 'msg' => 'Boletim de ocorrência', 'empty' => 'a anexar', 'show' => ['need' => ['lost']], 'hint' => 'Pode anexar depois, no chamado, para não atrasar o bloqueio.'],
+                'manager' => ['type' => 'text', 'label' => 'Gestor que aprova', 'show' => ['need' => ['newramal', 'newphone']], 'required' => true],
+                'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
+            ],
+        ],
+        'adm-compras' => [
+            'cat' => 'Administrativo', 'sub' => 'Compras',
+            'notice' => ['warn', 'Compras de TI levam até 30 dias úteis entre cotação, aprovação e entrega. A TI define a especificação técnica; compras sem aprovação não seguem.'],
+            'subject' => '[Compras] {item} – {qty} – {who}',
+            // Chamados informados ficam ligados ao de compras
+            'link_tickets' => ['onb_ticket', 'defect_ticket'],
+            'kind' => ['default' => 'service'],
+            'prio' => ['default' => 3, 'rules' => [['if' => ['reason' => ['replace']], 'then' => 4]]],
+            'fields' => [
+                'item' => ['type' => 'select', 'label' => 'O que precisa comprar?', 'msg' => 'O que precisa comprar', 'required' => true, 'half' => true, 'options' => [
+                    'Computador/Notebook' => 'Computador/Notebook', 'Monitor' => 'Monitor', 'Periférico' => 'Periférico', 'Celular' => 'Celular',
+                    'Licença de software' => 'Licença de software', 'Equipamento de rede' => 'Equipamento de rede', 'Outro' => 'Outro',
+                ]],
+                'qty' => ['type' => 'number', 'label' => 'Quantidade', 'required' => true, 'half' => true, 'default' => '1'],
+                'desc' => ['type' => 'textarea', 'label' => 'Descrição / modelo sugerido', 'msg' => 'Descrição / modelo', 'required' => true],
+                'who' => ['type' => 'text', 'label' => 'Para quem / qual setor?', 'msg' => 'Para quem / setor', 'required' => true],
+                'reason' => ['type' => 'choice', 'label' => 'Motivo', 'required' => true, 'msg_join' => [['onb_ticket', ' – vinculado ao Onboarding #'], ['defect_ticket', ' – chamado do defeito #']], 'options' => [
+                    'newhire' => ['Novo colaborador', 'fa-solid fa-user-plus'],
+                    'replace' => ['Substituição por defeito', 'fa-solid fa-screwdriver-wrench'],
+                    'expand'  => ['Expansão', 'fa-solid fa-up-right-and-down-left-from-center'],
+                    'project' => ['Projeto', 'fa-solid fa-diagram-project'],
+                ]],
+                'onb_ticket' => ['type' => 'number', 'label' => 'Já existe chamado de Onboarding? Informe o número', 'ticket' => true, 'show' => ['reason' => ['newhire']], 'in_msg' => false, 'half' => true, 'placeholder' => 'Ex.: 1234 (deixe vazio se não existe)'],
+                'defect_ticket' => ['type' => 'number', 'label' => 'Número do chamado do defeito', 'ticket' => true, 'show' => ['reason' => ['replace']], 'required' => true, 'in_msg' => false, 'half' => true],
+                'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
+                'notes' => ['type' => 'textarea', 'label' => 'Observação'],
             ],
         ],
         'infra-redes' => [
@@ -409,33 +493,6 @@ final class GuidedForms
                 'files' => ['type' => 'files', 'label' => 'Print', 'hint' => 'Opcional: print da mensagem de erro.'],
             ],
         ],
-        'infra-telefonia' => [
-            'cat' => 'Infraestrutura', 'sub' => 'Telefonia',
-            'notice' => ['warn', 'Perdeu ou teve o celular corporativo roubado? Abra na hora para o T.I. bloquear a linha e o aparelho.'],
-            'subject' => '[Telefonia] {need} – {number}',
-            'kind' => ['default' => 'service', 'rules' => [['if' => ['need' => ['ramal', 'phone', 'lost']], 'then' => 'incident']]],
-            'prio' => ['default' => 3, 'rules' => [
-                ['if' => ['need' => ['lost']], 'then' => 4],
-                ['if' => ['need' => ['new']], 'then' => 2],
-            ]],
-            'fields' => [
-                'need' => ['type' => 'choice', 'label' => 'O que você precisa?', 'msg' => 'O que você precisa', 'required' => true, 'options' => [
-                    'ramal'    => ['Ramal não funciona', 'fa-solid fa-phone-slash'],
-                    'phone'    => ['Celular corporativo com defeito', 'fa-solid fa-mobile-screen'],
-                    'lost'     => ['Perda ou roubo', 'fa-solid fa-user-secret'],
-                    'new'      => ['Novo ramal ou celular', 'fa-solid fa-plus'],
-                    'transfer' => ['Trocar de usuário', 'fa-solid fa-right-left'],
-                    'line'     => ['Chip, plano ou linha', 'fa-solid fa-sim-card'],
-                ]],
-                'number' => ['type' => 'text', 'label' => 'Número ou ramal', 'msg' => 'Número / ramal', 'hide' => ['need' => ['new']], 'required' => true, 'half' => true],
-                'branch' => ['type' => 'select', 'source' => 'branches', 'label' => 'Unidade', 'required' => true, 'half' => true],
-                'lost_tip' => ['type' => 'note', 'tone' => 'warn', 'show' => ['need' => ['lost']], 'text' => 'Em caso de roubo, faça o boletim de ocorrência e anexe aqui (ou depois, no chamado).'],
-                'to' => ['type' => 'text', 'label' => 'Para quem?', 'show' => ['need' => ['new', 'transfer']], 'required' => true, 'placeholder' => 'Nome de quem vai usar'],
-                'desc' => ['type' => 'textarea', 'label' => 'Descrição', 'required' => true],
-                'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
-                'files' => ['type' => 'files', 'label' => 'Anexo', 'hint' => 'Opcional: foto do defeito ou boletim de ocorrência.'],
-            ],
-        ],
     ];
 
     /** Card da Visao Geral (categoria/subcategoria) => chave do formulario. */
@@ -463,6 +520,14 @@ final class GuidedForms
         $list = [];
         if (($field['source'] ?? '') === 'modules') {
             $list = TicketCategories::MODULES;
+        } elseif (($field['source'] ?? '') === 'printers') {
+            // id => "Impressora — local" (filiais na ordem de Branch)
+            $out = [];
+            foreach (PrinterRequest::printers() as $id => $pr) {
+                $loc = trim((string) preg_replace('/^.*>\s*/', '', $pr['location']));
+                $out[(string) $id] = $pr['name'] . ($loc !== '' ? ' — ' . $loc : '');
+            }
+            return $out;
         } elseif (($field['source'] ?? '') === 'sectors') {
             $list = self::sectors();
         } elseif (($field['source'] ?? '') === 'branches') {
@@ -578,6 +643,14 @@ final class GuidedForms
             if (in_array($f['type'], ['select', 'choice', 'seg'], true) && $v !== '' && !isset(self::options($f)[$v])) {
                 $values[$key] = $v = '';
             }
+            if ($f['type'] === 'number' && $v !== '') {
+                $v = ltrim((string) $v, '#');
+                $values[$key] = $v = ctype_digit($v) && (int) $v > 0 ? (string) (int) $v : '';
+                // Numero de chamado: precisa existir
+                if ($v !== '' && !empty($f['ticket']) && !(new Ticket())->getFromDB((int) $v)) {
+                    throw new \InvalidArgumentException('Chamado #' . $v . ' não encontrado (' . $f['label'] . ').');
+                }
+            }
             if ($f['type'] === 'date' && $v !== '' && !\DateTimeImmutable::createFromFormat('!Y-m-d', (string) $v)) {
                 $values[$key] = $v = '';
             }
@@ -605,16 +678,19 @@ final class GuidedForms
             }
             $label = $f['msg'] ?? $f['label'];
             if ($f['type'] === 'files') {
-                $lines[] = ['Anexos', $fileNames !== [] ? implode(', ', $fileNames) : 'Nenhum'];
+                $lines[] = [$f['msg'] ?? 'Anexos', $fileNames !== [] ? implode(', ', $fileNames) : ($f['empty'] ?? 'Nenhum')];
                 continue;
             }
             $d = self::display($f, $values[$key] ?? '');
             // Dois campos numa linha ("Prazo desejado: 10/01/2027 – motivo: ...")
             if (isset($f['msg_join'])) {
-                [$other, $glue] = $f['msg_join'];
-                $o = isset($shown[$other]) ? self::display($form['fields'][$other], $values[$other] ?? '') : '';
-                $d = trim(($d !== '' ? $d : '—') . ($o !== '' ? $glue . $o : ''));
-                $d = $d === '—' ? '' : $d;
+                $joins = is_array($f['msg_join'][0]) ? $f['msg_join'] : [$f['msg_join']];
+                $d = $d !== '' ? $d : '—';
+                foreach ($joins as [$other, $glue]) {
+                    $o = isset($shown[$other]) ? self::display($form['fields'][$other], $values[$other] ?? '') : '';
+                    $d .= $o !== '' ? $glue . $o : '';
+                }
+                $d = trim($d) === '—' ? '' : trim($d);
             }
             $lines[] = [$label, $d !== '' ? $d : '—'];
         }
@@ -663,10 +739,52 @@ final class GuidedForms
             }
         }
         PrinterRequest::attach($id, $files, $uid);
+        self::links($form, $values, $id);
         if ($approval !== null) {
             OpenApproval::request($id, $approval, (string) $form['approval']['what']);
         }
         return $id;
+    }
+
+    /** Liga ao chamado o item escolhido (link_item) e os chamados informados (link_tickets). */
+    private static function links(array $form, array $values, int $id): void
+    {
+        global $DB;
+        try {
+            foreach ($form['link_item'] ?? [] as $key => $itemtype) {
+                $iid = (int) ($values[$key] ?? 0);
+                if ($iid > 0) {
+                    $DB->insert('glpi_items_tickets', ['itemtype' => $itemtype, 'items_id' => $iid, 'tickets_id' => $id]);
+                }
+            }
+            foreach ($form['link_tickets'] ?? [] as $key) {
+                $other = (int) ($values[$key] ?? 0);
+                if ($other > 0 && $other !== $id) {
+                    $DB->insert('glpi_tickets_tickets', ['tickets_id_1' => $id, 'tickets_id_2' => $other, 'link' => 1]);
+                }
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Ligacoes da abertura guiada: ' . $e->getMessage() . "\n");
+        }
+    }
+
+    /** Patrimonio do cadastro do usuario: computador ou celular mais recente dele. */
+    public static function assetOf(int $uid, string $kind): string
+    {
+        global $DB;
+        $table = $kind === 'phone' ? 'glpi_phones' : 'glpi_computers';
+        try {
+            foreach ($DB->request([
+                'SELECT' => ['name', 'otherserial'], 'FROM' => $table,
+                'WHERE'  => ['users_id' => $uid, 'is_deleted' => 0, 'is_template' => 0],
+                'ORDER'  => 'date_mod DESC', 'LIMIT' => 1,
+            ]) as $r) {
+                return trim((string) $r['otherserial']) !== '' ? trim((string) $r['otherserial']) : trim((string) $r['name']);
+            }
+        } catch (\Throwable $e) {
+            return '';
+        }
+        return '';
     }
 
     /** Assunto pelo modelo; partes vazias saem. */

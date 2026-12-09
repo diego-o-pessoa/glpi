@@ -47,8 +47,14 @@ try {
 } catch (\Throwable $e) {
     $myEmail = '';
 }
-$v = static function (string $k, array $f) use ($old, $myEmail): string {
-    $pre = ($f['prefill'] ?? '') === 'email' ? $myEmail : '';
+// 'prefill' => 'computer'|'phone': patrimonio do cadastro do usuario
+$assets = [];
+$v = static function (string $k, array $f) use ($old, $myEmail, $ctx, &$assets): string {
+    $kind = (string) ($f['prefill'] ?? '');
+    if (in_array($kind, ['computer', 'phone'], true) && !isset($assets[$kind])) {
+        $assets[$kind] = GuidedForms::assetOf((int) $ctx['uid'], $kind);
+    }
+    $pre = $kind === 'email' ? $myEmail : ($assets[$kind] ?? '');
     return (string) ($old[$k] ?? ($f['default'] ?? $pre));
 };
 
@@ -65,7 +71,15 @@ $js = [
     'fields' => $jsFields, 'kind' => $form['kind'], 'prio' => $form['prio'],
     'prios' => GuidedForms::PRIORITIES,
 ];
-$icons = ['Protheus' => 'fa-solid fa-cubes', 'Dados / BI' => 'fa-solid fa-chart-pie', 'Software Diversos' => 'fa-solid fa-laptop-code', 'Infraestrutura' => 'fa-solid fa-server'];
+// {ti_phone} no aviso = telefone/ramal do T.I. (Configurar > Plugins > Ativa Central)
+$tiPhone = '';
+try {
+    $tiPhone = trim((string) (\Config::getConfigurationValues('plugin:ativacentral', ['ti_phone'])['ti_phone'] ?? ''));
+} catch (\Throwable $e) {
+    $tiPhone = '';
+}
+$noticeText = str_replace('{ti_phone}', $tiPhone !== '' ? ' (' . $tiPhone . ')' : '', (string) ($form['notice'][1] ?? ''));
+$icons = ['Protheus' => 'fa-solid fa-cubes', 'Dados / BI' => 'fa-solid fa-chart-pie', 'Software Diversos' => 'fa-solid fa-laptop-code', 'Infraestrutura' => 'fa-solid fa-server', 'Administrativo' => 'fa-solid fa-briefcase'];
 
 $renderField = static function (string $key, array $f) use ($h, $v): string {
     $req = !empty($f['required']) ? ' <b>*</b>' : '';
@@ -83,6 +97,10 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
             break;
         case 'textarea':
             $out .= $label . '<textarea class="in" name="' . $h($key) . '" maxlength="5000" placeholder="' . $h($f['placeholder'] ?? '') . '">' . $h($val) . '</textarea>';
+            break;
+        case 'number':
+            $out .= $label . '<input class="in" type="number" min="1" step="1" name="' . $h($key) . '" placeholder="' . $h($f['placeholder'] ?? '') . '" value="' . $h($val) . '">'
+                . (isset($f['hint']) ? '<div class="hint">' . $h($f['hint']) . '</div>' : '');
             break;
         case 'date':
             $out .= $label . '<input class="in" type="date" name="' . $h($key) . '" value="' . $h($val) . '" style="max-width:220px">';
@@ -205,7 +223,7 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
             <div class="flash is-error"><?= $h($error) ?></div>
         <?php endif; ?>
         <?php if (!empty($form['notice'])): ?>
-            <div class="notice <?= $h($form['notice'][0]) ?>"><i class="fa-solid <?= $form['notice'][0] === 'warn' ? 'fa-triangle-exclamation' : 'fa-circle-info' ?>"></i><div><?= $h($form['notice'][1]) ?></div></div>
+            <div class="notice <?= $h($form['notice'][0]) ?>"><i class="fa-solid <?= $form['notice'][0] === 'warn' ? 'fa-triangle-exclamation' : 'fa-circle-info' ?>"></i><div><?= $h($noticeText) ?></div></div>
         <?php endif; ?>
 
         <form method="post" action="<?= $h($self) ?>" id="gf" enctype="multipart/form-data" autocomplete="off" novalidate>
