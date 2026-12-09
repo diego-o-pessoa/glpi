@@ -290,13 +290,8 @@ final class DeliveryReport
                 $result = $due === '' ? 'no_due' : ($done <= $due ? 'on_time' : 'late');
                 return [$result, $result === 'late' ? self::days($due, $done) : 0];
             }
-            // Em aberto: entra se ja passou do prazo, vence em ate 7 dias ou nem comecou
-            if ($due === '' || $due > $soon) {
-                // Projeto/melhoria em aberto: em andamento ou ainda nao iniciado
-                return $open ? [empty($it['started']) ? 'not_started' : 'open', 0] : null;
-            }
-            $result = $due < $today ? 'overdue' : 'due_soon';
-            return [$result, $result === 'overdue' ? self::days($due, $today) : self::days($today, $due)];
+            // Em aberto fica fora: o que esta pendente aparece em Pendencias
+            return null;
         };
         $row = static fn (array $it, string $result, int $late): array => $it + [
             'result'  => $result,

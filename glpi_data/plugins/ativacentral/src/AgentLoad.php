@@ -126,6 +126,9 @@ final class AgentLoad
         return date('Y-m-d', $d);
     }
 
+    /** Tarefas (sem fases) de cada projeto: total e entregues, para a barra do projeto. */
+    private static array $projSummary = [];
+
     public const WEEKDAYS = [1 => 'segunda', 2 => 'terça', 3 => 'quarta', 4 => 'quinta', 5 => 'sexta', 6 => 'sábado', 7 => 'domingo'];
 
     /** @return array<string, mixed> dados da tela */
@@ -234,6 +237,7 @@ final class AgentLoad
         usort($allRows, static fn ($a, $b) => $key($a) <=> $key($b));
         $rows = $withWho($rows);
         $allRows = $withWho($allRows);
+        $list = self::grouped($allRows, $names, $key);
         $kpi['hours_txt'] = self::h($kpi['hours']);
 
         $agentOpts = [];
@@ -242,11 +246,78 @@ final class AgentLoad
         }
         $t = strtotime($today);
         $sl = strtotime($soonLimit);
-        return ['cards' => $cards, 'rows' => $rows, 'all_rows' => $allRows, 'kpi' => $kpi, 'type' => $type, 'agent' => $agent, 'types' => self::TYPES,
+        return ['cards' => $cards, 'rows' => $rows, 'all_rows' => $allRows, 'list' => $list, 'kpi' => $kpi, 'type' => $type, 'agent' => $agent, 'types' => self::TYPES,
             'agents' => $agentOpts, 'h' => self::HOURS_PER_DAY,
             'today_txt' => self::WEEKDAYS[(int) date('N', $t)] . ' ' . date('d/m', $t),
             'soon_txt' => (self::WEEKDAYS[(int) date('N', $sl)]) . ', ' . date('d/m', $sl),
             'free_count' => count($free), 'free_names' => implode(', ', array_column($free, 'name'))];
+    }
+
+    /**
+     * Lista da tela: chamados e melhorias soltos; tarefas de projeto dentro do
+     * projeto (linha do projeto com "Ver tarefas"). Prazo do projeto = o da
+     * tarefa mais urgente (vencida mais antiga, senao a que vence primeiro).
+     *
+     * @param list<array<string, mixed>> $rows linhas ja ordenadas e com 'who'
+     * @return list<array<string, mixed>>
+     */
+    private static function grouped(array $rows, array $names, callable $key): array
+    {
+        $out = [];
+        $at = [];
+        foreach ($rows as $r) {
+            if ($r['type'] !== 'project') {
+                $out[] = $r + ['tasks' => []];
+                continue;
+            }
+            $pid = (int) $r['project_id'];
+            if (!isset($at[$pid])) {
+                $at[$pid] = count($out);
+                $out[] = ['type' => 'project', 'id' => $pid, 'code' => 'P-' . $pid, 'title' => (string) $r['project'],
+                    'url' => ProjectPage::url($pid), 'tasks' => [], 'summary' => self::$projSummary[$pid] ?? null];
+            }
+            $out[$at[$pid]]['tasks'][] = $r;
+        }
+        foreach ($out as &$g) {
+            if ($g['type'] !== 'project') {
+                continue;
+            }
+            $tasks = $g['tasks'];
+            // Tarefas do projeto: mais urgente primeiro (vencida mais antiga, depois a que vence antes)
+            usort($tasks, static fn (array $a, array $b): int => [$a['due'] === null, (string) $a['due']] <=> [$b['due'] === null, (string) $b['due']]);
+            $rep = $tasks[0];
+            $agents = [];
+            $hours = 0.0;
+            $late = $soon = $started = 0;
+            foreach ($tasks as $t) {
+                $agents = array_merge($agents, $t['agents']);
+                $hours += (float) $t['hours'];
+                $late += $t['late'] ? 1 : 0;
+                $soon += $t['soon'] ? 1 : 0;
+                $started += $t['situation'] === 'Em andamento' ? 1 : 0;
+            }
+            $agents = array_values(array_unique($agents));
+            $n = count($tasks);
+            $g += [
+                'agents'      => $agents,
+                'agents_attr' => ',' . implode(',', $agents) . ',',
+                'who'         => implode(', ', array_map(static fn (int $u) => $names[$u] ?? self::name($u), $agents)),
+                'hours'       => $hours,
+                'hours_txt'   => $hours > 0 ? self::h($hours) . ' est.' : 'sem estimativa',
+                'due'         => $rep['due'],
+                'due_txt'     => $rep['due_txt'],
+                'when'        => $rep['when'],
+                'late'        => $rep['late'],
+                'soon'        => $rep['soon'],
+                'situation'   => $n . ($n === 1 ? ' tarefa em aberto' : ' tarefas em aberto') . ($started ? ' · ' . $started . ' em andamento' : ''),
+                'n_late'      => $late,
+                'n_soon'      => $soon,
+            ];
+            $g['tasks'] = $tasks;
+        }
+        unset($g);
+        usort($out, static fn (array $a, array $b): int => $key($a) <=> $key($b));
+        return $out;
     }
 
     /** CSV da lista (respeita os filtros). */
@@ -331,18 +402,32 @@ final class AgentLoad
         global $DB;
         $tasks = [];
         $parents = [];
+        $all = [];
         foreach ($DB->request(['SELECT' => ['t.id', 't.name', 't.projects_id', 't.projecttasks_id', 't.planned_duration', 't.plan_end_date', 't.percent_done', 't.real_start_date', 't.real_end_date', 'p.name AS project', 'p.users_id AS manager'],
             'FROM' => 'glpi_projecttasks AS t', 'INNER JOIN' => ['glpi_projects AS p' => ['ON' => ['t' => 'projects_id', 'p' => 'id']]],
             'WHERE' => ['p.is_deleted' => 0, 'p.is_template' => 0, 't.is_template' => 0]]) as $r) {
             $parents[(int) $r['projecttasks_id']] = true;
-            if ((int) $r['percent_done'] >= 100 || !empty($r['real_end_date'])) {
+            $done = (int) $r['percent_done'] >= 100 || !empty($r['real_end_date']);
+            $all[(int) $r['id']] = [(int) $r['projects_id'], $done];
+            if ($done) {
                 continue;
             }
             $tasks[(int) $r['id']] = $r;
         }
         foreach (array_keys($parents) as $p) {
-            unset($tasks[$p]); // fase (tarefa com filhas) nao conta
+            unset($tasks[$p], $all[$p]); // fase (tarefa com filhas) nao conta
         }
+        // Barra do projeto: tarefas entregues de todas as tarefas (sem fases)
+        self::$projSummary = [];
+        foreach ($all as [$pid, $done]) {
+            self::$projSummary[$pid] ??= ['total' => 0, 'done' => 0, 'pct' => 0];
+            self::$projSummary[$pid]['total']++;
+            self::$projSummary[$pid]['done'] += $done ? 1 : 0;
+        }
+        foreach (self::$projSummary as &$sum) {
+            $sum['pct'] = $sum['total'] > 0 ? (int) round($sum['done'] * 100 / $sum['total']) : 0;
+        }
+        unset($sum);
         if ($tasks === []) {
             return [];
         }
@@ -359,6 +444,8 @@ final class AgentLoad
                 'id'     => $id,
                 'code'   => 'P-' . $id,
                 'title'  => (string) $r['project'] . ' · ' . (string) $r['name'],
+                'task'   => (string) $r['name'],
+                'project' => (string) $r['project'],
                 'project_id' => (int) $r['projects_id'],
                 'situation' => ((int) $r['percent_done'] > 0 || !empty($r['real_start_date'])) ? 'Em andamento' : 'Não iniciada',
                 'agents' => array_values(array_unique($agents)),

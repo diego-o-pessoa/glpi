@@ -67,16 +67,50 @@
             <table class="ac-pend-table">
                 <thead><tr><th>Demanda</th><th>Tipo</th><th>Atendente</th><th>Situação</th><th>Horas</th><th>Prazo</th><th>Vencimento</th></tr></thead>
                 <tbody>
-                {% for r in all_rows %}
-                    <tr data-late="{{ r.late ? 1 : 0 }}" data-soon="{{ r.soon ? 1 : 0 }}" data-type="{{ r.type }}" data-agents="{{ r.agents_attr }}" data-hours="{{ r.hours }}">
-                        <td><a href="{{ r.url }}"><span class="ac-pend-code">{{ r.code }}</span>{{ r.title }}</a></td>
-                        <td><span class="ac-pend-type is-{{ r.type }}">{{ types[r.type] }}</span></td>
-                        <td>{{ r.who ?: '—' }}</td>
-                        <td>{{ r.situation }}</td>
-                        <td>{{ r.hours_txt }}</td>
-                        <td>{{ r.due_txt ?: '—' }}</td>
-                        <td>{% if r.when %}<span class="ac-pend-when {{ r.late ? 'is-late' : (r.soon ? 'is-soon' : 'is-ok') }}">{{ r.when }}</span>{% else %}<span class="ac-pend-when is-ok">Sem prazo</span>{% endif %}</td>
-                    </tr>
+                {% for r in list %}
+                    {% set whenCell %}{% if r.when %}<span class="ac-pend-when {{ r.late ? 'is-late' : (r.soon ? 'is-soon' : 'is-ok') }}">{{ r.when }}</span>{% else %}<span class="ac-pend-when is-ok">Sem prazo</span>{% endif %}{% endset %}
+                    {% if r.type == 'project' %}
+                        <tr class="ac-pend-row is-proj" data-type="project" data-pid="{{ r.id }}" data-agents="{{ r.agents_attr }}">
+                            <td>
+                                <a href="{{ r.url }}"><span class="ac-pend-code">{{ r.code }}</span>{{ r.title }}</a>
+                                {% if r.summary and r.summary.total > 0 %}
+                                    <div class="ac-pend-sum">
+                                        <div class="ac-pend-meter"><i style="width: {{ r.summary.pct }}%"></i></div>
+                                        <span>{{ r.summary.done }} de {{ r.summary.total }} tarefas entregues</span>
+                                    </div>
+                                {% endif %}
+                                <button type="button" class="ac-pend-tog"><i class="ti ti-chevron-right"></i> <span>Ver tarefas</span> (<b data-c="n">{{ r.tasks|length }}</b>)</button>
+                            </td>
+                            <td><span class="ac-pend-type is-project">Projeto</span></td>
+                            <td data-c="who">{{ r.who ?: '—' }}</td>
+                            <td data-c="sit">{{ r.situation }}</td>
+                            <td data-c="hours">{{ r.hours_txt }}</td>
+                            <td data-c="due">{{ r.due_txt ?: '—' }}</td>
+                            <td data-c="when">{{ whenCell }}</td>
+                        </tr>
+                        {% for t in r.tasks %}
+                            {% set tWhen %}{% if t.when %}<span class="ac-pend-when {{ t.late ? 'is-late' : (t.soon ? 'is-soon' : 'is-ok') }}">{{ t.when }}</span>{% else %}<span class="ac-pend-when is-ok">Sem prazo</span>{% endif %}{% endset %}
+                            <tr class="ac-pend-task is-hide" data-p="{{ r.id }}" data-type="project" data-late="{{ t.late ? 1 : 0 }}" data-soon="{{ t.soon ? 1 : 0 }}" data-agents="{{ t.agents_attr }}" data-hours="{{ t.hours }}" data-who="{{ t.who }}" data-started="{{ t.situation == 'Em andamento' ? 1 : 0 }}">
+                                <td><a href="{{ t.url }}"><span class="ac-pend-tk">Tarefa</span>{{ t.task }}</a></td>
+                                <td></td>
+                                <td>{{ t.who ?: '—' }}</td>
+                                <td>{{ t.situation }}</td>
+                                <td>{{ t.hours_txt }}</td>
+                                <td data-c="due">{{ t.due_txt ?: '—' }}</td>
+                                <td data-c="when">{{ tWhen }}</td>
+                            </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr class="ac-pend-row ac-pend-leaf" data-late="{{ r.late ? 1 : 0 }}" data-soon="{{ r.soon ? 1 : 0 }}" data-type="{{ r.type }}" data-agents="{{ r.agents_attr }}" data-hours="{{ r.hours }}">
+                            <td><a href="{{ r.url }}"><span class="ac-pend-code">{{ r.code }}</span>{{ r.title }}</a></td>
+                            <td><span class="ac-pend-type is-{{ r.type }}">{{ types[r.type] }}</span></td>
+                            <td>{{ r.who ?: '—' }}</td>
+                            <td>{{ r.situation }}</td>
+                            <td>{{ r.hours_txt }}</td>
+                            <td>{{ r.due_txt ?: '—' }}</td>
+                            <td>{{ whenCell }}</td>
+                        </tr>
+                    {% endif %}
                 {% endfor %}
                 </tbody>
             </table>
@@ -101,7 +135,14 @@
     var root = document.querySelector('.ac-pend');
     var box = document.getElementById('ac-pend-list');
     if (!root || !box) { return; }
-    var rows = Array.prototype.slice.call(box.querySelectorAll('tbody tr'));
+    var tops = Array.prototype.slice.call(box.querySelectorAll('tbody tr.ac-pend-row'));
+    var leaves = Array.prototype.slice.call(box.querySelectorAll('tbody tr.ac-pend-leaf, tbody tr.ac-pend-task'));
+    var allRows = Array.prototype.slice.call(box.querySelectorAll('tbody tr'));
+    var tasksOf = {};
+    box.querySelectorAll('tbody tr.ac-pend-task').forEach(function (t) {
+        (tasksOf[t.getAttribute('data-p')] = tasksOf[t.getAttribute('data-p')] || []).push(t);
+    });
+    var opened = {};
     var info = box.querySelector('[data-info]');
     var btnAll = box.querySelector('[data-all]');
     var pager = box.querySelector('[data-pager]');
@@ -116,29 +157,71 @@
     var tab = 'all', all = false, page = 0, LIMIT = 12;
 
     function fmtH(h) { var r = Math.round(h * 10) / 10; return String(r).replace('.', ',') + ' h'; }
-    function base() {
+    // Tipo e atendente (os numeros do topo contam cada chamado, melhoria e tarefa)
+    function okBase(r) {
         var t = selType.value, a = selAgent.value;
-        return rows.filter(function (r) {
-            return (!t || r.getAttribute('data-type') === t)
-                && (a === '0' || r.getAttribute('data-agents').indexOf(',' + a + ',') >= 0);
-        });
+        return (!t || r.getAttribute('data-type') === t)
+            && (a === '0' || r.getAttribute('data-agents').indexOf(',' + a + ',') >= 0);
     }
+    function okTab(r) { return tab === 'all' || r.getAttribute('data-' + tab) === '1'; }
     function setK(k, v) { root.querySelectorAll('[data-k="' + k + '"]').forEach(function (e) { e.textContent = v; }); }
+    function cell(r, c) { return r.querySelector('[data-c="' + c + '"]'); }
+    // Linha do projeto resume so as tarefas que passam nos filtros
+    function sumProject(p, list) {
+        var hours = 0, started = 0, who = {};
+        list.forEach(function (t) {
+            hours += parseFloat(t.getAttribute('data-hours')) || 0;
+            started += t.getAttribute('data-started') === '1' ? 1 : 0;
+            (t.getAttribute('data-who') || '').split(', ').forEach(function (n) { if (n) { who[n] = true; } });
+        });
+        var n = list.length;
+        cell(p, 'n').textContent = n;
+        cell(p, 'who').textContent = Object.keys(who).join(', ') || '—';
+        cell(p, 'sit').textContent = n + (n === 1 ? ' tarefa em aberto' : ' tarefas em aberto') + (started ? ' · ' + started + ' em andamento' : '');
+        cell(p, 'hours').textContent = hours > 0 ? fmtH(hours) + ' est.' : 'sem estimativa';
+        cell(p, 'due').innerHTML = cell(list[0], 'due').innerHTML;
+        cell(p, 'when').innerHTML = cell(list[0], 'when').innerHTML;
+    }
     function draw() {
-        var list = base();
-        var late = 0, soon = 0, hours = 0;
-        list.forEach(function (r) {
+        var late = 0, soon = 0, hours = 0, count = 0;
+        leaves.forEach(function (r) {
+            if (!okBase(r)) { return; }
+            count++;
             late += r.getAttribute('data-late') === '1' ? 1 : 0;
             soon += r.getAttribute('data-soon') === '1' ? 1 : 0;
             hours += parseFloat(r.getAttribute('data-hours')) || 0;
         });
-        setK('total', list.length); setK('late', late); setK('soon', soon); setK('hours', fmtH(hours));
-        var match = list.filter(function (r) { return tab === 'all' || r.getAttribute('data-' + tab) === '1'; });
+        setK('total', count); setK('late', late); setK('soon', soon); setK('hours', fmtH(hours));
+        var auto = selAgent.value !== '0';
+        var match = [];
+        tops.forEach(function (r) {
+            if (!r.classList.contains('is-proj')) {
+                if (okBase(r) && okTab(r)) { match.push({ row: r, tasks: [] }); }
+                return;
+            }
+            var list = (tasksOf[r.getAttribute('data-pid')] || []).filter(function (t) { return okBase(t) && okTab(t); });
+            if (list.length) {
+                sumProject(r, list);
+                match.push({ row: r, tasks: list });
+            }
+        });
         var pages = Math.max(1, Math.ceil(match.length / LIMIT));
         if (page >= pages) { page = pages - 1; }
         var from = all ? 0 : page * LIMIT, to = all ? match.length : Math.min(match.length, from + LIMIT);
-        rows.forEach(function (r) { r.classList.add('is-hide'); });
-        for (var i = from; i < to; i++) { match[i].classList.remove('is-hide'); }
+        allRows.forEach(function (r) { r.classList.add('is-hide'); });
+        for (var i = from; i < to; i++) {
+            var m = match[i];
+            m.row.classList.remove('is-hide');
+            if (!m.tasks.length) { continue; }
+            // Filtrou por atendente: as tarefas dele ja aparecem abertas
+            var pid = m.row.getAttribute('data-pid');
+            var open = pid in opened ? opened[pid] : auto;
+            m.row.classList.toggle('is-open', open);
+            var tog = m.row.querySelector('.ac-pend-tog');
+            tog.classList.toggle('is-open', open);
+            tog.querySelector('span').textContent = open ? 'Esconder tarefas' : 'Ver tarefas';
+            if (open) { m.tasks.forEach(function (t) { t.classList.remove('is-hide'); }); }
+        }
         empty.hidden = match.length > 0;
         info.textContent = 'Ordenado pelo prazo · mostrando ' + (match.length ? (from + 1) + '–' + to : 0) + ' de ' + match.length;
         var paged = !all && match.length > LIMIT;
@@ -157,14 +240,22 @@
         q.set('export', 'csv');
         exportLink.href = location.pathname + '?' + q;
     }
+    box.querySelectorAll('.ac-pend-tog').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var row = b.closest('tr');
+            opened[row.getAttribute('data-pid')] = !row.classList.contains('is-open');
+            draw();
+        });
+    });
     function reset() { all = false; page = 0; draw(); }
     selType.addEventListener('change', reset);
-    selAgent.addEventListener('change', reset);
+    selAgent.addEventListener('change', function () { opened = {}; reset(); });
     cards.forEach(function (c) {
         c.addEventListener('click', function (ev) {
             ev.preventDefault();
             var id = c.getAttribute('data-agent');
             selAgent.value = selAgent.value === id ? '0' : id;
+            opened = {};
             reset();
         });
     });

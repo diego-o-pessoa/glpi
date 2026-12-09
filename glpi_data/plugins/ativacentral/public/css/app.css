@@ -6054,3 +6054,16 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
 .ac-pc-drop-tag + .ac-pc-drop-tag { margin-left: 4px; }
 .ac-pc-drop-tag.is-admin { background: #e7f7ef; color: #15803d; }
 .ac-pc-drop { max-height: 70vh; overflow-y: auto; }
+/* Relatorio de entregas: 4 indicadores (pendencias ficam na tela Pendencias) */
+@media (min-width: 1201px) { .ac-rep-kpis.is-four { grid-template-columns: 1.6fr repeat(4, 1fr); } }
+/* Pendencias: tarefas dentro do projeto */
+.ac-pend-sum { display: flex; align-items: center; gap: 8px; margin-top: 5px; color: #6b7280; font-size: 12px; }
+.ac-pend-meter { width: 110px; height: 6px; border-radius: 999px; background: #eceef3; overflow: hidden; flex: none; }
+.ac-pend-meter i { display: block; height: 100%; border-radius: 999px; background: #16a34a; }
+.ac-pend .ac-pend-tog { display: inline-flex; align-items: center; gap: 3px; margin-top: 4px; padding: 0; border: 0; background: none; color: #1d4ed8; font-size: 12px; font-weight: 600; cursor: pointer; }
+.ac-pend-tog i { transition: transform .15s; } .ac-pend-tog.is-open i { transform: rotate(90deg); }
+.ac-pend-table tr.is-proj.is-open td { border-bottom-color: transparent; }
+.ac-pend-table tr.ac-pend-task td { background: #fafbfe; font-size: 13px; padding-top: 8px; padding-bottom: 8px; }
+.ac-pend-table tr.ac-pend-task td:first-child { padding-left: 34px; position: relative; }
+.ac-pend-table tr.ac-pend-task td:first-child::before { content: ""; position: absolute; left: 18px; top: 0; bottom: 0; border-left: 2px solid #dbe3f7; }
+.ac-pend-tk { display: inline-block; margin-right: 7px; padding: 1px 7px; border-radius: 5px; background: #eef2ff; color: #3c4fd1; font-size: 11px; font-weight: 600; }

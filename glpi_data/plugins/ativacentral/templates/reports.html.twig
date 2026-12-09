@@ -46,8 +46,8 @@
 
     {% if can_projects or can_improvements %}
         {# Indicadores (tarefas dos projetos aparecem a parte, "+ N tarefas") #}
-        {% set tx = show_tasks and (tkpi.delivered + tkpi.overdue + tkpi.due_soon) > 0 %}
-        <div class="ac-rep-kpis">
+        {% set tx = show_tasks and tkpi.delivered > 0 %}
+        <div class="ac-rep-kpis is-four">
             <div class="ac-panel ac-rep-kpi is-main">
                 <small>Entregues no prazo</small>
                 <div class="ac-rep-tot"><b>{{ ontime.total.pct is null ? '—' : ontime.total.pct ~ '%' }}</b><span>{{ ontime.total.on }} de {{ ontime.total.due }} com prazo{{ ontime.rows|length > 1 ? ', tudo somado' : '' }}</span></div>
@@ -69,7 +69,6 @@
             <div class="ac-panel ac-rep-kpi"><small><i class="ti ti-package"></i> Entregues</small><b>{{ kpi.delivered }}</b><span>no período</span>{% if tx %}<em class="ac-rep-plus">+ <b>{{ tkpi.delivered }}</b> {{ tkpi.delivered == 1 ? 'tarefa' : 'tarefas' }}</em>{% endif %}</div>
             <div class="ac-panel ac-rep-kpi is-ok"><small><i class="ti ti-circle-check"></i> No prazo</small><b>{{ kpi.on_time }}</b><span>entregues até o prazo</span>{% if tx %}<em class="ac-rep-plus is-ok">+ <b>{{ tkpi.on_time }}</b> {{ tkpi.on_time == 1 ? 'tarefa' : 'tarefas' }}</em>{% endif %}</div>
             <div class="ac-panel ac-rep-kpi is-bad"><small><i class="ti ti-clock-exclamation"></i> Com atraso</small><b>{{ kpi.late }}</b><span>{{ kpi.late ? 'atraso médio de ' ~ kpi.avg_late ~ ' dia(s)' : 'nenhum atraso' }}</span>{% if tx %}<em class="ac-rep-plus is-bad">+ <b>{{ tkpi.late }}</b> {{ tkpi.late == 1 ? 'tarefa' : 'tarefas' }}{% if tkpi.late %} · {{ tkpi.avg_late }}d{% endif %}</em>{% endif %}</div>
-            <div class="ac-panel ac-rep-kpi is-warn"><small><i class="ti ti-alert-triangle"></i> Em aberto atrasados</small><b>{{ kpi.overdue }}</b><span>{{ kpi.due_soon }} vencem em até 7 dias</span>{% if tx %}<em class="ac-rep-plus is-warn">+ <b>{{ tkpi.overdue }}</b> {{ tkpi.overdue == 1 ? 'tarefa' : 'tarefas' }}{% if tkpi.due_soon %} · {{ tkpi.due_soon }} vencem{% endif %}</em>{% endif %}</div>
             <div class="ac-panel ac-rep-kpi is-mute"><small><i class="ti ti-calendar-off"></i> Sem prazo</small><b>{{ kpi.no_due }}</b><span>entregues sem prazo definido</span>{% if tx %}<em class="ac-rep-plus">+ <b>{{ tkpi.no_due }}</b> {{ tkpi.no_due == 1 ? 'tarefa' : 'tarefas' }}</em>{% endif %}</div>
         </div>
 
@@ -103,18 +102,17 @@
                 {% if people is empty %}
                     <div class="ac-ptasks-empty"><i class="ti ti-users"></i><b>Nenhuma entrega no período</b></div>
                 {% else %}
-                    <p class="ac-rep-hint"><i class="ti ti-pointer"></i> Clique na pessoa para ver as entregas e pendências dela abaixo.</p>
+                    <p class="ac-rep-hint"><i class="ti ti-pointer"></i> Clique na pessoa para ver as entregas dela abaixo.</p>
                     <table class="ac-rep-table is-people">
-                        <thead><tr><th>Responsável</th><th class="num" title="Projetos, melhorias{{ show_tasks ? ' e tarefas' : '' }} entregues no período">Entregas</th><th class="num">No prazo</th><th class="num">Atrasadas</th><th class="ac-rep-pcol">% no prazo</th><th class="num">Em aberto</th></tr></thead>
+                        <thead><tr><th>Responsável</th><th class="num" title="Projetos, melhorias{{ show_tasks ? ' e tarefas' : '' }} entregues no período">Entregas</th><th class="num">No prazo</th><th class="num">Atrasadas</th><th class="ac-rep-pcol">% no prazo</th></tr></thead>
                         <tbody>
                             {% for p in people %}
-                                <tr class="ac-rep-person {{ p.name == 'Sem responsável' ? 'is-none' : '' }}" data-who="{{ p.name }}" title="Ver as entregas e pendências de {{ p.name }}">
+                                <tr class="ac-rep-person {{ p.name == 'Sem responsável' ? 'is-none' : '' }}" data-who="{{ p.name }}" title="Ver as entregas de {{ p.name }}">
                                     <td><b>{{ p.name }}</b></td>
                                     <td class="num">{% if p.all_done %}{{ p.all_done }}{% else %}<span class="ac-rep-dim">—</span>{% endif %}</td>
                                     <td class="num {{ p.all_on ? 'is-ok' : '' }}">{% if p.all_on %}{{ p.all_on }}{% else %}<span class="ac-rep-dim">—</span>{% endif %}</td>
                                     <td class="num {{ p.all_late ? 'is-bad' : '' }}">{% if p.all_late %}{{ p.all_late }}{% else %}<span class="ac-rep-dim">—</span>{% endif %}</td>
                                     <td class="ac-rep-pcol">{% if p.all_pct is null %}<span class="ac-rep-dim">—</span>{% else %}<div class="ac-rep-pct"><div class="ac-rep-meter"><i style="width: {{ p.all_pct }}%"></i></div><b>{{ p.all_pct }}%</b></div>{% endif %}</td>
-                                    <td class="num">{% if p.pending %}<b class="ac-rep-pend">{{ p.pending }}</b>{% else %}<span class="ac-rep-dim">—</span>{% endif %}</td>
                                 </tr>
                             {% endfor %}
                         </tbody>
@@ -126,15 +124,11 @@
         {# Detalhe #}
         <section class="ac-panel ac-rep-card ac-rep-detail">
             <div class="ac-rep-dhead">
-                <h3><i class="ti ti-list-details"></i> Entregas e pendências</h3>
+                <h3><i class="ti ti-list-details"></i> Entregas</h3>
                 <div class="ac-rep-tabs" id="ac-rep-tabs">
                     <button type="button" class="is-on" data-f="">Todos <span>{{ rows|length }}</span></button>
                     <button type="button" data-f="on_time">No prazo <span>{{ kpi.on_time + tkpi.on_time }}</span></button>
                     <button type="button" data-f="late">Com atraso <span>{{ kpi.late + tkpi.late }}</span></button>
-                    <button type="button" data-f="overdue">Em aberto atrasados <span>{{ kpi.overdue + tkpi.overdue }}</span></button>
-                    <button type="button" data-f="due_soon">Vencem em 7 dias <span>{{ kpi.due_soon + tkpi.due_soon }}</span></button>
-                    <button type="button" data-f="open">Em andamento <span>{{ kpi.open }}</span></button>
-                    <button type="button" data-f="not_started">Não iniciados <span>{{ kpi.not_started }}</span></button>
                     <button type="button" data-f="no_due">Sem prazo <span>{{ kpi.no_due + tkpi.no_due }}</span></button>
                 </div>
                 <span class="ac-rep-who" id="ac-rep-who" hidden><i class="ti ti-user"></i> <b></b> <button type="button" title="Tirar filtro"><i class="ti ti-x"></i></button></span>
