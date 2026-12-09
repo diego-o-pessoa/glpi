@@ -27,5 +27,24 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(printers.ip_of("USB001"), "")
 
 
+class ScanTests(unittest.TestCase):
+    def test_subnet(self) -> None:
+        hosts = printers.subnet_hosts("192.168.0.10")
+        self.assertEqual(len(hosts), 253)
+        self.assertNotIn("192.168.0.10", hosts)
+        self.assertEqual(printers.subnet_hosts("8.8.8.8"), [])
+
+    def test_scan(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(printers, "SCAN_FILE", Path(tmp) / "scan.json"), \
+                mock.patch.object(printers, "local_ip", return_value="10.1.2.3"):
+            out = printers.scan(probe=lambda ip: ip in ("10.1.2.50", "10.1.2.51"))
+            self.assertEqual(out["found"], ["10.1.2.50", "10.1.2.51"])
+            self.assertEqual(printers.last_scan()["local_ip"], "10.1.2.3")
+
+
 if __name__ == "__main__":
     unittest.main()

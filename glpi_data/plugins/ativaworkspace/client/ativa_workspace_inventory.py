@@ -218,6 +218,8 @@ def collect(agent_version: str, server_url: str = "", vpn_profiles=None) -> dict
         "accounts": safe(accounts.collect, []),
         # Impressoras de rede instaladas (IP): o GLPI descobre a filial de cada uma.
         "printers": safe(printers.collect, []),
+        # Varredura da rede pedida pelo GLPI (computador de gestor de filial).
+        "printer_scan": safe(printers.last_scan, {}),
         # Diagnostico: o que deu errado ao ler os certificados (aparece na tela de Certificados).
         "certificates_errors": list(certificates.ERRORS)[:10],
     }

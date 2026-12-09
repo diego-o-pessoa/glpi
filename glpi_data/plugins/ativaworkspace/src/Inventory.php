@@ -56,6 +56,21 @@ final class Inventory
         if (isset($data['printers']) && is_array($data['printers']) && class_exists(\GlpiPlugin\Ativacentral\PrinterBranches::class)) {
             \GlpiPlugin\Ativacentral\PrinterBranches::seen($computersId, $data['printers']);
         }
+        // Gestor de filial: a varredura da rede marca a filial das impressoras;
+        // pede uma nova por dia (agente 1.8.30+, que conhece a acao).
+        if (class_exists(\GlpiPlugin\Ativacentral\PrinterBranches::class)) {
+            try {
+                if (is_array($data['printer_scan'] ?? null) && $data['printer_scan'] !== []) {
+                    \GlpiPlugin\Ativacentral\PrinterBranches::scanned($computersId, $data['printer_scan']);
+                }
+                if (version_compare((string) ($data['agent_version'] ?? '0'), '1.8.30', '>=')
+                    && \GlpiPlugin\Ativacentral\PrinterBranches::wantsScan($computersId, $data['printer_scan'] ?? [])) {
+                    MachineAction::queueSystem($computersId, MachineAction::ACTION_PRINTER_SCAN, 'Procurar impressoras na rede da filial');
+                }
+            } catch (\Throwable $e) {
+                \Toolbox::logInFile('ativaworkspace', 'Varredura de impressoras: ' . $e->getMessage() . "\n");
+            }
+        }
         // Certificados digitais da maquina vao para Parceiros > Certificados (Ativa Central).
         if (isset($data['certificates']) && is_array($data['certificates']) && class_exists(\GlpiPlugin\Ativacentral\Certificates::class)) {
             try {

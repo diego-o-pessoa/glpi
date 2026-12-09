@@ -10,7 +10,13 @@ driver, porta e IP: nada do que foi impresso.
 from __future__ import annotations
 
 import ipaddress
+import json
+import os
 import re
+import socket
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
 MAX_PRINTERS = 40
@@ -49,6 +55,84 @@ def build(printers: list[dict[str, str]], ports: dict[str, str]) -> list[dict[st
             continue
         out[ip] = {"name": name[:120], "driver": (p.get("driver") or "").strip()[:120], "port": port[:120], "ip": ip}
     return list(out.values())[:MAX_PRINTERS]
+
+
+# --------------------------------------------------------------------------- #
+#  Varredura da rede (so nos computadores dos gestores de filial, pedida pelo GLPI)
+#
+#  Procura impressoras na rede local (/24) pelas portas de impressao: 9100
+#  (RAW/JetDirect), 631 (IPP) e 515 (LPD). Nao le nada da impressora: so diz
+#  quais IPs respondem. O GLPI marca essas impressoras com a filial da rede
+#  onde a maquina esta agora (roteador da filial no Ativa Rede).
+# --------------------------------------------------------------------------- #
+
+PRINT_PORTS = (9100, 631, 515)
+SCAN_TIMEOUT = 0.4
+SCAN_WORKERS = 64
+SCAN_MAX_AGE = 3 * 86400  # resultado vai nos inventarios por ate 3 dias
+SCAN_FILE = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData")) / "AtivaLocacao" / "Workspace" / "printer_scan.json"
+
+
+def local_ip() -> str:
+    """IPv4 da placa usada para sair (sem enviar nada)."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("10.255.255.255", 1))
+        return str(sock.getsockname()[0])
+    finally:
+        sock.close()
+
+
+def subnet_hosts(ip: str) -> list[str]:
+    """Os outros IPs da rede /24 (so rede privada)."""
+    try:
+        addr = ipaddress.IPv4Address(ip)
+    except ValueError:
+        return []
+    if not addr.is_private or addr.is_loopback or addr.is_link_local:
+        return []
+    net = ipaddress.IPv4Network(f"{ip}/24", strict=False)
+    return [str(h) for h in net.hosts() if str(h) != ip]
+
+
+def _open(ip: str) -> bool:
+    for port in PRINT_PORTS:
+        try:
+            with socket.create_connection((ip, port), timeout=SCAN_TIMEOUT):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def scan(probe=_open) -> dict[str, Any]:
+    """Varre a /24 da maquina e grava o resultado para o proximo inventario."""
+    ip = local_ip()
+    hosts = subnet_hosts(ip)
+    found: list[str] = []
+    if hosts:
+        with ThreadPoolExecutor(max_workers=SCAN_WORKERS) as pool:
+            for host, ok in zip(hosts, pool.map(probe, hosts)):
+                if ok:
+                    found.append(host)
+    result = {"local_ip": ip, "found": found[:100], "at": int(time.time())}
+    try:
+        SCAN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        SCAN_FILE.write_text(json.dumps(result), "utf-8")
+    except OSError:
+        pass
+    return result
+
+
+def last_scan() -> dict[str, Any]:
+    """Ultima varredura (ate 3 dias), para ir no inventario."""
+    try:
+        data = json.loads(SCAN_FILE.read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict) or time.time() - float(data.get("at", 0)) > SCAN_MAX_AGE:
+        return {}
+    return data
 
 
 # --------------------------------------------------------------------------- #

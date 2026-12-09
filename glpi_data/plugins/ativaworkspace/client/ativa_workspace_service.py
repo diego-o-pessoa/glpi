@@ -42,6 +42,7 @@ import ativa_workspace_logon as logon
 import ativa_workspace_openvpn as openvpn
 import ativa_workspace_remote as remote
 import ativa_workspace_outlook as outlook
+import ativa_workspace_printers as printers
 import ativa_workspace_uninstall as uninstall
 
 SERVICE_NAME = "AtivaWorkspace"
@@ -514,6 +515,17 @@ class WorkspaceRuntime:
             api.report_action(action_id, ok, message)
             if ok:
                 INVENTORY_MARKER.unlink(missing_ok=True)  # aparece na lista de quem tem instalado
+            return
+        if kind == "scan_printers":
+            # Gestor de filial: procura as impressoras da rede local (portas de impressao).
+            try:
+                result = printers.scan()
+                ok, message = True, f"{len(result['found'])} impressora(s) na rede {result['local_ip']}"
+            except Exception as exc:  # noqa: BLE001
+                ok, message = False, f"Falha na varredura: {exc}"
+            logger.info("Varredura de impressoras -> %s", message)
+            api.report_action(action_id, ok, message)
+            INVENTORY_MARKER.unlink(missing_ok=True)  # resultado vai no proximo inventario
             return
         if kind != "uninstall":
             # Acoes remotas (reiniciar, mensagem, encerrar processo, manutencao).

@@ -27,6 +27,8 @@ final class MachineAction
     public const ACTION_UNINSTALL = 'uninstall';
     /** Certificado aprovado (Ativa Central): o .pfx so trafega pelo endpoint proprio, nunca nos params. */
     public const ACTION_CERTIFICATE = 'install_certificate';
+    /** Varredura de impressoras na rede (computador de gestor de filial, pedida pelo GLPI). */
+    public const ACTION_PRINTER_SCAN = 'scan_printers';
     /** Prefixo do cliente quando o usuario que pediu ainda nao esta logado: volta para a fila. */
     public const WAITING_PREFIX = 'AGUARDANDO:';
     public const CERT_MAX_WAIT_DAYS = 14;
@@ -131,6 +133,27 @@ final class MachineAction
             'users_id'     => $userId,
             'requested_at' => $now,
             'date_mod'     => $now,
+        ]);
+        return (int) $DB->insertId();
+    }
+
+    /** Acao do sistema (sem pessoa), sem repetir se ja houver uma pendente. */
+    public static function queueSystem(int $computersId, string $action, string $target): int
+    {
+        global $DB;
+        $pending = $DB->request([
+            'SELECT' => ['id'], 'FROM' => self::TABLE,
+            'WHERE'  => ['computers_id' => $computersId, 'action' => $action, 'status' => [self::STATUS_QUEUED, self::STATUS_RUNNING]],
+            'LIMIT'  => 1,
+        ])->current();
+        if (is_array($pending)) {
+            return (int) $pending['id'];
+        }
+        $now = $_SESSION['glpi_currenttime'] ?? date('Y-m-d H:i:s');
+        $DB->insert(self::TABLE, [
+            'computers_id' => $computersId, 'action' => $action, 'target' => mb_substr($target, 0, 255),
+            'params' => '{}', 'status' => self::STATUS_QUEUED, 'users_id' => 0,
+            'requested_at' => $now, 'date_mod' => $now,
         ]);
         return (int) $DB->insertId();
     }
