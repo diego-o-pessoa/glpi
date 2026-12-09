@@ -16,7 +16,17 @@ if (!$ticket_id) {
 // Acesso: solicitante (type 1) ou visualizador (type 3, so leitura)
 $is_requester = countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticket_id, 'users_id' => $uid, 'type' => 1]) > 0;
 $is_viewer = !$is_requester && countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticket_id, 'users_id' => $uid, 'type' => 3]) > 0;
-if (!$is_requester && !$is_viewer) {
+// Aprovacao do chamado que espera a pessoa (ela mesma ou um grupo dela): aprova/recusa aqui
+$my_validation = 0;
+$my_groups_ids = array_values(array_map('intval', (array) ($_SESSION['glpigroups'] ?? [])));
+$val_or = [['itemtype_target' => 'User', 'items_id_target' => (int) $uid], ['users_id_validate' => (int) $uid]];
+if ($my_groups_ids !== []) {
+    $val_or[] = ['itemtype_target' => 'Group', 'items_id_target' => $my_groups_ids];
+}
+foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_ticketvalidations', 'WHERE' => ['tickets_id' => (int) $ticket_id, 'status' => TicketValidation::WAITING, 'OR' => $val_or], 'ORDER' => 'id ASC', 'LIMIT' => 1]) as $vr) {
+    $my_validation = (int) $vr['id'];
+}
+if (!$is_requester && !$is_viewer && $my_validation === 0) {
     // Redireciona de volta ao painel se não tiver acesso
     Html::redirect($CFG_GLPI["root_doc"] . "/");
 }
@@ -28,6 +38,18 @@ unset($_SESSION['painel_ticket_flash']);
 if ($is_requester && $people_ok && (isset($_POST['approve_delivery']) || isset($_POST['refuse_delivery']))) {
     try {
         $msg = \GlpiPlugin\Ativacentral\People::answerDelivery((int) $ticket_id, (int) $uid, isset($_POST['approve_delivery']), (string) ($_POST['delivery_comment'] ?? ''));
+        $_SESSION['painel_ticket_flash'] = ['ok', $msg];
+    } catch (InvalidArgumentException $e) {
+        $_SESSION['painel_ticket_flash'] = ['error', $e->getMessage()];
+    }
+    header("Location: " . $_SERVER['REQUEST_URI']);
+    exit;
+}
+
+// Decisao da aprovacao pela tela do chamado
+if ($my_validation > 0 && (isset($_POST['val_approve']) || isset($_POST['val_refuse'])) && class_exists(\GlpiPlugin\Ativacentral\MyApprovals::class)) {
+    try {
+        $msg = \GlpiPlugin\Ativacentral\MyApprovals::decide('validation', $my_validation, isset($_POST['val_approve']), (string) ($_POST['val_reason'] ?? ''), (int) $uid, $my_groups_ids);
         $_SESSION['painel_ticket_flash'] = ['ok', $msg];
     } catch (InvalidArgumentException $e) {
         $_SESSION['painel_ticket_flash'] = ['error', $e->getMessage()];
@@ -494,15 +516,9 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .msg-event span { font-weight: 600; color: #374151; }
         .msg-event small { color: #9CA3AF; }
         .msg { display: flex; gap: 14px; padding: 22px 0; border-bottom: 1px solid #F1F2F4; }
-        /* Lados: quem pediu a direita, T.I. a esquerda (no Super-Admin e o contrario) */
-        .msg:not(.is-staff) { flex-direction: row-reverse; }
-        .msg:not(.is-staff) .msg-main { margin-left: auto; }
-        .msg:not(.is-staff) .msg-head { flex-direction: row-reverse; }
-        .msg-main { max-width: 82%; }
-        @media (max-width: 700px) { .msg-main { max-width: 100%; } }
         .msg-avatar { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #FFF; font-size: 12px; font-weight: 700; background: #9333EA; }
         .msg.is-staff .msg-avatar { background: #0b457e; }
-        .msg-main { flex: 0 1 auto; min-width: 0; }
+        .msg-main { flex: 1; min-width: 0; }
         .msg-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
         .msg-author { font-size: 14px; font-weight: 600; color: #4B5563; display: flex; align-items: center; gap: 8px; }
         .msg-date { font-size: 12px; color: #6B7280; white-space: nowrap; }
@@ -696,7 +712,20 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             <div class="pp-flash is-<?= $flash[0] === 'ok' ? 'ok' : 'error' ?>"><i class="fa-solid <?= $flash[0] === 'ok' ? 'fa-circle-check' : 'fa-circle-exclamation' ?>"></i> <?= htmlspecialchars((string) $flash[1]) ?></div>
         <?php endif; ?>
         <?php if ($is_viewer): ?>
-            <div class="pp-banner"><i class="fa-solid fa-eye"></i> Você foi incluído como visualizador: pode acompanhar este chamado, mas não responder, encerrar ou aprovar.</div>
+            <div class="pp-banner"><i class="fa-solid fa-eye"></i> Você foi incluído como visualizador: pode acompanhar este chamado, mas não responder nem encerrar<?= $my_validation > 0 ? '; a aprovação abaixo é sua' : '' ?>.</div>
+        <?php endif; ?>
+        <?php if ($my_validation > 0): ?>
+            <div class="pp-approve">
+                <div class="pp-approve-head"><i class="fa-solid fa-user-check"></i><div><b>Este chamado aguarda a sua aprovação</b><span>Confira o pedido na conversa. Aprovado, segue para o T.I.; recusado, o chamado é encerrado e quem pediu vê o motivo.</span></div></div>
+                <form method="POST" class="pp-approve-form">
+                    <input type="hidden" name="_glpi_csrf_token" value="<?= Session::getNewCSRFToken() ?>">
+                    <textarea name="val_reason" rows="2" placeholder="Comentário (obrigatório para recusar)"></textarea>
+                    <div class="pp-approve-btns">
+                        <button type="submit" name="val_refuse" value="1" class="pp-btn is-refuse" onclick="var t=this.form.val_reason; if(t.value.trim().length<3){t.focus(); t.placeholder='Conte o motivo para recusar'; return false;}"><i class="fa-solid fa-xmark"></i> Recusar</button>
+                        <button type="submit" name="val_approve" value="1" class="pp-btn is-approve"><i class="fa-solid fa-check"></i> Aprovar</button>
+                    </div>
+                </form>
+            </div>
         <?php endif; ?>
         <?php if ($awaiting_delivery && $is_requester && $people_ok): ?>
             <div class="pp-approve">
@@ -783,11 +812,11 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             </div>
 
         <!-- Formulário de Resposta -->
-        <?php if ($is_open && $is_viewer): ?>
+        <?php if ($is_open && !$is_requester): ?>
         <div class="closed-box">
             <i class="fa-solid fa-lock"></i>
             <b>Somente leitura</b>
-            Respostas, encerramento e aprovação ficam com o solicitante.
+            Respostas e encerramento ficam com o solicitante.
         </div>
         <?php elseif ($is_open): ?>
         <div class="reply-container">

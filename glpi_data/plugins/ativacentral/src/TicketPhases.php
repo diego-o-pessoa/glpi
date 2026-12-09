@@ -121,6 +121,11 @@ class TicketPhases
             if ($forUser && $key === 'waiting_user') {
                 $statusLabel = 'Aguardando você';
             }
+            // Aguardando aprovacao com a fase Aprovacao na barra: nao repete o nome
+            if ($key === 'waiting_approval' && $approval !== null) {
+                $statusLabel = 'Em andamento';
+                $statusTone = '';
+            }
         } elseif ($st >= 5 && $lastStatus !== '' && !in_array($lastStatus, ['Backlog', 'Concluído', 'Cancelado', 'Aguardando aprovação'], true)) {
             $statusLabel = $lastStatus;
         } elseif ($st >= 5) {
