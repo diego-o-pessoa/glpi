@@ -15,6 +15,18 @@ if (!Session::haveRightsOr('ticket', [Ticket::READALL, Ticket::READMY, Ticket::R
     throw new AccessDeniedHttpException();
 }
 
+// So para o pessoal do T.I. (equipe e gestor do setor das melhorias, em Gestores).
+if (!Desk::allowed()) {
+    if (isset($_GET['json'])) {
+        http_response_code(403);
+        return;
+    }
+    Html::popHeader('Ativa Atendimento');
+    TemplateRenderer::getInstance()->display('@ativacentral/desk_denied.html.twig', Desk::deniedData());
+    Html::popFooter();
+    return;
+}
+
 if (isset($_GET['json'])) {
     // Atualizacao da lista sem recarregar a pagina.
     header('Content-Type: application/json; charset=utf-8');

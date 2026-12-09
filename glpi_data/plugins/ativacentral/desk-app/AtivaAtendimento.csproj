@@ -8,7 +8,7 @@
     <AssemblyName>AtivaAtendimento</AssemblyName>
     <RootNamespace>AtivaAtendimento</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Company>Ativa Locação</Company>
     <Product>Ativa Atendimento</Product>
     <PlatformTarget>AnyCPU</PlatformTarget>

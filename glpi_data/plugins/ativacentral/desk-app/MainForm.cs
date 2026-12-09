@@ -32,6 +32,7 @@ namespace AtivaAtendimento
         private bool firstPoll;
         private bool exiting;
         private string balloonUrl = "";
+        private bool inLogin;
 
         public MainForm(Settings settings)
         {
@@ -89,7 +90,10 @@ namespace AtivaAtendimento
             try
             {
                 Directory.CreateDirectory(Settings.DataDir);
-                var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Settings.DataDir, "WebView2"));
+                // Login com a conta Microsoft (o mesmo SAML do GLPI). Em maquina ligada ao
+                // Microsoft 365 / Entra ID, a conta do Windows entra sozinha.
+                var options = new CoreWebView2EnvironmentOptions { AllowSingleSignOnUsingOSPrimaryAccount = true };
+                var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Settings.DataDir, "WebView2"), options);
                 await web.EnsureCoreWebView2Async(env);
             }
             catch (Exception ex)
@@ -107,13 +111,35 @@ namespace AtivaAtendimento
             core.Settings.AreDefaultContextMenusEnabled = true;
             core.DocumentTitleChanged += (s, e) => Text = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Ativa Atendimento" : core.DocumentTitle;
             core.WebMessageReceived += OnWebMessage;
-            // Links que pedem janela nova (anexos, sites de fora) vao para o navegador padrao.
+            // Janela nova do GLPI ou do login da Microsoft fica aqui dentro; o resto
+            // (anexos, sites de fora) vai para o navegador padrao.
             core.NewWindowRequested += (s, e) =>
             {
                 e.Handled = true;
-                OpenExternal(e.Uri);
+                if (IsGlpi(e.Uri) || IsMicrosoftLogin(e.Uri)) core.Navigate(e.Uri);
+                else OpenExternal(e.Uri);
             };
-            core.NavigationCompleted += (s, e) => { if (!poll.Enabled) { poll.Start(); CheckNotices(); } };
+            core.NavigationStarting += (s, e) =>
+            {
+                if (IsMicrosoftLogin(e.Uri) || IsGlpiLogin(e.Uri)) inLogin = true;
+            };
+            core.NavigationCompleted += (s, e) =>
+            {
+                // Depois de entrar com a conta Microsoft o GLPI pode cair na pagina
+                // inicial: volta para a Central.
+                var src = core.Source;
+                if (inLogin && IsGlpi(src) && !IsGlpiLogin(src) && !IsSamlPage(src))
+                {
+                    inLogin = false;
+                    if (!src.StartsWith(settings.Url, StringComparison.OrdinalIgnoreCase))
+                    {
+                        core.Navigate(settings.Url);
+                        return;
+                    }
+                }
+                if (!poll.Enabled) { poll.Start(); }
+                CheckNotices();
+            };
             core.Navigate(settings.Url);
         }
 
@@ -207,6 +233,28 @@ namespace AtivaAtendimento
             var abs = Uri.TryCreate(url, UriKind.Absolute, out var u) ? u : new Uri(new Uri(settings.Url), url);
             core.Navigate(abs.ToString());
         }
+
+        private bool IsGlpi(string uri) =>
+            Uri.TryCreate(uri, UriKind.Absolute, out var u) && Uri.TryCreate(settings.Url, UriKind.Absolute, out var b) &&
+            string.Equals(u.Host, b.Host, StringComparison.OrdinalIgnoreCase) && u.Port == b.Port;
+
+        /// <summary>Tela de login do GLPI (raiz ou index.php).</summary>
+        private bool IsGlpiLogin(string uri)
+        {
+            if (!IsGlpi(uri)) return false;
+            var path = new Uri(uri).AbsolutePath.ToLowerInvariant();
+            return path == "/" || path.EndsWith("/index.php") || path.EndsWith("/front/login.php") || path.EndsWith("/front/logout.php");
+        }
+
+        private static bool IsSamlPage(string uri) => uri.IndexOf("/plugins/glpisaml/", StringComparison.OrdinalIgnoreCase) >= 0;
+
+        private static bool IsMicrosoftLogin(string uri) =>
+            Uri.TryCreate(uri, UriKind.Absolute, out var u) &&
+            (u.Host.EndsWith("microsoftonline.com", StringComparison.OrdinalIgnoreCase) ||
+             u.Host.EndsWith("login.live.com", StringComparison.OrdinalIgnoreCase) ||
+             u.Host.EndsWith("microsoft.com", StringComparison.OrdinalIgnoreCase) ||
+             u.Host.EndsWith("msauth.net", StringComparison.OrdinalIgnoreCase) ||
+             u.Host.EndsWith("msftauth.net", StringComparison.OrdinalIgnoreCase));
 
         private static void OpenExternal(string uri)
         {

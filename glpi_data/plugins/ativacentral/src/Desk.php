@@ -19,6 +19,23 @@ final class Desk
         return Shell::url('/front/desk.php');
     }
 
+    /** Central e programa sao so do T.I.; quem administra o GLPI tambem entra. */
+    public static function allowed(): bool
+    {
+        return Vault::isTI() || (bool) Session::haveRight('config', UPDATE);
+    }
+
+    /** @return array<string, string> */
+    public static function deniedData(): array
+    {
+        return [
+            'name'    => trim((string) preg_replace('/\s+-\s+Ativa\s+Loca\S*o$/iu', '', (string) getUserName((int) Session::getLoginUserID()))),
+            'logo'    => Shell::url('/img/ativa-wordmark.png'),
+            'logout'  => Shell::glpiUrl('/front/logout.php?noAUTO=1'),
+            'css_url' => Shell::assetUrl('css/desk.css'),
+        ];
+    }
+
     /** Linhas da lista (tambem usadas na atualizacao automatica). */
     public static function rows(): array
     {

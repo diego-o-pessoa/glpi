@@ -87,3 +87,8 @@ body { margin: 0; background: #f6f7fb; overflow: hidden; }
 .ad-pill.is-ok { background: #dcfce7; color: #15803d; }
 .ad-pill.is-warn { background: #fef3c7; color: #b45309; }
 .ad-pill.is-bad { background: #fee2e2; color: #b91c1c; }
+.ad-denied { height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px; font: 13px Inter, system-ui, sans-serif; color: #6b7490; background: #f6f7fb; }
+.ad-denied img { width: 260px; max-width: 70%; margin-bottom: 16px; }
+.ad-denied b { font-size: 17px; color: #1d2433; }
+.ad-denied span { max-width: 460px; line-height: 1.5; }
+.ad-denied .ad-btn { margin-top: 10px; text-decoration: none; }
