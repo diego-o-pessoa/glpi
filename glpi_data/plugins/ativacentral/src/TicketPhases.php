@@ -33,6 +33,10 @@ class TicketPhases
     public static function build(int $ticketId, bool $forUser = false): ?array
     {
         global $DB;
+        // Aprovacao antes do atendimento: acerta o chamado (ex.: recusado e ainda aberto)
+        if ($ticketId > 0 && OpenApproval::has($ticketId)) {
+            OpenApproval::sync($ticketId);
+        }
         $ticket = new Ticket();
         if ($ticketId <= 0 || !$ticket->getFromDB($ticketId) || Improvements::isImprovement($ticketId)) {
             return null;

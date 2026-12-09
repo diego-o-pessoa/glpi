@@ -120,6 +120,15 @@ final class OpenApproval
     {
         global $DB;
         $row = self::row($ticketId);
+        if ($row !== null && $row['state'] === 'refused') {
+            // Recusado e ainda aberto (recusa antes desta correcao): fecha agora
+            $ticket = new Ticket();
+            if ($ticket->getFromDB($ticketId) && (int) $ticket->fields['status'] < Ticket::SOLVED) {
+                PendingReason_Item::deleteForItem($ticket);
+                self::setTicketStatus($ticket, Ticket::CLOSED);
+            }
+            return;
+        }
         if ($row === null || $row['state'] !== 'waiting') {
             return;
         }
@@ -146,13 +155,16 @@ final class OpenApproval
                 $reason = trim(strip_tags((string) $refused['comment_validation']));
                 Statuses::markCancelled($ticketId, 'Recusado por ' . $name . ($reason !== '' && $reason !== '-' ? ': ' . $reason : ''));
                 Statuses::logEvent($ticketId, 'Pedido recusado por ' . $name);
-                (new \ITILFollowup())->add([
-                    'itemtype' => 'Ticket', 'items_id' => $ticketId, 'is_private' => 0,
-                    'content'  => '<p><b>Pedido recusado</b> por ' . htmlspecialchars($name, ENT_QUOTES, 'UTF-8') . ' (gestor do módulo ' . htmlspecialchars((string) $row['module'], ENT_QUOTES, 'UTF-8') . ').</p>'
-                        . ($reason !== '' && $reason !== '-' ? '<p>' . nl2br(htmlspecialchars($reason, ENT_QUOTES, 'UTF-8')) . '</p>' : ''),
-                ]);
+                // Sem mensagem na conversa: a recusa e o motivo aparecem na barra de fases;
+                // o solicitante e avisado pelo sino (e notificacao do Windows)
+                foreach ($DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ticketId, 'type' => \CommonITILActor::REQUESTER]]) as $req) {
+                    NotificationsMenu::pushFeed((int) $req['users_id'], 'ticket', 'Chamado #' . $ticketId . ' ' . $ticket->fields['name'],
+                        'Pedido recusado por ' . $name . ($reason !== '' && $reason !== '-' ? ': ' . $reason : ''), People::ticketUrl($ticketId));
+                }
                 PendingReason_Item::deleteForItem($ticket);
-                $ticket->update(['id' => $ticketId, 'status' => Ticket::CLOSED]);
+                // Fecha o chamado. Quem recusa costuma ser do Self-Service, sem permissao
+                // para mudar o status: se o GLPI nao fechar, grava direto no banco.
+                self::setTicketStatus($ticket, Ticket::CLOSED);
                 return;
             }
             if ($waiting > 0 || $approvedBy === []) {
@@ -161,12 +173,33 @@ final class OpenApproval
             // Aprovado: volta para a fila do T.I. e o SLA conta de agora
             $DB->update(self::TABLE, ['state' => 'approved'], ['tickets_id' => $ticketId]);
             PendingReason_Item::deleteForItem($ticket);
-            $ticket->update(['id' => $ticketId, 'status' => Ticket::INCOMING]);
+            self::setTicketStatus($ticket, Ticket::INCOMING);
             Statuses::logEvent($ticketId, 'Aprovado por ' . implode(', ', array_map([TaskApproval::class, 'userName'], array_unique($approvedBy))) . '; chamado liberado para o T.I.');
             Sla::sync($ticketId, true);
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Aprovacao antes do atendimento #' . $ticketId . ': ' . $e->getMessage() . "\n");
         }
+    }
+
+    /**
+     * Muda o status pelo GLPI; quem decide costuma ser do Self-Service, sem
+     * permissao para isso: se o GLPI nao mudar, grava direto no banco.
+     */
+    private static function setTicketStatus(Ticket $ticket, int $status): void
+    {
+        global $DB;
+        $id = (int) $ticket->getID();
+        $ticket->update(['id' => $id, 'status' => $status, '_disablenotif' => true]);
+        $ticket->getFromDB($id);
+        if ((int) $ticket->fields['status'] === $status) {
+            return;
+        }
+        $now = date('Y-m-d H:i:s');
+        $set = ['status' => $status, 'date_mod' => $now];
+        if ($status === Ticket::CLOSED) {
+            $set += ['solvedate' => $ticket->fields['solvedate'] ?: $now, 'closedate' => $now];
+        }
+        $DB->update('glpi_tickets', $set, ['id' => $id]);
     }
 
     /** @return array{module: string, state: string}|null */

@@ -350,6 +350,11 @@ if (class_exists(\GlpiPlugin\Ativacentral\TimelineUpdates::class)) {
     $timeline = array_values($timeline);
     $timeline = \GlpiPlugin\Ativacentral\TimelineUpdates::group($timeline);
 }
+// Com a barra de fases/etapas, a conversa fica so com as mensagens: o que foi
+// feito (status, atendente, aprovacao...) ja aparece nas fases
+if ($imp_stages !== null || $tk_phases !== null) {
+    $timeline = array_values(array_filter($timeline, static fn ($it) => !in_array($it['type'], ['Event', 'Updates'], true)));
+}
 
 $is_open = $ticket_data['status'] != 5 && $ticket_data['status'] != 6 && $ticket_data['is_deleted'] == 0;
 // Finalizado pelo T.I. e esperando o solicitante aprovar a entrega
@@ -466,7 +471,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .card-title { font-size: 15px; font-weight: 700; color: #111827; padding: 20px 22px; border-bottom: 1px solid #EEF0F3; }
 
         /* Conversa */
-        .conversation { padding: 0 22px; }
+        .conversation { padding: 16px 22px; background: #F4F1EC; display: flex; flex-direction: column; gap: 4px; }
         /* Linha do tempo das atualizacoes (mesmo visual do Ativa Central) */
         .ac-tl { display: flex; flex-direction: column; gap: 9px; margin: 14px 0 14px 50px; padding: 2px 0 2px 18px; border-left: 2px solid #E5E7EB; }
         .ac-tl-ev, .ac-tl-more { position: relative; display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: 13px; color: #111827; }
@@ -488,10 +493,22 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .msg-event i { color: #3B82F6; }
         .msg-event span { font-weight: 600; color: #374151; }
         .msg-event small { color: #9CA3AF; }
-        .msg { display: flex; gap: 14px; padding: 22px 0; border-bottom: 1px solid #F1F2F4; }
+        /* Conversa como no WhatsApp: T.I. a esquerda, quem pediu a direita */
+        .msg { display: flex; gap: 8px; padding: 6px 0; align-items: flex-end; flex-direction: row-reverse; }
+        .msg.is-staff { flex-direction: row; }
+        .msg-main { flex: 0 1 auto; min-width: 0; max-width: min(78%, 640px); background: #D9FDD3; border-radius: 12px 12px 4px 12px; padding: 8px 12px 6px; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
+        .msg.is-staff .msg-main { background: #FFF; border-radius: 12px 12px 12px 4px; }
+        .msg .msg-avatar { width: 30px; height: 30px; font-size: 11px; }
+        .msg .msg-head { margin-bottom: 4px; }
+        .msg .msg-author { font-size: 12.5px; color: #0b457e; }
+        .msg:not(.is-staff) .msg-author { color: #15803D; }
+        .msg .msg-date { font-size: 11px; color: #6B7280; }
+        .msg .tl-body { font-size: 14px; }
+        .msg-event, .ac-tl { align-self: center; }
+        @media (max-width: 700px) { .msg-main { max-width: 88%; } }
         .msg-avatar { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #FFF; font-size: 12px; font-weight: 700; background: #9333EA; }
         .msg.is-staff .msg-avatar { background: #0b457e; }
-        .msg-main { flex: 1; min-width: 0; }
+        .msg-main { min-width: 0; }
         .msg-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
         .msg-author { font-size: 14px; font-weight: 600; color: #4B5563; display: flex; align-items: center; gap: 8px; }
         .msg-date { font-size: 12px; color: #6B7280; white-space: nowrap; }
