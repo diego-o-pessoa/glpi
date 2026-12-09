@@ -3533,7 +3533,7 @@ a.ac-cr-row {
 .ac-tk-list { display: flex; flex-direction: column; }
 .ac-tk-row {
     display: grid;
-    grid-template-columns: minmax(240px, 1fr) 160px 160px 150px 150px 20px;
+    grid-template-columns: minmax(240px, 1fr) 150px 150px 130px 120px 110px 20px;
     align-items: center;
     gap: 16px;
     padding: 13px 20px;
@@ -4243,7 +4243,7 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-btn.ac-btn-del:hover { background: #fef2f2; color: #b91c1c; }
 .ac-chk { display: inline-flex; align-items: center; justify-content: center; margin: 0; cursor: pointer; }
 .ac-chk input { width: 16px; height: 16px; margin: 0; cursor: pointer; accent-color: var(--ac-blue); }
-.ac-tk-row.has-check { grid-template-columns: 22px minmax(240px, 1fr) 160px 160px 150px 150px 20px; }
+.ac-tk-row.has-check { grid-template-columns: 22px minmax(240px, 1fr) 150px 150px 130px 120px 110px 20px; }
 .ac-tk-row.is-checked, .ac-imp-table tr.is-checked td { background: rgba(var(--ac-blue-rgb), 0.07); }
 .ac-imp-table th.chk, .ac-imp-table td.chk { width: 30px; padding-left: 12px; padding-right: 0; }
 .ac-bulk { display: inline-flex; margin: 0 0 0 auto; }
@@ -5783,6 +5783,7 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-tk-sla.is-mute { background: #eef1f7; color: #5b6582; }
 .ac-tk-side i.ac-tk-sla-ic.is-bad { color: #f87171; } .ac-tk-side i.ac-tk-sla-ic.is-warn { color: #fbbf24; }
 @media (max-width: 900px) { .ac-tk-row .ac-tk-stcol { display: none; } }
+.ac-tk-sla-none { color: #9aa3b8; }
 /* SLA na tela do chamado */
 .ac-tv-slagrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .ac-tv-slatile { position: relative; overflow: hidden; border: 1px solid var(--ac-line); border-radius: 12px; padding: 11px 12px 11px 15px; min-width: 0; }
