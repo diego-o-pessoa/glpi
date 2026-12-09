@@ -22,7 +22,7 @@ final class TicketCategories
     /** Categoria => [icone Font Awesome, icone Tabler, subcategorias] */
     public const CATEGORIES = [
         'Protheus'          => ['fa-cubes', 'ti-box', ['Acessos e Senhas', 'Dúvidas', 'Erro Operacional', 'Erro Sistema', 'Melhorias']],
-        'Infraestrutura'    => ['fa-server', 'ti-server', ['Computador e Notebook', 'Impressoras', 'Internet e Wifi', 'Periféricos', 'Redes e Servidores', 'Telefonia']],
+        'Infraestrutura'    => ['fa-server', 'ti-server', ['Computador e Notebook', 'Impressoras', 'Internet e Wifi', 'Periféricos', 'Telefonia']],
         'Dados / BI'        => ['fa-chart-pie', 'ti-chart-pie', ['Acessos e Senhas', 'Melhorias', 'Novo']],
         'Software Diversos' => ['fa-laptop-code', 'ti-device-laptop', ['E-mail', 'Microsoft 365', 'VPN', 'Outros']],
         'Administrativo'    => ['fa-briefcase', 'ti-briefcase', ['Onboarding de Colaborador', 'Solicitar certificado', 'Compras']],
@@ -66,6 +66,23 @@ final class TicketCategories
             'Compras'                   => ['fa-solid fa-cart-shopping', 'Equipamento ou licença.'],
         ],
     ];
+
+    /** v3: Infraestrutura > Redes e Servidores sai das telas (continua nos chamados antigos). */
+    private static function hideV3(): void
+    {
+        global $DB;
+        \Config::setConfigurationValues('plugin:ativacentral', ['ticket_categories_v3' => date('Y-m-d H:i:s')]);
+        try {
+            $parent = $DB->request(['SELECT' => 'id', 'FROM' => 'glpi_itilcategories', 'WHERE' => ['name' => 'Infraestrutura', 'itilcategories_id' => 0], 'LIMIT' => 1])->current();
+            if ($parent) {
+                foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_itilcategories', 'WHERE' => ['name' => 'Redes e Servidores', 'itilcategories_id' => (int) $parent['id']]]) as $r) {
+                    (new \ITILCategory())->update(['id' => (int) $r['id'], 'is_helpdeskvisible' => 0]);
+                }
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Categorias de chamado v3: ' . $e->getMessage() . "\n");
+        }
+    }
 
     /** Lista v2: subcategorias renomeadas e as que saem das telas (continuam nos chamados antigos). */
     private const MARK_V2 = 'ticket_categories_v2';
@@ -171,13 +188,16 @@ final class TicketCategories
         }
         $done = true;
         self::ensureModuleTable();
-        $cfg = \Config::getConfigurationValues('plugin:ativacentral', [self::MARK, self::MARK_V2, 'cert_ticket_category_v1']);
+        $cfg = \Config::getConfigurationValues('plugin:ativacentral', [self::MARK, self::MARK_V2, 'cert_ticket_category_v1', 'ticket_categories_v3']);
         if (!empty($cfg[self::MARK])) {
             if (empty($cfg[self::MARK_V2])) {
                 self::upgradeV2();
             }
             if (empty($cfg['cert_ticket_category_v1'])) {
                 self::fixCertTickets();
+            }
+            if (empty($cfg['ticket_categories_v3'])) {
+                self::hideV3();
             }
             return;
         }

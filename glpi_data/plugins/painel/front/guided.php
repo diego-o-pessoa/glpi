@@ -109,6 +109,15 @@ $renderField = static function (string $key, array $f) use ($h, $v, $ctx): strin
             $out .= $label . '<input class="in" type="date" name="' . $h($key) . '" value="' . $h($val) . '" style="max-width:220px">';
             break;
         case 'select':
+            // Filial: botoes, escolhe uma so
+            if (($f['source'] ?? '') === 'branches' && !isset($f['filter_by'])) {
+                $out .= $label . '<div class="chips">';
+                foreach (GuidedForms::options($f) as $ov => $ol) {
+                    $out .= '<label><input type="radio" name="' . $h($key) . '" value="' . $h($ov) . '"' . ((string) $ov === $val ? ' checked' : '') . '><span>' . $h($ol) . '</span></label>';
+                }
+                $out .= '</div>';
+                break;
+            }
             // data-rank = filial da opcao (lista filtrada por outra, 'filter_by')
             $ranks = GuidedForms::optionRanks($f);
             $byField = isset($f['filter_by']) && $f['filter_by'] !== 'user';
