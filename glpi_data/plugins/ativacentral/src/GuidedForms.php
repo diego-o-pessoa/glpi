@@ -15,6 +15,8 @@ use Toolbox;
  * Campos: text, textarea, date, select (lista), multi (varios), choice
  * (botoes grandes), seg (Sim/Nao), priority e files.
  * Regras: 'show'/'hide' => [campo => [valores]] (campo escondido nao vale),
+ * 'msg_join' => [outro campo, ' – texto: '] junta os dois numa linha da mensagem
+ * (o outro tem 'in_msg' => false); no assunto {campo:N} = primeiras N palavras.
  * 'req_if' => [campo => [valores]] (obrigatorio so nesses casos).
  * Tipo e prioridade: lista de ['if' => [campo => [valores]], 'then' => x],
  * vale a primeira que bater, senao o padrao. A prioridade e so sugestao: o
@@ -29,7 +31,7 @@ final class GuidedForms
         3 => ['Normal', 'Atrapalha, mas dá para seguir trabalhando.'],
         2 => ['Baixa', 'Dúvida ou pedido sem pressa.'],
     ];
-    public const KINDS = ['incident' => 'Incidente', 'service' => 'Serviço', 'improvement' => 'Melhoria'];
+    public const KINDS = ['incident' => 'Incidente', 'service' => 'Serviço', 'improvement' => 'Melhoria', 'project' => 'Projeto'];
     private const YN = ['yes' => 'Sim', 'no' => 'Não'];
     private const YNU = ['yes' => 'Sim', 'no' => 'Não', 'unknown' => 'Não sei'];
 
@@ -142,6 +144,64 @@ final class GuidedForms
                 'files' => ['type' => 'files', 'label' => 'Anexo (exemplo / modelo)', 'hint' => 'Opcional.'],
             ],
         ],
+        'bi-acessos' => [
+            'cat' => 'Dados / BI', 'sub' => 'Acessos e Senhas',
+            'notice' => ['warn', 'Acesso a painéis depende de aprovação do gestor dono dos dados. Se o painel abre mas está sem dados, abra em Melhorias ou fale com a TI.'],
+            'subject' => '[BI] Acesso – {need} – {email}',
+            'kind' => ['default' => 'service', 'rules' => [['if' => ['need' => ['login']], 'then' => 'incident']]],
+            'prio' => ['default' => 3, 'rules' => [['if' => ['need' => ['login', 'remove']], 'then' => 4]]],
+            'fields' => [
+                'need' => ['type' => 'choice', 'label' => 'O que você precisa?', 'msg' => 'O que você precisa', 'required' => true, 'options' => [
+                    'panel'  => ['Acesso a painel existente', 'fa-solid fa-chart-column'],
+                    'login'  => ['Senha / login', 'fa-solid fa-key'],
+                    'remove' => ['Remover acesso', 'fa-solid fa-user-slash'],
+                    'copy'   => ['Acesso igual a outro usuário', 'fa-solid fa-user-group'],
+                ]],
+                'panel' => ['type' => 'text', 'label' => 'Nome do painel ou relatório', 'msg' => 'Nome do painel', 'show' => ['need' => ['panel', 'remove']], 'required' => true, 'placeholder' => 'Ex.: Frota disponível', 'half' => true],
+                'email' => ['type' => 'text', 'label' => 'E-mail do usuário que vai acessar', 'msg' => 'E-mail do usuário', 'required' => true, 'placeholder' => 'nome@ativalocacao.com.br', 'half' => true],
+                'copy_from' => ['type' => 'text', 'label' => 'Copiar acesso de qual usuário?', 'msg' => 'Copiar acesso de', 'show' => ['need' => ['copy']], 'required' => true, 'placeholder' => 'Nome ou e-mail de quem tem os mesmos acessos', 'half' => true],
+                'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
+                'notes' => ['type' => 'textarea', 'label' => 'Observação'],
+            ],
+        ],
+        'bi-melhorias' => [
+            'cat' => 'Dados / BI', 'sub' => 'Melhorias',
+            'notice' => ['info', 'Melhorias passam por análise e priorização com a diretoria e a TI. Não há prazo de entrega na abertura; você recebe um retorno se entrou na lista de melhorias, que pode ser acompanhada no sistema. Se for um painel novo, use "Novo".'],
+            'subject' => '[BI] Melhoria – {panel} – {adjust}',
+            'kind' => ['default' => 'improvement', 'rules' => [['if' => ['adjust' => ['fix']], 'then' => 'incident']]],
+            'prio' => ['default' => 3, 'rules' => [['if' => ['adjust' => ['fix']], 'then' => 4]]],
+            'fields' => [
+                'panel' => ['type' => 'text', 'label' => 'Nome do painel', 'required' => true, 'placeholder' => 'Ex.: Frota disponível', 'half' => true],
+                'adjust' => ['type' => 'select', 'label' => 'Tipo de ajuste', 'required' => true, 'half' => true, 'options' => [
+                    'indicator' => 'Novo indicador', 'filter' => 'Novo filtro', 'fix' => 'Correção de número', 'layout' => 'Layout', 'other' => 'Outro',
+                ]],
+                'change' => ['type' => 'textarea', 'label' => 'O que precisa mudar?', 'msg' => 'O que precisa mudar', 'required' => true],
+                'values' => ['type' => 'textarea', 'label' => 'Se é correção: qual valor aparece e qual o correto?', 'msg' => 'Valor que aparece × correto', 'show' => ['adjust' => ['fix']], 'required' => true],
+                'due' => ['type' => 'date', 'label' => 'Prazo desejado', 'half' => true, 'msg_join' => ['due_why', ' – motivo: ']],
+                'due_why' => ['type' => 'text', 'label' => 'Motivo do prazo', 'half' => true, 'in_msg' => false, 'placeholder' => 'Ex.: reunião de resultados'],
+                'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
+                'files' => ['type' => 'files', 'label' => 'Print ou exemplo', 'hint' => 'Opcional: print do painel ou exemplo do que precisa.'],
+            ],
+        ],
+        'bi-novo' => [
+            'cat' => 'Dados / BI', 'sub' => 'Novo',
+            'notice' => ['info', 'Painéis novos são tratados como projeto: há levantamento de requisitos com a área antes do desenvolvimento.'],
+            'subject' => '[BI] Novo painel – {area} – {decision:6}',
+            'kind' => ['default' => 'project'],
+            'prio' => ['default' => 3],
+            'fields' => [
+                'area' => ['type' => 'select', 'source' => 'sectors', 'label' => 'Área solicitante', 'required' => true, 'half' => true],
+                'decision' => ['type' => 'textarea', 'label' => 'Qual decisão ou pergunta o painel deve responder?', 'msg' => 'Decisão que o painel apoia', 'required' => true],
+                'kpis' => ['type' => 'textarea', 'label' => 'Principais indicadores (ex.: faturamento, frota disponível, inadimplência)', 'msg' => 'Principais indicadores', 'required' => true],
+                'sources' => ['type' => 'multi', 'label' => 'De onde vêm os dados?', 'msg' => 'De onde vêm os dados', 'required' => true, 'options' => ['Protheus' => 'Protheus', 'CRM' => 'CRM', 'Outro sistema' => 'Outro sistema']],
+                'who' => ['type' => 'multi', 'source' => 'sectors', 'label' => 'Quem vai acessar?', 'msg' => 'Quem vai acessar', 'required' => true],
+                'exists' => ['type' => 'seg', 'options' => ['yes' => 'Sim (anexar)', 'no' => 'Não'], 'default' => 'no', 'label' => 'Já existe planilha ou relatório que faz isso hoje?', 'msg' => 'Já existe planilha'],
+                'due' => ['type' => 'date', 'label' => 'Prazo desejado', 'half' => true, 'msg_join' => ['due_why', ' – motivo: ']],
+                'due_why' => ['type' => 'text', 'label' => 'Motivo do prazo', 'half' => true, 'in_msg' => false, 'placeholder' => 'Ex.: planejamento de 2027'],
+                'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
+                'files' => ['type' => 'files', 'label' => 'Planilha ou relatório de hoje', 'req_if' => ['exists' => ['yes']], 'show' => ['exists' => ['yes']], 'hint' => 'Anexe a planilha ou o relatório usado hoje.'],
+            ],
+        ],
     ];
 
     /** Card da Visao Geral (categoria/subcategoria) => chave do formulario. */
@@ -169,6 +229,8 @@ final class GuidedForms
         $list = [];
         if (($field['source'] ?? '') === 'modules') {
             $list = TicketCategories::MODULES;
+        } elseif (($field['source'] ?? '') === 'sectors') {
+            $list = self::sectors();
         } elseif (($field['source'] ?? '') === 'branches') {
             try {
                 $list = Vault::branchOptions();
@@ -177,6 +239,28 @@ final class GuidedForms
             }
         }
         return array_combine($list, $list) ?: [];
+    }
+
+    /** Setores (grupos do GLPI), nome curto, em ordem. */
+    private static function sectors(): array
+    {
+        global $DB;
+        static $cache = null;
+        if ($cache !== null) {
+            return $cache;
+        }
+        $out = [];
+        try {
+            foreach ($DB->request(['SELECT' => 'name', 'FROM' => 'glpi_groups', 'ORDER' => 'name']) as $g) {
+                $n = trim((string) $g['name']);
+                if ($n !== '') {
+                    $out[mb_strtolower($n)] = $n;
+                }
+            }
+        } catch (\Throwable $e) {
+            $out = [];
+        }
+        return $cache = array_values($out);
     }
 
     /** Primeira regra que bate (tipo ou prioridade). */
@@ -280,7 +364,7 @@ final class GuidedForms
         // Mensagem: cabecalho + "Pergunta: resposta"
         $lines = [];
         foreach ($shown as $key => $f) {
-            if ($f['type'] === 'priority') {
+            if ($f['type'] === 'priority' || ($f['in_msg'] ?? true) === false) {
                 continue;
             }
             $label = $f['msg'] ?? $f['label'];
@@ -289,6 +373,13 @@ final class GuidedForms
                 continue;
             }
             $d = self::display($f, $values[$key] ?? '');
+            // Dois campos numa linha ("Prazo desejado: 10/01/2027 – motivo: ...")
+            if (isset($f['msg_join'])) {
+                [$other, $glue] = $f['msg_join'];
+                $o = isset($shown[$other]) ? self::display($form['fields'][$other], $values[$other] ?? '') : '';
+                $d = trim(($d !== '' ? $d : '—') . ($o !== '' ? $glue . $o : ''));
+                $d = $d === '—' ? '' : $d;
+            }
             $lines[] = [$label, $d !== '' ? $d : '—'];
         }
         // Aprovacao antes do atendimento: quem vai aprovar entra na mensagem
@@ -348,9 +439,14 @@ final class GuidedForms
         $parts = [];
         foreach (explode(' – ', $form['subject']) as $part) {
             $empty = false;
-            $txt = preg_replace_callback('/\{(\w+)\}/', static function (array $m) use ($form, $values, &$empty): string {
+            $txt = preg_replace_callback('/\{(\w+)(?::(\d+))?\}/', static function (array $m) use ($form, $values, &$empty): string {
                 $f = $form['fields'][$m[1]] ?? null;
                 $v = $f !== null && self::visible($f, $values) ? self::display($f, $values[$m[1]] ?? '') : '';
+                // {campo:N}: so as primeiras N palavras, numa linha
+                if (($m[2] ?? '') !== '' && $v !== '') {
+                    $words = preg_split('/\s+/u', trim($v)) ?: [];
+                    $v = implode(' ', array_slice($words, 0, (int) $m[2])) . (count($words) > (int) $m[2] ? '…' : '');
+                }
                 $empty = $empty || $v === '';
                 return $v;
             }, $part);

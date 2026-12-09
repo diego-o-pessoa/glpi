@@ -78,7 +78,7 @@ final class TicketCategories
     /** Tipo de chamado definido pela subcategoria: categoria => [subcategoria => tipo]. */
     public const KIND_BY_SUB = [
         'Protheus'       => ['Acessos e Senhas' => 'service', 'Dúvidas' => 'service', 'Erro Operacional' => 'service', 'Erro Sistema' => 'incident', 'Melhorias' => 'improvement'],
-        'Dados / BI'     => ['Acessos e Senhas' => 'service', 'Melhorias' => 'improvement', 'Novo' => 'improvement'],
+        'Dados / BI'     => ['Acessos e Senhas' => 'service', 'Melhorias' => 'improvement', 'Novo' => 'project'],
         'Administrativo' => ['Onboarding de Colaborador' => 'service', 'Solicitar certificado' => 'service', 'Compras' => 'service'],
     ];
 
