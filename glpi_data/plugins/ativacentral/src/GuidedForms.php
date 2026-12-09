@@ -442,7 +442,7 @@ final class GuidedForms
             'notice' => ['warn', 'Compras de TI levam até 30 dias úteis entre cotação, aprovação e entrega. A TI define a especificação técnica; compras sem aprovação não seguem.'],
             'subject' => '[Compras] {item} – {qty} – {who}',
             // Chamados informados ficam ligados ao de compras
-            'link_tickets' => ['onb_ticket', 'defect_ticket'],
+            'link_tickets' => ['defect_ticket'],
             'kind' => ['default' => 'service'],
             'prio' => ['default' => 3, 'rules' => [['if' => ['reason' => ['replace']], 'then' => 4]]],
             'fields' => [
