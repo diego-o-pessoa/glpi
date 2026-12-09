@@ -143,10 +143,11 @@ $summary = [
         'text' => $pjActive > 0 ? $pjRunning . ' em andamento · ' . ($pjActive - $pjRunning) . ' aguardando' : 'Nenhum projeto ativo',
         'bar' => $pct($pjRunning, $pjActive), 'url' => painel_projects_url()],
 ];
-// Centro: categorias (so Onboarding e Solicitar certificado abrem algo por enquanto)
+// Centro: categorias (so as que tem formulario proprio abrem algo por enquanto)
 $links = [
     'Onboarding de Colaborador' => $root . '/plugins/painel/front/onboarding.php',
     'Solicitar certificado'     => $root . '/plugins/painel/front/certificates.php',
+    'Impressoras'               => $root . '/plugins/painel/front/printer.php',
 ];
 $sections = [];
 if ($central) {
