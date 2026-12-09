@@ -587,6 +587,10 @@ final class TicketView
                 self::changeResponsible($id, $uid);
                 return 'Responsável definido.';
 
+            case 'improvement_unassign':
+                Improvements::unassignTech($id, $me);
+                return 'Melhoria sem responsável.';
+
             case 'improvement_details':
                 Improvements::updateDetails($id, $me, $post);
                 if (isset($post['requester_id'])) {

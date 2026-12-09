@@ -325,6 +325,11 @@
                                     <input type="hidden" name="link_id" value="{{ responsible.link_id }}">
                                     <button name="ticket_action" value="unassign" title="Remover"><i class="ti ti-x"></i></button>
                                 </form>
+                            {% elseif improvement and improvement.status == 'approved' and improvement.can_edit %}
+                                <form method="post" action="{{ action }}" onsubmit="return confirm('Deixar a melhoria sem responsável?')">
+                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                    <button name="ticket_action" value="improvement_unassign" title="Tirar o responsável (fica sem nenhum)"><i class="ti ti-x"></i></button>
+                                </form>
                             {% endif %}
                         </div>
                     {% else %}

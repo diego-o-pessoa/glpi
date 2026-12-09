@@ -696,6 +696,19 @@ final class Improvements
         }
     }
 
+    /** Tira o responsavel da melhoria (fica sem nenhum); so o gestor aprovador. */
+    public static function unassignTech(int $ticketId, int $userId): void
+    {
+        if (!self::canEditApproved($ticketId, $userId)) {
+            throw new \InvalidArgumentException('Só o gestor aprovador pode tirar o responsável da melhoria.');
+        }
+        $link = new \Ticket_User();
+        foreach ($link->find(['tickets_id' => $ticketId, 'type' => 2]) as $row) {
+            $link->delete(['id' => (int) $row['id']]);
+        }
+        Statuses::logEvent($ticketId, 'Responsável removido por ' . TaskApproval::userName($userId));
+    }
+
     /** Importacao por planilha: grava a melhoria ja aprovada (antes de gravar o tipo, para nao pedir aprovacao). */
     public static function importRow(int $ticketId, array $fields): void
     {
