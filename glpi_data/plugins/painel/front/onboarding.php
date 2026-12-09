@@ -229,7 +229,7 @@ $yn = ['yes' => 'Sim', 'no' => 'Não'];
                 pcNote.className = 'note' + (has ? ' ok' : '');
                 pcNote.innerHTML = has
                     ? '<i class="fa-solid fa-box"></i> Há ' + stock[type] + ' ' + name + (stock[type] > 1 ? 's' : '') + ' em estoque.'
-                    : '<i class="fa-solid fa-box-open"></i> Sem ' + name + ' em estoque: será aberto um chamado em <b>Administrativo › Compras</b> e o prazo passa a ser de <b>' + BUY + ' dias úteis</b>.';
+                    : '<i class="fa-solid fa-box-open"></i> Sem ' + name + ' em estoque: será aberto um <b>pedido de compra para o gestor do T.I.</b> e o prazo passa a ser de <b>' + BUY + ' dias úteis</b>.';
             }
             // Assunto
             var g = form.group.options[form.group.selectedIndex];
