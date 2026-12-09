@@ -54,34 +54,36 @@
         </div>
     </section>
 
-    <section class="ac-pend-box ac-pend-sec" id="ac-pend-list">
-        <div class="ac-pend-listhead">
-            <h2>Demandas pendentes</h2>
-            <div class="ac-pend-tabs">
-                <button type="button" class="is-on" data-f="all">Todas · <span data-k="total">{{ kpi.total }}</span></button>
-                <button type="button" data-f="late">Vencidas · <span data-k="late">{{ kpi.overdue }}</span></button>
-                <button type="button" data-f="soon">Vencendo · <span data-k="soon">{{ kpi.soon }}</span></button>
+    <section class="ac-pend-box ac-pend-sec ac-rep ac-pend-rep" id="ac-pend-list">
+        <div class="ac-rep-dhead">
+            <h3><i class="ti ti-list-details"></i> Demandas pendentes</h3>
+            <div class="ac-rep-tabs">
+                <button type="button" class="is-on" data-f="all">Todas <span data-k="total">{{ kpi.total }}</span></button>
+                <button type="button" data-f="late">Vencidas <span data-k="late">{{ kpi.overdue }}</span></button>
+                <button type="button" data-f="soon">Vencendo <span data-k="soon">{{ kpi.soon }}</span></button>
             </div>
+            <label class="ac-rep-q"><i class="ti ti-search"></i><input type="search" data-search placeholder="Buscar nome ou atendente"></label>
         </div>
+        {% set icons = {ticket: 'ti-ticket', improvement: 'ti-bulb', project: 'ti-briefcase'} %}
         <div class="ac-pend-scroll">
-            <table class="ac-pend-table">
-                <thead><tr><th>Demanda</th><th>Tipo</th><th>Atendente</th><th>Situação</th><th>Horas</th><th>Prazo</th><th>Vencimento</th></tr></thead>
+            <table class="ac-rep-table">
+                <thead><tr><th>Tipo</th><th>Nome</th><th>Atendente</th><th>Situação</th><th>Horas</th><th>Prazo</th><th>Vencimento</th></tr></thead>
                 <tbody>
                 {% for r in list %}
-                    {% set whenCell %}{% if r.when %}<span class="ac-pend-when {{ r.late ? 'is-late' : (r.soon ? 'is-soon' : 'is-ok') }}">{{ r.when }}</span>{% else %}<span class="ac-pend-when is-ok">Sem prazo</span>{% endif %}{% endset %}
+                    {% set whenCell %}<span class="ac-rep-res {{ r.when ? (r.late ? 'is-overdue' : (r.soon ? 'is-due_soon' : 'is-open')) : 'is-no_due' }}">{{ r.when ?: 'Sem prazo' }}</span>{% endset %}
                     {% if r.type == 'project' %}
-                        <tr class="ac-pend-row is-proj" data-type="project" data-pid="{{ r.id }}" data-agents="{{ r.agents_attr }}">
+                        <tr class="ac-pend-row is-proj" data-type="project" data-pid="{{ r.id }}" data-agents="{{ r.agents_attr }}" data-q="{{ (r.ref ~ ' ' ~ r.title ~ ' ' ~ r.who)|lower }}">
+                            <td><span class="ac-rep-type is-project"><i class="ti ti-briefcase"></i> Projeto</span></td>
                             <td>
-                                <a href="{{ r.url }}"><span class="ac-pend-code">{{ r.code }}</span>{{ r.title }}</a>
+                                <a href="{{ r.url }}"><small>{{ r.ref }}</small> {{ r.title }}</a>
                                 {% if r.summary and r.summary.total > 0 %}
-                                    <div class="ac-pend-sum">
-                                        <div class="ac-pend-meter"><i style="width: {{ r.summary.pct }}%"></i></div>
+                                    <div class="ac-rep-sum">
+                                        <div class="ac-rep-meter is-soft"><i style="width: {{ r.summary.pct }}%"></i></div>
                                         <span>{{ r.summary.done }} de {{ r.summary.total }} tarefas entregues</span>
                                     </div>
                                 {% endif %}
-                                <button type="button" class="ac-pend-tog"><i class="ti ti-chevron-right"></i> <span>Ver tarefas</span> (<b data-c="n">{{ r.tasks|length }}</b>)</button>
+                                <button type="button" class="ac-rep-tog ac-pend-tog"><i class="ti ti-chevron-right"></i> <span>Ver tarefas</span> (<b data-c="n">{{ r.tasks|length }}</b>)</button>
                             </td>
-                            <td><span class="ac-pend-type is-project">Projeto</span></td>
                             <td data-c="who">{{ r.who ?: '—' }}</td>
                             <td data-c="sit">{{ r.situation }}</td>
                             <td data-c="hours">{{ r.hours_txt }}</td>
@@ -89,10 +91,10 @@
                             <td data-c="when">{{ whenCell }}</td>
                         </tr>
                         {% for t in r.tasks %}
-                            {% set tWhen %}{% if t.when %}<span class="ac-pend-when {{ t.late ? 'is-late' : (t.soon ? 'is-soon' : 'is-ok') }}">{{ t.when }}</span>{% else %}<span class="ac-pend-when is-ok">Sem prazo</span>{% endif %}{% endset %}
-                            <tr class="ac-pend-task is-hide" data-p="{{ r.id }}" data-type="project" data-late="{{ t.late ? 1 : 0 }}" data-soon="{{ t.soon ? 1 : 0 }}" data-agents="{{ t.agents_attr }}" data-hours="{{ t.hours }}" data-who="{{ t.who }}" data-started="{{ t.situation == 'Em andamento' ? 1 : 0 }}">
-                                <td><a href="{{ t.url }}"><span class="ac-pend-tk">Tarefa</span>{{ t.task }}</a></td>
+                            {% set tWhen %}<span class="ac-rep-res {{ t.when ? (t.late ? 'is-overdue' : (t.soon ? 'is-due_soon' : 'is-open')) : 'is-no_due' }}">{{ t.when ?: 'Sem prazo' }}</span>{% endset %}
+                            <tr class="ac-rep-task ac-pend-task is-hide" data-p="{{ r.id }}" data-type="project" data-late="{{ t.late ? 1 : 0 }}" data-soon="{{ t.soon ? 1 : 0 }}" data-agents="{{ t.agents_attr }}" data-hours="{{ t.hours }}" data-who="{{ t.who }}" data-started="{{ t.situation == 'Em andamento' ? 1 : 0 }}" data-q="{{ (t.task ~ ' ' ~ t.who)|lower }}">
                                 <td></td>
+                                <td><a href="{{ t.url }}"><span class="ac-rep-tk">Tarefa</span> {{ t.task }}</a></td>
                                 <td>{{ t.who ?: '—' }}</td>
                                 <td>{{ t.situation }}</td>
                                 <td>{{ t.hours_txt }}</td>
@@ -101,9 +103,9 @@
                             </tr>
                         {% endfor %}
                     {% else %}
-                        <tr class="ac-pend-row ac-pend-leaf" data-late="{{ r.late ? 1 : 0 }}" data-soon="{{ r.soon ? 1 : 0 }}" data-type="{{ r.type }}" data-agents="{{ r.agents_attr }}" data-hours="{{ r.hours }}">
-                            <td><a href="{{ r.url }}"><span class="ac-pend-code">{{ r.code }}</span>{{ r.title }}</a></td>
-                            <td><span class="ac-pend-type is-{{ r.type }}">{{ types[r.type] }}</span></td>
+                        <tr class="ac-pend-row ac-pend-leaf" data-late="{{ r.late ? 1 : 0 }}" data-soon="{{ r.soon ? 1 : 0 }}" data-type="{{ r.type }}" data-agents="{{ r.agents_attr }}" data-hours="{{ r.hours }}" data-q="{{ (r.ref ~ ' ' ~ r.title ~ ' ' ~ r.who)|lower }}">
+                            <td><span class="ac-rep-type is-{{ r.type }}"><i class="ti {{ icons[r.type] }}"></i> {{ types[r.type] }}</span></td>
+                            <td><a href="{{ r.url }}"><small>{{ r.ref }}</small> {{ r.title }}</a></td>
                             <td>{{ r.who ?: '—' }}</td>
                             <td>{{ r.situation }}</td>
                             <td>{{ r.hours_txt }}</td>
@@ -164,6 +166,8 @@
             && (a === '0' || r.getAttribute('data-agents').indexOf(',' + a + ',') >= 0);
     }
     function okTab(r) { return tab === 'all' || r.getAttribute('data-' + tab) === '1'; }
+    var search = box.querySelector("[data-search]");
+    function okQ(r) { var t = search.value.trim().toLowerCase(); return !t || (r.getAttribute('data-q') || '').indexOf(t) >= 0; }
     function setK(k, v) { root.querySelectorAll('[data-k="' + k + '"]').forEach(function (e) { e.textContent = v; }); }
     function cell(r, c) { return r.querySelector('[data-c="' + c + '"]'); }
     // Linha do projeto resume so as tarefas que passam nos filtros
@@ -192,14 +196,16 @@
             hours += parseFloat(r.getAttribute('data-hours')) || 0;
         });
         setK('total', count); setK('late', late); setK('soon', soon); setK('hours', fmtH(hours));
-        var auto = selAgent.value !== '0';
+        var auto = selAgent.value !== '0' || search.value.trim() !== '';
         var match = [];
         tops.forEach(function (r) {
             if (!r.classList.contains('is-proj')) {
-                if (okBase(r) && okTab(r)) { match.push({ row: r, tasks: [] }); }
+                if (okBase(r) && okTab(r) && okQ(r)) { match.push({ row: r, tasks: [] }); }
                 return;
             }
-            var list = (tasksOf[r.getAttribute('data-pid')] || []).filter(function (t) { return okBase(t) && okTab(t); });
+            // Busca pelo nome do projeto mostra todas as tarefas dele; senao so as que batem
+            var pq = okQ(r) && search.value.trim() !== '';
+            var list = (tasksOf[r.getAttribute('data-pid')] || []).filter(function (t) { return okBase(t) && okTab(t) && (pq || okQ(t)); });
             if (list.length) {
                 sumProject(r, list);
                 match.push({ row: r, tasks: list });
@@ -259,9 +265,10 @@
             reset();
         });
     });
-    box.querySelectorAll('.ac-pend-tabs button').forEach(function (b) {
+    search.addEventListener('input', function () { opened = {}; reset(); });
+    box.querySelectorAll('.ac-rep-tabs button').forEach(function (b) {
         b.addEventListener('click', function () {
-            box.querySelectorAll('.ac-pend-tabs button').forEach(function (x) { x.classList.remove('is-on'); });
+            box.querySelectorAll('.ac-rep-tabs button').forEach(function (x) { x.classList.remove('is-on'); });
             b.classList.add('is-on');
             tab = b.getAttribute('data-f');
             reset();

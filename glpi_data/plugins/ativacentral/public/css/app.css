@@ -6067,3 +6067,9 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
 .ac-pend-table tr.ac-pend-task td:first-child { padding-left: 34px; position: relative; }
 .ac-pend-table tr.ac-pend-task td:first-child::before { content: ""; position: absolute; left: 18px; top: 0; bottom: 0; border-left: 2px solid #dbe3f7; }
 .ac-pend-tk { display: inline-block; margin-right: 7px; padding: 1px 7px; border-radius: 5px; background: #eef2ff; color: #3c4fd1; font-size: 11px; font-weight: 600; }
+/* Pendencias: lista no mesmo estilo da lista Entregas do relatorio */
+.ac-pend-rep .ac-rep-dhead h3 { display: flex; align-items: center; gap: 7px; font-size: 14.5px; }
+.ac-pend-rep .ac-rep-table tr.is-hide { display: none; }
+.ac-pend-rep .ac-rep-table td { white-space: nowrap; }
+.ac-pend-rep .ac-rep-table td:nth-child(2) { white-space: normal; }
+.ac-rep-type.is-ticket { background: #e0f2fe; color: #075985; }

@@ -143,7 +143,7 @@ final class AgentLoad
         foreach ($items as &$it) {
             $it['late'] = $it['due'] !== null && $it['due'] < $today;
             $it['soon'] = $it['due'] !== null && !$it['late'] && $it['due'] <= $soonLimit;
-            $it['due_txt'] = $it['due'] !== null ? date('d/m', strtotime($it['due'])) : '';
+            $it['due_txt'] = $it['due'] !== null ? date('d/m/Y', strtotime($it['due'])) : '';
             if ($it['due'] === null) {
                 $it['when'] = '';
             } else {
@@ -273,7 +273,7 @@ final class AgentLoad
             $pid = (int) $r['project_id'];
             if (!isset($at[$pid])) {
                 $at[$pid] = count($out);
-                $out[] = ['type' => 'project', 'id' => $pid, 'code' => 'P-' . $pid, 'title' => (string) $r['project'],
+                $out[] = ['type' => 'project', 'id' => $pid, 'code' => 'P-' . $pid, 'ref' => '#' . $pid, 'title' => (string) $r['project'],
                     'url' => ProjectPage::url($pid), 'tasks' => [], 'summary' => self::$projSummary[$pid] ?? null];
             }
             $out[$at[$pid]]['tasks'][] = $r;
@@ -383,6 +383,7 @@ final class AgentLoad
                 'type'   => $isImp ? 'improvement' : 'ticket',
                 'id'     => $id,
                 'code'   => $isImp ? 'M-' . str_pad((string) ($impr[$id]['number'] ?: $id), 4, '0', STR_PAD_LEFT) : 'C-' . $id,
+                'ref'    => '#' . ($isImp ? ($impr[$id]['number'] ?: $id) : $id),
                 'situation' => (int) $t['status'] === Ticket::WAITING ? 'Aguardando'
                     : ((int) $t['status'] === Ticket::INCOMING || empty($t['takeintoaccountdate']) ? 'Não iniciada' : 'Em andamento'),
                 'title'  => (string) $t['name'],
