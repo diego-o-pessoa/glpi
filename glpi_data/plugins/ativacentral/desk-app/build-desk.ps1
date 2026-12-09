@@ -51,7 +51,7 @@ if (-not $version) { throw 'Versao nao encontrada no AtivaAtendimento.csproj.' }
 Write-Host "Ativa Atendimento $version"
 
 if (Test-Path dist) { Remove-Item dist -Recurse -Force }
-dotnet publish AtivaAtendimento.csproj -c Release -o dist
+dotnet publish AtivaAtendimento.csproj -c Release -o dist --configfile nuget.config
 if ($LASTEXITCODE -ne 0) { throw 'Falha no build do programa.' }
 Get-ChildItem dist\*.pdb -ErrorAction SilentlyContinue | Remove-Item
 
