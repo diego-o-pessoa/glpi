@@ -163,6 +163,95 @@ final class Managers
         return [];
     }
 
+    // ------------------------------------------------------------------
+    // Aprovador por modulo do Protheus (liberar rotina pede a aprovacao dele
+    // antes de ir para o T.I.; ver OpenApproval)
+    // ------------------------------------------------------------------
+
+    public const MODULE_TABLE = 'glpi_plugin_ativacentral_moduleapprovers';
+
+    /** @return list<int> gestores que aprovam o modulo */
+    public static function moduleApprovers(string $module): array
+    {
+        global $DB;
+        if ($module === '' || !self::ensureModuleTable()) {
+            return [];
+        }
+        $out = [];
+        foreach ($DB->request(['SELECT' => 'users_id', 'FROM' => self::MODULE_TABLE, 'WHERE' => ['module' => $module]]) as $r) {
+            $out[] = (int) $r['users_id'];
+        }
+        return array_values(array_unique($out));
+    }
+
+    /** @return array<string, list<array{id: int, name: string}>> modulo => aprovadores (na ordem da lista de modulos) */
+    public static function moduleRows(): array
+    {
+        global $DB;
+        $out = [];
+        if (!self::ensureModuleTable()) {
+            return $out;
+        }
+        foreach ($DB->request(['FROM' => self::MODULE_TABLE, 'ORDER' => 'id']) as $r) {
+            $out[(string) $r['module']][] = ['id' => (int) $r['id'], 'name' => TaskApproval::userName((int) $r['users_id']) ?: 'Usuário #' . $r['users_id']];
+        }
+        $order = array_flip(TicketCategories::MODULES);
+        uksort($out, static fn ($a, $b): int => ($order[$a] ?? 99) <=> ($order[$b] ?? 99));
+        return $out;
+    }
+
+    /** @throws \InvalidArgumentException */
+    public static function addModuleApprover(string $module, int $userId): void
+    {
+        global $DB;
+        if (!in_array($module, TicketCategories::MODULES, true)) {
+            throw new \InvalidArgumentException('Escolha o módulo.');
+        }
+        if ($userId <= 0) {
+            throw new \InvalidArgumentException('Escolha o gestor.');
+        }
+        if (!self::ensureModuleTable()) {
+            throw new \InvalidArgumentException('Não foi possível salvar.');
+        }
+        if (countElementsInTable(self::MODULE_TABLE, ['module' => $module, 'users_id' => $userId]) > 0) {
+            throw new \InvalidArgumentException('Este gestor já aprova este módulo.');
+        }
+        $DB->insert(self::MODULE_TABLE, ['module' => $module, 'users_id' => $userId, 'date_creation' => date('Y-m-d H:i:s')]);
+    }
+
+    public static function removeModuleApprover(int $id): void
+    {
+        global $DB;
+        if (self::ensureModuleTable()) {
+            $DB->delete(self::MODULE_TABLE, ['id' => $id]);
+        }
+    }
+
+    private static function ensureModuleTable(): bool
+    {
+        global $DB;
+        static $ok = null;
+        if ($ok !== null) {
+            return $ok;
+        }
+        try {
+            if (!$DB->tableExists(self::MODULE_TABLE)) {
+                $DB->doQuery("CREATE TABLE IF NOT EXISTS `" . self::MODULE_TABLE . "` (
+                    `id` int unsigned NOT NULL AUTO_INCREMENT,
+                    `module` varchar(100) NOT NULL DEFAULT '',
+                    `users_id` int unsigned NOT NULL,
+                    `date_creation` timestamp NULL DEFAULT NULL,
+                    PRIMARY KEY (`id`),
+                    UNIQUE KEY `module_user` (`module`, `users_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+            }
+            return $ok = true;
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Falha ao criar a tabela de aprovadores por modulo: ' . $e->getMessage() . "\n");
+            return $ok = false;
+        }
+    }
+
     /** @return array<string, mixed> dados da tela */
     public static function viewData(): array
     {
@@ -181,11 +270,14 @@ final class Managers
             'action'     => self::url(),
             'csrf'       => Session::getNewCSRFToken(),
             'css_url'    => Shell::assetUrl('css/app.css'),
+            'modules'    => TicketCategories::MODULES,
+            'module_rows' => self::moduleRows(),
         ];
         if ($canEdit) {
             $data['user_html'] = User::dropdown(['name' => 'users_id', 'right' => 'all', 'used' => PeoplePicker::hidden(), 'display' => false, 'width' => '100%', 'comments' => false]);
             $data['entity_html'] = Entity::dropdown(['name' => 'entities_id', 'value' => (int) ($_SESSION['glpiactive_entity'] ?? 0), 'display' => false, 'width' => '100%', 'comments' => false]);
             $data['group_html'] = Group::dropdown(['name' => 'groups_id', 'display' => false, 'width' => '100%', 'comments' => false, 'display_emptychoice' => true, 'emptylabel' => 'Unidade inteira (sem setor)']);
+            $data['mod_user_html'] = User::dropdown(['name' => 'mod_users_id', 'right' => 'all', 'used' => PeoplePicker::hidden(), 'display' => false, 'width' => '100%', 'comments' => false]);
             $data['imp_group_html'] = Group::dropdown(['name' => 'improvement_group', 'value' => self::improvementGroup(), 'display' => false, 'width' => '100%', 'comments' => false]);
         }
         return $data;

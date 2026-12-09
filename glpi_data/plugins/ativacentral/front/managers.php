@@ -26,6 +26,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         } elseif ($action === 'remove') {
             Managers::remove((int) ($_POST['id'] ?? 0));
             Session::addMessageAfterRedirect('Gestor removido.');
+        } elseif ($action === 'module_add') {
+            Managers::addModuleApprover((string) ($_POST['module'] ?? ''), (int) ($_POST['mod_users_id'] ?? 0));
+            Session::addMessageAfterRedirect('Aprovador do módulo adicionado.');
+        } elseif ($action === 'module_remove') {
+            Managers::removeModuleApprover((int) ($_POST['id'] ?? 0));
+            Session::addMessageAfterRedirect('Aprovador do módulo removido.');
         } elseif ($action === 'improvement_group') {
             Managers::setImprovementGroup((int) ($_POST['improvement_group'] ?? 0));
             Session::addMessageAfterRedirect('Setor das melhorias salvo.');

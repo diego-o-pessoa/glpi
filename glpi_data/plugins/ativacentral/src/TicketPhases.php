@@ -13,7 +13,8 @@ use Ticket;
  *
  * A fase do status e uma so: recebe o nome e a cor do status escolhido
  * (Em execucao, Aguardando usuario/terceiro/aprovacao) e muda a cada troca.
- * Aprovacao so aparece se o chamado teve pedido de aprovacao; Entrega so
+ * Aprovacao so aparece se o chamado teve pedido de aprovacao (logo depois de
+ * Aberto quando foi pedida na abertura, OpenApproval); Entrega so
  * depois que o atendente finaliza.
  *
  * Cada fase: ['label', 'state' => done|cur|todo|no, 'sub', 'tone', 'reason'?].
@@ -135,13 +136,22 @@ class TicketPhases
             }
         }
 
+        // Aprovacao antes do atendimento (ex.: liberar rotina do Protheus): fase logo depois de Aberto
+        $early = $approval !== null && OpenApproval::has($ticketId);
+        if ($early && $approval['state'] === 'cur') {
+            $approval['label'] = 'Aguardando aprovação';
+        }
+
         $steps = [];
         $steps['open'] = ['label' => 'Aberto', 'sub' => $dm((string) $t['date']) ?: '✓'];
+        if ($early) {
+            $steps['approval'] = $approval + ['fixed' => true, 'cur_sub' => $approval['sub']];
+        }
         $steps['tech'] = $tech !== ''
             ? ['label' => 'Atendente', 'sub' => $tech . ($techDate !== '' ? ' · ' . $dm($techDate) : ''), 'cur_sub' => $tech]
             : ['label' => 'Aguardando atendente', 'sub' => '—', 'cur_sub' => $since((string) $t['date']) . ' · na fila do T.I.', 'tone' => 'gray', 'done_label' => 'Atendente'];
         $steps['analysis'] = ['label' => 'Em análise', 'sub' => $dm($statusStart ?: $techDate) ?: '✓', 'cur_sub' => $since($techDate) . ($tech !== '' ? ' · com ' . $tech : '')];
-        if ($approval !== null) {
+        if ($approval !== null && !$early) {
             $steps['approval'] = $approval + ['fixed' => true, 'cur_sub' => $approval['sub']];
         }
         $steps['status'] = ['label' => $statusLabel, 'sub' => $dm($statusStart) ?: '✓', 'cur_sub' => $since($statusLast) . $statusSub, 'tone' => $statusTone];
@@ -161,6 +171,10 @@ class TicketPhases
             if (!empty($s['fixed']) && $s['state'] !== 'cur') {
                 // Aprovacao ja decidida: verde ou vermelha, onde estiver
                 $out[] = ['label' => $s['label'], 'state' => $s['state'], 'sub' => $s['sub'], 'tone' => '', 'reason' => $s['reason'] ?? ''];
+                // Recusada antes do atendimento: o chamado parou ali (cancelado)
+                if ($early && $s['state'] === 'no') {
+                    $passed = false;
+                }
                 continue;
             }
             if ($k === $cur && $k !== 'end') {

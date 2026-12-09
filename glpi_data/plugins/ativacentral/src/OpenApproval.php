@@ -1,0 +1,164 @@
+<?php
+
+declare(strict_types=1);
+
+namespace GlpiPlugin\Ativacentral;
+
+use PendingReason_Item;
+use Ticket;
+use TicketValidation;
+use Toolbox;
+
+/**
+ * Aprovacao ANTES do atendimento (so alguns pedidos da abertura guiada, ex.:
+ * Protheus > Acessos e Senhas > Liberar rotina): o chamado nasce "Aguardando
+ * aprovacao" com o pedido (TicketValidation do GLPI) para o gestor do modulo
+ * (Gestores > Aprovacao de rotinas do Protheus). Aprovado: volta para a fila
+ * do T.I. ("Aguardando atendente") e o SLA comeca dai. Recusado: o chamado e
+ * cancelado com o motivo. Nos outros chamados a aprovacao continua depois,
+ * pedida pelo atendente, como sempre.
+ */
+final class OpenApproval
+{
+    private const TABLE = 'glpi_plugin_ativacentral_openapprovals';
+
+    /**
+     * Pede a aprovacao dos gestores do modulo.
+     *
+     * @return list<int> quem vai aprovar (vazio = sem gestor, segue direto para o T.I.)
+     */
+    public static function request(int $ticketId, string $module, string $what): array
+    {
+        global $DB;
+        $approvers = Managers::moduleApprovers($module);
+        if ($ticketId <= 0 || $approvers === [] || !self::ensureTable()) {
+            return [];
+        }
+        $ticket = new Ticket();
+        if (!$ticket->getFromDB($ticketId)) {
+            return [];
+        }
+        $DB->updateOrInsert(self::TABLE, ['module' => mb_substr($module, 0, 100), 'state' => 'waiting', 'requested_at' => date('Y-m-d H:i:s')], ['tickets_id' => $ticketId]);
+        foreach ($approvers as $uid) {
+            (new TicketValidation())->add([
+                'tickets_id'         => $ticketId,
+                'itemtype_target'    => 'User',
+                'items_id_target'    => $uid,
+                'comment_submission' => $what . ' (módulo ' . $module . '): aprove para o T.I. fazer a liberação.',
+            ]);
+            NotificationsMenu::pushFeed($uid, 'approval', 'Chamado #' . $ticketId . ' ' . $ticket->fields['name'], 'Aguardando a sua aprovação (gestor do módulo ' . $module . ')', People::ticketUrl($ticketId));
+        }
+        try {
+            $ticket->getFromDB($ticketId);
+            TicketView::setStatus($ticket, 'waiting_approval');
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Status da aprovacao antes do atendimento: ' . $e->getMessage() . "\n");
+        }
+        Statuses::logEvent($ticketId, 'Aguardando aprovação de ' . implode(', ', array_map([TaskApproval::class, 'userName'], $approvers)) . ' (gestor do módulo ' . $module . ')');
+        return $approvers;
+    }
+
+    /** O chamado teve aprovacao antes do atendimento (a fase vai antes do atendente). */
+    public static function has(int $ticketId): bool
+    {
+        return self::row($ticketId) !== null;
+    }
+
+    /** Gancho: TicketValidation alterada (resposta do gestor). */
+    public static function onValidationUpdate(TicketValidation $v): void
+    {
+        self::sync((int) ($v->fields['tickets_id'] ?? 0));
+    }
+
+    /**
+     * Confere as respostas: todas aprovadas = libera para o T.I.; uma recusa =
+     * cancela. Pode ser chamada mais de uma vez (so age enquanto espera).
+     */
+    public static function sync(int $ticketId): void
+    {
+        global $DB;
+        $row = self::row($ticketId);
+        if ($row === null || $row['state'] !== 'waiting') {
+            return;
+        }
+        try {
+            $waiting = 0;
+            $refused = null;
+            $approvedBy = [];
+            foreach ($DB->request(['FROM' => 'glpi_ticketvalidations', 'WHERE' => ['tickets_id' => $ticketId], 'ORDER' => 'id ASC']) as $v) {
+                $who = (int) ($v['users_id_validate'] ?: $v['items_id_target']);
+                match ((int) $v['status']) {
+                    TicketValidation::WAITING  => $waiting++,
+                    TicketValidation::REFUSED  => $refused ??= $v + ['who' => $who],
+                    TicketValidation::ACCEPTED => $approvedBy[] = $who,
+                    default                    => null,
+                };
+            }
+            $ticket = new Ticket();
+            if (!$ticket->getFromDB($ticketId)) {
+                return;
+            }
+            if ($refused !== null) {
+                $DB->update(self::TABLE, ['state' => 'refused'], ['tickets_id' => $ticketId]);
+                $name = TaskApproval::userName((int) $refused['who']);
+                $reason = trim(strip_tags((string) $refused['comment_validation']));
+                Statuses::markCancelled($ticketId, 'Recusado por ' . $name . ($reason !== '' && $reason !== '-' ? ': ' . $reason : ''));
+                Statuses::logEvent($ticketId, 'Pedido recusado por ' . $name);
+                (new \ITILFollowup())->add([
+                    'itemtype' => 'Ticket', 'items_id' => $ticketId, 'is_private' => 0,
+                    'content'  => '<p><b>Pedido recusado</b> por ' . htmlspecialchars($name, ENT_QUOTES, 'UTF-8') . ' (gestor do módulo ' . htmlspecialchars((string) $row['module'], ENT_QUOTES, 'UTF-8') . ').</p>'
+                        . ($reason !== '' && $reason !== '-' ? '<p>' . nl2br(htmlspecialchars($reason, ENT_QUOTES, 'UTF-8')) . '</p>' : ''),
+                ]);
+                PendingReason_Item::deleteForItem($ticket);
+                $ticket->update(['id' => $ticketId, 'status' => Ticket::CLOSED]);
+                return;
+            }
+            if ($waiting > 0 || $approvedBy === []) {
+                return;
+            }
+            // Aprovado: volta para a fila do T.I. e o SLA conta de agora
+            $DB->update(self::TABLE, ['state' => 'approved'], ['tickets_id' => $ticketId]);
+            PendingReason_Item::deleteForItem($ticket);
+            $ticket->update(['id' => $ticketId, 'status' => Ticket::INCOMING]);
+            Statuses::logEvent($ticketId, 'Aprovado por ' . implode(', ', array_map([TaskApproval::class, 'userName'], array_unique($approvedBy))) . '; chamado liberado para o T.I.');
+            Sla::sync($ticketId, true);
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Aprovacao antes do atendimento #' . $ticketId . ': ' . $e->getMessage() . "\n");
+        }
+    }
+
+    /** @return array{module: string, state: string}|null */
+    private static function row(int $ticketId): ?array
+    {
+        global $DB;
+        if ($ticketId <= 0 || !self::ensureTable()) {
+            return null;
+        }
+        $r = $DB->request(['FROM' => self::TABLE, 'WHERE' => ['tickets_id' => $ticketId], 'LIMIT' => 1])->current();
+        return $r ? ['module' => (string) $r['module'], 'state' => (string) $r['state']] : null;
+    }
+
+    private static function ensureTable(): bool
+    {
+        global $DB;
+        static $ok = null;
+        if ($ok !== null) {
+            return $ok;
+        }
+        try {
+            if (!$DB->tableExists(self::TABLE)) {
+                $DB->doQuery("CREATE TABLE IF NOT EXISTS `" . self::TABLE . "` (
+                    `tickets_id` int unsigned NOT NULL,
+                    `module` varchar(100) NOT NULL DEFAULT '',
+                    `state` varchar(20) NOT NULL DEFAULT 'waiting',
+                    `requested_at` timestamp NULL DEFAULT NULL,
+                    PRIMARY KEY (`tickets_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+            }
+            return $ok = true;
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Falha ao criar a tabela de aprovacoes antes do atendimento: ' . $e->getMessage() . "\n");
+            return $ok = false;
+        }
+    }
+}

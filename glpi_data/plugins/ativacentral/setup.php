@@ -69,6 +69,8 @@ function plugin_init_ativacentral(): void
         'ProjectTask' => [\GlpiPlugin\Ativacentral\People::class, 'onTaskUpdate'],
         // Prioridade na melhoria + status para os visualizadores (People chama Improvements).
         'Ticket'      => [\GlpiPlugin\Ativacentral\People::class, 'onTicketUpdate'],
+        // Aprovacao antes do atendimento (liberar rotina do Protheus): libera ou cancela.
+        'TicketValidation' => [\GlpiPlugin\Ativacentral\OpenApproval::class, 'onValidationUpdate'],
     ];
     $PLUGIN_HOOKS[Hooks::PRE_ITEM_UPDATE]['ativacentral'] = [
         'ProjectTask'      => [ProjectClosure::class, 'beforeTaskUpdate'],

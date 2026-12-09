@@ -6175,3 +6175,18 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
 .ac-implog-new { color: #111827; font-weight: 600; }
 .ac-implog-table .ti-arrow-right { color: #9ca3af; font-size: 12px; }
 .ac-implog-empty { color: #6b7280; padding: 24px; text-align: center; }
+/* Gestores: aprovador por modulo do Protheus */
+.ac-mgr-mods { margin-bottom: 14px; border-left: 4px solid #0b457e; }
+.ac-mgr-modhead { display: flex; flex-direction: column; gap: 4px; padding: 14px 18px 0; font-size: 13.5px; color: var(--ac-muted); }
+.ac-mgr-modhead > b { color: var(--ac-ink, #111827); font-size: 14.5px; }
+.ac-mgr-mods .ac-mgr-add { grid-template-columns: 1fr 1fr auto; }
+.ac-mgr-modlist { display: flex; flex-direction: column; }
+.ac-mgr-modrow { display: flex; align-items: center; gap: 14px; padding: 10px 18px; border-bottom: 1px solid var(--ac-line); }
+.ac-mgr-modrow:last-child { border-bottom: 0; }
+.ac-mgr-modname { flex: 0 0 200px; display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13.5px; }
+.ac-mgr-modppl { display: flex; flex-wrap: wrap; gap: 6px; }
+.ac-mgr-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px 4px 11px; border-radius: 999px; background: #eaf1f9; color: #0b457e; font-size: 12.5px; font-weight: 600; }
+.ac-mgr-chip form { margin: 0; display: inline-flex; }
+.ac-mgr-chip button { border: 0; background: transparent; color: inherit; padding: 0 2px; cursor: pointer; opacity: .6; }
+.ac-mgr-chip button:hover { opacity: 1; color: #dc2626; }
+@media (max-width: 860px) { .ac-mgr-mods .ac-mgr-add { grid-template-columns: 1fr; } .ac-mgr-modrow { flex-direction: column; align-items: flex-start; } .ac-mgr-modname { flex: none; } }

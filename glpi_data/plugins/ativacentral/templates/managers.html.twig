@@ -24,6 +24,51 @@
         {% endif %}
     </div>
 
+    <div class="ac-panel ac-mgr-panel ac-mgr-mods">
+        <div class="ac-mgr-modhead">
+            <b><i class="ti ti-lock-access"></i> Aprovação de rotinas do Protheus</b>
+            <span>Pedido de <b>Liberar rotina</b> (Self-Service › Protheus › Acessos e Senhas) vai primeiro para o gestor do módulo escolhido; só depois da aprovação chega ao T.I. Módulo sem gestor vai direto para o T.I.</span>
+        </div>
+        {% if can_edit %}
+            <form method="post" action="{{ action }}" class="ac-mgr-add">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="manager_action" value="module_add">
+                <div class="ac-pnew-field"><span class="ac-pnew-label">Módulo *</span>
+                    <select name="module" class="ac-pnew-input" required>
+                        <option value="">Selecione</option>
+                        {% for m in modules %}<option value="{{ m }}">{{ m }}</option>{% endfor %}
+                    </select></div>
+                <div class="ac-pnew-field"><span class="ac-pnew-label">Gestor que aprova *</span><div class="ac-pnew-glpi">{{ mod_user_html|raw }}</div></div>
+                <button class="ac-btn is-primary"><i class="ti ti-user-plus"></i> Adicionar</button>
+            </form>
+        {% endif %}
+        {% if module_rows is empty %}
+            <div class="ac-ptasks-empty"><i class="ti ti-lock-access"></i><b>Nenhum aprovador por módulo</b><span>Sem aprovador, o pedido de liberar rotina vai direto para o T.I.</span></div>
+        {% else %}
+            <div class="ac-mgr-modlist">
+                {% for module, people in module_rows %}
+                    <div class="ac-mgr-modrow">
+                        <span class="ac-mgr-modname"><i class="ti ti-box"></i> {{ module }}</span>
+                        <div class="ac-mgr-modppl">
+                            {% for p in people %}
+                                <span class="ac-mgr-chip">{{ p.name }}
+                                    {% if can_edit %}
+                                        <form method="post" action="{{ action }}" onsubmit="return confirm('Tirar {{ p.name|e('js') }} da aprovação de {{ module|e('js') }}?');">
+                                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                            <input type="hidden" name="manager_action" value="module_remove">
+                                            <input type="hidden" name="id" value="{{ p.id }}">
+                                            <button title="Remover"><i class="ti ti-x"></i></button>
+                                        </form>
+                                    {% endif %}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+
     <div class="ac-panel ac-mgr-panel">
         {% if can_edit %}
             <form method="post" action="{{ action }}" class="ac-mgr-add">

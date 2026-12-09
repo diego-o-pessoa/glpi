@@ -323,6 +323,8 @@ final class MyApprovals
                         throw new \InvalidArgumentException('Não foi possível registrar a decisão' . self::glpiErrors() . '.');
                     }
                 }
+                // Aprovacao antes do atendimento: libera para o T.I. ou cancela
+                OpenApproval::sync((int) $val->fields['tickets_id']);
                 return $approve ? 'Chamado aprovado.' : 'Chamado recusado.';
         }
         throw new \InvalidArgumentException('Aprovação desconhecida.');

@@ -36,8 +36,10 @@ final class GuidedForms
     public const FORMS = [
         'protheus-acessos' => [
             'cat' => 'Protheus', 'sub' => 'Acessos e Senhas',
-            'notice' => ['warn', 'Para acesso a novas rotinas pode ser necessária a aprovação do gestor da área.'],
+            'notice' => ['warn', 'Liberar rotina passa antes pela aprovação do gestor do módulo; depois de aprovado, o pedido segue para o T.I.'],
             'subject' => '[Protheus] Acesso – {need} – {login}',
+            // Aprovacao antes do atendimento (OpenApproval): gestor do modulo escolhido
+            'approval' => ['if' => ['need' => ['routine']], 'by' => 'module', 'what' => 'Liberar rotina no Protheus'],
             'kind' => ['default' => 'service', 'rules' => [['if' => ['need' => ['reset']], 'then' => 'incident']]],
             'prio' => ['default' => 3, 'rules' => [['if' => ['need' => ['reset', 'remove']], 'then' => 4]]],
             'fields' => [
@@ -289,6 +291,12 @@ final class GuidedForms
             $d = self::display($f, $values[$key] ?? '');
             $lines[] = [$label, $d !== '' ? $d : '—'];
         }
+        // Aprovacao antes do atendimento: quem vai aprovar entra na mensagem
+        $approval = isset($form['approval']) && self::match($form['approval']['if'], $values) ? (string) ($values[$form['approval']['by']] ?? '') : null;
+        if ($approval !== null) {
+            $names = array_map([TaskApproval::class, 'userName'], Managers::moduleApprovers($approval));
+            $lines[] = ['Aprovação', $names !== [] ? 'Aguardando ' . implode(', ', $names) . ' (gestor do módulo ' . $approval . ')' : 'Sem gestor cadastrado para o módulo ' . $approval . '; segue direto para o T.I.'];
+        }
         $html = '<p><b>' . self::e('Aberto pela abertura guiada – ' . $form['cat'] . ' / ' . $form['sub']) . '</b><br>'
             . self::e('Tipo: ' . self::KINDS[$kind] . ' · Prioridade: ' . self::PRIORITIES[$priority][0]) . '</p><p>';
         foreach ($lines as [$k, $v]) {
@@ -328,6 +336,9 @@ final class GuidedForms
             }
         }
         PrinterRequest::attach($id, $files, $uid);
+        if ($approval !== null) {
+            OpenApproval::request($id, $approval, (string) $form['approval']['what']);
+        }
         return $id;
     }
 
