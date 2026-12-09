@@ -24,7 +24,7 @@ if ($enabled && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $res = Onboarding::create($_POST, (int) $ctx['uid']);
         $msg = 'Chamado de onboarding #' . $res['id'] . ' aberto.';
         if ($res['purchase'] > 0) {
-            $msg .= ' Sem equipamento em estoque: aberto também o chamado de Compras #' . $res['purchase'] . ' (prazo de ' . Onboarding::BUY_DAYS . ' dias úteis).';
+            $msg .= ' Sem equipamento em estoque: aberto também o pedido de compra #' . $res['purchase'] . ' para o gestor do T.I. (prazo de ' . Onboarding::BUY_DAYS . ' dias úteis).';
         }
         if ($res['late']) {
             $msg .= ' Pedido fora do prazo: será atendido conforme disponibilidade.';
