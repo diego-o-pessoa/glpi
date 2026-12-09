@@ -402,6 +402,8 @@ final class TicketView
             if (str_contains($content, '&lt;') && !str_contains($content, '<')) {
                 $content = html_entity_decode($content, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             }
+            // Marcas internas do Self-Service (quem respondeu), cruas ou escapadas
+            $content = trim((string) preg_replace('/(?:<|&(?:amp;)*lt;)!--\s*(?:USER|ATENDENTE)_REPLY\s*--(?:>|&(?:amp;)*gt;)/i', '', $content));
             $out[] = $it + [
                 'author'    => $names[$uid],
                 'initials'  => self::initials($names[$uid]),

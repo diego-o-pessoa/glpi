@@ -312,6 +312,8 @@ foreach ($timeline as &$item) {
     
     // Regra de Ouro (Revisada Definitiva):
     // Verifica primeiro se a mensagem possui a nossa tag de perfil inserida no envio
+    // Marca escapada (&lt;!-- USER_REPLY --&gt;) vira a marca normal
+    $item['content'] = (string) preg_replace('/&(?:amp;)*lt;!--\s*((?:USER|ATENDENTE)_REPLY)\s*--&(?:amp;)*gt;/i', '<!-- $1 -->', (string) $item['content']);
     if (strpos($item['content'], '<!-- ATENDENTE_REPLY -->') !== false) {
         $item['is_requester'] = false;
         $item['content'] = str_replace('<!-- ATENDENTE_REPLY -->', '', $item['content']);
