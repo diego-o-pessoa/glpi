@@ -48,7 +48,7 @@ final class GuidedForms
                     'remove'  => ['Remover acesso', 'fa-solid fa-user-slash'],
                     'copy'    => ['Copiar perfil de outro usuário', 'fa-solid fa-user-group'],
                 ]],
-                'login' => ['type' => 'text', 'label' => 'Usuário Protheus (login)', 'msg' => 'Usuário Protheus', 'required' => true, 'placeholder' => 'Ex.: carlos.lima'],
+                'login' => ['type' => 'text', 'label' => 'Usuário Protheus (login)', 'msg' => 'Usuário Protheus', 'required' => true, 'placeholder' => 'Ex.: carlos.lima', 'half' => true],
                 'module' => ['type' => 'select', 'source' => 'modules', 'label' => 'Módulo', 'show' => ['need' => ['routine', 'branch']], 'req_if' => ['need' => ['routine']], 'half' => true],
                 'routine' => ['type' => 'text', 'label' => 'Rotina', 'show' => ['need' => ['routine']], 'required' => true, 'placeholder' => 'Ex.: MATA410', 'half' => true],
                 'branches' => ['type' => 'multi', 'source' => 'branches', 'label' => 'Filial(is)', 'show' => ['need' => ['routine', 'branch']], 'req_if' => ['need' => ['branch']]],

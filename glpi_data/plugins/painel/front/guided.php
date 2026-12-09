@@ -129,10 +129,9 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
         .notice.info { border-color: #c7d6e8; background: #f4f8fc; color: #0b3a68; }
         .notice i { margin-top: 3px; font-size: 17px; }
         .sec { margin-bottom: 16px; padding: 22px 24px; }
-        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 14px; }
+        .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px 14px; }
         .fld { grid-column: 1 / -1; }
-        .fld.half { grid-column: auto; }
-        .fld.half.solo { grid-column: 1 / -1; }
+        .fld.half { grid-column: span 3; }
         .lb { display: block; margin-bottom: 6px; color: #374151; font-size: 12.5px; font-weight: 700; }
         .lb .rq { margin-left: 3px; color: #dc2626; }
         .in { width: 100%; height: 40px; padding: 0 12px; border: 1px solid #E5E7EB; border-radius: 8px; background: #F3F4F6; color: #374151; font-size: 13.5px; outline: none; }
@@ -173,7 +172,7 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
         .submit { width: 100%; padding: 14px; border: 0; border-radius: 10px; background: #0b457e; color: #fff; font-size: 15px; font-weight: 800; cursor: pointer; }
         .submit:hover { background: #08335e; }
         [hidden] { display: none !important; }
-        @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } .prio { flex-direction: column; align-items: flex-start; } }
+        @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } .fld { grid-column: 1 / -1 !important; } .prio { flex-direction: column; align-items: flex-start; } }
     </style>
 </head>
 <body>
@@ -224,9 +223,13 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
                 box.querySelectorAll('input,select,textarea').forEach(function (el) { if (el.type !== 'file') { el.disabled = !on; } });
                 var rq = box.querySelector('.rq'); if (rq) { rq.hidden = !required(f); }
             });
-            // Campo de meia largura sem par visivel (ex.: Modulo sem Rotina) ocupa a linha toda
+            // Campos curtos seguidos dividem a linha: 3 = 3 colunas, 2 = 2, 1 sozinho = linha toda
             var halves = [];
-            function pair() { halves.forEach(function (x, i) { x.classList.toggle('solo', halves.length % 2 === 1 && i === halves.length - 1); }); halves = []; }
+            function pair() {
+                var n = halves.length, span = n === 1 ? 6 : (n % 3 === 0 ? 2 : 3);
+                halves.forEach(function (x, i) { x.style.gridColumn = 'span ' + (span === 3 && n % 2 === 1 && i === n - 1 ? 6 : span); });
+                halves = [];
+            }
             form.querySelectorAll('.grid > .fld').forEach(function (el) {
                 if (el.hidden) { return; }
                 if (el.classList.contains('half')) { halves.push(el); } else { pair(); }
