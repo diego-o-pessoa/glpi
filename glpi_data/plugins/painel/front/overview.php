@@ -286,6 +286,22 @@ $token = static fn (): string => Session::getNewCSRFToken();
         .ov-ap-foot:hover { text-decoration: underline; }
         @media (max-width: 1250px) { .ov-grid { grid-template-columns: 230px minmax(0, 1fr); } .ov-right { grid-column: 1 / -1; } .ov-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         @media (max-width: 760px) { .container.ov { padding: 0 16px; } .ov-grid { grid-template-columns: minmax(0, 1fr); } .ov-tiles { grid-template-columns: minmax(0, 1fr); } }
+        /* Nossa TI: missao, visao e valores */
+        .ov-ti { overflow: hidden; }
+        .ov-ti-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
+        .ov-ti-head .ic { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: #0b2d5b; color: #fff; font-size: 13px; }
+        .ov-ti-head b { display: block; color: #1A1F36; font-size: 14px; font-weight: 700; }
+        .ov-ti-head small { color: #6b7280; font-size: 11.5px; }
+        .ov-ti-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 0 14px; padding: 4px; border-radius: 999px; background: #f1f3f7; }
+        .ov-ti-tabs button { border: 0; background: transparent; border-radius: 999px; padding: 5px 0; font: inherit; font-size: 12px; font-weight: 600; color: #4b5563; cursor: pointer; }
+        .ov-ti-tabs button.on { background: #fff; color: #0b2d5b; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+        .ov-ti-body { padding: 12px 16px 6px; color: #374151; font-size: 12.8px; line-height: 1.55; }
+        .ov-ti-body p { margin: 0; }
+        .ov-ti-body ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; }
+        .ov-ti-body li b { display: block; color: #0b2d5b; font-size: 13px; }
+        .ov-ti-dots { display: flex; gap: 6px; padding: 8px 16px 14px; }
+        .ov-ti-dots i { width: 6px; height: 6px; border-radius: 9px; background: #d6dbe6; transition: width .2s; }
+        .ov-ti-dots i.on { width: 16px; background: #0b2d5b; }
     </style>
 </head>
 <body>
@@ -305,6 +321,40 @@ $token = static fn (): string => Session::getNewCSRFToken();
                         <div class="ov-bar"><i style="width: <?= (int) $s['bar'] ?>%"></i></div>
                     </a>
                 <?php endforeach; ?>
+                <?php // Missao, visao e valores da TI (texto fixo) ?>
+                <section class="card ov-ti" id="ov-ti">
+                    <div class="ov-ti-head"><span class="ic"><i class="fa-solid fa-compass"></i></span><div><b>Nossa TI</b><small>Missão, visão e valores</small></div></div>
+                    <div class="ov-ti-tabs" role="tablist">
+                        <button type="button" class="on" data-ti="0">Missão</button><button type="button" data-ti="1">Visão</button><button type="button" data-ti="2">Valores</button>
+                    </div>
+                    <div class="ov-ti-body" data-ti-pane="0"><p>Prover soluções de tecnologia seguras, confiáveis e eficientes, garantindo a continuidade das operações, a integridade das informações e o suporte estratégico ao negócio, contribuindo para a inovação e a excelência operacional da empresa.</p></div>
+                    <div class="ov-ti-body" data-ti-pane="1" hidden><p>Ser reconhecida como uma área estratégica e parceira do negócio, impulsionando a inovação, a sustentabilidade e a escalabilidade das soluções corporativas, em alinhamento com os objetivos estratégicos da organização e sua liderança nacional.</p></div>
+                    <div class="ov-ti-body" data-ti-pane="2" hidden><ul>
+                        <li><b>Honestidade</b>Ética, transparência e responsabilidade na gestão das informações, recursos tecnológicos e decisões estratégicas.</li>
+                        <li><b>Respeito</b>Relacionamento profissional, colaborativo e respeitoso com todas as áreas da organização, valorizando pessoas e processos.</li>
+                        <li><b>Compromisso</b>Responsabilidade com a continuidade dos serviços, a segurança da informação e a entrega de resultados consistentes ao negócio.</li>
+                    </ul></div>
+                    <div class="ov-ti-dots"><i class="on"></i><i></i><i></i></div>
+                </section>
+                <script>
+                (function () {
+                    var box = document.getElementById('ov-ti');
+                    if (!box) { return; }
+                    var tabs = box.querySelectorAll('[data-ti]'), panes = box.querySelectorAll('[data-ti-pane]'), dots = box.querySelectorAll('.ov-ti-dots i');
+                    var cur = 0, timer = null, hold = false;
+                    function show(n) {
+                        cur = n;
+                        tabs.forEach(function (t, i) { t.classList.toggle('on', i === n); });
+                        panes.forEach(function (p, i) { p.hidden = i !== n; });
+                        dots.forEach(function (d, i) { d.classList.toggle('on', i === n); });
+                    }
+                    // Troca sozinha a cada 10 s; parada enquanto o mouse esta em cima ou depois de clicar
+                    timer = setInterval(function () { if (!hold) { show((cur + 1) % 3); } }, 10000);
+                    box.addEventListener('mouseenter', function () { hold = true; });
+                    box.addEventListener('mouseleave', function () { if (timer) { hold = false; } });
+                    tabs.forEach(function (t, i) { t.addEventListener('click', function () { clearInterval(timer); timer = null; hold = true; show(i); }); });
+                })();
+                </script>
             </aside>
 
             <main class="ov-col" id="ov-cats">
