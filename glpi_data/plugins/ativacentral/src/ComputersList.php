@@ -168,7 +168,7 @@ final class ComputersList
             'kpis'      => $kpi,
             'states'    => $count('state'),
             'oses'      => $count('os'),
-            'locations' => $count('location'),
+            'locations' => Branch::sortedKeys($count('location')),
             'new_url'   => Computer::canCreate() ? Shell::glpiUrl('/front/computer.form.php') : '',
             'classic_url' => self::classicUrl(),
             'css_url'   => Shell::assetUrl('css/app.css'),

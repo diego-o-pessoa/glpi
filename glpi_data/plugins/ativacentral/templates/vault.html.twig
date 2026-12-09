@@ -403,11 +403,13 @@
             // depois categoria e nome; no modo por filial, um subtitulo por grupo
             var ORDER = ['sec', 'net', 'tel', 'sys', 'oth'];
             var GNAMES = {};
+            var BORDER = JSON.parse(holder.dataset.branches).map(function (x) { return x.key; });
             JSON.parse(holder.dataset.groups).forEach(function (x) { GNAMES[x.key] = x; });
             var nameOf = function (tr) { return (JSON.parse(tr.dataset.item).name || '').toLowerCase(); };
             visible.sort(function (a, b) {
-                var ka = view.mode === 'group' ? [a.dataset.cat.toLowerCase(), (JSON.parse(a.dataset.item).branch || '~').toLowerCase()] : [ORDER.indexOf(a.dataset.group), a.dataset.cat.toLowerCase()];
-                var kb = view.mode === 'group' ? [b.dataset.cat.toLowerCase(), (JSON.parse(b.dataset.item).branch || '~').toLowerCase()] : [ORDER.indexOf(b.dataset.group), b.dataset.cat.toLowerCase()];
+                // Filiais na ordem do servidor (Matriz, Cuiaba, Uberlandia...; Grupo Ativa por ultimo)
+                var ka = view.mode === 'group' ? [a.dataset.cat.toLowerCase(), BORDER.indexOf(a.dataset.branch)] : [ORDER.indexOf(a.dataset.group), a.dataset.cat.toLowerCase()];
+                var kb = view.mode === 'group' ? [b.dataset.cat.toLowerCase(), BORDER.indexOf(b.dataset.branch)] : [ORDER.indexOf(b.dataset.group), b.dataset.cat.toLowerCase()];
                 for (var x = 0; x < 2; x++) { if (ka[x] !== kb[x]) { return ka[x] < kb[x] ? -1 : 1; } }
                 return nameOf(a).localeCompare(nameOf(b), 'pt-BR');
             });

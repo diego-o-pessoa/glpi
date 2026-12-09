@@ -279,7 +279,8 @@ final class Telephony
         foreach ($DB->request(['SELECT' => ['id', $field], 'FROM' => $table, 'ORDER' => $field]) as $r) {
             $out[(int) $r['id']] = (string) $r[$field];
         }
-        return $out;
+        // Locais e unidades na ordem das filiais
+        return in_array($table, ['glpi_locations', 'glpi_entities'], true) ? Branch::sorted($out) : $out;
     }
 
     /** @return array<int, string> status que valem para o tipo */

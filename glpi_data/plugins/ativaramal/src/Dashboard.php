@@ -115,7 +115,8 @@ final class Dashboard
         foreach ($rows as $row) {
             $branches[$row['filial']]['setores'][$row['setor']]['ramais'][] = $row;
         }
-        ksort($branches, SORT_NATURAL | SORT_FLAG_CASE);
+        // Filiais na ordem da Ativa (Matriz, Cuiaba, Uberlandia...)
+        uksort($branches, static fn ($a, $b): int => (class_exists(\GlpiPlugin\Ativacentral\Branch::class) ? [\GlpiPlugin\Ativacentral\Branch::class, 'compare'] : 'strnatcasecmp')((string) $a, (string) $b));
         $tree = [];
         foreach ($branches as $branch => $data) {
             ksort($data['setores'], SORT_NATURAL | SORT_FLAG_CASE);

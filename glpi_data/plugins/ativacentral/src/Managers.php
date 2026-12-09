@@ -64,7 +64,7 @@ final class Managers
                 'approves'  => $group > 0 && $group === self::improvementGroup(),
             ];
         }
-        usort($out, static fn (array $a, array $b): int => [$a['unit'], $a['sector'] !== '', $a['sector'], $a['name']] <=> [$b['unit'], $b['sector'] !== '', $b['sector'], $b['name']]);
+        usort($out, static fn (array $a, array $b): int => Branch::compare($a['unit'], $b['unit']) ?: [$a['sector'] !== '', $a['sector'], $a['name']] <=> [$b['sector'] !== '', $b['sector'], $b['name']]);
         return $out;
     }
 

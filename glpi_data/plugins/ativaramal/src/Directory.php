@@ -49,11 +49,12 @@ final class Directory
                 'tocando'    => (bool) $row['tocando'],
             ];
         }
-        usort($list, static fn (array $a, array $b): int => [$a['filial'], $a['setor'], $a['nome']] <=> [$b['filial'], $b['setor'], $b['nome']]);
+        $byBranch = (class_exists(\GlpiPlugin\Ativacentral\Branch::class) ? [\GlpiPlugin\Ativacentral\Branch::class, 'compare'] : 'strnatcasecmp');
+        usort($list, static fn (array $a, array $b): int => $byBranch($a['filial'], $b['filial']) ?: [$a['setor'], $a['nome']] <=> [$b['setor'], $b['nome']]);
 
         $filiais = array_values(array_unique(array_column($list, 'filial')));
         $setores = array_values(array_unique(array_column($list, 'setor')));
-        natcasesort($filiais);
+        usort($filiais, static fn ($a, $b): int => $byBranch((string) $a, (string) $b));
         natcasesort($setores);
 
         $payload = [

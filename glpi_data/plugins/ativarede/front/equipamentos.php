@@ -97,7 +97,7 @@ $groups = [];
 foreach ($machines as $machine) {
     $groups[$machine['branch']][] = $machine;
 }
-uksort($groups, static fn(string $a, string $b): int => ($a === '') <=> ($b === '') ?: strnatcasecmp($a, $b));
+uksort($groups, static fn(string $a, string $b): int => ($a === '') <=> ($b === '') ?: \GlpiPlugin\Ativarede\Branches::compareNames($a, $b));
 $branches = [];
 foreach ($groups as $name => $list) {
     $branches[] = [

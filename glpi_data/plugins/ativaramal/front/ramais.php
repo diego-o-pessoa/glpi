@@ -95,6 +95,9 @@ usort($extRows, static fn ($a, $b) => strnatcmp($a['ramal'], $b['ramal']));
 
 // Sugestoes: localizacoes e grupos do GLPI.
 $locations = array_column(iterator_to_array($DB->request(['SELECT' => ['name'], 'DISTINCT' => true, 'FROM' => 'glpi_locations', 'ORDER' => 'name'])), 'name');
+if (class_exists(\GlpiPlugin\Ativacentral\Branch::class)) {
+    $locations = \GlpiPlugin\Ativacentral\Branch::sorted($locations);
+}
 $groups = array_column(iterator_to_array($DB->request(['SELECT' => ['name'], 'DISTINCT' => true, 'FROM' => 'glpi_groups', 'ORDER' => 'name'])), 'name');
 
 Html::header('Ativa Ramal - Filial e setor', '', 'ativaramal', 'ramais');

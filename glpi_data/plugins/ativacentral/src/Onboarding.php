@@ -53,7 +53,7 @@ final class Onboarding
         foreach ($DB->request(['SELECT' => ['id', 'completename'], 'FROM' => 'glpi_locations', 'ORDER' => 'completename']) as $l) {
             $locations[(int) $l['id']] = (string) $l['completename'];
         }
-        return ['groups' => $groups, 'locations' => $locations];
+        return ['groups' => $groups, 'locations' => Branch::sorted($locations)];
     }
 
     /** Status de item "Em estoque" (cria na primeira vez, visivel para computador e monitor). */

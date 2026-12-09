@@ -86,7 +86,11 @@ if ($grp_iter) {
 
 // Fetch locations
 $locations = [];
-$loc_iterator = $DB->request(['FROM' => 'glpi_locations', 'ORDER' => 'completename ASC']);
+$loc_iterator = iterator_to_array($DB->request(['FROM' => 'glpi_locations', 'ORDER' => 'completename ASC']), false);
+// Locais na ordem das filiais (Matriz, Cuiaba, Uberlandia...)
+if (class_exists(\GlpiPlugin\Ativacentral\Branch::class)) {
+    usort($loc_iterator, static fn ($a, $b) => \GlpiPlugin\Ativacentral\Branch::compare((string) $a['completename'], (string) $b['completename']));
+}
 foreach ($loc_iterator as $row) {
     $locations[$row['id']] = $row['completename'];
 }

@@ -153,7 +153,7 @@ final class UsersList
             'kpis'      => $kpi,
             'profiles'  => $count(static fn ($u) => $u['profiles']),
             'groups'    => $count(static fn ($u) => $u['groups'] !== '' ? explode(', ', $u['groups']) : []),
-            'locations' => $count(static fn ($u) => [$u['location']]),
+            'locations' => Branch::sortedKeys($count(static fn ($u) => [$u['location']])),
             'new_url'   => User::canCreate() ? Shell::glpiUrl('/front/user.form.php') : '',
             'css_url'   => Shell::assetUrl('css/app.css'),
         ];

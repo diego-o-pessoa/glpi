@@ -511,7 +511,8 @@ final class ComputerPage
             foreach ($DB->request(['SELECT' => ['id', $field . ' AS label'], 'FROM' => $table, 'WHERE' => $where, 'ORDER' => $field]) as $r) {
                 $out[(int) $r['id']] = str_replace(' > ', ' › ', (string) $r['label']);
             }
-            return $out;
+            // Locais e unidades na ordem das filiais
+            return in_array($table, ['glpi_locations', 'glpi_entities'], true) ? Branch::sorted($out) : $out;
         };
         $people = [];
         foreach ($DB->request(['SELECT' => ['id', 'firstname', 'realname', 'name'], 'FROM' => 'glpi_users', 'WHERE' => ['is_active' => 1, 'is_deleted' => 0], 'ORDER' => ['firstname', 'realname']]) as $r) {

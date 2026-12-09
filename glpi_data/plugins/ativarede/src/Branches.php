@@ -30,13 +30,13 @@ final class Branches
 
     public const KNOWN_BRANCHES = [
         'Matriz',
+        'Cuiabá',
         'Uberlândia',
         'Limeira',
         'Campo Grande',
         'Araçatuba',
-        'Ribeirão Preto',
         'Londrina',
-        'Cuiabá',
+        'Ribeirão Preto',
     ];
 
     /** @var list<array{prefix: string, name: string}>|null */
@@ -372,6 +372,19 @@ final class Branches
         return $networks;
     }
 
+    /** Compara filiais pela ordem de KNOWN_BRANCHES (regra unica do ativacentral quando existir). */
+    public static function compareNames(string $a, string $b): int
+    {
+        if (class_exists(\GlpiPlugin\Ativacentral\Branch::class)) {
+            return \GlpiPlugin\Ativacentral\Branch::compare($a, $b);
+        }
+        $rank = static function (string $n): int {
+            $i = array_search(mb_strtolower(trim($n)), array_map('mb_strtolower', self::KNOWN_BRANCHES), true);
+            return $i === false ? 100 : (int) $i;
+        };
+        return $rank($a) <=> $rank($b) ?: strnatcasecmp($a, $b);
+    }
+
     /** Filiais para escolher na lista: as conhecidas, as das regras e as ja usadas. */
     public static function knownBranches(): array
     {
@@ -393,7 +406,8 @@ final class Branches
                 $unique[] = $name;
             }
         }
-        natcasesort($unique);
+        // Ordem das filiais (Matriz, Cuiaba, Uberlandia...), as outras no fim
+        usort($unique, [self::class, 'compareNames']);
         return array_values($unique);
     }
 

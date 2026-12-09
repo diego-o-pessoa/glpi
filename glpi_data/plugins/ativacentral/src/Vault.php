@@ -412,7 +412,7 @@ final class Vault
 
     /**
      * Filiais do combo: so os Locais do GLPI "Ativa Locação - Cidade", com o
-     * nome da cidade ("Limeira"); Matriz primeiro, depois em ordem.
+     * nome da cidade ("Limeira"), na ordem de Branch::ORDER.
      *
      * @return list<string>
      */
@@ -429,7 +429,7 @@ final class Vault
                 $out[self::norm($m[1])] = $m[1];
             }
         }
-        uasort($out, static fn (string $a, string $b): int => [self::norm($a) !== 'matriz', self::norm($a)] <=> [self::norm($b) !== 'matriz', self::norm($b)]);
+        $out = Branch::sorted($out);
         return $cache = array_values($out);
     }
 
@@ -523,11 +523,8 @@ final class Vault
                 ];
             }
         }
-        // Filiais: Matriz primeiro, depois em ordem, "Grupo Ativa" (sem filial, vale para todas) por ultimo
-        uasort($branches, static function (array $a, array $b): int {
-            $rank = static fn (array $x): int => $x['key'] === 'matriz' ? 0 : ($x['key'] === '_none' ? 2 : 1);
-            return [$rank($a), $a['name']] <=> [$rank($b), $b['name']];
-        });
+        // Filiais na ordem de Branch::ORDER, "Grupo Ativa" (sem filial, vale para todas) por ultimo
+        uasort($branches, static fn (array $a, array $b): int => ($a['key'] === '_none') <=> ($b['key'] === '_none') ?: Branch::compare($a['name'], $b['name']));
         $groups = [];
         foreach (self::CAT_GROUPS as $g => [$label, $icon]) {
             if (!empty($cats[$g])) {

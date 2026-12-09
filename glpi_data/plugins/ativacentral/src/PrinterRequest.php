@@ -60,6 +60,8 @@ final class PrinterRequest
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Impressoras do formulario: ' . $e->getMessage() . "\n");
         }
+        // Filiais na ordem de Branch::ORDER, depois o nome da impressora
+        uasort($out, static fn (array $a, array $b): int => Branch::compare($a['location'], $b['location']) ?: strnatcasecmp($a['name'], $b['name']));
         return $out;
     }
 
