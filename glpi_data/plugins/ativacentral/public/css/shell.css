@@ -803,3 +803,11 @@ html:not(.ac-nav-ready) .sidebar #navbar-menu .navbar-nav {
     animation: ac-nav-show 0s linear 1.5s forwards;
 }
 @keyframes ac-nav-show { to { visibility: visible; } }
+
+/* Paginas do GLPI abertas dentro da Central de Atendimento (desk.php): sem a moldura (menu e topo). */
+html.ac-in-desk body > .page > aside.sidebar,
+html.ac-in-desk body > .page > header.navbar,
+html.ac-in-desk body > .page > .page-wrapper > .navbar.secondary-bar,
+html.ac-in-desk .page > .navbar.secondary-bar { display: none !important; }
+html.ac-in-desk .page-wrapper { margin-left: 0 !important; padding-left: 0 !important; }
+html.ac-in-desk body.vertical-layout .page-wrapper > .page-body { padding-top: .75rem; }

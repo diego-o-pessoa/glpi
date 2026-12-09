@@ -1,0 +1,94 @@
+{# Central de Atendimento (programa Ativa Atendimento). Lista desenhada pelo desk.js. #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ad" id="ad">
+    <aside class="ad-side">
+        <div class="ad-logo"><img src="{{ urls.symbol }}" alt="Ativa"></div>
+        {% if urls.new %}<button type="button" class="ad-new" data-open="{{ urls.new }}" data-title="Novo chamado"><i class="ti ti-plus"></i> Novo chamado</button>{% endif %}
+
+        <div class="ad-grp" data-grp="all"><i class="ti ti-folders"></i> Chamados <i class="ti ti-chevron-down ad-car"></i></div>
+        <div class="ad-grp-body" data-grp-body="all">
+            <div class="ad-sec">Situação</div>
+            <button type="button" class="ad-it" data-f="all:all" data-t="Chamados: Todos"><i class="ti ti-list"></i><span>Todos</span><b></b></button>
+            <button type="button" class="ad-it" data-f="all:new" data-t="Chamados: Não iniciados"><i class="ti ti-hourglass-empty"></i><span>Não iniciados</span><b></b></button>
+            <button type="button" class="ad-it" data-f="all:open" data-t="Chamados: Abertos"><i class="ti ti-folder-open"></i><span>Abertos</span><b></b></button>
+            <button type="button" class="ad-it" data-f="all:wuser" data-t="Chamados: Aguardando usuário"><i class="ti ti-arrow-back-up"></i><span>Aguardando usuário</span><b></b></button>
+            <button type="button" class="ad-it" data-f="all:done" data-t="Chamados: Finalizados"><i class="ti ti-circle-check"></i><span>Finalizados</span><b></b></button>
+            <div class="ad-sec">Prazos</div>
+            <button type="button" class="ad-it" data-f="all:late" data-t="Chamados: SLA estourado"><i class="ti ti-alarm"></i><span>SLA estourado</span><b></b></button>
+            <button type="button" class="ad-it" data-f="all:soon" data-t="Chamados: Vencendo"><i class="ti ti-hourglass-high"></i><span>Vencendo</span><b></b></button>
+            <div class="ad-sec">Prioridade</div>
+            {% for p in priorities %}
+                <button type="button" class="ad-it" data-f="all:prio:{{ p.key }}" data-t="Chamados: Prioridade {{ p.label }}"><i class="ad-dot is-p{{ p.key }}"></i><span>{{ p.label }}</span><b></b></button>
+            {% endfor %}
+            <div class="ad-sec">Categoria</div>
+            {% for c in categories %}
+                <button type="button" class="ad-it" data-f="all:cat:{{ c.key }}" data-t="Chamados: {{ c.key }}"><i class="ti {{ c.icon }}"></i><span>{{ c.key }}</span><b></b></button>
+            {% endfor %}
+        </div>
+        <hr>
+        <div class="ad-grp" data-grp="me"><i class="ti ti-user-check"></i> Meus chamados <i class="ti ti-chevron-down ad-car"></i></div>
+        <div class="ad-grp-body" data-grp-body="me">
+            <button type="button" class="ad-it" data-f="me:all" data-t="Meus chamados: Todos"><i class="ti ti-list"></i><span>Todos</span><b></b></button>
+            <button type="button" class="ad-it" data-f="me:open" data-t="Meus chamados: Abertos"><i class="ti ti-folder-open"></i><span>Abertos</span><b></b></button>
+            <button type="button" class="ad-it" data-f="me:wuser" data-t="Meus chamados: Aguardando usuário"><i class="ti ti-arrow-back-up"></i><span>Aguardando usuário</span><b></b></button>
+            <button type="button" class="ad-it" data-f="me:late" data-t="Meus chamados: SLA estourado"><i class="ti ti-alarm"></i><span>SLA estourado</span><b></b></button>
+            <button type="button" class="ad-it" data-f="me:watch" data-t="Meus chamados: Acompanhando"><i class="ti ti-eye"></i><span>Acompanhando</span><b></b></button>
+            <button type="button" class="ad-it" data-f="me:done" data-t="Meus chamados: Finalizados"><i class="ti ti-circle-check"></i><span>Finalizados</span><b></b></button>
+        </div>
+        {% if can_improve %}
+            <hr>
+            <button type="button" class="ad-grp ad-link" data-open="{{ urls.improve }}" data-title="Melhorias"><i class="ti ti-bulb"></i> Melhorias</button>
+        {% endif %}
+    </aside>
+
+    <section class="ad-main">
+        <div class="ad-bar">
+            <label class="ad-search"><i class="ti ti-search"></i><input type="search" id="ad-q" placeholder="Pesquisar chamado, pessoa ou #número…"><kbd>Ctrl K</kbd></label>
+            <div class="ad-right">
+                <span class="ad-sync" id="ad-sync" title="Atualiza sozinho a cada minuto"></span>
+                <button type="button" class="ad-ib" id="ad-refresh" title="Atualizar (F5)"><i class="ti ti-refresh"></i></button>
+                <span class="ad-av" title="{{ me_name }}">{{ me_initials }}</span>
+            </div>
+        </div>
+
+        <div class="ad-view" id="ad-list">
+            <div class="ad-head">
+                <h1 id="ad-title">Chamados: Abertos</h1>
+                <select id="ad-tech" class="ad-btn" title="Atendente"><option value="">Atendente: Todos</option></select>
+                <select id="ad-sort" class="ad-btn" title="Ordenar">
+                    <option value="new">Ordenar: Mais recentes</option>
+                    <option value="old">Ordenar: Mais antigos</option>
+                    <option value="prio">Ordenar: Prioridade</option>
+                    <option value="sla">Ordenar: SLA</option>
+                </select>
+            </div>
+            <div class="ad-chips" id="ad-chips">
+                <button type="button" class="ad-chip is-on" data-st="">Todos os status</button>
+                {% for s in statuses %}<button type="button" class="ad-chip" data-st="{{ s.key }}">{{ s.label }}</button>{% endfor %}
+            </div>
+            <div class="ad-table-wrap">
+                <table class="ad-table">
+                    <thead><tr><th>Protocolo</th><th>Assunto</th><th>Status</th><th>Cliente</th><th>Categoria</th><th>Criado em</th><th>Situação</th><th>SLA</th><th>Prioridade</th><th>Atendente</th></tr></thead>
+                    <tbody id="ad-rows"></tbody>
+                </table>
+                <div class="ad-empty" id="ad-empty" hidden>
+                    <img src="{{ urls.logo }}" alt="Ativa Locação">
+                    <b>Nenhum chamado aqui</b>
+                    <span>Quando chegar um chamado neste filtro, ele aparece nesta lista.</span>
+                </div>
+            </div>
+            <div class="ad-foot" id="ad-foot"></div>
+        </div>
+
+        <div class="ad-view ad-frame-view" id="ad-frame-view" hidden>
+            <div class="ad-frame-bar">
+                <button type="button" class="ad-btn" id="ad-back"><i class="ti ti-arrow-left"></i> Voltar</button>
+                <span id="ad-frame-title"></span>
+                <button type="button" class="ad-ib" id="ad-frame-reload" title="Recarregar"><i class="ti ti-refresh"></i></button>
+            </div>
+            <iframe name="ac-desk" id="ad-frame" title="Chamado"></iframe>
+        </div>
+    </section>
+</div>
+<script>window.AC_DESK = {{ {rows: rows, urls: urls}|json_encode|raw }};</script>
+<script src="{{ js_url }}"></script>

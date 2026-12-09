@@ -139,6 +139,8 @@ final class TicketsList
                 'requester'  => implode(', ', array_map($name, $actors[$id][1] ?? [])),
                 'techs'      => implode(', ', array_map($name, $techs)),
                 'mine'       => $mine,
+                'watching'   => in_array($me, $actors[$id][3] ?? [], true),
+                'ts'         => (int) strtotime((string) $row['date']),
                 'open'       => $status < 5,
                 'situation'  => $sit,
                 'sit_label'  => Statuses::SITUATIONS[$sit][0],
@@ -202,6 +204,7 @@ final class TicketsList
             'more_url'   => Shell::glpiUrl(Nav::hubUrl('helpdesk')),
             'finished_limit' => self::FINISHED_LIMIT,
             'css_url'    => Shell::assetUrl('css/app.css'),
+            'desk_url'   => Desk::url(),
         ];
     }
 
