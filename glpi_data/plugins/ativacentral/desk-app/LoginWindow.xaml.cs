@@ -199,31 +199,54 @@ namespace AtivaAtendimento
         }
 
         /// <summary>
-        /// Na tela de login do GLPI (escondida), aperta o botao da Microsoft do
-        /// SAML. A pagina seguinte ja e a da Microsoft, que aparece na janela.
+        /// Entra pelo SAML do GLPI. Procura o botao da Microsoft na tela de login
+        /// (escondida), esperando ate 4 s ele aparecer; sem o botao, le o numero
+        /// do provedor no HTML da tela de login e abre /?samlIdpId=N direto.
         /// </summary>
         private async Task StartMicrosoft()
         {
             ShowWait("Abrindo a Microsoft…");
-            const string js = @"(function(){
-  var b = document.querySelector('button[name=""samlIdpId""],input[type=""submit""][name=""samlIdpId""],a[href*=""samlIdpId""]');
-  if (b) { b.click(); return 'ok'; }
-  var h = document.querySelector('[name=""samlIdpId""]');
-  if (h && h.form) { h.form.submit(); return 'ok'; }
-  return 'no';
-})()";
-            string r;
-            try { r = await Web.CoreWebView2.ExecuteScriptAsync(js); }
-            catch (Exception ex) { r = ex.Message; }
-            Log.Write("Login: botao Microsoft = " + r);
-            if (r.Contains("ok")) return;
-            // Sem o botao na tela: tenta o primeiro provedor SAML direto pelo endereco.
-            if (clicks <= 1)
+            const string js = "(function(){var b=document.querySelector('[name=\"samlIdpId\"]');if(!b)return 'no';var v=b.value||'1';if(b.click)b.click();else if(b.form)b.form.submit();return 'ok:'+v;})()";
+            var r = "no";
+            for (var i = 0; i < 20 && !done; i++)
             {
-                Web.CoreWebView2.Navigate(settings.GlpiUrl + "/?samlIdpId=1");
+                try { r = await Web.CoreWebView2.ExecuteScriptAsync(js); }
+                catch (Exception ex) { r = ex.Message; }
+                if (r.Contains("ok")) break;
+                await Task.Delay(200);
+            }
+            Log.Write("Login: botao Microsoft = " + r + " em " + Web.CoreWebView2.Source);
+            if (r.Contains("ok")) return;
+
+            var id = await IdpFromPage();
+            Log.Write("Login: provedor SAML pelo HTML = " + (id ?? "nenhum"));
+            if (id != null && clicks <= 2)
+            {
+                Web.CoreWebView2.Navigate(settings.GlpiUrl + "/?samlIdpId=" + id);
                 return;
             }
-            ShowStart("Não encontrei o login da Microsoft no GLPI. Confira o plugin de SAML no servidor.");
+            ShowStart("Não encontrei o login da Microsoft no GLPI. Me mande o arquivo log.txt da pasta %LOCALAPPDATA%\\AtivaAtendimento.");
+        }
+
+        /// <summary>Le a tela de login do GLPI sem sessao e acha o valor do botao samlIdpId.</summary>
+        private async Task<string> IdpFromPage()
+        {
+            try
+            {
+                using (var http = new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler { UseCookies = false }))
+                {
+                    http.Timeout = TimeSpan.FromSeconds(20);
+                    var html = await http.GetStringAsync(settings.GlpiUrl + "/");
+                    var m = System.Text.RegularExpressions.Regex.Match(html, @"name=[""']samlIdpId[""'][^>]*value=[""'](\d+)[""']|value=[""'](\d+)[""'][^>]*name=[""']samlIdpId[""']");
+                    if (m.Success) return m.Groups[1].Success && m.Groups[1].Value != "" ? m.Groups[1].Value : m.Groups[2].Value;
+                    Log.Write("Login: tela de login sem samlIdpId (" + html.Length + " bytes)");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Login: nao li a tela de login: " + ex.Message);
+            }
+            return null;
         }
 
         private void MsLogin_Click(object sender, RoutedEventArgs e)
