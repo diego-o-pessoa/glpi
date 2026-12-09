@@ -51,6 +51,7 @@ final class OpenApproval
             if (countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticketId, 'users_id' => $uid]) === 0) {
                 (new \Ticket_User())->add(['tickets_id' => $ticketId, 'users_id' => $uid, 'type' => \CommonITILActor::OBSERVER, '_disablenotif' => true]);
             }
+            self::mail($uid, $ticket, $module, $what);
             NotificationsMenu::pushFeed($uid, 'approval', 'Chamado #' . $ticketId . ' ' . $ticket->fields['name'], 'Aguardando a sua aprovação (gestor do módulo ' . $module . ')', People::ticketUrl($ticketId));
         }
         try {
@@ -67,6 +68,42 @@ final class OpenApproval
     public static function has(int $ticketId): bool
     {
         return self::row($ticketId) !== null;
+    }
+
+    /** E-mail ao gestor: o pedido precisa da aprovacao dele antes de ir para o T.I. */
+    private static function mail(int $uid, Ticket $ticket, string $module, string $what): void
+    {
+        global $CFG_GLPI;
+        try {
+            $email = (string) \UserEmail::getDefaultForUser($uid);
+            if ($email === '') {
+                return;
+            }
+            $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+            $id = (int) $ticket->getID();
+            $by = TaskApproval::userName((int) $ticket->fields['users_id_recipient']);
+            $link = rtrim((string) ($CFG_GLPI['url_base'] ?? ''), '/') . '/plugins/painel/front/overview.php';
+            $rows = [
+                'Chamado'    => '#' . $id . ' — ' . (string) $ticket->fields['name'],
+                'Pedido'     => $what,
+                'Módulo'     => $module,
+                'Pedido por' => $by !== '' ? $by : '—',
+            ];
+            $html = Mail::layoutPublic(
+                'Pedido aguardando a sua aprovação',
+                $e($what . ' — módulo ' . $module),
+                '<p>Olá, ' . $e(TaskApproval::userName($uid)) . '.</p><p>' . $e($by !== '' ? $by : 'Um usuário') . ' abriu um pedido que precisa da sua aprovação como gestor do módulo <b>' . $e($module) . '</b>. '
+                    . 'O T.I. só faz a liberação depois que você aprovar. Aprove ou recuse em Minhas aprovações, na Visão Geral do portal.</p>'
+                    . Mail::tablePublic(array_map($e, $rows)),
+                'Aprovar ou recusar',
+                $e($link),
+                'Equipe de T.I. — Ativa Locação.'
+            );
+            $subject = '[Chamado #' . $id . '] Aprovação necessária: ' . $what . ' (' . $module . ')';
+            Mail::queueSystemMail($email, $subject, $html, $subject . "\n" . $link, 'ativa_open_approval');
+        } catch (\Throwable $ex) {
+            Toolbox::logInFile('ativacentral', 'E-mail da aprovacao antes do atendimento: ' . $ex->getMessage() . "\n");
+        }
     }
 
     /** Gancho: TicketValidation alterada (resposta do gestor). */
