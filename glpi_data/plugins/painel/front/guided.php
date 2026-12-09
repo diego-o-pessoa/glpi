@@ -1,0 +1,319 @@
+<?php
+if (!defined('GLPI_ROOT')) {
+    include("../../../inc/includes.php");
+}
+
+require_once __DIR__ . '/_common.php';
+
+use GlpiPlugin\Ativacentral\GuidedForms;
+
+// Abertura guiada (cards da Visao Geral): formulario da subcategoria definido
+// em GuidedForms::FORMS; vira chamado ja organizado. ?f=<chave>
+$ctx = painel_user_context('/front/central.php');
+global $CFG_GLPI;
+$root = rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/');
+$h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
+$enabled = class_exists(GuidedForms::class) && Plugin::isPluginActive('ativacentral');
+$slug = (string) ($_GET['f'] ?? '');
+$form = $enabled ? GuidedForms::form($slug) : null;
+if ($form === null) {
+    Html::redirect($root . '/plugins/painel/front/overview.php');
+}
+$self = $root . '/plugins/painel/front/guided.php?f=' . rawurlencode($slug);
+
+$old = [];
+$error = '';
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    $old = $_POST;
+    try {
+        $id = GuidedForms::create($slug, $_POST, $_FILES['files'] ?? [], (int) $ctx['uid']);
+        $kind = (string) GuidedForms::rule($form['kind'], $_POST);
+        Session::addMessageAfterRedirect(htmlescape($kind === 'improvement'
+            ? 'Melhoria #' . $id . ' enviada para análise do gestor.'
+            : 'Chamado #' . $id . ' aberto. O T.I. já foi avisado.'));
+        Html::redirect($root . '/front/ticket.form.php?id=' . $id);
+    } catch (InvalidArgumentException $e) {
+        $error = $e->getMessage();
+    }
+}
+$csrf = Session::getNewCSRFToken();
+$v = static function (string $k, array $f) use ($old): string {
+    return (string) ($old[$k] ?? ($f['default'] ?? ''));
+};
+
+// Configuracao para o navegador (regras iguais as do servidor)
+$jsFields = [];
+foreach ($form['fields'] as $key => $f) {
+    $jsFields[$key] = [
+        'type' => $f['type'], 'label' => $f['label'], 'required' => !empty($f['required']),
+        'show' => $f['show'] ?? null, 'hide' => $f['hide'] ?? null, 'req_if' => $f['req_if'] ?? null,
+        'options' => in_array($f['type'], ['select', 'choice', 'seg'], true) ? GuidedForms::options($f) : null,
+    ];
+}
+$js = [
+    'fields' => $jsFields, 'kind' => $form['kind'], 'prio' => $form['prio'],
+    'subject' => $form['subject'], 'extra' => $form['subject_extra'] ?? [],
+    'kinds' => GuidedForms::KINDS, 'prios' => GuidedForms::PRIORITIES,
+    'touched' => isset($old['priority']),
+];
+$icons = ['Protheus' => 'fa-solid fa-cubes'];
+
+$renderField = static function (string $key, array $f) use ($h, $v): string {
+    $req = !empty($f['required']) ? ' <b>*</b>' : '';
+    $out = '<div class="fld' . (!empty($f['half']) ? ' half' : '') . '" data-key="' . $h($key) . '">';
+    $label = '<label class="lb">' . $h($f['label']) . '<b class="rq"' . (!empty($f['required']) ? '' : ' hidden') . '>*</b></label>';
+    $val = $v($key, $f);
+    switch ($f['type']) {
+        case 'text':
+            $out .= $label . '<input class="in" name="' . $h($key) . '" maxlength="250" placeholder="' . $h($f['placeholder'] ?? '') . '" value="' . $h($val) . '">';
+            break;
+        case 'textarea':
+            $out .= $label . '<textarea class="in" name="' . $h($key) . '" maxlength="5000" placeholder="' . $h($f['placeholder'] ?? '') . '">' . $h($val) . '</textarea>';
+            break;
+        case 'date':
+            $out .= $label . '<input class="in" type="date" name="' . $h($key) . '" value="' . $h($val) . '" style="max-width:220px">';
+            break;
+        case 'select':
+            $out .= $label . '<select class="in" name="' . $h($key) . '"><option value="">Selecione</option>';
+            foreach (GuidedForms::options($f) as $ov => $ol) {
+                $out .= '<option value="' . $h($ov) . '"' . ((string) $ov === $val ? ' selected' : '') . '>' . $h($ol) . '</option>';
+            }
+            $out .= '</select>';
+            break;
+        case 'multi':
+            $sel = array_map('strval', (array) ($_POST[$key] ?? []));
+            $out .= $label . '<div class="chips">';
+            foreach (GuidedForms::options($f) as $ov => $ol) {
+                $out .= '<label><input type="checkbox" name="' . $h($key) . '[]" value="' . $h($ov) . '"' . (in_array((string) $ov, $sel, true) ? ' checked' : '') . '><span>' . $h($ol) . '</span></label>';
+            }
+            $out .= '</div>';
+            break;
+        case 'choice':
+            $out .= $label . '<div class="opts">';
+            foreach ($f['options'] as $ov => [$ol, $oi]) {
+                $out .= '<label><input type="radio" name="' . $h($key) . '" value="' . $h($ov) . '"' . ((string) $ov === $val ? ' checked' : '') . '><span class="oc"><i class="' . $h($oi) . '"></i><b>' . $h($ol) . '</b></span></label>';
+            }
+            $out .= '</div>';
+            break;
+        case 'seg':
+            $out .= '<div class="q">' . $h($f['label']) . '<div class="seg">';
+            foreach ($f['options'] as $ov => $ol) {
+                $out .= '<label><input type="radio" name="' . $h($key) . '" value="' . $h($ov) . '"' . ((string) $ov === $val ? ' checked' : '') . '><span>' . $h($ol) . '</span></label>';
+            }
+            $out .= '</div></div>';
+            break;
+        case 'priority':
+            $out .= $label . '<div class="prio"><select class="in" name="priority" id="f-prio">';
+            foreach (GuidedForms::PRIORITIES as $pv => [$pl]) {
+                $out .= '<option value="' . (int) $pv . '"' . ((string) $pv === $val ? ' selected' : '') . '>' . $h($pl) . '</option>';
+            }
+            $out .= '</select><div class="prio-help"><span class="sug" id="prio-sug"></span><span id="prio-txt"></span></div></div>';
+            break;
+        case 'files':
+            $out .= $label . '<label class="drop"><i class="fa-solid fa-camera"></i> ' . $h($f['hint'] ?? 'Clique, arraste ou cole aqui') . ' <span>Clique, arraste ou cole aqui</span>'
+                . '<input type="file" name="files[]" id="f-files" multiple hidden></label><div class="files" id="files"></div>';
+            break;
+    }
+    return $out . '</div>';
+};
+?>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?= $h($form['sub']) ?> - <?= $h($form['cat']) ?> - Ativa Locação</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=optional" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        <?php include __DIR__ . '/_base_style.php'; ?>
+        .container { max-width: 880px; }
+        .back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 14px; color: #6b7280; font-size: 13px; font-weight: 600; }
+        .crumb { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 6px; color: #0b457e; font-size: 12px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+        .notice { display: flex; gap: 12px; margin-bottom: 18px; padding: 14px 16px; border: 1px solid #F5D49A; border-radius: 12px; background: #FFF7E6; color: #7A4B00; font-size: 13.5px; line-height: 1.5; }
+        .notice.info { border-color: #c7d6e8; background: #f4f8fc; color: #0b3a68; }
+        .notice i { margin-top: 3px; font-size: 17px; }
+        .sec { margin-bottom: 16px; padding: 22px 24px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 14px; }
+        .fld { grid-column: 1 / -1; }
+        .fld.half { grid-column: auto; }
+        .lb { display: block; margin-bottom: 6px; color: #374151; font-size: 12.5px; font-weight: 700; }
+        .lb .rq { margin-left: 3px; color: #dc2626; }
+        .in { width: 100%; height: 40px; padding: 0 12px; border: 1px solid #E5E7EB; border-radius: 8px; background: #F3F4F6; color: #374151; font-size: 13.5px; outline: none; }
+        .in:focus { border-color: #0b457e; background: #fff; box-shadow: 0 0 0 3px rgba(11,69,126,.1); }
+        textarea.in { height: 92px; padding: 10px 12px; resize: vertical; }
+        .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+        .opts label { cursor: pointer; }
+        .opts input { position: absolute; opacity: 0; pointer-events: none; }
+        .opts .oc { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; height: 100%; padding: 13px 14px; border: 1px solid #E5E7EB; border-radius: 12px; background: #fff; transition: .15s; }
+        .opts .oc i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: #f3f4f6; color: #4b5563; font-size: 14px; }
+        .opts .oc b { color: #1A1F36; font-size: 13px; line-height: 1.3; }
+        .opts label:hover .oc { border-color: #c7d6e8; }
+        .opts input:checked + .oc { border-color: #0b457e; background: #f4f8fc; box-shadow: 0 0 0 3px rgba(11,69,126,.1); }
+        .opts input:checked + .oc i { background: #0b457e; color: #fff; }
+        .q { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #1A1F36; font-size: 13.5px; font-weight: 600; }
+        .seg { display: inline-flex; overflow: hidden; border: 1px solid #E5E7EB; border-radius: 9px; }
+        .seg label { margin: 0; cursor: pointer; }
+        .seg input { position: absolute; opacity: 0; pointer-events: none; }
+        .seg span { display: block; padding: 7px 14px; border-left: 1px solid #E5E7EB; color: #6b7280; font-size: 12.5px; font-weight: 700; }
+        .seg label:first-child span { border-left: 0; }
+        .seg input:checked + span { background: #0b457e; color: #fff; }
+        .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+        .chips label { cursor: pointer; }
+        .chips input { position: absolute; opacity: 0; pointer-events: none; }
+        .chips span { display: block; padding: 6px 12px; border: 1px solid #E5E7EB; border-radius: 999px; color: #4b5563; font-size: 12.5px; font-weight: 700; }
+        .chips input:checked + span { border-color: #0b457e; background: #eaf1f9; color: #0b457e; }
+        .prio { display: flex; align-items: center; gap: 12px; }
+        .prio select { width: 170px; flex: none; }
+        .prio-help { color: #4b5563; font-size: 12.5px; line-height: 1.4; }
+        .prio-help .sug { display: inline-block; margin-right: 6px; padding: 2px 8px; border-radius: 999px; background: #eaf1f9; color: #0b457e; font-size: 11px; font-weight: 800; }
+        .prio-help .sug.off { background: #fff7e6; color: #92400e; }
+        .drop { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; padding: 16px; border: 1.5px dashed #cbd5e1; border-radius: 10px; color: #6b7280; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .drop span { color: #9ca3af; font-weight: 500; }
+        .drop:hover, .drop.on { border-color: #0b457e; background: #f4f8fc; color: #0b457e; }
+        .drop.bad { border-color: #dc2626; background: #fef2f2; color: #991b1b; }
+        .files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .files span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; background: #f3f4f6; color: #374151; font-size: 12.5px; }
+        .files span i.x { color: #dc2626; cursor: pointer; }
+        .subj { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 10px 14px; border: 1px dashed rgba(11,69,126,.4); border-radius: 10px; background: rgba(11,69,126,.05); font-size: 13px; }
+        .subj small { display: block; margin-bottom: 3px; color: #6b7280; font-size: 11px; font-weight: 700; }
+        .subj .kind { flex: none; align-self: center; padding: 4px 10px; border-radius: 999px; background: #fff; color: #0b457e; font-size: 12px; font-weight: 800; border: 1px solid #c7d6e8; }
+        .submit { width: 100%; padding: 14px; border: 0; border-radius: 10px; background: #0b457e; color: #fff; font-size: 15px; font-weight: 800; cursor: pointer; }
+        .submit:hover { background: #08335e; }
+        [hidden] { display: none !important; }
+        @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } .prio { flex-direction: column; align-items: stretch; } .prio select { width: 100%; } }
+    </style>
+</head>
+<body>
+    <?php painel_render_topbar('visao', $ctx, true, '?switch_to_admin=1'); ?>
+    <div class="container">
+        <a class="back" href="<?= $h($root) ?>/plugins/painel/front/overview.php"><i class="fa-solid fa-arrow-left"></i> Visão Geral</a>
+        <div class="header-action">
+            <div class="crumb"><i class="<?= $h($icons[$form['cat']] ?? 'fa-solid fa-folder') ?>"></i><?= $h($form['cat']) ?></div>
+            <h1><?= $h($form['sub']) ?></h1>
+            <p class="header-subtitle">Responda o que for pedido: o chamado chega ao T.I. em <?= $h($form['cat']) ?> › <?= $h($form['sub']) ?>.</p>
+        </div>
+        <?php if ($error !== ''): ?>
+            <div class="flash is-error"><?= $h($error) ?></div>
+        <?php endif; ?>
+        <?php if (!empty($form['notice'])): ?>
+            <div class="notice <?= $h($form['notice'][0]) ?>"><i class="fa-solid <?= $form['notice'][0] === 'warn' ? 'fa-triangle-exclamation' : 'fa-circle-info' ?>"></i><div><?= $h($form['notice'][1]) ?></div></div>
+        <?php endif; ?>
+
+        <form method="post" action="<?= $h($self) ?>" id="gf" enctype="multipart/form-data" autocomplete="off" novalidate>
+            <input type="hidden" name="_glpi_csrf_token" value="<?= $h($csrf) ?>">
+            <section class="card sec"><div class="grid">
+                <?php foreach ($form['fields'] as $key => $f) { echo $renderField($key, $f); } ?>
+            </div></section>
+
+            <div class="subj"><div><small>Assunto do chamado</small><span id="f-subject"></span></div><span class="kind" id="f-kind"></span></div>
+            <button type="submit" class="submit"><i class="fa-solid fa-paper-plane"></i> <?= ($form['kind']['default'] ?? '') === 'improvement' ? 'Enviar melhoria para análise' : 'Abrir chamado' ?></button>
+        </form>
+    </div>
+    <script>
+    (function () {
+        var C = <?= json_encode($js, JSON_UNESCAPED_UNICODE) ?>;
+        var form = document.getElementById('gf');
+        var prio = document.getElementById('f-prio'), touched = C.touched;
+        function value(k) {
+            var f = C.fields[k]; if (!f) { return ''; }
+            if (f.type === 'choice' || f.type === 'seg') { var c = form.querySelector('input[name="' + k + '"]:checked'); return c ? c.value : ''; }
+            if (f.type === 'multi') { return Array.prototype.map.call(form.querySelectorAll('input[name="' + k + '[]"]:checked'), function (i) { return i.value; }); }
+            if (f.type === 'files') { return dt.files.length ? 'x' : ''; }
+            var el = form.elements[k]; return el ? el.value.trim() : '';
+        }
+        function match(cond) { if (!cond) { return true; } for (var k in cond) { if (cond[k].indexOf(value(k)) < 0) { return false; } } return true; }
+        function visible(f) { return (!f.show || match(f.show)) && !(f.hide && match(f.hide)); }
+        function required(f) { return f.required || (f.req_if && match(f.req_if)); }
+        function rule(def) { var r = def.rules || []; for (var i = 0; i < r.length; i++) { if (match(r[i].if)) { return r[i].then; } } return def['default']; }
+        function display(k) {
+            var f = C.fields[k], v = value(k);
+            if (Array.isArray(v)) { return v.join(', '); }
+            if (f.options && v !== '') { return f.options[v] || v; }
+            if (f.type === 'date' && v) { var p = v.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+            return v;
+        }
+        function refresh() {
+            Object.keys(C.fields).forEach(function (k) {
+                var f = C.fields[k], box = form.querySelector('.fld[data-key="' + k + '"]'), on = visible(f);
+                box.hidden = !on;
+                box.querySelectorAll('input,select,textarea').forEach(function (el) { if (el.type !== 'file') { el.disabled = !on; } });
+                var rq = box.querySelector('.rq'); if (rq) { rq.hidden = !required(f); }
+            });
+            // Prioridade sugerida (enquanto o usuario nao troca)
+            if (prio) {
+                var sug = String(rule(C.prio));
+                if (!touched) { prio.value = sug; }
+                var s = document.getElementById('prio-sug');
+                s.textContent = prio.value === sug ? 'Sugerida' : 'Sugerida: ' + C.prios[sug][0];
+                s.className = 'sug' + (prio.value === sug ? '' : ' off');
+                document.getElementById('prio-txt').textContent = C.prios[prio.value][1];
+            }
+            // Assunto e tipo
+            var parts = [];
+            C.subject.split(' – ').forEach(function (part) {
+                var empty = false;
+                var t = part.replace(/\{(\w+)\}/g, function (m, k) { var d = C.fields[k] && visible(C.fields[k]) ? display(k) : ''; if (!d) { empty = true; } return d; });
+                if (!empty) { parts.push(t); }
+            });
+            Object.keys(C.extra).forEach(function (k) { if (visible(C.fields[k])) { var d = display(k); if (d) { parts.push(C.extra[k].replace('{v}', d)); } } });
+            document.getElementById('f-subject').textContent = parts.join(' – ');
+            document.getElementById('f-kind').textContent = 'Tipo: ' + C.kinds[rule(C.kind)];
+        }
+        if (prio) { prio.addEventListener('change', function () { touched = true; }); }
+        form.addEventListener('input', refresh);
+        form.addEventListener('change', refresh);
+
+        // Anexos: clicar, arrastar ou colar
+        var input = document.getElementById('f-files'), list = document.getElementById('files');
+        var drop = input ? input.closest('.drop') : null;
+        var dt = new DataTransfer();
+        function draw() {
+            input.files = dt.files;
+            list.innerHTML = '';
+            Array.prototype.forEach.call(dt.files, function (f, i) {
+                var s = document.createElement('span');
+                s.innerHTML = '<i class="fa-solid fa-paperclip"></i> ' + f.name.replace(/[<>&]/g, '') + ' <i class="fa-solid fa-xmark x"></i>';
+                s.querySelector('.x').onclick = function (e) { e.preventDefault(); var n = new DataTransfer(); Array.prototype.forEach.call(dt.files, function (g, j) { if (j !== i) { n.items.add(g); } }); dt = n; draw(); };
+                list.appendChild(s);
+            });
+            drop.classList.remove('bad');
+            refresh();
+        }
+        function add(files) {
+            Array.prototype.forEach.call(files, function (f) {
+                if (f.type.indexOf('image/') === 0 && f.name === 'image.png') { f = new File([f], 'print_' + Date.now() + '.png', {type: f.type}); }
+                dt.items.add(f);
+            });
+            draw();
+        }
+        if (input) {
+            input.addEventListener('change', function () { add(Array.prototype.slice.call(input.files)); });
+            ['dragover', 'dragenter'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('on'); }); });
+            ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('on'); }); });
+            drop.addEventListener('drop', function (e) { if (e.dataTransfer.files.length) { add(e.dataTransfer.files); } });
+            document.addEventListener('paste', function (e) { if (e.clipboardData && e.clipboardData.files.length) { add(e.clipboardData.files); } });
+        }
+
+        // Confere os obrigatorios antes de enviar
+        form.addEventListener('submit', function (e) {
+            var miss = [], first = null;
+            Object.keys(C.fields).forEach(function (k) {
+                var f = C.fields[k], v = value(k);
+                if (visible(f) && required(f) && (v === '' || (Array.isArray(v) && !v.length))) {
+                    miss.push(f.label);
+                    var box = form.querySelector('.fld[data-key="' + k + '"]'); first = first || box;
+                    if (f.type === 'files' && drop) { drop.classList.add('bad'); }
+                }
+            });
+            if (miss.length) {
+                e.preventDefault();
+                alert('Preencha: ' + miss.join(', ') + '.');
+                if (first) { first.scrollIntoView({behavior: 'smooth', block: 'center'}); }
+            }
+        });
+        refresh();
+    })();
+    </script>
+</body>
+</html>

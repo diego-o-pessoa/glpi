@@ -193,8 +193,8 @@ final class PrinterRequest
         }
     }
 
-    /** Anexos (fotos do erro), como no novo chamado do Self-Service. */
-    private static function attach(int $ticketId, array $files, int $uid): void
+    /** Anexos (fotos do erro), como no novo chamado do Self-Service; usado tambem pela abertura guiada. */
+    public static function attach(int $ticketId, array $files, int $uid): void
     {
         if (!isset($files['name']) || !is_array($files['name'])) {
             return;

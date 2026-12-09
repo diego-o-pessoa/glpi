@@ -143,7 +143,8 @@ $summary = [
         'text' => $pjActive > 0 ? $pjRunning . ' em andamento · ' . ($pjActive - $pjRunning) . ' aguardando' : 'Nenhum projeto ativo',
         'bar' => $pct($pjRunning, $pjActive), 'url' => painel_projects_url()],
 ];
-// Centro: categorias (so as que tem formulario proprio abrem algo por enquanto)
+// Centro: categorias (so as que tem formulario proprio abrem algo por enquanto;
+// as do Protheus vem da abertura guiada, GuidedForms)
 $links = [
     'Onboarding de Colaborador' => $root . '/plugins/painel/front/onboarding.php',
     'Solicitar certificado'     => $root . '/plugins/painel/front/certificates.php',
@@ -155,7 +156,10 @@ if ($central) {
     foreach (TicketCategories::SUB_INFO as $cat => $subs) {
         $items = [];
         foreach ($subs as $name => [$icon, $desc]) {
-            $items[] = ['name' => $name, 'icon' => $icon, 'desc' => $desc, 'url' => $links[$name] ?? ''];
+            // Abertura guiada (GuidedForms) vale pela categoria + subcategoria
+            $guided = class_exists(\GlpiPlugin\Ativacentral\GuidedForms::class) ? \GlpiPlugin\Ativacentral\GuidedForms::slugFor($cat, $name) : '';
+            $url = $guided !== '' ? $root . '/plugins/painel/front/guided.php?f=' . $guided : ($links[$name] ?? '');
+            $items[] = ['name' => $name, 'icon' => $icon, 'desc' => $desc, 'url' => $url];
         }
         $sections[] = ['name' => $cat, 'color' => TicketCategories::CATEGORY_COLORS[$cat] ?? '#0b457e', 'items' => $items];
     }
