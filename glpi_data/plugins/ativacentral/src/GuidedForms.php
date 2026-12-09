@@ -336,9 +336,8 @@ final class GuidedForms
         'infra-impressoras' => [
             'cat' => 'Infraestrutura', 'sub' => 'Impressoras',
             'notice' => ['info', 'Falta de papel é com o setor de compras. Falta de toner, atolamento ou erro na impressora são com a TI.'],
-            'subject' => '[Impressora] {need} – {printer}',
+            'subject' => '[Impressora] {need} – {printer_model}',
             // Impressora escolhida fica ligada ao chamado
-            'link_item' => ['printer' => 'Printer'],
             'kind' => ['default' => 'incident', 'rules' => [['if' => ['need' => ['toner', 'install']], 'then' => 'service']]],
             'prio' => ['default' => 3, 'rules' => [
                 ['if' => ['need' => ['noprint', 'scan'], 'scope' => ['all']], 'then' => 4],
@@ -354,8 +353,7 @@ final class GuidedForms
                     'install' => ['Instalar impressora no meu computador', 'fa-solid fa-plug'],
                 ]],
                 // Lista filtrada pela filial; "Outra" pede o modelo
-                'printer' => ['type' => 'select', 'source' => 'printers', 'filter_by' => 'user', 'other' => ['Outra', 'printer_model'], 'label' => 'Qual impressora?', 'msg' => 'Qual impressora', 'required' => true],
-                'printer_model' => ['type' => 'text', 'label' => 'Modelo da impressora e onde fica', 'msg' => 'Modelo', 'show' => ['printer' => ['other']], 'required' => true, 'placeholder' => 'Ex.: HP LaserJet M428, sala do financeiro'],
+                'printer_model' => ['type' => 'text', 'label' => 'Qual o modelo da impressora?', 'msg' => 'Modelo da impressora', 'required' => true, 'placeholder' => 'Ex.: HP LaserJet M428 (fica na etiqueta da frente)'],
                 'scope' => ['type' => 'seg', 'options' => ['me' => 'Só o meu', 'all' => 'Todos'], 'label' => 'Afeta só o seu computador ou todos?', 'msg' => 'Afeta', 'hide' => ['need' => ['toner', 'install']], 'required' => true],
                 'display' => ['type' => 'text', 'label' => 'Mensagem no visor', 'hide' => ['need' => ['toner', 'install']], 'placeholder' => 'O que aparece no painel da impressora'],
                 'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
