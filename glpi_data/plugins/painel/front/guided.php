@@ -54,6 +54,9 @@ $v = static function (string $k, array $f) use ($old, $myEmail, $ctx, &$assets):
     if (in_array($kind, ['computer', 'phone'], true) && !isset($assets[$kind])) {
         $assets[$kind] = GuidedForms::assetOf((int) $ctx['uid'], $kind);
     }
+    if ($kind === 'branch' && !isset($assets['branch'])) {
+        $assets['branch'] = GuidedForms::branchOf((int) $ctx['uid']);
+    }
     $pre = $kind === 'email' ? $myEmail : ($assets[$kind] ?? '');
     return (string) ($old[$k] ?? ($f['default'] ?? $pre));
 };
@@ -106,9 +109,12 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
             $out .= $label . '<input class="in" type="date" name="' . $h($key) . '" value="' . $h($val) . '" style="max-width:220px">';
             break;
         case 'select':
-            $out .= $label . '<select class="in" name="' . $h($key) . '"><option value="">Selecione</option>';
+            // data-rank = filial da opcao (lista filtrada por outra, 'filter_by')
+            $ranks = GuidedForms::optionRanks($f);
+            $out .= $label . '<select class="in" name="' . $h($key) . '"' . (isset($f['filter_by']) ? ' data-filter="' . $h($f['filter_by']) . '"' : '') . '><option value="">Selecione</option>';
             foreach (GuidedForms::options($f) as $ov => $ol) {
-                $out .= '<option value="' . $h($ov) . '"' . ((string) $ov === $val ? ' selected' : '') . '>' . $h($ol) . '</option>';
+                $rk = isset($ranks[(string) $ov]) ? ' data-rank="' . (int) $ranks[(string) $ov] . '"' : '';
+                $out .= '<option value="' . $h($ov) . '"' . $rk . ((string) $ov === $val ? ' selected' : '') . '>' . $h($ol) . '</option>';
             }
             $out .= '</select>';
             break;
@@ -253,7 +259,20 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
         function visible(f) { return (!f.show || match(f.show)) && !(f.hide && match(f.hide)); }
         function required(f) { return f.required || (f.req_if && match(f.req_if)); }
         function rule(def) { var r = def.rules || []; for (var i = 0; i < r.length; i++) { if (match(r[i].if)) { return r[i].then; } } return def['default']; }
+        // Lista filtrada pela filial: so as opcoes da filial escolhida (sem filial e "Outra" sempre)
+        function filterLists() {
+            form.querySelectorAll('select[data-filter]').forEach(function (sel) {
+                var src = form.elements[sel.dataset.filter], opt = src && src.selectedOptions[0];
+                var rank = opt && opt.value !== '' ? opt.dataset.rank : null;
+                Array.prototype.forEach.call(sel.options, function (o) {
+                    var show = o.value === '' || !o.dataset.rank || rank === null || o.dataset.rank === rank || o.dataset.rank === '100';
+                    o.hidden = !show; o.disabled = !show;
+                });
+                if (sel.selectedOptions[0] && sel.selectedOptions[0].hidden) { sel.value = ''; }
+            });
+        }
         function refresh() {
+            filterLists();
             Object.keys(C.fields).forEach(function (k) {
                 var f = C.fields[k], box = form.querySelector('.fld[data-key="' + k + '"]'), on = visible(f);
                 box.hidden = !on;

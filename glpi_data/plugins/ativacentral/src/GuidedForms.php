@@ -345,7 +345,6 @@ final class GuidedForms
                 ['if' => ['need' => ['install']], 'then' => 2],
             ]],
             'fields' => [
-                'printer' => ['type' => 'select', 'source' => 'printers', 'label' => 'Qual impressora?', 'msg' => 'Qual impressora', 'required' => true],
                 'need' => ['type' => 'choice', 'label' => 'O que está acontecendo?', 'msg' => 'O que está acontecendo', 'required' => true, 'options' => [
                     'noprint' => ['Não imprime', 'fa-solid fa-print'],
                     'jam'     => ['Atolamento de papel', 'fa-solid fa-file-circle-exclamation'],
@@ -354,6 +353,10 @@ final class GuidedForms
                     'scan'    => ['Scanner não envia', 'fa-solid fa-file-import'],
                     'install' => ['Instalar impressora no meu computador', 'fa-solid fa-plug'],
                 ]],
+                'branch' => ['type' => 'select', 'source' => 'branches', 'label' => 'Filial', 'required' => true, 'half' => true, 'prefill' => 'branch'],
+                // Lista filtrada pela filial; "Outra" pede o modelo
+                'printer' => ['type' => 'select', 'source' => 'printers', 'filter_by' => 'branch', 'other' => ['Outra', 'printer_model'], 'label' => 'Qual impressora?', 'msg' => 'Qual impressora', 'required' => true, 'half' => true],
+                'printer_model' => ['type' => 'text', 'label' => 'Modelo da impressora e onde fica', 'msg' => 'Modelo', 'show' => ['printer' => ['other']], 'required' => true, 'placeholder' => 'Ex.: HP LaserJet M428, sala do financeiro'],
                 'scope' => ['type' => 'seg', 'options' => ['me' => 'Só o meu', 'all' => 'Todos'], 'label' => 'Afeta só o seu computador ou todos?', 'msg' => 'Afeta', 'hide' => ['need' => ['toner', 'install']], 'required' => true],
                 'display' => ['type' => 'text', 'label' => 'Mensagem no visor', 'hide' => ['need' => ['toner', 'install']], 'placeholder' => 'O que aparece no painel da impressora'],
                 'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
@@ -516,6 +519,11 @@ final class GuidedForms
     /** Opcoes de um campo de lista (valor => nome). */
     public static function options(array $field): array
     {
+        if (isset($field['other'])) {
+            $f = $field;
+            unset($f['other']);
+            return self::options($f) + ['other' => $field['other'][0]];
+        }
         if (isset($field['options'])) {
             return array_map(static fn ($o) => is_array($o) ? $o[0] : $o, $field['options']);
         }
@@ -523,11 +531,13 @@ final class GuidedForms
         if (($field['source'] ?? '') === 'modules') {
             $list = TicketCategories::MODULES;
         } elseif (($field['source'] ?? '') === 'printers') {
-            // id => "Impressora — local" (filiais na ordem de Branch)
+            // id => "Impressora (modelo) — sala"; a filial ja vem do filtro, entao so
+            // mostra o ultimo nivel do local quando ele nao e a propria filial
             $out = [];
             foreach (PrinterRequest::printers() as $id => $pr) {
                 $loc = trim((string) preg_replace('/^.*>\s*/', '', $pr['location']));
-                $out[(string) $id] = $pr['name'] . ($loc !== '' ? ' — ' . $loc : '');
+                $room = $loc !== '' && Branch::rank($loc) === 100 ? $loc : '';
+                $out[(string) $id] = PrinterRequest::label($pr) . ($room !== '' ? ' — ' . $room : '');
             }
             return $out;
         } elseif (($field['source'] ?? '') === 'sectors') {
@@ -540,6 +550,46 @@ final class GuidedForms
             }
         }
         return array_combine($list, $list) ?: [];
+    }
+
+    /** Filial de cada opcao (Branch::rank) para filtrar uma lista pela outra; 100 = sem filial. */
+    public static function optionRanks(array $field): array
+    {
+        $out = [];
+        if (($field['source'] ?? '') === 'printers') {
+            foreach (PrinterRequest::printers() as $id => $pr) {
+                $out[(string) $id] = Branch::rank($pr['location']);
+            }
+        } elseif (($field['source'] ?? '') === 'branches') {
+            foreach (self::options($field) as $k => $n) {
+                $out[(string) $k] = Branch::rank((string) $n);
+            }
+        }
+        return $out;
+    }
+
+    /** Filial do cadastro do usuario (nome da lista de filiais). */
+    public static function branchOf(int $uid): string
+    {
+        try {
+            $u = new \User();
+            if (!$u->getFromDB($uid) || (int) $u->fields['locations_id'] <= 0) {
+                return '';
+            }
+            $loc = new \Location();
+            $rank = $loc->getFromDB((int) $u->fields['locations_id']) ? Branch::rank((string) $loc->fields['completename']) : 100;
+        } catch (\Throwable $e) {
+            return '';
+        }
+        if ($rank === 100) {
+            return '';
+        }
+        foreach (self::options(['source' => 'branches']) as $k => $n) {
+            if (Branch::rank((string) $n) === $rank) {
+                return (string) $k;
+            }
+        }
+        return '';
     }
 
     /** Setores (grupos do GLPI), nome curto, em ordem. */
@@ -839,6 +889,10 @@ final class GuidedForms
                     $v = str_starts_with($m[1], '_') ? trim((string) ($values[$m[1]] ?? '')) : '';
                 } else {
                     $v = self::visible($f, $values) ? self::display($f, $values[$m[1]] ?? '') : '';
+                    // Opcao "Outra": no assunto vai o que a pessoa escreveu
+                    if (isset($f['other']) && ($values[$m[1]] ?? '') === 'other' && trim((string) ($values[$f['other'][1]] ?? '')) !== '') {
+                        $v = trim((string) $values[$f['other'][1]]);
+                    }
                 }
                 if ($v === '' && isset($form['subject_empty'][$m[1]])) {
                     $v = $form['subject_empty'][$m[1]];
