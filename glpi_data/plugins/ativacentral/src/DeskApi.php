@@ -51,6 +51,7 @@ final class DeskApi
             'techs'      => $techs,
             'categories' => $cats,
             'can_create' => (bool) Session::haveRight('ticket', CREATE),
+            'can_delete' => (bool) Session::haveRight('ticket', PURGE),
             'new_url'    => TicketForm::newUrl(),
         ];
     }

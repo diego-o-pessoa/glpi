@@ -41,6 +41,18 @@ try {
         case 'notif':
             $out(200, ['ok' => true] + NotificationsMenu::data(''));
             return;
+        case 'delete':
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+                $out(405, ['ok' => false, 'error' => 'Use POST.']);
+                return;
+            }
+            $res = Desk::purge(array_map('intval', explode(',', (string) ($_POST['ids'] ?? ''))));
+            $msg = $res['done'] === 1 ? 'Chamado excluído.' : $res['done'] . ' chamados excluídos.';
+            if ($res['denied'] > 0) {
+                $msg .= ' ' . $res['denied'] . ' sem permissão para excluir.';
+            }
+            $out(200, ['ok' => $res['done'] > 0, 'message' => $msg, 'error' => $res['done'] > 0 ? '' : $msg, 'rows' => Desk::rows()]);
+            return;
         case 'ticket':
         case 'act':
             $ticket = new Ticket();

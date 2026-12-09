@@ -73,6 +73,18 @@ namespace AtivaAtendimento
             return await Read<T>(resp);
         }
 
+        /// <summary>POST de uma acao da API (ex.: delete), com o token da sessao.</summary>
+        public async Task<ApiReply> Post(string action, Dictionary<string, string> data)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, settings.ApiUrl + "?a=" + action)
+            {
+                Content = new FormUrlEncodedContent(data),
+            };
+            req.Headers.Add("X-Glpi-Csrf-Token", csrf);
+            var resp = await http.SendAsync(req);
+            return await Read<ApiReply>(resp);
+        }
+
         public async Task<ApiReply> Act(int ticketId, Dictionary<string, string> data)
         {
             data["id"] = ticketId.ToString();

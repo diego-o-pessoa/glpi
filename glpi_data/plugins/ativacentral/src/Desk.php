@@ -46,6 +46,36 @@ final class Desk
         }
     }
 
+    /**
+     * Exclui de vez (sem lixeira) chamados/melhorias e os dados do Ativa Central
+     * ligados a eles. Usado pela lista do GLPI e pelo programa.
+     *
+     * @param list<int> $ids
+     * @return array{done: int, denied: int}
+     */
+    public static function purge(array $ids): array
+    {
+        global $DB;
+        $done = 0;
+        $denied = 0;
+        foreach (array_values(array_unique(array_filter(array_map('intval', $ids)))) as $id) {
+            $ticket = new Ticket();
+            if (!$ticket->getFromDB($id) || !$ticket->canPurgeItem()) {
+                $denied++;
+                continue;
+            }
+            if ($ticket->delete(['id' => $id], true)) {
+                $done++;
+                foreach (['glpi_plugin_ativacentral_improvements', 'glpi_plugin_ativacentral_ticketkinds', 'glpi_plugin_ativacentral_ticketevents'] as $table) {
+                    if ($DB->tableExists($table) && $DB->fieldExists($table, 'tickets_id')) {
+                        $DB->delete($table, ['tickets_id' => $id]);
+                    }
+                }
+            }
+        }
+        return ['done' => $done, 'denied' => $denied];
+    }
+
     /** Linhas da lista (tambem usadas na atualizacao automatica). */
     public static function rows(): array
     {

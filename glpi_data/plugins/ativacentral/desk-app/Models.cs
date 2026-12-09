@@ -41,8 +41,24 @@ namespace AtivaAtendimento
         public string due { get; set; } = "";
     }
 
-    internal sealed class Row
+    internal sealed class Row : System.ComponentModel.INotifyPropertyChanged
     {
+        private bool picked;
+
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+
+        /// <summary>Marcado na lista (caixa de selecao), para excluir varios.</summary>
+        public bool Picked
+        {
+            get => picked;
+            set
+            {
+                if (picked == value) return;
+                picked = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Picked)));
+            }
+        }
+
         public int id { get; set; }
         public string name { get; set; } = "";
         public string category { get; set; } = "";
@@ -105,6 +121,7 @@ namespace AtivaAtendimento
         public List<Option> techs { get; set; } = new List<Option>();
         public List<string> categories { get; set; } = new List<string>();
         public bool can_create { get; set; }
+        public bool can_delete { get; set; }
         public string new_url { get; set; } = "";
     }
 

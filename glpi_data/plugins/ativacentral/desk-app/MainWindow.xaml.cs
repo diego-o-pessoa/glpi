@@ -12,6 +12,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -49,6 +50,10 @@ namespace AtivaAtendimento
         private readonly HashSet<string> known = new HashSet<string>();
         private readonly string knownFile = System.IO.Path.Combine(Settings.DataDir, "avisos.txt");
         private bool firstNotice;
+        private bool sideCollapsed;
+        private readonly HashSet<int> picked = new HashSet<int>();
+        private readonly List<FrameworkElement> sideText = new List<FrameworkElement>();
+        private readonly string sideFile = System.IO.Path.Combine(Settings.DataDir, "lateral.txt");
         private int balloonTicket;
 
         internal MainWindow(Settings settings, GlpiClient client)
@@ -63,7 +68,7 @@ namespace AtivaAtendimento
             ticketTimer.Tick += async (s, e) => { if (ticket != null && Box.Text.Trim() == "" && IsActive) await OpenTicket(ticket.id, true); };
             noticeTimer.Interval = TimeSpan.FromSeconds(Math.Max(10, settings.NotifySeconds));
             noticeTimer.Tick += async (s, e) => await CheckNotices();
-            toastTimer.Tick += (s, e) => { Toast.Visibility = Visibility.Collapsed; toastTimer.Stop(); };
+            toastTimer.Tick += (s, e) => { toastTimer.Stop(); Anim.FadeOut(Toast); };
 
             tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location);
             tray.Text = "Ativa Atendimento";
@@ -76,6 +81,7 @@ namespace AtivaAtendimento
             firstNotice = known.Count == 0;
 
             PreviewKeyDown += Window_KeyDown;
+            try { sideCollapsed = File.ReadAllText(sideFile).Trim() == "1"; } catch { }
             SourceInitialized += (s, e) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(WndProc);
         }
 
@@ -170,93 +176,140 @@ namespace AtivaAtendimento
         private void BuildSide()
         {
             Side.Children.Clear();
+            sideText.Clear();
             badges.Clear();
             sideItems.Clear();
-            var all = Group("Chamados", "");
+            var all = Group("Chamados", "ticket");
             Sec(all, "Situação");
-            Item(all, "all:all", "Chamados: Todos", "Todos", "");
-            Item(all, "all:new", "Chamados: Não iniciados", "Não iniciados", "");
-            Item(all, "all:open", "Chamados: Abertos", "Abertos", "");
-            Item(all, "all:wuser", "Chamados: Aguardando usuário", "Aguardando usuário", "");
-            Item(all, "all:done", "Chamados: Finalizados", "Finalizados", "");
+            Item(all, "all:all", "Chamados: Todos", "Todos", "list");
+            Item(all, "all:new", "Chamados: Não iniciados", "Não iniciados", "play");
+            Item(all, "all:open", "Chamados: Abertos", "Abertos", "inbox");
+            Item(all, "all:wuser", "Chamados: Aguardando usuário", "Aguardando usuário", "user");
+            Item(all, "all:done", "Chamados: Finalizados", "Finalizados", "done");
             Sec(all, "Prazos");
-            Item(all, "all:late", "Chamados: SLA estourado", "SLA estourado", "");
-            Item(all, "all:soon", "Chamados: Vencendo", "Vencendo", "");
+            Item(all, "all:late", "Chamados: SLA estourado", "SLA estourado", "alert");
+            Item(all, "all:soon", "Chamados: Vencendo", "Vencendo", "clock");
             Sec(all, "Prioridade");
             foreach (var p in me.priorities.OrderByDescending(x => int.TryParse(x.key, out var n) ? n : 0))
                 Item(all, "all:prio:" + p.key, "Chamados: Prioridade " + p.label, p.label, null, Tones.Prio(int.TryParse(p.key, out var n2) ? n2 : 3));
             Sec(all, "Categoria");
-            foreach (var c in me.categories) Item(all, "all:cat:" + c, "Chamados: " + c, c, "");
-            Side.Children.Add(new Border { Height = 1, Background = Tones.B("#22FFFFFF"), Margin = new Thickness(4, 10, 4, 10) });
-            var mine = Group("Meus chamados", "");
-            Item(mine, "me:all", "Meus chamados: Todos", "Todos", "");
-            Item(mine, "me:open", "Meus chamados: Abertos", "Abertos", "");
-            Item(mine, "me:wuser", "Meus chamados: Aguardando usuário", "Aguardando usuário", "");
-            Item(mine, "me:late", "Meus chamados: SLA estourado", "SLA estourado", "");
-            Item(mine, "me:watch", "Meus chamados: Acompanhando", "Acompanhando", "");
-            Item(mine, "me:done", "Meus chamados: Finalizados", "Finalizados", "");
+            foreach (var c in me.categories) Item(all, "all:cat:" + c, "Chamados: " + c, c, "folder");
+            Side.Children.Add(new Border { Height = 1, Background = Tones.B("#22FFFFFF"), Margin = new Thickness(6, 12, 6, 12) });
+            var mine = Group("Meus chamados", "user");
+            Item(mine, "me:all", "Meus chamados: Todos", "Todos", "list");
+            Item(mine, "me:open", "Meus chamados: Abertos", "Abertos", "inbox");
+            Item(mine, "me:wuser", "Meus chamados: Aguardando usuário", "Aguardando usuário", "user");
+            Item(mine, "me:late", "Meus chamados: SLA estourado", "SLA estourado", "alert");
+            Item(mine, "me:watch", "Meus chamados: Acompanhando", "Acompanhando", "eye");
+            Item(mine, "me:done", "Meus chamados: Finalizados", "Finalizados", "done");
             if (!sideItems.ContainsKey(filter)) filter = "all:open";
             sideItems[filter].IsChecked = true;
+            ApplySide(false);
         }
 
         private StackPanel Group(string title, string icon)
         {
             var body = new StackPanel();
-            var head = new Button { Cursor = Cursors.Hand, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(8, 9, 8, 9), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var head = new Button { Cursor = Cursors.Hand, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(10, 9, 10, 9), HorizontalContentAlignment = HorizontalAlignment.Stretch, ToolTip = title };
             head.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
                 "<ControlTemplate TargetType=\"Button\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Border Background=\"Transparent\" Padding=\"{TemplateBinding Padding}\"><ContentPresenter/></Border></ControlTemplate>");
-            var caret = new TextBlock { Text = "", FontFamily = (FontFamily)FindResource("Icons"), Foreground = Tones.B("#8EA0D8"), FontSize = 10, VerticalAlignment = VerticalAlignment.Center };
+            var caret = new Ico("down", 12, Tones.B("#8EA0D8")) { RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(0) };
+            var name = new TextBlock { Text = title, Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 13.5, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             var dock = new DockPanel();
             DockPanel.SetDock(caret, Dock.Right);
             dock.Children.Add(caret);
-            dock.Children.Add(new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Children =
-                {
-                    new TextBlock { Text = icon, FontFamily = (FontFamily)FindResource("Icons"), Foreground = Brushes.White, Margin = new Thickness(0, 2, 8, 0) },
-                    new TextBlock { Text = title, Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 13.5 },
-                },
-            });
+            dock.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ico(icon, 17, Brushes.White), name } });
             head.Content = dock;
+            sideText.Add(name);
+            sideText.Add(caret);
             head.Click += (s, e) =>
             {
-                body.Visibility = body.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-                caret.Text = body.Visibility == Visibility.Visible ? "" : "";
+                bool open = body.Visibility != Visibility.Visible;
+                Anim.Rotate(caret, open ? 0 : -90);
+                if (open)
+                {
+                    body.Visibility = Visibility.Visible;
+                    Anim.FadeIn(body, 6);
+                }
+                else body.Visibility = Visibility.Collapsed;
             };
             Side.Children.Add(head);
             Side.Children.Add(body);
             return body;
         }
 
-        private static void Sec(StackPanel p, string text) =>
-            p.Children.Add(new TextBlock { Text = text.ToUpperInvariant(), Foreground = Tones.B("#8EA0D8"), FontSize = 10, FontWeight = FontWeights.Bold, Margin = new Thickness(14, 12, 8, 4) });
+        private void Sec(StackPanel p, string text)
+        {
+            var t = new TextBlock { Text = text.ToUpperInvariant(), Foreground = Tones.B("#7F91CC"), FontSize = 10, FontWeight = FontWeights.Bold, Margin = new Thickness(14, 12, 8, 4) };
+            sideText.Add(t);
+            p.Children.Add(t);
+        }
 
         private void Item(StackPanel p, string key, string title, string label, string icon, Brush dot = null)
         {
             var badge = new TextBlock { Foreground = Brushes.White, FontSize = 10.5, FontWeight = FontWeights.SemiBold };
-            var badgeBox = new Border { CornerRadius = new CornerRadius(999), Padding = new Thickness(7, 1, 7, 1), Background = Tones.B("#1FFFFFFF"), Child = badge, VerticalAlignment = VerticalAlignment.Center };
+            var badgeBox = new Border { CornerRadius = new CornerRadius(999), Padding = new Thickness(7, 1, 7, 1), Background = Tones.B("#1FFFFFFF"), Child = badge, VerticalAlignment = VerticalAlignment.Center, MinWidth = 22 };
+            badge.HorizontalAlignment = HorizontalAlignment.Center;
             badge.Tag = badgeBox;
             var dock = new DockPanel { LastChildFill = true };
             DockPanel.SetDock(badgeBox, Dock.Right);
             dock.Children.Add(badgeBox);
-            UIElement lead = dot != null
-                ? (UIElement)new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(2), Background = dot, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center }
-                : new TextBlock { Text = icon ?? "", FontFamily = (FontFamily)FindResource("Icons"), Foreground = Tones.B("#C9D3F2"), Margin = new Thickness(0, 2, 9, 0), FontSize = 12 };
+            FrameworkElement lead = dot != null
+                ? (FrameworkElement)new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Background = dot, Margin = new Thickness(3, 0, 13, 0), VerticalAlignment = VerticalAlignment.Center }
+                : new Ico(icon ?? "", 16, Tones.B("#B7C3EE")) { Margin = new Thickness(0, 0, 10, 0) };
             DockPanel.SetDock(lead, Dock.Left);
             dock.Children.Add(lead);
-            dock.Children.Add(new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Tones.B("#E8EDFF") });
-            var rb = new RadioButton { Style = (Style)FindResource("SideItem"), Content = dock, Tag = title };
+            var text = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+            dock.Children.Add(text);
+            sideText.Add(text);
+            var rb = new RadioButton { Style = (Style)FindResource("SideItem"), Content = dock, Tag = title, ToolTip = label };
             rb.Checked += (s, e) =>
             {
                 filter = key;
                 try { Directory.CreateDirectory(Settings.DataDir); File.WriteAllText(System.IO.Path.Combine(Settings.DataDir, "filtro.txt"), key); } catch { }
                 if (ticket != null) CloseTicket();
                 Render();
+                Anim.FadeIn(Tickets, 6);
             };
             p.Children.Add(rb);
             badges[key] = badge;
             sideItems[key] = rb;
+        }
+
+        // ------------------------------------------------------------- lateral aberta ou fechada
+
+        private void ToggleSide_Click(object sender, RoutedEventArgs e) => ToggleSide();
+
+        private void ToggleSide()
+        {
+            sideCollapsed = !sideCollapsed;
+            try { Directory.CreateDirectory(Settings.DataDir); File.WriteAllText(sideFile, sideCollapsed ? "1" : "0"); } catch { }
+            ApplySide(true);
+        }
+
+        /// <summary>Fechada: so os icones (68 px), com o nome na dica; aberta: tudo.</summary>
+        private void ApplySide(bool animate)
+        {
+            double to = sideCollapsed ? 68 : 252;
+            var vis = sideCollapsed ? Visibility.Collapsed : Visibility.Visible;
+            Action labels = () =>
+            {
+                foreach (var t in sideText) t.Visibility = vis;
+                Counts();
+                Brand.Visibility = vis;
+                NewText.Visibility = vis;
+            };
+            if (!animate)
+            {
+                SideBox.BeginAnimation(WidthProperty, null);
+                SideBox.Width = to;
+                labels();
+                return;
+            }
+            if (sideCollapsed) labels(); // esconde os nomes antes de encolher
+            var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } };
+            if (!sideCollapsed) a.Completed += (s, e) => { labels(); foreach (var t in sideText) Anim.FadeIn(t, 0); };
+            SideBox.BeginAnimation(WidthProperty, a);
         }
 
         private void BuildChips()
@@ -285,6 +338,7 @@ namespace AtivaAtendimento
         {
             try
             {
+                if (!quiet) Busy(true);
                 var r = await client.Get<ApiReply>("list");
                 rows = r.rows ?? new List<Row>();
                 Sync.Text = "Atualizado às " + DateTime.Now.ToString("HH:mm");
@@ -296,6 +350,10 @@ namespace AtivaAtendimento
             {
                 if (!quiet || ex is LoginRequiredException) await Handle(ex);
                 else Sync.Text = "Sem conexão com o GLPI";
+            }
+            finally
+            {
+                if (!quiet) Busy(false);
             }
         }
 
@@ -331,7 +389,7 @@ namespace AtivaAtendimento
                 bool hide = n == 0 || kv.Key.EndsWith(":done");
                 kv.Value.Text = n.ToString();
                 var box = (Border)kv.Value.Tag;
-                box.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+                box.Visibility = hide || sideCollapsed ? Visibility.Collapsed : Visibility.Visible;
                 box.Background = kv.Key.EndsWith(":late") ? Tones.B("#E11D48") : Tones.B("#1FFFFFFF");
             }
             int late = rows.Count(r => r.mine && r.open && r.sla_key == "late");
@@ -368,12 +426,15 @@ namespace AtivaAtendimento
             }
             var items = list.ToList();
             int? selected = (Tickets.SelectedItem as Row)?.id;
+            foreach (var r in rows) r.Picked = picked.Contains(r.id);
             Tickets.ItemsSource = items;
             if (selected != null) Tickets.SelectedItem = items.FirstOrDefault(r => r.id == selected);
             Tickets.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Empty.Visibility = items.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
             ListTitle.Text = sideItems.TryGetValue(filter, out var rb) ? (string)rb.Tag : "Chamados";
-            Foot.Text = items.Count + (items.Count == 1 ? " chamado" : " chamados") + " · faixa à esquerda = SLA (verde no prazo, amarelo vence logo, vermelho estourou) · Finalizados: os 200 mais recentes";
+            ListSub.Text = items.Count == 0 ? "Nada por aqui" : items.Count + (items.Count == 1 ? " chamado" : " chamados") + (query != "" ? " encontrados" : "");
+            UpdatePick();
+            Foot.Text = "Faixa à esquerda = SLA (verde no prazo, amarelo vence logo, vermelho estourou) · Finalizados: os 200 mais recentes";
             if (ticket == null) Title = ListTitle.Text + " – Ativa Atendimento";
         }
 
@@ -401,7 +462,11 @@ namespace AtivaAtendimento
         private async void Grid_Open(object sender, MouseButtonEventArgs e)
         {
             var dep = e.OriginalSource as DependencyObject;
-            while (dep != null && !(dep is DataGridRow)) dep = VisualTreeHelper.GetParent(dep);
+            while (dep != null && !(dep is DataGridRow))
+            {
+                if (dep is CheckBox || dep is System.Windows.Controls.Primitives.DataGridColumnHeader) return;
+                dep = dep is Visual || dep is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(dep) : LogicalTreeHelper.GetParent(dep);
+            }
             if (dep is DataGridRow row && row.Item is Row r) await OpenTicket(r.id);
         }
 
@@ -416,8 +481,101 @@ namespace AtivaAtendimento
 
         private async void Refresh_Click(object sender, RoutedEventArgs e)
         {
+            Anim.Rotate(RefreshIco, ((RotateTransform)RefreshIco.RenderTransform).Angle + 360, 600);
             if (ticket != null) await OpenTicket(ticket.id, true);
             await LoadList(false);
+        }
+
+        // ------------------------------------------------------------- selecao e exclusao
+
+        private void Pick_Click(object sender, RoutedEventArgs e)
+        {
+            if (((FrameworkElement)sender).DataContext is Row r)
+            {
+                if (r.Picked) picked.Add(r.id); else picked.Remove(r.id);
+            }
+            UpdatePick();
+        }
+
+        private void PickAll_Click(object sender, RoutedEventArgs e)
+        {
+            var visible = (Tickets.ItemsSource as IEnumerable<Row>)?.ToList() ?? new List<Row>();
+            bool all = visible.Count > 0 && visible.All(r => picked.Contains(r.id));
+            foreach (var r in visible)
+            {
+                r.Picked = !all;
+                if (!all) picked.Add(r.id); else picked.Remove(r.id);
+            }
+            UpdatePick();
+        }
+
+        private void PickClear_Click(object sender, RoutedEventArgs e)
+        {
+            picked.Clear();
+            foreach (var r in rows) r.Picked = false;
+            UpdatePick();
+        }
+
+        /// <summary>Barra "N selecionados" e a caixa do titulo (todos, alguns, nenhum).</summary>
+        private void UpdatePick()
+        {
+            picked.IntersectWith(rows.Select(r => r.id));
+            var visible = (Tickets.ItemsSource as IEnumerable<Row>)?.ToList() ?? new List<Row>();
+            int onScreen = visible.Count(r => picked.Contains(r.id));
+            PickAll.IsChecked = onScreen == 0 ? false : onScreen == visible.Count ? true : (bool?)null;
+            PickText.Text = picked.Count == 1 ? "1 chamado selecionado" : picked.Count + " chamados selecionados";
+            DeleteBtn.Visibility = me.can_delete ? Visibility.Visible : Visibility.Collapsed;
+            bool show = picked.Count > 0;
+            if (show && PickBar.Visibility != Visibility.Visible)
+            {
+                PickBar.Visibility = Visibility.Visible;
+                Anim.FadeIn(PickBar, -8);
+            }
+            else if (!show) PickBar.Visibility = Visibility.Collapsed;
+        }
+
+        private async void Delete_Click(object sender, RoutedEventArgs e)
+        {
+            if (picked.Count == 0) return;
+            await Delete(picked.ToList());
+        }
+
+        private async void TkDelete_Click(object sender, RoutedEventArgs e)
+        {
+            if (ticket == null) return;
+            if (await Delete(new List<int> { ticket.id })) CloseTicket();
+        }
+
+        private async Task<bool> Delete(List<int> ids)
+        {
+            string what = ids.Count == 1 ? "o chamado #" + ids[0] : "os " + ids.Count + " chamados selecionados";
+            if (MessageBox.Show(this, "Excluir de vez " + what + "?\n\nNão vai para a lixeira: não dá para desfazer.", "Excluir chamados",
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
+            try
+            {
+                Busy(true);
+                var r = await client.Post("delete", new Dictionary<string, string> { ["ids"] = string.Join(",", ids) });
+                ShowToast(r.ok ? r.message : r.error);
+                if (!r.ok) return false;
+                foreach (var id in ids) picked.Remove(id);
+                if (r.rows != null)
+                {
+                    rows = r.rows;
+                    Counts();
+                    Techs();
+                    Render();
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                await Handle(ex);
+                return false;
+            }
+            finally
+            {
+                Busy(false);
+            }
         }
 
         // ------------------------------------------------------------- chamado
@@ -441,8 +599,12 @@ namespace AtivaAtendimento
                     TabReply.IsChecked = true;
                     After.SelectedIndex = 0;
                 }
-                ListPane.Visibility = Visibility.Collapsed;
-                TicketView.Visibility = Visibility.Visible;
+                if (TicketView.Visibility != Visibility.Visible)
+                {
+                    ListPane.Visibility = Visibility.Collapsed;
+                    TicketView.Visibility = Visibility.Visible;
+                    Anim.FadeIn(TicketView, 14);
+                }
             }
             catch (Exception ex)
             {
@@ -456,6 +618,7 @@ namespace AtivaAtendimento
             TicketView.Visibility = Visibility.Collapsed;
             ListPane.Visibility = Visibility.Visible;
             Render();
+            Anim.FadeIn(ListPane, 10);
         }
 
         private async void Back_Click(object sender, RoutedEventArgs e)
@@ -474,6 +637,7 @@ namespace AtivaAtendimento
             CancelBtn.Visibility = t.is_open && !t.is_solved && t.can_update ? Visibility.Visible : Visibility.Collapsed;
             SolveBtn.Visibility = t.is_open && !t.is_solved && t.can_update ? Visibility.Visible : Visibility.Collapsed;
             ReopenBtn.Visibility = !t.is_open && t.can_update ? Visibility.Visible : Visibility.Collapsed;
+            TkDeleteBtn.Visibility = me.can_delete ? Visibility.Visible : Visibility.Collapsed;
             BoxBorder.IsEnabled = SendBtn.IsEnabled = t.can_reply;
             Box.ToolTip = t.can_reply ? null : "Chamado encerrado: não aceita resposta.";
 
@@ -482,12 +646,15 @@ namespace AtivaAtendimento
             for (int i = 0; i < t.phases.Count; i++)
             {
                 var p = t.phases[i];
-                if (i > 0) phases.Add(new Border { Width = 26, Height = 2, Background = Tones.B(p.state == "done" || p.state == "cur" ? "#86EFAC" : "#E5E7EB"), Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+                if (i > 0) phases.Add(new Border { Width = 28, Height = 2, CornerRadius = new CornerRadius(1), Background = Tones.B(p.state == "done" || p.state == "cur" ? "#86EFAC" : "#E5E7EB"), Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
                 string bg = p.state == "done" ? "#22C55E" : p.state == "cur" ? "#0B457E" : p.state == "no" ? "#EF4444" : "#E5E7EB";
                 string fg = p.state == "done" ? "#15803D" : p.state == "cur" ? "#0B457E" : p.state == "no" ? "#B91C1C" : "#6B7280";
-                var dot = new Grid { Width = 18, Height = 18, Margin = new Thickness(0, 0, 6, 0) };
+                var dot = new Grid { Width = 20, Height = 20, Margin = new Thickness(0, 0, 7, 0) };
                 dot.Children.Add(new Ellipse { Fill = Tones.B(bg) });
-                dot.Children.Add(new TextBlock { Text = p.state == "done" ? "✓" : p.state == "no" ? "✕" : (i + 1).ToString(), Foreground = p.state == "todo" ? Tones.B("#6B7280") : Brushes.White, FontSize = 10, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                if (p.state == "done" || p.state == "no")
+                    dot.Children.Add(new Ico(p.state == "done" ? "check" : "x", 12, Brushes.White) { Thickness = 3, HorizontalAlignment = HorizontalAlignment.Center });
+                else
+                    dot.Children.Add(new TextBlock { Text = (i + 1).ToString(), Foreground = p.state == "todo" ? Tones.B("#6B7280") : Brushes.White, FontSize = 10, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
                 phases.Add(new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
@@ -503,6 +670,7 @@ namespace AtivaAtendimento
             bool atEnd = ConvScroll.VerticalOffset >= ConvScroll.ScrollableHeight - 20;
             Conv.Children.Clear();
             foreach (var m in t.messages) Conv.Children.Add(m.kind == "event" ? EventLine(m) : Bubble(m));
+            if (!keepScroll) Anim.FadeIn(Conv, 8);
             if (keepScroll && !atEnd) ConvScroll.ScrollToVerticalOffset(offset);
             else Dispatcher.BeginInvoke(new Action(() => ConvScroll.ScrollToEnd()), DispatcherPriority.Loaded);
 
@@ -529,7 +697,7 @@ namespace AtivaAtendimento
             bool staff = m.side == "staff";
             string bg = m.@private ? "#FFFBEB" : m.type == "ITILSolution" ? "#F0FDF4" : staff ? "#F3F7FF" : "#FFFFFF";
             string bd = m.@private ? "#FDE68A" : m.type == "ITILSolution" ? "#BBF7D0" : staff ? "#D5E3FF" : "#E6E9F0";
-            var avatar = new Grid { Width = 32, Height = 32, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 10, 0) };
+            var avatar = new Grid { Width = 34, Height = 34, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 10, 0) };
             avatar.Children.Add(new Ellipse { Fill = Tones.B(m.@private ? "#FEF3C7" : staff ? "#DBEAFE" : "#EDE9FE") });
             avatar.Children.Add(new TextBlock { Text = m.initials, FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Tones.B(m.@private ? "#B45309" : staff ? "#1D4ED8" : "#6D28D9"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
 
@@ -537,14 +705,29 @@ namespace AtivaAtendimento
             var date = new TextBlock { Text = m.date, Foreground = Tones.B("#6B7490"), FontSize = 12 };
             DockPanel.SetDock(date, Dock.Right);
             who.Children.Add(date);
-            string role = m.@private ? "🔒 Nota privada · só o T.I. vê" : m.label != "" ? m.label : staff ? "Atendente" : "Solicitante";
+            string role = m.@private ? "Nota privada · só o T.I. vê" : m.label != "" ? m.label : staff ? "Atendente" : "Solicitante";
             who.Children.Add(new TextBlock
             {
                 FontSize = 12,
                 Inlines =
                 {
                     new System.Windows.Documents.Run(m.author) { FontWeight = FontWeights.Bold },
-                    new System.Windows.Documents.Run("   " + role) { Foreground = Tones.B("#6B7490") },
+                    new System.Windows.Documents.Run("   ") ,
+                    new System.Windows.Documents.InlineUIContainer(new Border
+                    {
+                        Background = Tones.B(m.@private ? "#FEF3C7" : staff ? "#E7EEFF" : "#F1EDFF"),
+                        CornerRadius = new CornerRadius(999),
+                        Padding = new Thickness(8, 1, 8, 1),
+                        Child = new StackPanel
+                        {
+                            Orientation = Orientation.Horizontal,
+                            Children =
+                            {
+                                m.@private ? (UIElement)new Ico("lock", 11, Tones.B("#B45309")) { Margin = new Thickness(0, 0, 4, 0) } : new FrameworkElement(),
+                                new TextBlock { Text = role, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Tones.B(m.@private ? "#B45309" : staff ? "#1D4ED8" : "#6D28D9") },
+                            },
+                        },
+                    }) { BaselineAlignment = BaselineAlignment.Center },
                 },
             });
 
@@ -564,17 +747,21 @@ namespace AtivaAtendimento
                 var docs = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
                 foreach (var d in m.docs)
                 {
-                    var b = new Button { Style = (Style)FindResource("Btn"), Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 0), FontWeight = FontWeights.Normal, FontSize = 11.5, Content = "📎 " + d.name, ToolTip = "Abrir anexo" };
+                    var b = new Button
+                    {
+                        Style = (Style)FindResource("Btn"), Padding = new Thickness(11, 4, 12, 4), Margin = new Thickness(0, 0, 6, 6), FontWeight = FontWeights.Normal, FontSize = 11.5, ToolTip = "Abrir anexo",
+                        Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ico("clip", 13) { Margin = new Thickness(0, 0, 6, 0) }, new TextBlock { Text = d.name } } },
+                    };
                     var doc = d;
                     b.Click += async (s, e) => await OpenDoc(doc);
                     docs.Children.Add(b);
                 }
                 body.Children.Add(docs);
             }
-            var box = new Border { Background = Tones.B(bg), BorderBrush = Tones.B(bd), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(13, 10, 13, 11), Child = body };
+            var box = new Border { Background = Tones.B(bg), BorderBrush = Tones.B(bd), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4, 16, 16, 16), Padding = new Thickness(15, 11, 15, 12), Child = body };
 
             var right = new StackPanel { Children = { who, box } };
-            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 16) };
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 18) };
             DockPanel.SetDock(avatar, Dock.Left);
             row.Children.Add(avatar);
             row.Children.Add(right);
@@ -612,7 +799,7 @@ namespace AtivaAtendimento
                 foreach (var line in new[] { string.Join(" · ", new[] { r.dept, r.location }.Where(x => x != "")), r.phone, r.email }.Where(x => !string.IsNullOrEmpty(x)))
                     info.Children.Add(new TextBox { Text = line, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = Tones.B("#6B7490"), FontSize = 11.5, Padding = new Thickness(0), TextWrapping = TextWrapping.Wrap });
                 Panel.Children.Add(new TextBlock { Text = "SOLICITANTE", Style = (Style)FindResource("H4") });
-                Panel.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 18), Children = { av, info } });
+                Panel.Children.Add(Card(new DockPanel { Children = { av, info } }));
             }
 
             if (t.sla != null)
@@ -620,12 +807,12 @@ namespace AtivaAtendimento
                 Panel.Children.Add(new TextBlock { Text = "PRAZOS (SLA)", Style = (Style)FindResource("H4") });
                 Panel.Children.Add(SlaBlock("1ª resposta", t.sla.tto, "Sem prazo"));
                 Panel.Children.Add(SlaBlock("Execução", t.sla.ttr, t.sla.exec_wait ? "Não iniciou (começa na 1ª resposta)" : "Sem prazo"));
-                ((FrameworkElement)Panel.Children[Panel.Children.Count - 1]).Margin = new Thickness(0, 0, 0, 18);
+                ((FrameworkElement)Panel.Children[Panel.Children.Count - 1]).Margin = new Thickness(0, 0, 0, 16);
             }
 
             Panel.Children.Add(new TextBlock { Text = t.improvement ? "MELHORIA" : "CHAMADO", Style = (Style)FindResource("H4") });
-            var grid = new Grid { Margin = new Thickness(0, 0, 0, 18) };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             bool edit = t.can_update && t.is_open;
 
@@ -657,7 +844,7 @@ namespace AtivaAtendimento
             if (t.module != "") Field(grid, "Módulo", Text(t.module));
             Field(grid, "Visualizadores", Text(t.observers.Count == 0 ? "—" : string.Join(", ", t.observers)));
             Field(grid, "Aberto em", Text(t.date));
-            Panel.Children.Add(grid);
+            Panel.Children.Add(Card(grid));
 
             if (t.validations.Count > 0)
             {
@@ -669,7 +856,9 @@ namespace AtivaAtendimento
                     sp.Children.Add(new TextBlock { Text = v.who, FontWeight = FontWeights.SemiBold });
                     sp.Children.Add(new TextBlock { Text = v.label + " · " + v.date, Foreground = Tones.Fg(tone), FontSize = 11.5 });
                     if (v.comment != "") sp.Children.Add(new TextBlock { Text = v.comment, Foreground = Tones.B("#6B7490"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap });
-                    Panel.Children.Add(new Border { BorderBrush = Tones.B("#E6E9F0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10), Margin = new Thickness(0, 0, 0, 8), Child = sp });
+                    var c = Card(sp);
+                    c.Margin = new Thickness(0, 0, 0, 8);
+                    Panel.Children.Add(c);
                 }
             }
             filling = false;
@@ -682,14 +871,21 @@ namespace AtivaAtendimento
             sp.Children.Add(new TextBlock { Text = s?.label ?? empty, FontWeight = FontWeights.Bold, FontSize = 14, Foreground = s == null ? Tones.B("#6B7490") : Tones.Fg(s.tone), Margin = new Thickness(0, 2, 0, 6), TextWrapping = TextWrapping.Wrap });
             if (s != null)
             {
-                var bar = new Grid { Height = 5 };
+                var bar = new Grid { Height = 6 };
                 bar.Children.Add(new Border { Background = Tones.B("#EEF1F7"), CornerRadius = new CornerRadius(3) });
-                bar.Children.Add(new Border { Background = Tones.Fg(s.tone), CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(4, 2.9 * Math.Min(100, Math.Max(0, s.pct))) });
+                var fill = new Border { Background = Tones.Fg(s.tone), CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+                bar.Children.Add(fill);
+                fill.BeginAnimation(WidthProperty, new DoubleAnimation(Math.Max(4, 2.8 * Math.Min(100, Math.Max(0, s.pct))), TimeSpan.FromMilliseconds(600)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
                 sp.Children.Add(bar);
                 if (s.due != "") sp.Children.Add(new TextBlock { Text = "Prazo: " + s.due, Foreground = Tones.B("#6B7490"), FontSize = 11, Margin = new Thickness(0, 5, 0, 0) });
             }
-            return new Border { BorderBrush = Tones.B("#E6E9F0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10), Margin = new Thickness(0, 0, 0, 8), Child = sp };
+            var card = Card(sp);
+            card.Margin = new Thickness(0, 0, 0, 8);
+            return card;
         }
+
+        private Border Card(UIElement child) =>
+            new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 0, 0, 16), Child = child };
 
         private static void Field(Grid g, string label, UIElement value)
         {
@@ -725,7 +921,7 @@ namespace AtivaAtendimento
             if (ticket == null) return false;
             try
             {
-                Cursor = Cursors.Wait;
+                Busy(true);
                 var r = await client.Act(ticket.id, data);
                 if (!r.ok)
                 {
@@ -749,7 +945,7 @@ namespace AtivaAtendimento
             }
             finally
             {
-                Cursor = null;
+                Busy(false);
             }
         }
 
@@ -760,6 +956,7 @@ namespace AtivaAtendimento
             After.Visibility = AfterLabel.Visibility = sol ? Visibility.Collapsed : Visibility.Visible;
             SendText.Text = sol ? "Finalizar com esta solução" : priv ? "Salvar nota" : "Enviar";
             BoxBorder.Background = priv ? Tones.B("#FFFBEB") : sol ? Tones.B("#F0FDF4") : Brushes.White;
+            Anim.Pulse(BoxBorder);
             BoxHint.Text = sol ? "O solicitante recebe a solução e aprova a entrega." : priv ? "Só o T.I. vê esta nota." : "Ctrl+Enter envia";
             Box.Focus();
         }
@@ -863,9 +1060,39 @@ namespace AtivaAtendimento
             if (string.IsNullOrEmpty(msg)) return;
             ToastText.Text = msg;
             Toast.Visibility = Visibility.Visible;
+            Anim.FadeIn(Toast, 16);
             toastTimer.Stop();
             toastTimer.Start();
         }
+
+        /// <summary>Faixa fina animada no topo enquanto fala com o GLPI.</summary>
+        private int busy;
+
+        private void Busy(bool on)
+        {
+            busy = Math.Max(0, busy + (on ? 1 : -1));
+            if (busy > 0 && Loading.Visibility != Visibility.Visible)
+            {
+                Loading.Visibility = Visibility.Visible;
+                var tt = (TranslateTransform)LoadingBar.RenderTransform;
+                tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-220, Math.Max(400, ActualWidth), TimeSpan.FromMilliseconds(1100)) { RepeatBehavior = RepeatBehavior.Forever });
+            }
+            else if (busy == 0)
+            {
+                Loading.Visibility = Visibility.Collapsed;
+                ((TranslateTransform)LoadingBar.RenderTransform).BeginAnimation(TranslateTransform.XProperty, null);
+            }
+        }
+
+        private void Search_Focus(object sender, RoutedEventArgs e)
+        {
+            bool f = Search.IsKeyboardFocused;
+            SearchBox.BorderBrush = Tones.B(f ? "#6D4AFF" : "#DDE2EE");
+            SearchBox.Background = f ? Brushes.White : Tones.B("#F7F8FC");
+        }
+
+        private void Box_Focus(object sender, RoutedEventArgs e) =>
+            BoxBorder.BorderBrush = Tones.B(Box.IsKeyboardFocused ? "#6D4AFF" : "#D9DEEA");
 
         private void User_Click(object sender, RoutedEventArgs e)
         {
@@ -891,6 +1118,11 @@ namespace AtivaAtendimento
                 e.Handled = true;
                 Search.Focus();
                 Search.SelectAll();
+            }
+            else if (e.Key == Key.B && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            {
+                e.Handled = true;
+                ToggleSide();
             }
             else if (e.Key == Key.F5)
             {
