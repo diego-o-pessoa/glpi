@@ -16,11 +16,33 @@
                 </Border>
                 <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
                     <TextBlock Text="Ativa Atendimento" Foreground="White" FontWeight="Bold" FontSize="15"/>
-                    <TextBlock Text="Entre com a sua conta Microsoft, como no GLPI" Foreground="#C9D3F2" FontSize="12"/>
+                    <TextBlock Text="Entrar com a conta Microsoft" Foreground="#C9D3F2" FontSize="12"/>
                 </StackPanel>
             </StackPanel>
         </Border>
-        <wv2:WebView2 x:Name="Web" Grid.Row="1"/>
+        <!-- O navegador interno so aparece na pagina da Microsoft; o GLPI nunca aparece. -->
+        <wv2:WebView2 x:Name="Web" Grid.Row="1" Visibility="Hidden"/>
+        <Border x:Name="Start" Grid.Row="1" Background="White" Visibility="Collapsed">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="360">
+                <Image Source="pack://application:,,,/Assets/ativa-wordmark.png" Width="220" Margin="0,0,0,26"/>
+                <TextBlock Text="Bem-vindo ao Ativa Atendimento" FontSize="18" FontWeight="Bold" Foreground="#0D1B4C" HorizontalAlignment="Center"/>
+                <TextBlock Text="Use a mesma conta Microsoft da Ativa que você usa no GLPI." Foreground="#6B7490" FontSize="13" Margin="0,8,0,22" TextWrapping="Wrap" TextAlignment="Center"/>
+                <Button x:Name="MsLogin" Click="MsLogin_Click" Cursor="Hand" Background="White" BorderBrush="#8C8C8C" BorderThickness="1" Padding="14,10" HorizontalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Grid Width="20" Height="20" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                            <Rectangle Fill="#F25022" Margin="0,0,1,1"/>
+                            <Rectangle Grid.Column="1" Fill="#7FBA00" Margin="1,0,0,1"/>
+                            <Rectangle Grid.Row="1" Fill="#00A4EF" Margin="0,1,1,0"/>
+                            <Rectangle Grid.Row="1" Grid.Column="1" Fill="#FFB900" Margin="1,1,0,0"/>
+                        </Grid>
+                        <TextBlock Text="Entrar com a Microsoft" Margin="12,0,0,0" FontSize="14" FontWeight="SemiBold" Foreground="#5E5E5E" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <TextBlock x:Name="StartError" Foreground="#C62828" FontSize="12" Margin="0,16,0,0" TextWrapping="Wrap" TextAlignment="Center" Visibility="Collapsed"/>
+            </StackPanel>
+        </Border>
         <Border x:Name="Wait" Grid.Row="1" Background="White">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Image Source="pack://application:,,,/Assets/ativa-wordmark.png" Width="220" Margin="0,0,0,18"/>

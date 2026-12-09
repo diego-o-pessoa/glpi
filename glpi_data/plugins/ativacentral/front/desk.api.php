@@ -23,6 +23,7 @@ if (!Session::getLoginUserID()) {
     $out(401, ['ok' => false, 'error' => 'login']);
     return;
 }
+Desk::useCentralProfile();
 if (Session::getCurrentInterface() !== 'central' || !Desk::allowed()) {
     $out(403, ['ok' => false, 'error' => 'O Ativa Atendimento é só para o T.I.', 'name' => DeskApi::me()['name']]);
     return;

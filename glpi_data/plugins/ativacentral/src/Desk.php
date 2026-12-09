@@ -19,6 +19,33 @@ final class Desk
         return Vault::isTI() || (bool) Session::haveRight('config', UPDATE);
     }
 
+    /**
+     * O login pela Microsoft abre no perfil padrao da pessoa, que pode ser o
+     * Self-Service. O programa precisa da interface central: troca para o
+     * primeiro perfil central que a pessoa tiver (so nesta sessao do programa).
+     */
+    public static function useCentralProfile(): void
+    {
+        global $DB;
+        if (Session::getCurrentInterface() === 'central') {
+            return;
+        }
+        $ids = array_map('intval', array_keys($_SESSION['glpiprofiles'] ?? []));
+        if ($ids === []) {
+            return;
+        }
+        $row = $DB->request([
+            'SELECT' => ['id'],
+            'FROM'   => 'glpi_profiles',
+            'WHERE'  => ['id' => $ids, 'interface' => 'central'],
+            'ORDER'  => 'id ASC',
+            'LIMIT'  => 1,
+        ])->current();
+        if ($row) {
+            Session::changeProfile((int) $row['id']);
+        }
+    }
+
     /** Linhas da lista (tambem usadas na atualizacao automatica). */
     public static function rows(): array
     {

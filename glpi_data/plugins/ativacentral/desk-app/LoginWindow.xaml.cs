@@ -7,9 +7,10 @@ using Microsoft.Web.WebView2.Core;
 namespace AtivaAtendimento
 {
     /// <summary>
-    /// Login: usa o navegador interno so para a tela de login do GLPI e da
-    /// Microsoft (o SAML que o GLPI ja usa). Assim que a sessao abre, a pagina do
-    /// GLPI nunca aparece: o cookie vai para o programa e a janela fecha.
+    /// Login: tela propria com "Entrar com a Microsoft". O navegador interno fica
+    /// escondido e so aparece enquanto a pagina e da Microsoft (fora do GLPI).
+    /// O GLPI so e usado por dentro: o botao dispara o SAML da tela de login dele
+    /// e, quando a sessao abre, o cookie vai para o programa e a janela fecha.
     /// </summary>
     public partial class LoginWindow : Window
     {
@@ -17,6 +18,8 @@ namespace AtivaAtendimento
         private readonly GlpiClient client;
         private bool checking;
         private bool done;
+        private bool wantLogin;
+        private int clicks;
         private int noSession;
 
         internal string Error { get; private set; } = "";
@@ -31,6 +34,7 @@ namespace AtivaAtendimento
 
         private async Task Begin(bool forceLogout)
         {
+            ShowWait("Conectando ao GLPI…");
             try
             {
                 Directory.CreateDirectory(Settings.DataDir);
@@ -48,34 +52,47 @@ namespace AtivaAtendimento
             var core = Web.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreDevToolsEnabled = false;
+            core.Settings.AreDefaultContextMenusEnabled = false;
             core.NewWindowRequested += (s, e) => { e.Handled = true; core.Navigate(e.Uri); };
             core.NavigationStarting += (s, e) =>
             {
-                // Indo para uma pagina do GLPI que nao e o login: cobre com a tela de espera.
-                if (IsGlpi(e.Uri) && !IsGlpiLogin(e.Uri)) ShowWait("Entrando…");
+                // Qualquer pagina do GLPI fica escondida atras da tela do programa.
+                if (IsGlpi(e.Uri))
+                {
+                    Web.Visibility = Visibility.Hidden;
+                    if (Start.Visibility != Visibility.Visible) ShowWait(wantLogin ? "Entrando…" : "Conectando ao GLPI…");
+                }
             };
-            core.NavigationCompleted += async (s, e) => await Check();
+            core.NavigationCompleted += async (s, e) => await Check(e.IsSuccess, e.WebErrorStatus.ToString());
             if (forceLogout)
             {
                 await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.Cookies);
             }
-            // Primeiro tenta direto a API: se o login ainda vale, nem mostra nada.
+            // Login ainda valendo: passa direto, sem mostrar nada.
             core.Navigate(settings.GlpiUrl + "/front/central.php");
         }
 
         private bool IsGlpi(string uri) =>
             Uri.TryCreate(uri, UriKind.Absolute, out var u) && string.Equals(u.Host, client.BaseUri.Host, StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>Paginas do GLPI sem sessao (login, retorno do SAML, saida).</summary>
         private static bool IsGlpiLogin(string uri)
         {
             var u = new Uri(uri);
             var path = u.AbsolutePath.ToLowerInvariant();
-            return path.EndsWith("/") || path.EndsWith("/index.php") || path.EndsWith("/logout.php") || path.Contains("/glpisaml/")
-                || u.Query.IndexOf("error=", StringComparison.OrdinalIgnoreCase) >= 0;
+            return IsLoginForm(u) || path.EndsWith("/logout.php") || path.Contains("/glpisaml/");
+        }
+
+        /// <summary>A tela de login do GLPI, onde fica o botao da Microsoft.</summary>
+        private static bool IsLoginForm(Uri u)
+        {
+            var path = u.AbsolutePath.ToLowerInvariant();
+            return path.EndsWith("/") || path.EndsWith("/index.php");
         }
 
         private void ShowWait(string text)
         {
+            Start.Visibility = Visibility.Collapsed;
             Wait.Visibility = Visibility.Visible;
             WaitText.Text = text;
             Retry.Visibility = Visibility.Collapsed;
@@ -84,21 +101,64 @@ namespace AtivaAtendimento
 
         private void ShowProblem(string text)
         {
+            wantLogin = false;
+            Web.Visibility = Visibility.Hidden;
+            Start.Visibility = Visibility.Collapsed;
             Wait.Visibility = Visibility.Visible;
             WaitText.Text = text;
             Retry.Visibility = Visibility.Visible;
             Bar.Visibility = Visibility.Collapsed;
         }
 
-        /// <summary>Toda pagina carregada: pagina do GLPI ja logado = testa a API e fecha.</summary>
-        private async Task Check()
+        private void ShowStart(string error = "")
+        {
+            wantLogin = false;
+            Web.Visibility = Visibility.Hidden;
+            Wait.Visibility = Visibility.Collapsed;
+            Start.Visibility = Visibility.Visible;
+            StartError.Text = error;
+            StartError.Visibility = error == "" ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        /// <summary>Pagina da Microsoft: so ela aparece na janela.</summary>
+        private void ShowWeb()
+        {
+            Start.Visibility = Visibility.Collapsed;
+            Wait.Visibility = Visibility.Collapsed;
+            Web.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>Toda pagina carregada decide o que a janela mostra.</summary>
+        private async Task Check(bool success, string status)
         {
             if (done) return;
             var src = Web.CoreWebView2.Source;
-            Log.Write("Login: " + src);
-            if (!IsGlpi(src) || IsGlpiLogin(src))
+            Log.Write("Login: " + src + (success ? "" : " (" + status + ")"));
+            if (!IsGlpi(src))
             {
-                Wait.Visibility = Visibility.Collapsed; // tela de login (GLPI ou Microsoft)
+                if (src.StartsWith("http", StringComparison.OrdinalIgnoreCase)) ShowWeb();
+                return;
+            }
+            if (!success)
+            {
+                ShowProblem("Não foi possível abrir o GLPI (" + status + ").\n\nConfira a internet ou a VPN e tente de novo.");
+                return;
+            }
+            if (IsGlpiLogin(src))
+            {
+                if (!IsLoginForm(new Uri(src))) return; // retorno do SAML: o GLPI segue sozinho
+                if (!wantLogin)
+                {
+                    ShowStart();
+                    return;
+                }
+                if (++clicks > 2)
+                {
+                    clicks = 0;
+                    ShowStart("O GLPI não aceitou o login. Tente de novo ou fale com o administrador.");
+                    return;
+                }
+                await StartMicrosoft();
                 return;
             }
             if (checking) return;
@@ -117,12 +177,11 @@ namespace AtivaAtendimento
             }
             catch (LoginRequiredException)
             {
-                // GLPI aberto mas a API nao reconheceu a sessao: volta para o login.
                 Log.Write("Login: API sem sessao");
                 if (++noSession >= 2)
-                    ShowProblem("Você entrou no GLPI, mas o programa não conseguiu usar a sessão.\n\nConfira se o servidor foi atualizado (git pull) e tente de novo.");
+                    ShowProblem("Você entrou, mas o programa não conseguiu usar a sessão do GLPI.\n\nConfira se o servidor foi atualizado (git pull) e tente de novo.");
                 else
-                    Web.CoreWebView2.Navigate(settings.GlpiUrl + "/");
+                    ShowStart();
             }
             catch (ServerException ex)
             {
@@ -137,6 +196,43 @@ namespace AtivaAtendimento
             {
                 checking = false;
             }
+        }
+
+        /// <summary>
+        /// Na tela de login do GLPI (escondida), aperta o botao da Microsoft do
+        /// SAML. A pagina seguinte ja e a da Microsoft, que aparece na janela.
+        /// </summary>
+        private async Task StartMicrosoft()
+        {
+            ShowWait("Abrindo a Microsoft…");
+            const string js = @"(function(){
+  var b = document.querySelector('button[name=""samlIdpId""],input[type=""submit""][name=""samlIdpId""],a[href*=""samlIdpId""]');
+  if (b) { b.click(); return 'ok'; }
+  var h = document.querySelector('[name=""samlIdpId""]');
+  if (h && h.form) { h.form.submit(); return 'ok'; }
+  return 'no';
+})()";
+            string r;
+            try { r = await Web.CoreWebView2.ExecuteScriptAsync(js); }
+            catch (Exception ex) { r = ex.Message; }
+            Log.Write("Login: botao Microsoft = " + r);
+            if (r.Contains("ok")) return;
+            // Sem o botao na tela: tenta o primeiro provedor SAML direto pelo endereco.
+            if (clicks <= 1)
+            {
+                Web.CoreWebView2.Navigate(settings.GlpiUrl + "/?samlIdpId=1");
+                return;
+            }
+            ShowStart("Não encontrei o login da Microsoft no GLPI. Confira o plugin de SAML no servidor.");
+        }
+
+        private void MsLogin_Click(object sender, RoutedEventArgs e)
+        {
+            wantLogin = true;
+            clicks = 0;
+            noSession = 0;
+            ShowWait("Abrindo a Microsoft…");
+            Web.CoreWebView2?.Navigate(settings.GlpiUrl + "/");
         }
 
         private void Finish(bool ok, string error)
