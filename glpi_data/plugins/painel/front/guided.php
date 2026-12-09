@@ -115,9 +115,12 @@ $renderField = static function (string $key, array $f) use ($h, $v, $ctx): strin
             // 'filter_by' => 'user': so as opcoes da filial do usuario (e as sem filial)
             $myRank = ($f['filter_by'] ?? '') === 'user' ? GuidedForms::userRank((int) $ctx['uid']) : 100;
             $out .= $label . '<select class="in" name="' . $h($key) . '"' . ($byField ? ' data-filter="' . $h($f['filter_by']) . '"' : '') . '><option value="">Selecione</option>';
+            // Com opcoes da filial do usuario, as sem filial tambem saem (sobra "Outra")
+            $hideUnknown = $myRank !== 100 && in_array($myRank, $ranks, true);
             foreach (GuidedForms::options($f) as $ov => $ol) {
                 $or = $ranks[(string) $ov] ?? 100;
-                if ($myRank !== 100 && $or !== 100 && $or !== $myRank && (string) $ov !== $val) {
+                $isOther = isset($f['other']) && (string) $ov === 'other';
+                if ($myRank !== 100 && !$isOther && $or !== $myRank && ($or !== 100 || $hideUnknown) && (string) $ov !== $val) {
                     continue;
                 }
                 $rk = isset($ranks[(string) $ov]) ? ' data-rank="' . (int) $ranks[(string) $ov] . '"' : '';

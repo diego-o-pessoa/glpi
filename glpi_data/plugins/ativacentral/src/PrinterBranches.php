@@ -121,12 +121,41 @@ final class PrinterBranches
         if ($at > time() - self::SCAN_EVERY) {
             return false;
         }
-        $pc = $DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_computers', 'WHERE' => ['id' => $computersId], 'LIMIT' => 1])->current();
-        $uid = (int) ($pc['users_id'] ?? 0);
-        if ($uid <= 0 || !$DB->tableExists(Managers::TABLE)) {
-            return false;
+        return self::managerOf($computersId) > 0;
+    }
+
+    /** Gestor (Gestores) que usa o computador: dono no cadastro ou pela VPN; 0 = nenhum. */
+    public static function managerOf(int $computersId): int
+    {
+        global $DB;
+        if (!$DB->tableExists(Managers::TABLE)) {
+            return 0;
         }
-        return countElementsInTable(Managers::TABLE, ['users_id' => $uid]) > 0;
+        $pc = $DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_computers', 'WHERE' => ['id' => $computersId], 'LIMIT' => 1])->current();
+        $ids = [(int) ($pc['users_id'] ?? 0)];
+        try {
+            $ids[] = CertRequests::userByVpn($computersId);
+        } catch (\Throwable $e) {
+        }
+        foreach (array_unique(array_filter($ids)) as $uid) {
+            if (countElementsInTable(Managers::TABLE, ['users_id' => $uid]) > 0) {
+                return $uid;
+            }
+        }
+        return 0;
+    }
+
+    /** Ultima varredura do computador (diagnostico): quando, achadas, filial ou motivo. */
+    public static function scanStatus(int $computersId): array
+    {
+        $v = \Config::getConfigurationValues('plugin:ativacentral', ['printer_scan_' . $computersId]);
+        $d = json_decode((string) ($v['printer_scan_' . $computersId] ?? ''), true);
+        return is_array($d) ? $d : [];
+    }
+
+    private static function saveStatus(int $computersId, array $st): void
+    {
+        \Config::setConfigurationValues('plugin:ativacentral', ['printer_scan_' . $computersId => json_encode($st, JSON_UNESCAPED_UNICODE)]);
     }
 
     /** Resultado da varredura: IPs achados = filial da rede onde a maquina esta agora. */
@@ -144,20 +173,26 @@ final class PrinterBranches
             return; // ja gravada
         }
         // Filial da rede atual: roteador da filial (em casa nao tem nome = nao vale)
-        $m = $DB->request(['SELECT' => ['gateway_mac', 'gateway_ip'], 'FROM' => self::MACHINES, 'WHERE' => ['computers_id' => $computersId], 'ORDER' => 'last_report DESC', 'LIMIT' => 1])->current();
+        $found = array_values(array_filter(array_map('trim', array_map('strval', (array) ($scan['found'] ?? []))), static fn ($ip) => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false));
+        // Maquina no Ativa Rede: pelo computador ou pelo nome
+        $pc = $DB->request(['SELECT' => ['name'], 'FROM' => 'glpi_computers', 'WHERE' => ['id' => $computersId], 'LIMIT' => 1])->current();
+        $host = $pc ? mb_strtolower(explode('.', trim((string) $pc['name']))[0]) : '';
+        $where = $host !== '' ? ['OR' => [['computers_id' => $computersId], ['hostname' => $host], ['hostname' => ['LIKE', $host . '.%']]]] : ['computers_id' => $computersId];
+        $m = $DB->request(['SELECT' => ['gateway_mac', 'gateway_ip'], 'FROM' => self::MACHINES, 'WHERE' => $where, 'ORDER' => 'last_report DESC', 'LIMIT' => 1])->current();
         $branch = '';
         if (is_array($m) && class_exists(\GlpiPlugin\Ativarede\Branches::class) && (string) $m['gateway_mac'] !== '') {
             $branch = \GlpiPlugin\Ativarede\Branches::networkBranch((string) $m['gateway_mac'], (string) $m['gateway_ip'], '', '');
         }
+        $st = ['at' => $when, 'ip' => (string) ($scan['local_ip'] ?? ''), 'found' => count($found), 'branch' => $branch];
         if ($branch === '') {
+            $st['why'] = !is_array($m) ? 'Computador não encontrado no Ativa Rede' : ((string) $m['gateway_mac'] === '' ? 'Ativa Rede sem o roteador desta máquina' : 'Roteador desta rede não é de nenhuma filial (fora da empresa?)');
+            self::saveStatus($computersId, $st);
             return;
         }
+        self::saveStatus($computersId, $st);
         $DB->delete(self::NET, ['computers_id' => $computersId]);
-        foreach (array_slice((array) ($scan['found'] ?? []), 0, 100) as $ip) {
-            $ip = trim((string) $ip);
-            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
-                $DB->insert(self::NET, ['ip' => $ip, 'branch' => mb_substr($branch, 0, 64), 'computers_id' => $computersId, 'scanned_at' => $when]);
-            }
+        foreach (array_slice($found, 0, 100) as $ip) {
+            $DB->insert(self::NET, ['ip' => $ip, 'branch' => mb_substr($branch, 0, 64), 'computers_id' => $computersId, 'scanned_at' => $when]);
         }
     }
 
