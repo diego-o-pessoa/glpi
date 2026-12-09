@@ -62,6 +62,13 @@
                 <button type="button" data-f="late">Vencidas <span data-k="late">{{ kpi.overdue }}</span></button>
                 <button type="button" data-f="soon">Vencendo <span data-k="soon">{{ kpi.soon }}</span></button>
             </div>
+            {# Tipo: o mesmo filtro do topo (Tipo), em botoes #}
+            <div class="ac-rep-tabs ac-rep-kinds" data-kinds>
+                <button type="button" data-kind="" class="{{ type == '' ? 'is-on' }}">Todos os tipos</button>
+                <button type="button" data-kind="project" class="{{ type == 'project' ? 'is-on' }}"><i class="ti ti-briefcase"></i> Projetos</button>
+                <button type="button" data-kind="improvement" class="{{ type == 'improvement' ? 'is-on' }}"><i class="ti ti-bulb"></i> Melhorias</button>
+                <button type="button" data-kind="ticket" class="{{ type == 'ticket' ? 'is-on' }}"><i class="ti ti-ticket"></i> Chamados</button>
+            </div>
             <label class="ac-rep-q"><i class="ti ti-search"></i><input type="search" data-search placeholder="Buscar nome ou atendente"></label>
         </div>
         {% set icons = {ticket: 'ti-ticket', improvement: 'ti-bulb', project: 'ti-briefcase'} %}
@@ -240,6 +247,7 @@
         prev.disabled = page === 0;
         next.disabled = page >= pages - 1;
         cards.forEach(function (c) { c.classList.toggle('is-on', c.getAttribute('data-agent') === selAgent.value); });
+        box.querySelectorAll('[data-kind]').forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-kind') === selType.value); });
         // Endereco e CSV acompanham os filtros, sem recarregar
         var q = new URLSearchParams();
         if (selType.value) { q.set('type', selType.value); }
@@ -268,9 +276,12 @@
         });
     });
     search.addEventListener('input', function () { opened = {}; reset(); });
-    box.querySelectorAll('.ac-rep-tabs button').forEach(function (b) {
+    box.querySelectorAll('[data-kind]').forEach(function (b) {
+        b.addEventListener('click', function () { selType.value = b.getAttribute('data-kind'); reset(); });
+    });
+    box.querySelectorAll('.ac-rep-tabs:not(.ac-rep-kinds) button').forEach(function (b) {
         b.addEventListener('click', function () {
-            box.querySelectorAll('.ac-rep-tabs button').forEach(function (x) { x.classList.remove('is-on'); });
+            box.querySelectorAll('.ac-rep-tabs:not(.ac-rep-kinds) button').forEach(function (x) { x.classList.remove('is-on'); });
             b.classList.add('is-on');
             tab = b.getAttribute('data-f');
             reset();

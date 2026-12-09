@@ -126,11 +126,19 @@
             <div class="ac-rep-dhead">
                 <h3><i class="ti ti-list-details"></i> Entregas</h3>
                 <div class="ac-rep-tabs" id="ac-rep-tabs">
-                    <button type="button" class="is-on" data-f="">Todos <span>{{ rows|length }}</span></button>
-                    <button type="button" data-f="on_time">No prazo <span>{{ kpi.on_time + tkpi.on_time }}</span></button>
-                    <button type="button" data-f="late">Com atraso <span>{{ kpi.late + tkpi.late }}</span></button>
-                    <button type="button" data-f="no_due">Sem prazo <span>{{ kpi.no_due + tkpi.no_due }}</span></button>
+                    <button type="button" class="is-on" data-f="">Todos <span data-n="">{{ rows|length }}</span></button>
+                    <button type="button" data-f="on_time">No prazo <span data-n="on_time">{{ kpi.on_time + tkpi.on_time }}</span></button>
+                    <button type="button" data-f="late">Com atraso <span data-n="late">{{ kpi.late + tkpi.late }}</span></button>
+                    <button type="button" data-f="no_due">Sem prazo <span data-n="no_due">{{ kpi.no_due + tkpi.no_due }}</span></button>
                 </div>
+                {% if kind == 'all' and can_projects and can_improvements %}
+                    {# Tipo: filtra a lista sem recarregar (o Tudo/Projetos/Melhorias do topo muda o relatorio todo) #}
+                    <div class="ac-rep-tabs ac-rep-kinds" id="ac-rep-kinds">
+                        <button type="button" class="is-on" data-k="">Todos os tipos</button>
+                        <button type="button" data-k="project"><i class="ti ti-briefcase"></i> Projetos</button>
+                        <button type="button" data-k="improvement"><i class="ti ti-bulb"></i> Melhorias</button>
+                    </div>
+                {% endif %}
                 <span class="ac-rep-who" id="ac-rep-who" hidden><i class="ti ti-user"></i> <b></b> <button type="button" title="Tirar filtro"><i class="ti ti-x"></i></button></span>
                 <label class="ac-rep-q"><i class="ti ti-search"></i><input type="search" id="ac-rep-q" placeholder="Buscar nome ou responsável"></label>
             </div>
@@ -142,7 +150,7 @@
                         <thead><tr><th>Tipo</th><th>Nome</th><th>Responsável</th><th>Prazo</th><th>Entregue em</th><th>Resultado</th></tr></thead>
                         <tbody>
                             {% for r in rows %}
-                                <tr class="ac-rep-row" data-id="{{ r.type }}{{ r.id }}" data-who="{{ r.who ?: 'Sem responsável' }}" data-f="{{ r.result }}" data-q="{{ (r.ref ~ ' ' ~ r.name ~ ' ' ~ r.who)|lower }}">
+                                <tr class="ac-rep-row" data-type="{{ r.type }}" data-id="{{ r.type }}{{ r.id }}" data-who="{{ r.who ?: 'Sem responsável' }}" data-f="{{ r.result }}" data-q="{{ (r.ref ~ ' ' ~ r.name ~ ' ' ~ r.who)|lower }}">
                                     <td><span class="ac-rep-type is-{{ r.type }}"><i class="ti {{ r.type == 'project' ? 'ti-briefcase' : 'ti-bulb' }}"></i> {{ r.type == 'project' ? 'Projeto' : 'Melhoria' }}</span></td>
                                     <td>
                                         <a href="{{ r.url }}"><small>{{ r.ref }}</small> {{ r.name }}</a>
@@ -206,6 +214,20 @@
     });
     var f = '';
     var who = '';
+    var kf = '';
+    var kinds = document.getElementById('ac-rep-kinds');
+    // Contagem das abas acompanha o tipo escolhido (projetos contam com as tarefas)
+    var counts = function () {
+        if (!tabs) { return; }
+        var c = { '': 0, on_time: 0, late: 0, no_due: 0 };
+        rows.forEach(function (tr) {
+            if (kf && tr.dataset.type !== kf) { return; }
+            c['']++;
+            if (c[tr.dataset.f] !== undefined) { c[tr.dataset.f]++; }
+            (tasksOf[tr.dataset.id] || []).forEach(function (x) { if (c[x.dataset.f] !== undefined) { c[x.dataset.f]++; } });
+        });
+        tabs.querySelectorAll('[data-n]').forEach(function (s) { s.textContent = c[s.dataset.n]; });
+    };
     var whoBox = document.getElementById('ac-rep-who');
     var isWho = function (el) { return !who || el.dataset.who.split('|').indexOf(who) !== -1; };
     var apply = function () {
@@ -218,7 +240,7 @@
             var hits = list.filter(function (x) {
                 return (!f || x.dataset.f === f) && (!t || x.dataset.q.indexOf(t) !== -1 || tr.dataset.q.indexOf(t) !== -1) && isWho(x);
             });
-            var show = own || hits.length > 0;
+            var show = (own || hits.length > 0) && (!kf || tr.dataset.type === kf);
             // Projeto que so entrou pelas tarefas ja abre mostrando quais
             var open = tr.dataset.open === '1' || (!!(f || t || who) && !own && hits.length > 0);
             tr.hidden = !show;
@@ -250,6 +272,15 @@
         });
     }
     if (q) { q.addEventListener('input', apply); }
+    if (kinds) {
+        kinds.addEventListener('click', function (e) {
+            var b = e.target.closest('button'); if (!b) { return; }
+            kf = b.dataset.k;
+            kinds.querySelectorAll('button').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+            counts();
+            apply();
+        });
+    }
     // Clicar na pessoa em "Por responsavel" filtra a lista de baixo
     var setWho = function (name) {
         who = name;

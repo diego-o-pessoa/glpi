@@ -6073,3 +6073,7 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
 .ac-pend-rep .ac-rep-table td { white-space: nowrap; }
 .ac-pend-rep .ac-rep-table td:nth-child(2) { white-space: normal; }
 .ac-rep-type.is-ticket { background: #e0f2fe; color: #075985; }
+/* Relatorios: filtro de tipo (Projetos/Melhorias) ao lado das abas da lista */
+.ac-rep .ac-rep-kinds { padding-left: 10px; border-left: 1px solid var(--ac-line); }
+.ac-rep .ac-rep-kinds button { display: inline-flex; align-items: center; gap: 4px; }
+.ac-rep .ac-rep-kinds button.is-on { background: #3c5ce8; border-color: #3c5ce8; color: #fff; }
