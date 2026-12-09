@@ -38,6 +38,12 @@ class CertRegistry
                 // Os que ja estavam na lista (achados antes do cadastro) ficam como cadastrados.
                 $DB->doQuery("UPDATE `$t` SET `registered` = 1");
             }
+            // A lista mostra so o que foi cadastrado pelo botao Cadastrar certificado (tem o
+            // arquivo .pfx/.cer). Os achados nas maquinas antes do cadastro saem uma vez.
+            if (!\Config::getConfigurationValues('plugin:ativacentral', ['cert_registered_only_v1'])) {
+                $DB->doQuery("UPDATE `$t` SET `registered` = 0 WHERE `file_name` = ''");
+                \Config::setConfigurationValues('plugin:ativacentral', ['cert_registered_only_v1' => '1']);
+            }
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Colunas do cadastro de certificados: ' . $e->getMessage() . "\n");
         }

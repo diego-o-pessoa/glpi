@@ -550,6 +550,22 @@ final class Certificates
                 }
             }
         }
+        // Pedidos de instalacao por certificado (todos e os que aguardam)
+        $reqs = [];
+        if ($rows !== [] && CertRequests::ensureTable()) {
+            foreach ($DB->request([
+                'SELECT' => ['certificates_id', 'status', 'COUNT' => '* AS n'],
+                'FROM'   => CertRequests::TABLE,
+                'WHERE'  => ['certificates_id' => array_keys($rows)],
+                'GROUPBY' => ['certificates_id', 'status'],
+            ]) as $q) {
+                $cid = (int) $q['certificates_id'];
+                $reqs[$cid]['total'] = ($reqs[$cid]['total'] ?? 0) + (int) $q['n'];
+                if ($q['status'] === 'pending') {
+                    $reqs[$cid]['pending'] = (int) $q['n'];
+                }
+            }
+        }
         $items = [];
         $pending = [];
         $kpis = ['total' => 0, 'valid' => 0, 'soon' => 0, 'expired' => 0, 'pending' => 0];
@@ -571,6 +587,10 @@ final class Certificates
                 'valid_raw'   => $validTo !== '' ? substr($validTo, 0, 10) : '9999-12-31',
                 'users'       => $who,
                 'users_count' => count($who),
+                'users_preview' => implode(', ', array_slice($who, 0, 3)) . (count($who) > 3 ? ' +' . (count($who) - 3) : ''),
+                'days_left'   => $validTo !== '' ? (int) floor((strtotime(substr($validTo, 0, 10) . ' 23:59:59') - time()) / 86400) : null,
+                'requests'    => $reqs[$id]['total'] ?? 0,
+                'requests_pending' => $reqs[$id]['pending'] ?? 0,
                 'computers'   => count($computers[$id] ?? []),
                 'approval'    => $approval,
                 'approval_label' => self::APPROVALS[$approval][0] ?? '',

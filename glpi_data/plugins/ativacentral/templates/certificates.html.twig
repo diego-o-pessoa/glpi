@@ -109,7 +109,7 @@
                 <table class="ac-imp-table is-compact" id="ac-cert-table">
                     <thead><tr>
                         <th>Emitido para</th><th>Emitido por</th><th>Tipo</th><th>Status</th><th>Válido a partir de</th><th>Válido até</th>
-                        <th class="num">Usuários</th><th class="num">Máquinas</th><th class="act"></th>
+                        <th class="num">Usuários</th><th class="num">Máquinas</th><th class="num">Pedidos</th><th class="act"></th>
                     </tr></thead>
                     <tbody>
                         {% for it in items %}
@@ -120,9 +120,10 @@
                                 <td>{{ it.type ?: '—' }}</td>
                                 <td><span class="ac-tk-sit is-{{ it.status.tone == 'red' ? 'pink' : it.status.tone }}">{{ it.status.label }}</span></td>
                                 <td>{{ it.valid_from }}</td>
-                                <td>{{ it.valid_to }}</td>
-                                <td class="num">{{ it.users_count }}</td>
+                                <td>{{ it.valid_to }}{% if it.days_left is not null %}<small class="ac-cert-left">{{ it.days_left < 0 ? 'vencido há ' ~ (-it.days_left) ~ ' dia' ~ (it.days_left == -1 ? '' : 's') : (it.days_left == 0 ? 'vence hoje' : 'faltam ' ~ it.days_left ~ ' dia' ~ (it.days_left == 1 ? '' : 's')) }}</small>{% endif %}</td>
+                                <td class="num" title="{{ it.users|join(', ') }}">{{ it.users_count }}{% if it.users_preview %}<small class="ac-cert-left">{{ it.users_preview }}</small>{% endif %}</td>
                                 <td class="num">{{ it.computers }}</td>
+                                <td class="num">{{ it.requests }}{% if it.requests_pending %}<small class="ac-cert-left is-warn">{{ it.requests_pending }} aguardando</small>{% endif %}</td>
                                 <td class="act"><a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver"><i class="ti ti-eye"></i></a></td>
                             </tr>
                         {% endfor %}
