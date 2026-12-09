@@ -453,13 +453,11 @@ final class GuidedForms
                 'qty' => ['type' => 'number', 'label' => 'Quantidade', 'required' => true, 'half' => true, 'default' => '1'],
                 'desc' => ['type' => 'textarea', 'label' => 'Descrição / modelo sugerido', 'msg' => 'Descrição / modelo', 'required' => true],
                 'who' => ['type' => 'text', 'label' => 'Para quem / qual setor?', 'msg' => 'Para quem / setor', 'required' => true],
-                'reason' => ['type' => 'choice', 'label' => 'Motivo', 'required' => true, 'msg_join' => [['onb_ticket', ' – vinculado ao Onboarding #'], ['defect_ticket', ' – chamado do defeito #']], 'options' => [
-                    'newhire' => ['Novo colaborador', 'fa-solid fa-user-plus'],
+                'reason' => ['type' => 'choice', 'label' => 'Motivo', 'required' => true, 'msg_join' => [['defect_ticket', ' – chamado do defeito #']], 'options' => [
                     'replace' => ['Substituição por defeito', 'fa-solid fa-screwdriver-wrench'],
                     'expand'  => ['Expansão', 'fa-solid fa-up-right-and-down-left-from-center'],
                     'project' => ['Projeto', 'fa-solid fa-diagram-project'],
                 ]],
-                'onb_ticket' => ['type' => 'number', 'label' => 'Já existe chamado de Onboarding? Informe o número', 'ticket' => true, 'show' => ['reason' => ['newhire']], 'in_msg' => false, 'half' => true, 'placeholder' => 'Ex.: 1234 (deixe vazio se não existe)'],
                 'defect_ticket' => ['type' => 'number', 'label' => 'Número do chamado do defeito', 'ticket' => true, 'show' => ['reason' => ['replace']], 'required' => true, 'in_msg' => false, 'half' => true],
                 'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
                 'notes' => ['type' => 'textarea', 'label' => 'Observação'],
