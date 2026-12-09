@@ -16,9 +16,9 @@ use Toolbox;
  * (botoes grandes), seg (Sim/Nao), priority e files.
  * Regras: 'show'/'hide' => [campo => [valores]] (campo escondido nao vale),
  * 'req_if' => [campo => [valores]] (obrigatorio so nesses casos).
- * Tipo e prioridade sugerida: lista de ['if' => [campo => [valores]], 'then' => x],
+ * Tipo e prioridade: lista de ['if' => [campo => [valores]], 'then' => x],
  * vale a primeira que bater, senao o padrao. A prioridade e so sugestao: o
- * usuario pode trocar; o tipo e fixo.
+ * usuario so ve; tipo e prioridade sao fixos.
  */
 final class GuidedForms
 {
@@ -49,9 +49,9 @@ final class GuidedForms
                     'copy'    => ['Copiar perfil de outro usuário', 'fa-solid fa-user-group'],
                 ]],
                 'login' => ['type' => 'text', 'label' => 'Usuário Protheus (login)', 'msg' => 'Usuário Protheus', 'required' => true, 'placeholder' => 'Ex.: carlos.lima'],
-                'module' => ['type' => 'select', 'source' => 'modules', 'label' => 'Módulo', 'hide' => ['need' => ['copy']], 'req_if' => ['need' => ['routine']], 'half' => true],
-                'routine' => ['type' => 'text', 'label' => 'Rotina', 'hide' => ['need' => ['copy']], 'req_if' => ['need' => ['routine']], 'placeholder' => 'Ex.: MATA410', 'half' => true],
-                'branches' => ['type' => 'multi', 'source' => 'branches', 'label' => 'Filial(is)', 'hide' => ['need' => ['copy']], 'req_if' => ['need' => ['branch']]],
+                'module' => ['type' => 'select', 'source' => 'modules', 'label' => 'Módulo', 'show' => ['need' => ['routine', 'branch']], 'req_if' => ['need' => ['routine']], 'half' => true],
+                'routine' => ['type' => 'text', 'label' => 'Rotina', 'show' => ['need' => ['routine']], 'required' => true, 'placeholder' => 'Ex.: MATA410', 'half' => true],
+                'branches' => ['type' => 'multi', 'source' => 'branches', 'label' => 'Filial(is)', 'show' => ['need' => ['routine', 'branch']], 'req_if' => ['need' => ['branch']]],
                 'copy_from' => ['type' => 'text', 'label' => 'Copiar perfil de qual usuário?', 'msg' => 'Copiar perfil de', 'show' => ['need' => ['copy']], 'required' => true, 'placeholder' => 'Nome ou login de quem tem os mesmos acessos'],
                 'notes' => ['type' => 'textarea', 'label' => 'Observação', 'hide' => ['need' => ['copy']]],
                 'priority' => ['type' => 'priority', 'label' => 'Prioridade'],
@@ -272,10 +272,8 @@ final class GuidedForms
         }
 
         $kind = (string) self::rule($form['kind'], $values);
-        $priority = (int) ($values['priority'] ?? 0);
-        if (!isset(self::PRIORITIES[$priority])) {
-            $priority = (int) self::rule($form['prio'], $values);
-        }
+        // Prioridade fixa pela regra (o usuario nao escolhe)
+        $priority = (int) self::rule($form['prio'], $values);
 
         // Mensagem: cabecalho + "Pergunta: resposta"
         $lines = [];

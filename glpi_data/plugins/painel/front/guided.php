@@ -52,9 +52,7 @@ foreach ($form['fields'] as $key => $f) {
 }
 $js = [
     'fields' => $jsFields, 'kind' => $form['kind'], 'prio' => $form['prio'],
-    'subject' => $form['subject'], 'extra' => $form['subject_extra'] ?? [],
-    'kinds' => GuidedForms::KINDS, 'prios' => GuidedForms::PRIORITIES,
-    'touched' => isset($old['priority']),
+    'prios' => GuidedForms::PRIORITIES,
 ];
 $icons = ['Protheus' => 'fa-solid fa-cubes'];
 
@@ -103,11 +101,8 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
             $out .= '</div></div>';
             break;
         case 'priority':
-            $out .= $label . '<div class="prio"><select class="in" name="priority" id="f-prio">';
-            foreach (GuidedForms::PRIORITIES as $pv => [$pl]) {
-                $out .= '<option value="' . (int) $pv . '"' . ((string) $pv === $val ? ' selected' : '') . '>' . $h($pl) . '</option>';
-            }
-            $out .= '</select><div class="prio-help"><span class="sug" id="prio-sug"></span><span id="prio-txt"></span></div></div>';
+            // Prioridade definida pela regra: so mostra
+            $out .= $label . '<div class="prio"><span class="pval" id="prio-val"></span><span class="prio-help" id="prio-txt"></span></div>';
             break;
         case 'files':
             $out .= $label . '<label class="drop"><i class="fa-solid fa-camera"></i> ' . $h($f['hint'] ?? 'Clique, arraste ou cole aqui') . ' <span>Clique, arraste ou cole aqui</span>'
@@ -164,10 +159,9 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
         .chips span { display: block; padding: 6px 12px; border: 1px solid #E5E7EB; border-radius: 999px; color: #4b5563; font-size: 12.5px; font-weight: 700; }
         .chips input:checked + span { border-color: #0b457e; background: #eaf1f9; color: #0b457e; }
         .prio { display: flex; align-items: center; gap: 12px; }
-        .prio select { width: 170px; flex: none; }
+        .pval { flex: none; padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 800; background: #eaf1f9; color: #0b457e; }
+        .pval.p5 { background: #fee2e2; color: #991b1b; } .pval.p4 { background: #ffedd5; color: #9a3412; } .pval.p2 { background: #f3f4f6; color: #4b5563; }
         .prio-help { color: #4b5563; font-size: 12.5px; line-height: 1.4; }
-        .prio-help .sug { display: inline-block; margin-right: 6px; padding: 2px 8px; border-radius: 999px; background: #eaf1f9; color: #0b457e; font-size: 11px; font-weight: 800; }
-        .prio-help .sug.off { background: #fff7e6; color: #92400e; }
         .drop { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; padding: 16px; border: 1.5px dashed #cbd5e1; border-radius: 10px; color: #6b7280; font-size: 13px; font-weight: 600; cursor: pointer; }
         .drop span { color: #9ca3af; font-weight: 500; }
         .drop:hover, .drop.on { border-color: #0b457e; background: #f4f8fc; color: #0b457e; }
@@ -175,13 +169,10 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
         .files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
         .files span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; background: #f3f4f6; color: #374151; font-size: 12.5px; }
         .files span i.x { color: #dc2626; cursor: pointer; }
-        .subj { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 10px 14px; border: 1px dashed rgba(11,69,126,.4); border-radius: 10px; background: rgba(11,69,126,.05); font-size: 13px; }
-        .subj small { display: block; margin-bottom: 3px; color: #6b7280; font-size: 11px; font-weight: 700; }
-        .subj .kind { flex: none; align-self: center; padding: 4px 10px; border-radius: 999px; background: #fff; color: #0b457e; font-size: 12px; font-weight: 800; border: 1px solid #c7d6e8; }
         .submit { width: 100%; padding: 14px; border: 0; border-radius: 10px; background: #0b457e; color: #fff; font-size: 15px; font-weight: 800; cursor: pointer; }
         .submit:hover { background: #08335e; }
         [hidden] { display: none !important; }
-        @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } .prio { flex-direction: column; align-items: stretch; } .prio select { width: 100%; } }
+        @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } .prio { flex-direction: column; align-items: flex-start; } }
     </style>
 </head>
 <body>
@@ -206,7 +197,6 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
                 <?php foreach ($form['fields'] as $key => $f) { echo $renderField($key, $f); } ?>
             </div></section>
 
-            <div class="subj"><div><small>Assunto do chamado</small><span id="f-subject"></span></div><span class="kind" id="f-kind"></span></div>
             <button type="submit" class="submit"><i class="fa-solid fa-paper-plane"></i> <?= ($form['kind']['default'] ?? '') === 'improvement' ? 'Enviar melhoria para análise' : 'Abrir chamado' ?></button>
         </form>
     </div>
@@ -214,7 +204,7 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
     (function () {
         var C = <?= json_encode($js, JSON_UNESCAPED_UNICODE) ?>;
         var form = document.getElementById('gf');
-        var prio = document.getElementById('f-prio'), touched = C.touched;
+        var prio = document.getElementById('prio-val');
         function value(k) {
             var f = C.fields[k]; if (!f) { return ''; }
             if (f.type === 'choice' || f.type === 'seg') { var c = form.querySelector('input[name="' + k + '"]:checked'); return c ? c.value : ''; }
@@ -226,13 +216,6 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
         function visible(f) { return (!f.show || match(f.show)) && !(f.hide && match(f.hide)); }
         function required(f) { return f.required || (f.req_if && match(f.req_if)); }
         function rule(def) { var r = def.rules || []; for (var i = 0; i < r.length; i++) { if (match(r[i].if)) { return r[i].then; } } return def['default']; }
-        function display(k) {
-            var f = C.fields[k], v = value(k);
-            if (Array.isArray(v)) { return v.join(', '); }
-            if (f.options && v !== '') { return f.options[v] || v; }
-            if (f.type === 'date' && v) { var p = v.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
-            return v;
-        }
         function refresh() {
             Object.keys(C.fields).forEach(function (k) {
                 var f = C.fields[k], box = form.querySelector('.fld[data-key="' + k + '"]'), on = visible(f);
@@ -240,27 +223,14 @@ $renderField = static function (string $key, array $f) use ($h, $v): string {
                 box.querySelectorAll('input,select,textarea').forEach(function (el) { if (el.type !== 'file') { el.disabled = !on; } });
                 var rq = box.querySelector('.rq'); if (rq) { rq.hidden = !required(f); }
             });
-            // Prioridade sugerida (enquanto o usuario nao troca)
+            // Prioridade pela regra (muda com as respostas)
             if (prio) {
-                var sug = String(rule(C.prio));
-                if (!touched) { prio.value = sug; }
-                var s = document.getElementById('prio-sug');
-                s.textContent = prio.value === sug ? 'Sugerida' : 'Sugerida: ' + C.prios[sug][0];
-                s.className = 'sug' + (prio.value === sug ? '' : ' off');
-                document.getElementById('prio-txt').textContent = C.prios[prio.value][1];
+                var pv = String(rule(C.prio));
+                prio.textContent = C.prios[pv][0];
+                prio.className = 'pval p' + pv;
+                document.getElementById('prio-txt').textContent = C.prios[pv][1];
             }
-            // Assunto e tipo
-            var parts = [];
-            C.subject.split(' – ').forEach(function (part) {
-                var empty = false;
-                var t = part.replace(/\{(\w+)\}/g, function (m, k) { var d = C.fields[k] && visible(C.fields[k]) ? display(k) : ''; if (!d) { empty = true; } return d; });
-                if (!empty) { parts.push(t); }
-            });
-            Object.keys(C.extra).forEach(function (k) { if (visible(C.fields[k])) { var d = display(k); if (d) { parts.push(C.extra[k].replace('{v}', d)); } } });
-            document.getElementById('f-subject').textContent = parts.join(' – ');
-            document.getElementById('f-kind').textContent = 'Tipo: ' + C.kinds[rule(C.kind)];
         }
-        if (prio) { prio.addEventListener('change', function () { touched = true; }); }
         form.addEventListener('input', refresh);
         form.addEventListener('change', refresh);
 
