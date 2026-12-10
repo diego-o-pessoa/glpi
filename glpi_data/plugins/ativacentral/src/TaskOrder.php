@@ -148,7 +148,7 @@ final class TaskOrder
         }
         $f = $task->fields;
         $input = [
-            'name'                => mb_substr(trim((string) $f['name']) . ' (cópia)', 0, 255),
+            'name'                => (string) $f['name'],
             'content'             => (string) ($f['content'] ?? ''),
             'projects_id'         => $projectId,
             'projecttasks_id'     => $parentId,
