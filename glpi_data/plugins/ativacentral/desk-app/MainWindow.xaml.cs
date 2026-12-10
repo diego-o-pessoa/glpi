@@ -1512,11 +1512,14 @@ namespace AtivaAtendimento
 
             var who = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
             var date = new TextBlock { Text = m.date, Foreground = Tones.B("#6B7490"), FontSize = 12 };
-            DockPanel.SetDock(date, Dock.Right);
+            // Atendente (T.I.) a direita, solicitante a esquerda, como na tela do chamado do GLPI
+            DockPanel.SetDock(date, staff ? Dock.Left : Dock.Right);
+            if (staff) date.Margin = new Thickness(0, 0, 12, 0);
             who.Children.Add(date);
             string role = m.@private ? "Nota privada · só o T.I. vê" : m.label != "" ? m.label : staff ? "Atendente" : "Solicitante";
             who.Children.Add(new TextBlock
             {
+                HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left,
                 FontSize = 12,
                 Inlines =
                 {
@@ -1567,13 +1570,21 @@ namespace AtivaAtendimento
                 }
                 body.Children.Add(docs);
             }
-            var box = new Border { Background = Tones.B(bg), BorderBrush = Tones.B(bd), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4, 16, 16, 16), Padding = new Thickness(15, 11, 15, 12), Child = body };
+            var box = new Border { Background = Tones.B(bg), BorderBrush = Tones.B(bd), BorderThickness = new Thickness(1), CornerRadius = staff ? new CornerRadius(16, 4, 16, 16) : new CornerRadius(4, 16, 16, 16), Padding = new Thickness(15, 11, 15, 12), Child = body,
+                HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left, MinWidth = 160 };
 
-            var right = new StackPanel { Children = { who, box } };
+            var content = new StackPanel { Children = { who, box } };
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 18) };
-            DockPanel.SetDock(avatar, Dock.Left);
+            if (staff) avatar.Margin = new Thickness(10, 0, 0, 0);
+            DockPanel.SetDock(avatar, staff ? Dock.Right : Dock.Left);
             row.Children.Add(avatar);
-            row.Children.Add(right);
+            // Coluna de 80% da largura, encostada no lado de quem escreveu
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(staff ? 1 : 4, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(staff ? 4 : 1, GridUnitType.Star) });
+            Grid.SetColumn(content, staff ? 1 : 0);
+            g.Children.Add(content);
+            row.Children.Add(g);
             return row;
         }
 
