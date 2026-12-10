@@ -1501,43 +1501,32 @@ namespace AtivaAtendimento
             };
         }
 
+        // Cores do avatar por pessoa (sempre a mesma cor para o mesmo nome)
+        private static readonly string[] AvatarTones = { "#E07A3F", "#3DBE8B", "#5B7CFA", "#9B5DE5", "#E5577A", "#2BA6C8", "#D4A015", "#6B8E23" };
+
         private UIElement Bubble(Message m)
         {
+            // Estilo do TomTicket: todas as mensagens a esquerda, cartao na largura toda,
+            // nome + papel em cima e a data na ponta direita
             bool staff = m.side == "staff";
             string bg = m.@private ? "#FFFBEB" : m.type == "ITILSolution" ? "#F0FDF4" : "#FFFFFF";
             string bd = m.@private ? "#FDE68A" : m.type == "ITILSolution" ? "#BBF7D0" : "#E6E9F0";
-            var avatar = new Grid { Width = 34, Height = 34, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 10, 0) };
-            avatar.Children.Add(new Ellipse { Fill = Tones.B(m.@private ? "#FEF3C7" : staff ? "#DBEAFE" : "#EDE9FE") });
-            avatar.Children.Add(new TextBlock { Text = m.initials, FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Tones.B(m.@private ? "#B45309" : staff ? "#1D4ED8" : "#6D28D9"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            int hash = 0;
+            foreach (char c in m.author ?? "") hash = (hash * 31 + c) & 0x7FFFFFFF;
+            var avatar = new Grid { Width = 38, Height = 38, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 14, 0) };
+            avatar.Children.Add(new Ellipse { Fill = Tones.B(m.@private ? "#D97706" : AvatarTones[hash % AvatarTones.Length]) });
+            avatar.Children.Add(new TextBlock { Text = m.initials, FontSize = 13, FontWeight = FontWeights.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
 
-            // Nome e papel em cima da bolha, na mesma ordem dos dois lados
-            var who = new StackPanel { Margin = new Thickness(2, 0, 2, 4), HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left };
             string role = m.@private ? "Nota privada · só o T.I. vê" : m.label != "" ? m.label : staff ? "Atendente" : "Solicitante";
-            who.Children.Add(new TextBlock
-            {
-                HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left,
-                FontSize = 12,
-                Inlines =
-                {
-                    new System.Windows.Documents.Run(m.author) { FontWeight = FontWeights.Bold },
-                    new System.Windows.Documents.Run("   ") ,
-                    new System.Windows.Documents.InlineUIContainer(new Border
-                    {
-                        Background = Tones.B(m.@private ? "#FEF3C7" : staff ? "#E7EEFF" : "#F1EDFF"),
-                        CornerRadius = new CornerRadius(6),
-                        Padding = new Thickness(8, 1, 8, 1),
-                        Child = new StackPanel
-                        {
-                            Orientation = Orientation.Horizontal,
-                            Children =
-                            {
-                                m.@private ? (UIElement)new Ico("lock", 11, Tones.B("#B45309")) { Margin = new Thickness(0, 0, 4, 0) } : new FrameworkElement(),
-                                new TextBlock { Text = role, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Tones.B(m.@private ? "#B45309" : staff ? "#1D4ED8" : "#6D28D9") },
-                            },
-                        },
-                    }) { BaselineAlignment = BaselineAlignment.Center },
-                },
-            });
+            var who = new DockPanel { Margin = new Thickness(0, 0, 0, 6), LastChildFill = true };
+            var when = new TextBlock { Text = m.date, FontSize = 12.5, Foreground = Tones.B("#8B93A8"), VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(when, Dock.Right);
+            who.Children.Add(when);
+            var name = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            name.Children.Add(new TextBlock { Text = m.author, FontSize = 13.5, FontWeight = FontWeights.Bold, Foreground = Tones.B("#1F2433") });
+            if (m.@private) name.Children.Add(new Ico("lock", 12, Tones.B("#B45309")) { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            name.Children.Add(new TextBlock { Text = role, FontSize = 13, Foreground = Tones.B(m.@private ? "#B45309" : "#9AA1B2"), Margin = new Thickness(m.@private ? 4 : 8, 0, 0, 0) });
+            who.Children.Add(name);
 
             var body = new StackPanel();
             body.Children.Add(new TextBox
@@ -1566,23 +1555,13 @@ namespace AtivaAtendimento
                 }
                 body.Children.Add(docs);
             }
-            var box = new Border { Background = Tones.B(bg), BorderBrush = Tones.B(bd), BorderThickness = new Thickness(1), CornerRadius = staff ? new CornerRadius(16, 4, 16, 16) : new CornerRadius(4, 16, 16, 16), Padding = new Thickness(14, 9, 14, 10), Child = body,
-                HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left, MinWidth = 120 };
+            var box = new Border { Background = Tones.B(bg), BorderBrush = Tones.B(bd), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 14, 16, 14), Child = body };
 
-            // Data em cima do nome, pequena e discreta
-            var when = new TextBlock { Text = m.date, FontSize = 10.5, Foreground = Tones.B("#8B93A8"), Margin = new Thickness(2, 0, 2, 1), HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left };
-            var content = new StackPanel { Children = { when, who, box }, HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left };
-            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-            if (staff) avatar.Margin = new Thickness(10, 0, 0, 0);
-            DockPanel.SetDock(avatar, staff ? Dock.Right : Dock.Left);
+            var content = new StackPanel { Children = { who, box } };
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 16) };
+            DockPanel.SetDock(avatar, Dock.Left);
             row.Children.Add(avatar);
-            // Coluna de 80% da largura, encostada no lado de quem escreveu
-            var g = new Grid();
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(staff ? 1 : 4, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(staff ? 4 : 1, GridUnitType.Star) });
-            Grid.SetColumn(content, staff ? 1 : 0);
-            g.Children.Add(content);
-            row.Children.Add(g);
+            row.Children.Add(content);
             return row;
         }
 
