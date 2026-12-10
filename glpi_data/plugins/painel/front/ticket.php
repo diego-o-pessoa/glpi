@@ -567,6 +567,25 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .file-list:empty { display: none; }
         .file-item { display: flex; align-items: center; justify-content: space-between; background: #F9FAFB; padding: 8px 12px; border-radius: 8px; font-size: 13px; color: #374151; border: 1px solid #E5E7EB; }
         .file-item i.remove-file { color: #EF4444; cursor: pointer; margin-left: 10px; }
+        .dl-box { margin: 18px 22px 22px; padding: 14px 16px; border: 1px solid #BFDBFE; background: #F5F9FF; border-radius: 12px; }
+        .dl-msg { font-size: 13.5px; color: #1E3A8A; margin-bottom: 10px; }
+        .dl-msg i { margin-right: 6px; color: #2563EB; }
+        .dl-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+        .dl-rate { display: flex; align-items: center; gap: 6px; padding: 2px; border-radius: 10px; }
+        .dl-rate.is-need { outline: 2px solid #F87171; outline-offset: 2px; }
+        .dl-rate label { cursor: pointer; }
+        .dl-rate input { display: none; }
+        .dl-rate span { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 9px; border: 1px solid #E5E7EB; background: #fff; font-weight: 700; color: var(--rc); transition: all .15s; }
+        .dl-rate label:hover span { border-color: var(--rc); }
+        .dl-rate input:checked + span { background: var(--rc); border-color: var(--rc); color: #fff; }
+        .dl-lbl { font-style: normal; font-size: 12.5px; font-weight: 600; color: #6B7280; margin-left: 4px; }
+        .dl-btns { display: flex; gap: 8px; }
+        .dl-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 9px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
+        .dl-btn.is-ok { background: #16A34A; color: #fff; }
+        .dl-btn.is-ok:hover { background: #15803D; }
+        .dl-btn.is-no { background: #fff; color: #B91C1C; border-color: #FECACA; }
+        .dl-btn.is-no:hover { background: #FEF2F2; }
+        .dl-box textarea { width: 100%; padding: 9px 12px; border: 1px solid #D1D5DB; border-radius: 9px; font: inherit; font-size: 13.5px; resize: vertical; background: #fff; box-sizing: border-box; }
         .closed-box { margin: 22px; text-align: center; padding: 30px 20px; background: #F9FAFB; border: 1px dashed #D1D5DB; border-radius: 10px; color: #6B7280; font-size: 14px; }
         .closed-box i { font-size: 24px; color: #9CA3AF; margin-bottom: 10px; display: block; }
         .closed-box b { display: block; color: #374151; font-size: 15px; margin-bottom: 4px; }
@@ -745,27 +764,6 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
                     <div class="pp-approve-btns">
                         <button type="submit" name="val_refuse" value="1" class="pp-btn is-refuse" onclick="var t=this.form.val_reason; if(t.value.trim().length<3){t.focus(); t.placeholder='Conte o motivo para recusar'; return false;}"><i class="fa-solid fa-xmark"></i> Recusar</button>
                         <button type="submit" name="val_approve" value="1" class="pp-btn is-approve"><i class="fa-solid fa-check"></i> Aprovar</button>
-                    </div>
-                </form>
-            </div>
-        <?php endif; ?>
-        <?php if ($awaiting_delivery && $is_requester && $people_ok): ?>
-            <div class="pp-approve">
-                <div class="pp-approve-head"><i class="fa-solid fa-clipboard-check"></i><div><b>O T.I. finalizou o seu chamado</b><span>Confira a solução na conversa e aprove a entrega. Se faltou algo, recuse contando o motivo e o chamado volta para o T.I. Sem resposta em <?= (int) \GlpiPlugin\Ativacentral\People::AUTOCLOSE_DAYS ?> dias, a entrega é aprovada automaticamente.</span></div></div>
-                <form method="POST" class="pp-approve-form">
-                    <div class="pp-rate-q">Que nota você dá para este atendimento?</div>
-                    <div class="pp-rate">
-                        <?php foreach (\GlpiPlugin\Ativacentral\ProjectClosure::RATINGS as $rn => $rr): ?>
-                            <label class="pp-rate-opt" style="--rc: <?= htmlspecialchars($rr[1]) ?>; --rb: <?= htmlspecialchars($rr[2]) ?>">
-                                <input type="radio" name="delivery_rating" value="<?= (int) $rn ?>">
-                                <b><?= (int) $rn ?></b><span><?= htmlspecialchars($rr[0]) ?></span>
-                            </label>
-                        <?php endforeach; ?>
-                    </div>
-                    <textarea name="delivery_comment" rows="2" placeholder="Comentário (obrigatório para recusar ou com nota até 3)"></textarea>
-                    <div class="pp-approve-btns">
-                        <button type="submit" name="refuse_delivery" value="1" class="pp-btn is-refuse" onclick="var t=this.form.delivery_comment; if(!t.value.trim()){t.focus(); t.placeholder='Conte o que faltou para recusar'; return false;}"><i class="fa-solid fa-rotate-left"></i> Recusar</button>
-                        <button type="submit" name="approve_delivery" value="1" class="pp-btn is-approve" onclick="var f=this.form, p=f.querySelector('input[name=delivery_rating]:checked'), t=f.delivery_comment; if(!p){f.querySelector('.pp-rate').classList.add('is-need'); return false;} if(+p.value<=3 && t.value.trim().length<5){t.focus(); t.placeholder='Com nota '+p.value+', conte o que pode melhorar'; return false;}"><i class="fa-solid fa-check"></i> Aprovar entrega</button>
                     </div>
                 </form>
             </div>
@@ -1050,6 +1048,36 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
                     console.error("TinyMCE não conseguiu ser carregado.");
                 }
             };
+        </script>
+        <?php elseif ($awaiting_delivery && $is_requester && $people_ok): ?>
+        <?php // Aceite da entrega: compacto, embaixo da conversa ?>
+        <form method="POST" class="dl-box">
+            <input type="hidden" name="_glpi_csrf_token" value="<?= Session::getNewCSRFToken() ?>">
+            <div class="dl-msg"><i class="fa-solid fa-clipboard-check"></i> O T.I. finalizou este chamado. Dê uma nota e aprove, ou recuse contando o que faltou.</div>
+            <div class="dl-row">
+                <div class="dl-rate">
+                    <?php foreach (\GlpiPlugin\Ativacentral\ProjectClosure::RATINGS as $rn => $rr): ?>
+                        <label title="<?= htmlspecialchars($rr[0]) ?>" style="--rc: <?= htmlspecialchars($rr[1]) ?>; --rb: <?= htmlspecialchars($rr[2]) ?>">
+                            <input type="radio" name="delivery_rating" value="<?= (int) $rn ?>"><span><?= (int) $rn ?></span>
+                        </label>
+                    <?php endforeach; ?>
+                    <em class="dl-lbl"></em>
+                </div>
+                <div class="dl-btns">
+                    <button type="submit" name="refuse_delivery" value="1" class="dl-btn is-no" onclick="var t=this.form.delivery_comment; if(!t.value.trim()){t.focus(); t.placeholder='Conte o que faltou para recusar'; return false;}"><i class="fa-solid fa-rotate-left"></i> Recusar</button>
+                    <button type="submit" name="approve_delivery" value="1" class="dl-btn is-ok" onclick="var f=this.form, p=f.querySelector('input[name=delivery_rating]:checked'), t=f.delivery_comment; if(!p){f.querySelector('.dl-rate').classList.add('is-need'); return false;} if(+p.value<=3 && t.value.trim().length<5){t.focus(); t.placeholder='Com nota '+p.value+', conte o que pode melhorar'; return false;}"><i class="fa-solid fa-check"></i> Aprovar</button>
+                </div>
+            </div>
+            <textarea name="delivery_comment" rows="2" placeholder="Comentário (obrigatório para recusar ou com nota até 3)"></textarea>
+        </form>
+        <script>
+            document.querySelectorAll('.dl-rate input').forEach(function (i) {
+                i.addEventListener('change', function () {
+                    var box = i.closest('.dl-rate');
+                    box.classList.remove('is-need');
+                    box.querySelector('.dl-lbl').textContent = i.closest('label').title;
+                });
+            });
         </script>
         <?php else: ?>
         <div class="closed-box">
