@@ -1510,11 +1510,12 @@ namespace AtivaAtendimento
             avatar.Children.Add(new Ellipse { Fill = Tones.B(m.@private ? "#FEF3C7" : staff ? "#DBEAFE" : "#EDE9FE") });
             avatar.Children.Add(new TextBlock { Text = m.initials, FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Tones.B(m.@private ? "#B45309" : staff ? "#1D4ED8" : "#6D28D9"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
 
-            var who = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
-            var date = new TextBlock { Text = m.date, Foreground = Tones.B("#6B7490"), FontSize = 12 };
+            // Nome, papel e data juntos, encostados na bolha (sem espaco vazio entre eles)
+            var who = new DockPanel { Margin = new Thickness(0, 0, 0, 4), HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left };
+            var date = new TextBlock { Text = m.date, Foreground = Tones.B("#8B93A8"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
             // Atendente (T.I.) a direita, solicitante a esquerda, como na tela do chamado do GLPI
             DockPanel.SetDock(date, staff ? Dock.Left : Dock.Right);
-            if (staff) date.Margin = new Thickness(0, 0, 12, 0);
+            date.Margin = staff ? new Thickness(0, 0, 10, 0) : new Thickness(10, 0, 0, 0);
             who.Children.Add(date);
             string role = m.@private ? "Nota privada · só o T.I. vê" : m.label != "" ? m.label : staff ? "Atendente" : "Solicitante";
             who.Children.Add(new TextBlock
@@ -1570,11 +1571,11 @@ namespace AtivaAtendimento
                 }
                 body.Children.Add(docs);
             }
-            var box = new Border { Background = Tones.B(bg), BorderBrush = Tones.B(bd), BorderThickness = new Thickness(1), CornerRadius = staff ? new CornerRadius(16, 4, 16, 16) : new CornerRadius(4, 16, 16, 16), Padding = new Thickness(15, 11, 15, 12), Child = body,
-                HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left, MinWidth = 160 };
+            var box = new Border { Background = Tones.B(bg), BorderBrush = Tones.B(bd), BorderThickness = new Thickness(1), CornerRadius = staff ? new CornerRadius(16, 4, 16, 16) : new CornerRadius(4, 16, 16, 16), Padding = new Thickness(14, 9, 14, 10), Child = body,
+                HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left, MinWidth = 120 };
 
-            var content = new StackPanel { Children = { who, box } };
-            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 18) };
+            var content = new StackPanel { Children = { who, box }, HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left };
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
             if (staff) avatar.Margin = new Thickness(10, 0, 0, 0);
             DockPanel.SetDock(avatar, staff ? Dock.Right : Dock.Left);
             row.Children.Add(avatar);
