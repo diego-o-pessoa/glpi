@@ -1504,13 +1504,13 @@ namespace AtivaAtendimento
         private UIElement Bubble(Message m)
         {
             bool staff = m.side == "staff";
-            string bg = m.@private ? "#FFFBEB" : m.type == "ITILSolution" ? "#F0FDF4" : staff ? "#EEF3FF" : "#FFFFFF";
-            string bd = m.@private ? "#FDE68A" : m.type == "ITILSolution" ? "#BBF7D0" : staff ? "#D5E3FF" : "#E6E9F0";
+            string bg = m.@private ? "#FFFBEB" : m.type == "ITILSolution" ? "#F0FDF4" : "#FFFFFF";
+            string bd = m.@private ? "#FDE68A" : m.type == "ITILSolution" ? "#BBF7D0" : "#E6E9F0";
             var avatar = new Grid { Width = 34, Height = 34, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 10, 0) };
             avatar.Children.Add(new Ellipse { Fill = Tones.B(m.@private ? "#FEF3C7" : staff ? "#DBEAFE" : "#EDE9FE") });
             avatar.Children.Add(new TextBlock { Text = m.initials, FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Tones.B(m.@private ? "#B45309" : staff ? "#1D4ED8" : "#6D28D9"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
 
-            // Nome e papel em cima, na mesma ordem dos dois lados; a data fica dentro da bolha
+            // Nome e papel em cima da bolha, na mesma ordem dos dois lados
             var who = new StackPanel { Margin = new Thickness(2, 0, 2, 4), HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left };
             string role = m.@private ? "Nota privada · só o T.I. vê" : m.label != "" ? m.label : staff ? "Atendente" : "Solicitante";
             who.Children.Add(new TextBlock
@@ -1566,11 +1566,12 @@ namespace AtivaAtendimento
                 }
                 body.Children.Add(docs);
             }
-            body.Children.Add(new TextBlock { Text = m.date, FontSize = 10.5, Foreground = Tones.B("#8B93A8"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(16, 4, 0, 0) });
             var box = new Border { Background = Tones.B(bg), BorderBrush = Tones.B(bd), BorderThickness = new Thickness(1), CornerRadius = staff ? new CornerRadius(16, 4, 16, 16) : new CornerRadius(4, 16, 16, 16), Padding = new Thickness(14, 9, 14, 10), Child = body,
                 HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left, MinWidth = 120 };
 
-            var content = new StackPanel { Children = { who, box }, HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left };
+            // Data em cima do nome, pequena e discreta
+            var when = new TextBlock { Text = m.date, FontSize = 10.5, Foreground = Tones.B("#8B93A8"), Margin = new Thickness(2, 0, 2, 1), HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left };
+            var content = new StackPanel { Children = { when, who, box }, HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left };
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
             if (staff) avatar.Margin = new Thickness(10, 0, 0, 0);
             DockPanel.SetDock(avatar, staff ? Dock.Right : Dock.Left);
