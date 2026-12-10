@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
@@ -67,7 +68,24 @@ namespace AtivaAtendimento
             core.NavigationCompleted += async (s, e) => await Check(e.IsSuccess, e.WebErrorStatus.ToString());
             if (forceLogout)
             {
+                SavedLogin.Clear();
                 await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.Cookies);
+            }
+            else if (SavedLogin.Exists)
+            {
+                // Ja entrou antes: devolve a sessao guardada e, se o GLPI a encerrou,
+                // entra pela Microsoft sozinho, sem precisar apertar o botao.
+                wantLogin = true;
+                foreach (var c in SavedLogin.Load())
+                {
+                    try
+                    {
+                        var ck = core.CookieManager.CreateCookie(c.name, c.value, c.domain, c.path);
+                        ck.IsSecure = c.secure;
+                        core.CookieManager.AddOrUpdateCookie(ck);
+                    }
+                    catch { }
+                }
             }
             // Login ainda valendo: passa direto, sem mostrar nada.
             core.Navigate(settings.GlpiUrl + "/front/central.php");
@@ -173,8 +191,14 @@ namespace AtivaAtendimento
             try
             {
                 var list = await Web.CoreWebView2.CookieManager.GetCookiesAsync(settings.GlpiUrl);
-                foreach (var c in list) client.SetCookie(c.Name, c.Value, c.Domain, c.Path, c.IsSecure);
+                var keep = new List<SavedLogin.Item>();
+                foreach (var c in list)
+                {
+                    client.SetCookie(c.Name, c.Value, c.Domain, c.Path, c.IsSecure);
+                    keep.Add(new SavedLogin.Item { name = c.Name, value = c.Value, domain = c.Domain, path = c.Path, secure = c.IsSecure });
+                }
                 await client.Get<Me>("me");
+                SavedLogin.Save(keep);
                 Finish(true, "");
             }
             catch (NotAllowedException ex)

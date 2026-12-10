@@ -103,6 +103,20 @@ final class Sla
                 $DB->update(self::STATE_TABLE, ['exec_start_at' => null, 'first_reply_at' => null], [new \Glpi\DBAL\QueryExpression('1=1')]);
                 $backfill = true;
             }
+            // Uma vez: SLA guardado de chamado excluido caiu num chamado novo com o
+            // mesmo numero (resposta antes da abertura): apaga o que nao tem chamado
+            // e recalcula os chamados com datas de antes da abertura.
+            $cfg = \Config::getConfigurationValues('plugin:ativacentral', ['sla_stale_v1']);
+            if (empty($cfg['sla_stale_v1']) && !$backfill) {
+                \Config::setConfigurationValues('plugin:ativacentral', ['sla_stale_v1' => '1']);
+                $st = self::STATE_TABLE;
+                $DB->doQuery("DELETE s FROM `$st` s LEFT JOIN `glpi_tickets` t ON t.id = s.tickets_id WHERE t.id IS NULL");
+                $bad = $DB->doQuery("SELECT s.tickets_id FROM `$st` s JOIN `glpi_tickets` t ON t.id = s.tickets_id
+                    WHERE s.first_reply_at < t.date - INTERVAL 1 MINUTE OR s.exec_start_at < t.date - INTERVAL 1 MINUTE OR s.start_at < t.date - INTERVAL 1 MINUTE");
+                foreach ($bad as $r) {
+                    self::sync((int) $r['tickets_id']);
+                }
+            }
             if ($backfill) {
                 // Uma vez: acha a 1a resposta e o inicio da execucao dos chamados que ja tem SLA
                 foreach ($DB->request(['SELECT' => 'tickets_id', 'FROM' => self::STATE_TABLE]) as $r) {
@@ -337,6 +351,17 @@ final class Sla
                     $DB->delete(self::STATE_TABLE, ['tickets_id' => $ticketId]);
                 }
                 return;
+            }
+            // Estado de outro chamado (id reaproveitado depois de excluir de vez):
+            // resposta ou execucao antes da abertura nao vale, conta de novo.
+            if ($state && !$restart) {
+                $opened = strtotime((string) $t['date']) ?: 0;
+                foreach (['first_reply_at', 'exec_start_at', 'start_at'] as $col) {
+                    if (!empty($state[$col]) && strtotime((string) $state[$col]) < $opened - 60) {
+                        $state = null;
+                        break;
+                    }
+                }
             }
             if ($restart) {
                 $state = null;
