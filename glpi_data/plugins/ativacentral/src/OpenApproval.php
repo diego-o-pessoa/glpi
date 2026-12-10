@@ -119,6 +119,10 @@ final class OpenApproval
     public static function sync(int $ticketId): void
     {
         global $DB;
+        // Melhoria nao passa por esta aprovacao (dado herdado de chamado excluido fechava a melhoria)
+        if (Improvements::isImprovement($ticketId)) {
+            return;
+        }
         $row = self::row($ticketId);
         if ($row !== null && $row['state'] === 'refused') {
             // Recusado e ainda aberto (recusa antes desta correcao): fecha agora

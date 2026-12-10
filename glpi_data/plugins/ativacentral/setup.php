@@ -98,6 +98,7 @@ function plugin_init_ativacentral(): void
             \GlpiPlugin\Ativacentral\DocumentTypes::ensure();
             // Chamado que herdou o cancelamento de um excluido com o mesmo id (1x)
             \GlpiPlugin\Ativacentral\Desk::fixInheritedOnce();
+            \GlpiPlugin\Ativacentral\Desk::fixInheritedClosedOnce();
             // Alerta do servidor por e-mail (acao automatica, registrada 1x).
             \GlpiPlugin\Ativacentral\ServerHealth::ensureCron();
             // Escalonamento de chamado parado (acao automatica, registrada 1x).

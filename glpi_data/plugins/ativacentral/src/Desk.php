@@ -186,6 +186,44 @@ final class Desk
         }
     }
 
+    /**
+     * Correcao unica (2): melhoria que herdou de um chamado excluido o pedido
+     * recusado da aprovacao antes do atendimento e foi fechada ao ser aprovada.
+     * Melhoria nunca usa essa aprovacao; reabre a aprovada fechada sem solucao.
+     */
+    public static function fixInheritedClosedOnce(): void
+    {
+        global $DB;
+        $cfg = \Config::getConfigurationValues('plugin:ativacentral', ['ticket_inherited_fix_v2']);
+        if (!empty($cfg['ticket_inherited_fix_v2'])) {
+            return;
+        }
+        \Config::setConfigurationValues('plugin:ativacentral', ['ticket_inherited_fix_v2' => '1']);
+        try {
+            $imp = 'glpi_plugin_ativacentral_improvements';
+            if (!$DB->tableExists($imp)) {
+                return;
+            }
+            if ($DB->tableExists('glpi_plugin_ativacentral_openapprovals')) {
+                $DB->doQuery('DELETE o FROM `glpi_plugin_ativacentral_openapprovals` o INNER JOIN `' . $imp . '` i ON i.tickets_id = o.tickets_id');
+            }
+            $closed = $DB->tableExists('glpi_plugin_ativacentral_ticketclosed');
+            $sql = 'SELECT t.id FROM `glpi_tickets` t INNER JOIN `' . $imp . "` i ON i.tickets_id = t.id
+                WHERE i.status = 'approved' AND t.status >= 5 AND t.is_deleted = 0
+                AND NOT EXISTS (SELECT 1 FROM `glpi_itilsolutions` s WHERE s.itemtype = 'Ticket' AND s.items_id = t.id)
+                AND EXISTS (SELECT 1 FROM `glpi_ticketvalidations` v WHERE v.tickets_id = t.id AND v.status = " . (int) \TicketValidation::ACCEPTED . ')'
+                . ($closed ? " AND NOT EXISTS (SELECT 1 FROM `glpi_plugin_ativacentral_ticketclosed` c WHERE c.tickets_id = t.id AND c.kind = 'cancelled')" : '');
+            foreach ($DB->doQuery($sql) as $r) {
+                $id = (int) $r['id'];
+                $hasTech = countElementsInTable('glpi_tickets_users', ['tickets_id' => $id, 'type' => 2]) > 0;
+                $DB->update('glpi_tickets', ['status' => $hasTech ? Ticket::ASSIGNED : Ticket::INCOMING, 'solvedate' => null, 'closedate' => null, 'date_mod' => date('Y-m-d H:i:s')], ['id' => $id]);
+                \Toolbox::logInFile('ativacentral', 'Melhoria do chamado #' . $id . " reaberta (tinha sido fechada por dado herdado)\n");
+            }
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativacentral', 'Correcao de melhorias fechadas: ' . $e->getMessage() . "\n");
+        }
+    }
+
     public static function onTicketPurge(Ticket $ticket): void
     {
         self::forget((int) $ticket->getID());
