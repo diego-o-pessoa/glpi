@@ -43,6 +43,9 @@ try {
         case 'list':
             $out(200, ['ok' => true, 'rows' => Desk::rows()]);
             return;
+        case 'stamp':
+            $out(200, ['ok' => true, 'stamp' => Desk::stamp()]);
+            return;
         case 'notif':
             $out(200, ['ok' => true, 'update_now' => DeskClients::takeRequest()] + Desk::notices());
             return;

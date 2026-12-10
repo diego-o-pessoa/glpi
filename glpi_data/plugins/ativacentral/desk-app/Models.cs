@@ -286,6 +286,7 @@ namespace AtivaAtendimento
         public List<LogEntry> log { get; set; }
         public UpdateInfo update { get; set; }
         public bool update_now { get; set; }
+        public string stamp { get; set; } = "";
         public TicketData ticket { get; set; }
         public List<NoticeGroup> groups { get; set; }
         public ProjectData project { get; set; }

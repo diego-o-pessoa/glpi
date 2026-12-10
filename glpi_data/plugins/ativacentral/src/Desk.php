@@ -50,6 +50,29 @@ final class Desk
         return $data;
     }
 
+    /**
+     * Carimbo leve das listas do programa: muda quando um chamado, melhoria,
+     * projeto ou tarefa e criado, alterado, respondido ou excluido. O
+     * programa consulta a cada poucos segundos e so recarrega a lista
+     * quando o carimbo muda.
+     */
+    public static function stamp(): string
+    {
+        global $DB;
+        $parts = [];
+        foreach (['glpi_tickets', 'glpi_projects', 'glpi_projecttasks'] as $table) {
+            $r = $DB->request(['SELECT' => ['COUNT' => 'id AS n', 'MAX' => 'date_mod AS m'], 'FROM' => $table])->current();
+            $parts[] = (int) ($r['n'] ?? 0) . '@' . (string) ($r['m'] ?? '');
+        }
+        // Respostas e mudancas de status do plugin (nem sempre mexem no date_mod)
+        foreach (['glpi_itilfollowups', 'glpi_plugin_ativacentral_ticketevents'] as $table) {
+            if ($DB->tableExists($table)) {
+                $parts[] = (string) ($DB->request(['SELECT' => ['MAX' => 'id AS m'], 'FROM' => $table])->current()['m'] ?? 0);
+            }
+        }
+        return md5(implode('|', $parts));
+    }
+
     /** Aviso do feed que leva a chamado, melhoria ou projeto/tarefa. */
     private static function isWorkNotice(string $url): bool
     {

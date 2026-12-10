@@ -45,6 +45,10 @@ namespace AtivaAtendimento
         private readonly DispatcherTimer listTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
         private readonly DispatcherTimer ticketTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         private readonly DispatcherTimer noticeTimer = new DispatcherTimer();
+        // Atualizacao ao vivo: confere o carimbo do servidor a cada 5 s
+        private readonly DispatcherTimer stampTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        private string lastStamp = "";
+        private bool stampBusy;
         private readonly DispatcherTimer toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         private readonly WinForms.NotifyIcon tray = new WinForms.NotifyIcon();
         private readonly HashSet<string> known = new HashSet<string>();
@@ -69,6 +73,7 @@ namespace AtivaAtendimento
             noticeTimer.Interval = TimeSpan.FromSeconds(Math.Max(10, settings.NotifySeconds));
             noticeTimer.Tick += async (s, e) => await CheckNotices();
             toastTimer.Tick += (s, e) => { toastTimer.Stop(); Anim.FadeOut(Toast); };
+            stampTimer.Tick += async (s, e) => await CheckStamp();
 
             tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location);
             tray.Text = "Ativa Atendimento";
@@ -150,6 +155,7 @@ namespace AtivaAtendimento
             BuildChips();
             await LoadList(false);
             listTimer.Start();
+            stampTimer.Start();
             ticketTimer.Start();
             noticeTimer.Start();
             await CheckNotices();
@@ -162,6 +168,8 @@ namespace AtivaAtendimento
             {
                 if (loggingIn) return;
                 listTimer.Stop();
+                stampTimer.Stop();
+                lastStamp = "";
                 if (await Login(false)) await AfterLogin();
                 return;
             }
@@ -368,6 +376,27 @@ namespace AtivaAtendimento
         }
 
         // ------------------------------------------------------------- lista
+
+        /** Recarrega a lista (e o chamado aberto) assim que algo muda no GLPI, sem F5. */
+        private async Task CheckStamp()
+        {
+            if (stampBusy || loggingIn) return;
+            stampBusy = true;
+            try
+            {
+                var r = await client.Get<ApiReply>("stamp");
+                string st = r.stamp ?? "";
+                if (st == "" || st == lastStamp) return;
+                bool first = lastStamp == "";
+                lastStamp = st;
+                if (first) return;
+                await LoadList(true);
+                // Chamado aberto: atualiza a conversa se nao houver resposta sendo escrita
+                if (ticket != null && Box.Text.Trim() == "") await OpenTicket(ticket.id, true);
+            }
+            catch { }
+            finally { stampBusy = false; }
+        }
 
         private async Task LoadList(bool quiet)
         {
@@ -1934,6 +1963,8 @@ namespace AtivaAtendimento
         {
             CloseTicket();
             listTimer.Stop();
+            stampTimer.Stop();
+            lastStamp = "";
             noticeTimer.Stop();
             if (await Login(true)) await AfterLogin();
         }
