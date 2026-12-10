@@ -206,7 +206,7 @@ final class SlaReport
             }
             $out[] = [
                 'id'        => $id,
-                'number'    => 'C-' . ($numbers[$id] ?? $id),
+                'number'    => '#' . ($numbers[$id] ?? $id),
                 'name'      => (string) $r['name'],
                 'url'       => TicketView::url($id),
                 'category'  => str_replace(' > ', ' › ', (string) ($r['category'] ?? '')),
