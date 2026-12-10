@@ -165,7 +165,8 @@ class DesktopAlerts
             return [];
         }
         $userId = self::userOnMachine($computersId);
-        if ($userId <= 0) {
+        // Quem tem o Ativa Atendimento recebe os avisos so por ele.
+        if ($userId <= 0 || Desk::usesApp($userId)) {
             return [];
         }
         $rows = [];

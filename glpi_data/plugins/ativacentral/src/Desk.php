@@ -19,6 +19,70 @@ final class Desk
         return Vault::isTI() || (bool) Session::haveRight('config', UPDATE);
     }
 
+    /** Grupos do sino que nao sao de chamado, melhoria ou projeto: fora do programa. */
+    private const NOTIF_SKIP_GROUPS = ['machines', 'shifts', 'certificates'];
+
+    /** Quem usou o programa nos ultimos dias nao recebe aviso pelo agente (Guardian). */
+    private const APP_DAYS = 30;
+
+    /**
+     * Avisos do programa: os mesmos do sino, so de chamados, melhorias e
+     * projetos (sem alertas das maquinas, plantao e certificados).
+     */
+    public static function notices(): array
+    {
+        $data = NotificationsMenu::data('');
+        $groups = [];
+        foreach ($data['groups'] ?? [] as $g) {
+            if (in_array((string) ($g['key'] ?? ''), self::NOTIF_SKIP_GROUPS, true)) {
+                continue;
+            }
+            if (($g['key'] ?? '') === 'feed') {
+                $g['items'] = array_values(array_filter($g['items'], static fn ($it) => self::isWorkNotice((string) ($it['url'] ?? ''))));
+                if ($g['items'] === []) {
+                    continue;
+                }
+                $g['count'] = count($g['items']);
+            }
+            $groups[] = $g;
+        }
+        $data['groups'] = $groups;
+        return $data;
+    }
+
+    /** Aviso do feed que leva a chamado, melhoria ou projeto/tarefa. */
+    private static function isWorkNotice(string $url): bool
+    {
+        return (bool) preg_match('~(ticket|improvement|project|task)[a-z_.]*\.php~i', $url)
+            && !preg_match('~(shift|certificate)~i', $url);
+    }
+
+    /** Marca que a pessoa usa o programa (no maximo 1x por hora por sessao). */
+    public static function touchApp(): void
+    {
+        $uid = (int) Session::getLoginUserID();
+        if ($uid <= 0 || (($_SESSION['ac_desk_touch'] ?? 0) > time() - 3600)) {
+            return;
+        }
+        $_SESSION['ac_desk_touch'] = time();
+        try {
+            \Config::setConfigurationValues('plugin:ativacentral', ['desk_app_' . $uid => date('Y-m-d H:i:s')]);
+        } catch (\Throwable $e) {
+            // segue sem marcar
+        }
+    }
+
+    /** A pessoa tem o programa (usou nos ultimos APP_DAYS dias)? */
+    public static function usesApp(int $uid): bool
+    {
+        if ($uid <= 0) {
+            return false;
+        }
+        $key = 'desk_app_' . $uid;
+        $last = (string) (\Config::getConfigurationValues('plugin:ativacentral', [$key])[$key] ?? '');
+        return $last !== '' && strtotime($last) >= strtotime('-' . self::APP_DAYS . ' days');
+    }
+
     /**
      * O login pela Microsoft abre no perfil padrao da pessoa, que pode ser o
      * Self-Service. O programa precisa da interface central: troca para o

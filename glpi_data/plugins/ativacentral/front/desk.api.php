@@ -28,6 +28,7 @@ if (Session::getCurrentInterface() !== 'central' || !Desk::allowed()) {
     $out(403, ['ok' => false, 'error' => 'O Ativa Atendimento é só para o T.I.', 'name' => DeskApi::me()['name']]);
     return;
 }
+Desk::touchApp();
 
 $a = (string) ($_GET['a'] ?? '');
 try {
@@ -39,7 +40,7 @@ try {
             $out(200, ['ok' => true, 'rows' => Desk::rows()]);
             return;
         case 'notif':
-            $out(200, ['ok' => true] + NotificationsMenu::data(''));
+            $out(200, ['ok' => true] + Desk::notices());
             return;
         case 'delete':
             if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
