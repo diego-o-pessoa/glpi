@@ -71,6 +71,15 @@ try {
             }
             $out(200, ['ok' => true, 'message' => $msg, 'task' => DeskTasks::data($task, $proj)]);
             return;
+        case 'log':
+            // Log de alteracoes do chamado/melhoria (historico do GLPI + campos da melhoria)
+            $tk = new Ticket();
+            if (!$tk->getFromDB((int) ($_GET['id'] ?? 0)) || !$tk->canViewItem()) {
+                $out(404, ['ok' => false, 'error' => 'Chamado não encontrado.']);
+                return;
+            }
+            $out(200, ['ok' => true, 'log' => GlpiPlugin\Ativacentral\ImprovementLog::entries($tk)]);
+            return;
         case 'delete':
             if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
                 $out(405, ['ok' => false, 'error' => 'Use POST.']);
