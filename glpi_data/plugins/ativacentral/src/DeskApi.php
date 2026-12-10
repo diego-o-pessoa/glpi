@@ -124,6 +124,8 @@ final class DeskApi
             ],
             'sla'         => $sla === null ? null : ['tto' => $part($sla['tto']), 'ttr' => $part($sla['ttr']), 'exec_wait' => (bool) $sla['exec_wait']],
             'phases'      => $phases,
+            'rating'      => $v['rating'] === null ? null : ['value' => (int) $v['rating']['rating'], 'label' => (string) $v['rating']['label'], 'color' => (string) $v['rating']['color'], 'bg' => (string) $v['rating']['bg'],
+                'comment' => (string) $v['rating']['comment'], 'date' => $v['rating']['date'] !== '' ? date('d/m/Y H:i', strtotime($v['rating']['date'])) : ''],
             'validations' => array_map(static fn ($x) => ['who' => $x['who'], 'label' => $x['label'], 'date' => $x['date'], 'comment' => $x['comment']], $v['validations']),
             'messages'    => $msgs,
             'web_url'     => TicketView::url($id),

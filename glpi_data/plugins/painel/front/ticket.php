@@ -37,7 +37,7 @@ unset($_SESSION['painel_ticket_flash']);
 // Aceite da entrega (chamado finalizado pelo T.I.): so o solicitante
 if ($is_requester && $people_ok && (isset($_POST['approve_delivery']) || isset($_POST['refuse_delivery']))) {
     try {
-        $msg = \GlpiPlugin\Ativacentral\People::answerDelivery((int) $ticket_id, (int) $uid, isset($_POST['approve_delivery']), (string) ($_POST['delivery_comment'] ?? ''));
+        $msg = \GlpiPlugin\Ativacentral\People::answerDelivery((int) $ticket_id, (int) $uid, isset($_POST['approve_delivery']), (string) ($_POST['delivery_comment'] ?? ''), (int) ($_POST['delivery_rating'] ?? 0));
         $_SESSION['painel_ticket_flash'] = ['ok', $msg];
     } catch (InvalidArgumentException $e) {
         $_SESSION['painel_ticket_flash'] = ['error', $e->getMessage()];
@@ -615,6 +615,17 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .pp-approve-form { margin-top: 14px; }
         .pp-approve-form textarea { width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 10px; font: inherit; font-size: 14px; resize: vertical; background: #fff; }
         .pp-approve-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; }
+        .pp-rate-q { font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 8px; }
+        .pp-rate { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; border-radius: 12px; }
+        .pp-rate.is-need { outline: 2px solid #f87171; outline-offset: 3px; }
+        .pp-rate-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 4px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; cursor: pointer; transition: all .15s; }
+        .pp-rate-opt input { display: none; }
+        .pp-rate-opt b { font-size: 18px; color: var(--rc); }
+        .pp-rate-opt span { font-size: 11.5px; color: #6b7280; }
+        .pp-rate-opt:hover { border-color: var(--rc); }
+        .pp-rate-opt:has(input:checked) { background: var(--rb); border-color: var(--rc); box-shadow: 0 0 0 1px var(--rc) inset; }
+        .pp-rate-opt:has(input:checked) span { color: var(--rc); font-weight: 600; }
+        .pp-rate-done { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--rb); color: var(--rc); font-weight: 600; font-size: 13px; }
         .pp-btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 9px; border: 0; font-size: 14px; font-weight: 700; cursor: pointer; }
         .pp-btn.is-approve { background: #059669; color: #fff; }
         .pp-btn.is-refuse { background: #fff; color: #b91c1c; border: 1.5px solid #fca5a5; }
@@ -739,13 +750,28 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             <div class="pp-approve">
                 <div class="pp-approve-head"><i class="fa-solid fa-clipboard-check"></i><div><b>O T.I. finalizou o seu chamado</b><span>Confira a solução na conversa e aprove a entrega. Se faltou algo, recuse contando o motivo e o chamado volta para o T.I. Sem resposta em <?= (int) \GlpiPlugin\Ativacentral\People::AUTOCLOSE_DAYS ?> dias, a entrega é aprovada automaticamente.</span></div></div>
                 <form method="POST" class="pp-approve-form">
-                    <textarea name="delivery_comment" rows="2" placeholder="Comentário (obrigatório para recusar)"></textarea>
+                    <div class="pp-rate-q">Que nota você dá para este atendimento?</div>
+                    <div class="pp-rate">
+                        <?php foreach (\GlpiPlugin\Ativacentral\ProjectClosure::RATINGS as $rn => $rr): ?>
+                            <label class="pp-rate-opt" style="--rc: <?= htmlspecialchars($rr[1]) ?>; --rb: <?= htmlspecialchars($rr[2]) ?>">
+                                <input type="radio" name="delivery_rating" value="<?= (int) $rn ?>">
+                                <b><?= (int) $rn ?></b><span><?= htmlspecialchars($rr[0]) ?></span>
+                            </label>
+                        <?php endforeach; ?>
+                    </div>
+                    <textarea name="delivery_comment" rows="2" placeholder="Comentário (obrigatório para recusar ou com nota até 3)"></textarea>
                     <div class="pp-approve-btns">
                         <button type="submit" name="refuse_delivery" value="1" class="pp-btn is-refuse" onclick="var t=this.form.delivery_comment; if(!t.value.trim()){t.focus(); t.placeholder='Conte o que faltou para recusar'; return false;}"><i class="fa-solid fa-rotate-left"></i> Recusar</button>
-                        <button type="submit" name="approve_delivery" value="1" class="pp-btn is-approve"><i class="fa-solid fa-check"></i> Aprovar entrega</button>
+                        <button type="submit" name="approve_delivery" value="1" class="pp-btn is-approve" onclick="var f=this.form, p=f.querySelector('input[name=delivery_rating]:checked'), t=f.delivery_comment; if(!p){f.querySelector('.pp-rate').classList.add('is-need'); return false;} if(+p.value<=3 && t.value.trim().length<5){t.focus(); t.placeholder='Com nota '+p.value+', conte o que pode melhorar'; return false;}"><i class="fa-solid fa-check"></i> Aprovar entrega</button>
                     </div>
                 </form>
             </div>
+        <?php endif; ?>
+
+        <?php $tk_rating = (int) $ticket_data['status'] === 6 ? \GlpiPlugin\Ativacentral\People::rating((int) $ticket_id) : null; ?>
+        <?php if ($tk_rating !== null): ?>
+            <div class="pp-banner"><i class="fa-solid fa-star"></i> Entrega aprovada <?= (int) $tk_rating['users_id'] === (int) $uid ? 'por você' : 'pelo solicitante' ?> · nota
+                <span class="pp-rate-done" style="--rc: <?= htmlspecialchars($tk_rating['color']) ?>; --rb: <?= htmlspecialchars($tk_rating['bg']) ?>"><?= (int) $tk_rating['rating'] ?> · <?= htmlspecialchars($tk_rating['label']) ?></span></div>
         <?php endif; ?>
 
         <div class="ticket-grid">

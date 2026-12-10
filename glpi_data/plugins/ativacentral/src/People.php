@@ -214,7 +214,7 @@ final class People
     }
 
     /** Aceite da entrega pelo solicitante (chamado solucionado). */
-    public static function answerDelivery(int $ticketId, int $userId, bool $approve, string $reason): string
+    public static function answerDelivery(int $ticketId, int $userId, bool $approve, string $reason, int $rating = 0): string
     {
         $ticket = new Ticket();
         if (!$ticket->getFromDB($ticketId) || (int) $ticket->fields['status'] !== Ticket::SOLVED) {
@@ -227,10 +227,20 @@ final class People
         if (!$approve && $reason === '') {
             throw new \InvalidArgumentException('Conte o que faltou para o T.I. continuar o atendimento.');
         }
+        $ratings = ProjectClosure::RATINGS;
+        if ($approve) {
+            // Nota de 1 a 5, como no aceite dos projetos; nota baixa pede o motivo
+            if (!isset($ratings[$rating])) {
+                throw new \InvalidArgumentException('Escolha uma nota de 1 a 5 para aprovar a entrega.');
+            }
+            if ($rating <= 3 && mb_strlen($reason) < 5) {
+                throw new \InvalidArgumentException('Com nota ' . $rating . ' (' . $ratings[$rating][0] . '), conte no comentário o que pode melhorar.');
+            }
+        }
         $input = ['itemtype' => 'Ticket', 'items_id' => $ticketId, 'users_id' => $userId, 'is_private' => 0];
         if ($approve) {
             $input['add_close'] = 1;
-            $input['content'] = $reason !== '' ? $reason : 'Entrega aprovada pelo solicitante.';
+            $input['content'] = 'Entrega aprovada · nota ' . $rating . ' (' . $ratings[$rating][0] . ')' . ($reason !== '' ? "\n" . $reason : '');
         } else {
             $input['add_reopen'] = 1;
             $input['content'] = 'Entrega recusada: ' . $reason;
@@ -238,8 +248,66 @@ final class People
         if (!(new \ITILFollowup())->add($input)) {
             throw new \InvalidArgumentException('Não foi possível registrar a sua resposta.');
         }
-        Statuses::logEvent($ticketId, $approve ? 'Solicitante aprovou a entrega' : 'Solicitante recusou a entrega; chamado reaberto');
+        if ($approve) {
+            self::saveRating($ticketId, $userId, $rating, $reason);
+        }
+        Statuses::logEvent($ticketId, $approve ? 'Solicitante aprovou a entrega (nota ' . $rating . ')' : 'Solicitante recusou a entrega; chamado reaberto');
         return $approve ? 'Entrega aprovada. Chamado concluído.' : 'Entrega recusada. O chamado voltou para o T.I.';
+    }
+
+    private const RATING_TABLE = 'glpi_plugin_ativacentral_ticketratings';
+
+    private static function ensureRatingTable(): bool
+    {
+        global $DB;
+        static $ok = null;
+        if ($ok === null) {
+            try {
+                if (!$DB->tableExists(self::RATING_TABLE)) {
+                    $DB->doQuery("CREATE TABLE IF NOT EXISTS `" . self::RATING_TABLE . "` (
+                        `tickets_id` int unsigned NOT NULL,
+                        `users_id` int unsigned NOT NULL DEFAULT 0,
+                        `rating` tinyint unsigned NOT NULL DEFAULT 0,
+                        `comment` text NULL,
+                        `date` timestamp NULL DEFAULT NULL,
+                        PRIMARY KEY (`tickets_id`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+                }
+                $ok = true;
+            } catch (\Throwable $e) {
+                $ok = false;
+            }
+        }
+        return $ok;
+    }
+
+    /** Guarda a nota que o solicitante deu ao aprovar a entrega (a ultima vale). */
+    public static function saveRating(int $ticketId, int $userId, int $rating, string $comment): void
+    {
+        global $DB;
+        if ($ticketId > 0 && $rating >= 1 && $rating <= 5 && self::ensureRatingTable()) {
+            $DB->updateOrInsert(self::RATING_TABLE, ['users_id' => $userId, 'rating' => $rating, 'comment' => $comment !== '' ? mb_substr($comment, 0, 2000) : null, 'date' => date('Y-m-d H:i:s')], ['tickets_id' => $ticketId]);
+        }
+    }
+
+    /**
+     * Nota da entrega do chamado, ou null se ainda nao avaliado.
+     *
+     * @return array{rating:int,label:string,color:string,bg:string,comment:string,date:string,users_id:int}|null
+     */
+    public static function rating(int $ticketId): ?array
+    {
+        global $DB;
+        if ($ticketId <= 0 || !self::ensureRatingTable()) {
+            return null;
+        }
+        $r = $DB->request(['FROM' => self::RATING_TABLE, 'WHERE' => ['tickets_id' => $ticketId], 'LIMIT' => 1])->current();
+        $n = (int) ($r['rating'] ?? 0);
+        if (!$r || !isset(ProjectClosure::RATINGS[$n])) {
+            return null;
+        }
+        [$label, $color, $bg] = ProjectClosure::RATINGS[$n];
+        return ['rating' => $n, 'label' => $label, 'color' => $color, 'bg' => $bg, 'comment' => (string) ($r['comment'] ?? ''), 'date' => (string) ($r['date'] ?? ''), 'users_id' => (int) $r['users_id']];
     }
 
     // ------------------------------------------------------------------

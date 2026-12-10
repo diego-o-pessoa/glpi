@@ -136,7 +136,7 @@
         var search = document.getElementById('ac-list-search');
         var none = document.getElementById('ac-list-none');
         var filter = 'open';
-        var groups = { waiting: ['waiting_user', 'waiting_approval', 'waiting_third'] };
+        var groups = { waiting: ['waiting_user', 'waiting_approval', 'waiting_third', 'waiting_accept'] };
         function match(r) {
             var sit = r.getAttribute('data-sit');
             if (filter === 'open') { return r.getAttribute('data-open') === '1'; }

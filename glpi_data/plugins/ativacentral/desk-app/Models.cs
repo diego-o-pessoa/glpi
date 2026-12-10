@@ -244,8 +244,20 @@ namespace AtivaAtendimento
         public SlaInfo sla { get; set; }
         public List<Phase> phases { get; set; } = new List<Phase>();
         public List<Validation> validations { get; set; } = new List<Validation>();
+        public RatingInfo rating { get; set; }
         public List<Message> messages { get; set; } = new List<Message>();
         public string web_url { get; set; } = "";
+    }
+
+    /// <summary>Nota (1 a 5) que o solicitante deu ao aprovar a entrega.</summary>
+    internal sealed class RatingInfo
+    {
+        public int value { get; set; }
+        public string label { get; set; } = "";
+        public string color { get; set; } = "";
+        public string bg { get; set; } = "";
+        public string comment { get; set; } = "";
+        public string date { get; set; } = "";
     }
 
     internal sealed class NoticeItem

@@ -95,6 +95,8 @@ final class Statuses
         'waiting_user'     => ['Aguardando usuário', 'orange'],
         'waiting_third'    => ['Aguardando terceiro', 'pink'],
         'waiting_approval' => ['Aguardando aprovação', 'purple'],
+        // Finalizado pelo T.I.: o solicitante confere, da a nota e aprova a entrega
+        'waiting_accept'   => ['Aguardando aceite', 'blue'],
         'done'             => ['Concluído', 'green'],
         'cancelled'        => ['Cancelado', 'red'],
     ];
@@ -125,8 +127,8 @@ final class Statuses
                 $r = mb_strtolower($reason);
                 return str_contains($r, 'aprova') ? 'waiting_approval' : (str_contains($r, 'terceiro') ? 'waiting_third' : 'waiting_user');
             case 5:
-                // Solucionado: espera o solicitante aprovar a entrega
-                return $cancelled ? 'cancelled' : 'waiting_approval';
+                // Solucionado: espera o aceite do solicitante (nao confundir com a aprovacao do gestor)
+                return $cancelled ? 'cancelled' : 'waiting_accept';
             default:
                 return $cancelled ? 'cancelled' : 'done';
         }

@@ -204,6 +204,8 @@ final class TicketView
             'status_tone'   => Statuses::STATUS[$statusKey][1],
             'is_open'       => (int) $f['status'] < 5,
             'is_solved'     => (int) $f['status'] === 5,
+            // Nota que o solicitante deu ao aprovar a entrega (1 a 5)
+            'rating'        => People::rating($id),
             'can_update'    => $canUpdate,
             'can_delete'    => $ticket->canPurgeItem(),
             'delete_url'    => Shell::url('/front/tickets.delete.php'),

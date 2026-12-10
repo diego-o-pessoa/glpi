@@ -1645,6 +1645,25 @@ namespace AtivaAtendimento
             Field(grid, "Aberto em", Text(t.date));
             Panel.Children.Add(Card(grid));
 
+            if (t.rating != null)
+            {
+                // Nota que o solicitante deu ao aprovar a entrega
+                Panel.Children.Add(new TextBlock { Text = "AVALIAÇÃO DA ENTREGA", Style = (Style)FindResource("H4"), Margin = new Thickness(0, 16, 0, 8) });
+                var rp = new StackPanel();
+                var stars = new StackPanel { Orientation = Orientation.Horizontal };
+                for (int i = 1; i <= 5; i++)
+                    stars.Children.Add(new TextBlock { Text = "★", FontSize = 20, Margin = new Thickness(0, 0, 2, 0), Foreground = Tones.B(i <= t.rating.value ? t.rating.color : "#E2E5EC") });
+                stars.Children.Add(new Border
+                {
+                    Background = Tones.B(t.rating.bg), CornerRadius = new CornerRadius(999), Padding = new Thickness(10, 2, 10, 3), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = t.rating.value + " · " + t.rating.label, FontWeight = FontWeights.SemiBold, FontSize = 12, Foreground = Tones.B(t.rating.color) },
+                });
+                rp.Children.Add(stars);
+                if (t.rating.comment != "") rp.Children.Add(new TextBlock { Text = "“" + t.rating.comment + "”", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Foreground = Tones.B("#3A4256") });
+                if (t.rating.date != "") rp.Children.Add(new TextBlock { Text = "Aprovada em " + t.rating.date, FontSize = 11.5, Foreground = Tones.B("#8B93A8"), Margin = new Thickness(0, 6, 0, 0) });
+                Panel.Children.Add(Card(rp));
+            }
+
             if (t.validations.Count > 0)
             {
                 Panel.Children.Add(new TextBlock { Text = "APROVAÇÃO", Style = (Style)FindResource("H4") });
