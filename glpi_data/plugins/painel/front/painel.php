@@ -310,8 +310,8 @@ $closed_progress = $total_active_tickets > 0 ? (int) round(100 * $solved_closed_
                             <img src="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/logo.php" alt="Ativa Locação" style="max-width: 230px; height: auto; opacity: 0.85; margin-bottom: 16px;">
                         </div>
                         <h3>Nenhum chamado encontrado...</h3>
-                        <p>Você ainda não cadastrou nenhum chamado aberto.<br>Cadastre um novo chamado para começar.</p>
-                        <a href="<?=$CFG_GLPI['root_doc']?>/front/helpdesk.public.php?create_ticket=1" class="btn-novo-chamado-small">Criar Chamado Agora</a>
+                        <p>Você ainda não cadastrou nenhum chamado aberto.<br>Para abrir um chamado, escolha o assunto na Visão Geral.</p>
+                        <a href="<?=$CFG_GLPI['root_doc']?>/plugins/painel/front/overview.php" class="btn-novo-chamado-small">Escolher na Visão Geral</a>
                     </div>
                 <?php else: ?>
                     <div class="tickets-list">

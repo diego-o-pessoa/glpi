@@ -77,7 +77,6 @@ if (!function_exists('painel_error_page')) {
                         <a class="err-btn" href="<?= $h($back) ?>"><i class="fa-solid fa-arrow-left"></i> Voltar</a>
                     <?php endif; ?>
                 <?php if ($kind === 'denied'): ?>
-                    <a class="err-btn" href="<?= $h($root) ?>/front/helpdesk.public.php?create_ticket=1"><i class="fa-solid fa-headset"></i> Abrir chamado</a>
                     <?php if (!empty($ctx['has_super_admin'])): ?>
                         <a class="err-btn" href="<?= $h($root) ?>/plugins/painel/front/overview.php?switch_to_admin=1"><i class="fa-solid fa-user-shield"></i> Trocar para Admin</a>
                     <?php endif; ?>

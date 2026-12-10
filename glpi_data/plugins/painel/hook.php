@@ -72,7 +72,8 @@ function plugin_painel_post_init() {
                 include GLPI_ROOT . '/plugins/painel/front/create_ticket_submit.php';
                 exit;
             }
-            include GLPI_ROOT . "/plugins/painel/front/create_ticket.php";
+            // Chamado so pelos cards da Visao Geral: o formulario livre volta para ela
+            header('Location: ' . $CFG_GLPI['root_doc'] . '/plugins/painel/front/overview.php');
             exit();
         }
         

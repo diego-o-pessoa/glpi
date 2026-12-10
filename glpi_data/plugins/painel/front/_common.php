@@ -166,9 +166,7 @@ if (!function_exists('painel_render_topbar')) {
                 </nav>
             </div>
             <div class="topbar-right">
-                <?php if ($showNewTicket): ?>
-                    <a href="<?= htmlspecialchars($root) ?>/front/helpdesk.public.php?create_ticket=1" class="btn-new-ticket">Abrir Chamado</a>
-                <?php endif; ?>
+                <?php /* Sem botao Abrir Chamado: o chamado e aberto pelos cards da Visao Geral */ ?>
                 <?php require_once __DIR__ . '/_bell.php'; painel_render_bell(); ?>
                 <div class="user-profile">
                     <div class="avatar" style="<?= $avatar !== '' ? 'background-image: url(' . htmlspecialchars($avatar) . ');' : '' ?>">
