@@ -503,7 +503,7 @@ namespace AtivaAtendimento
                 : sec == "proj"
                 ? new[] { "", "Projeto", "Nome", "Status", "Solicitante", "Entidade", "Início", "Andamento", "Prazo", "Prioridade", "Equipe" }
                 : new[] { "", "Protocolo", "Assunto", "Status", "Cliente", "Categoria", "Criado em", "Situação", "SLA", "Prioridade", "Atendente" };
-            for (int i = 1; i < Tickets.Columns.Count && i < heads.Length; i++) Tickets.Columns[i].Header = heads[i];
+            if (sec != "imp") for (int i = 1; i < Tickets.Columns.Count && i < heads.Length; i++) Tickets.Columns[i].Header = heads[i];
             ImpHeaders(sec == "imp", baseRows);
             Tickets.Columns[0].Visibility = sec == "proj" ? Visibility.Collapsed : Visibility.Visible;
             Tickets.Columns[4].Visibility = sec == "proj" ? Visibility.Collapsed : Visibility.Visible;

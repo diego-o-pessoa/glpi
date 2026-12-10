@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Web.Script.Serialization;
@@ -11,13 +12,13 @@ using System.Windows.Media;
 
 namespace AtivaAtendimento
 {
-    /// <summary>Estado dos filtros por coluna (como no Excel), guardado no computador.</summary>
+    /// <summary>Estado dos filtros por coluna (como no Excel do navegador), guardado no computador.</summary>
     internal sealed class ColState
     {
         public int sort { get; set; } = 1;
         public bool desc { get; set; }
-        /// <summary>Faceta -> valores marcados (sem a faceta = tudo marcado).</summary>
-        public Dictionary<string, List<string>> sel { get; set; } = new Dictionary<string, List<string>>();
+        /// <summary>Faceta -> valores DESMARCADOS (como no navegador: o que e novo ja aparece).</summary>
+        public Dictionary<string, List<string>> ex { get; set; } = new Dictionary<string, List<string>>();
     }
 
     /// <summary>Uma lista de valores de uma coluna (a coluna Ferramenta/Modulo tem duas).</summary>
@@ -25,19 +26,24 @@ namespace AtivaAtendimento
     {
         public string key;
         public string title;
+        public string type; // text, num ou date
         public Func<Row, IEnumerable<string>> values;
         public Func<Row, IComparable> order;
     }
 
     public partial class MainWindow
     {
-        private const string Empty_ = "(Vazias)";
+        private const string EmptyVal = "(Vazias)";
+        private static readonly string[] Months = { "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro" };
+        private static readonly string[] ImpHeads = { "", "Número", "Melhoria", "Status", "Solicitante", "Ferramenta / Módulo", "Criada em", "Aprovação", "Previsão T.I.", "Prioridade", "Responsável" };
+
         private ColState impCols;
         private readonly string impColsFile = Path.Combine(Settings.DataDir, "melhorias-filtros.json");
         private Button clearCols;
         private Popup colPop;
-
-        private static readonly string[] ImpHeads = { "", "Número", "Melhoria", "Status", "Solicitante", "Ferramenta / Módulo", "Criada em", "Aprovação", "Previsão T.I.", "Prioridade", "Responsável" };
+        private int colPopCol;
+        private int colPopClosedCol;
+        private int colPopClosedTick;
 
         private ColState ImpCols
         {
@@ -46,7 +52,7 @@ namespace AtivaAtendimento
                 if (impCols != null) return impCols;
                 try { impCols = new JavaScriptSerializer().Deserialize<ColState>(File.ReadAllText(impColsFile)); } catch { }
                 if (impCols == null || impCols.sort < 1 || impCols.sort > 10) impCols = new ColState();
-                if (impCols.sel == null) impCols.sel = new Dictionary<string, List<string>>();
+                if (impCols.ex == null) impCols.ex = new Dictionary<string, List<string>>();
                 return impCols;
             }
         }
@@ -56,39 +62,43 @@ namespace AtivaAtendimento
             try { Directory.CreateDirectory(Settings.DataDir); File.WriteAllText(impColsFile, new JavaScriptSerializer().Serialize(ImpCols)); } catch { }
         }
 
-        private static string Or(string v) => string.IsNullOrWhiteSpace(v) ? Empty_ : v.Trim();
+        private static string Or(string v) => string.IsNullOrWhiteSpace(v) ? EmptyVal : v.Trim();
 
-        private static DateTime Dmy(string v)
+        /// <summary>dd/mm/aaaa (com ou sem hora) -> data; sem data = null.</summary>
+        private static DateTime? Dmy(string v)
         {
             DateTime d;
-            return DateTime.TryParseExact((v ?? "").Split(' ')[0], "dd/MM/yyyy", null, System.Globalization.DateTimeStyles.None, out d) ? d : DateTime.MaxValue;
+            return DateTime.TryParseExact((v ?? "").Trim().Split(' ')[0], "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : (DateTime?)null;
         }
+
+        private static string DayOf(string v) { var d = Dmy(v); return d == null ? EmptyVal : d.Value.ToString("dd/MM/yyyy"); }
 
         /// <summary>Facetas de cada coluna da aba Melhorias.</summary>
         private static List<Facet> ImpFacets(int col)
         {
-            Func<string, string, Func<Row, IEnumerable<string>>, Func<Row, IComparable>, Facet> f = (k, t, v, o) => new Facet { key = k, title = t, values = v, order = o };
+            Func<string, string, string, Func<Row, IEnumerable<string>>, Func<Row, IComparable>, Facet> f =
+                (k, t, ty, v, o) => new Facet { key = k, title = t, type = ty, values = v, order = o };
             switch (col)
             {
-                case 1: return new List<Facet> { f("num", "Número", r => new[] { r.Protocol }, r => r.number > 0 ? r.number : r.id) };
-                case 2: return new List<Facet> { f("name", "Melhoria", r => new[] { Or(r.name) }, r => r.name ?? "") };
-                case 3: return new List<Facet> { f("st", "Status", r => new[] { Or(r.st_label) }, r => r.st_label ?? "") };
-                case 4: return new List<Facet> { f("req", "Solicitante", r => new[] { Or(r.requester) }, r => r.requester ?? "") };
+                case 1: return new List<Facet> { f("num", "Número", "num", r => new[] { r.Protocol }, r => r.number > 0 ? r.number : r.id) };
+                case 2: return new List<Facet> { f("name", "Melhoria", "text", r => new[] { Or(r.name) }, r => r.name ?? "") };
+                case 3: return new List<Facet> { f("st", "Status", "text", r => new[] { Or(r.st_label) }, r => r.st_label ?? "") };
+                case 4: return new List<Facet> { f("req", "Solicitante", "text", r => new[] { Or(r.requester) }, r => r.requester ?? "") };
                 case 5:
                     return new List<Facet>
                     {
-                        f("tool", "Ferramenta", r => new[] { Or(r.tool) }, r => (r.tool ?? "") + "\u0001" + (r.imodule ?? "")),
-                        f("mod", "Módulo", r => new[] { Or(r.imodule) }, r => r.imodule ?? ""),
+                        f("tool", "Ferramenta", "text", r => new[] { Or(r.tool) }, r => (r.tool ?? "") + " " + (r.imodule ?? "")),
+                        f("mod", "Módulo", "text", r => new[] { Or(r.imodule) }, r => r.imodule ?? ""),
                     };
-                case 6: return new List<Facet> { f("date", "Criada em", r => new[] { Or(r.DateDay) }, r => r.ts) };
-                case 7: return new List<Facet> { f("appr", "Aprovação", r => new[] { Or(r.sit_label) }, r => r.sit_label ?? "") };
-                case 8: return new List<Facet> { f("due", "Previsão T.I.", r => new[] { Or(r.due) }, r => Dmy(r.due)) };
-                case 9: return new List<Facet> { f("prio", "Prioridade", r => new[] { Or(r.prio_label) }, r => -r.prio) };
+                case 6: return new List<Facet> { f("date", "Criada em", "date", r => new[] { DayOf(r.date) }, r => r.ts) };
+                case 7: return new List<Facet> { f("appr", "Aprovação", "text", r => new[] { Or(r.sit_label) }, r => r.sit_label ?? "") };
+                case 8: return new List<Facet> { f("due", "Previsão T.I.", "date", r => new[] { DayOf(r.due) }, r => Dmy(r.due) ?? DateTime.MaxValue) };
+                case 9: return new List<Facet> { f("prio", "Prioridade", "num", r => new[] { Or(r.prio_label) }, r => r.prio) };
                 case 10:
-                    return new List<Facet> { f("tech", "Responsável", r =>
+                    return new List<Facet> { f("tech", "Responsável", "text", r =>
                     {
                         var l = (r.techs ?? "").Split(new[] { ", " }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).ToList();
-                        return l.Count == 0 ? new List<string> { Empty_ } : l;
+                        return l.Count == 0 ? new List<string> { EmptyVal } : l;
                     }, r => r.techs ?? "") };
             }
             return new List<Facet>();
@@ -101,37 +111,68 @@ namespace AtivaAtendimento
         {
             foreach (var fc in AllImpFacets())
             {
-                if (fc.key == skip || !ImpCols.sel.TryGetValue(fc.key, out var ok)) continue;
-                var set = new HashSet<string>(ok);
-                if (!fc.values(r).Any(set.Contains)) return false;
+                if (fc.key == skip || !ImpCols.ex.TryGetValue(fc.key, out var ex) || ex.Count == 0) continue;
+                // Coluna de varios nomes (Responsavel): sai so se todos os nomes estiverem desmarcados
+                if (fc.values(r).All(ex.Contains)) return false;
             }
             return true;
         }
+
+        private static readonly IComparer<IComparable> Cmp = Comparer<IComparable>.Create((a, b) =>
+        {
+            if (a == null || b == null) return a == null ? (b == null ? 0 : 1) : -1;
+            if (a.GetType() != b.GetType()) return string.CompareOrdinal(a.GetType().Name, b.GetType().Name);
+            return a is string sa ? string.Compare(sa, (string)b, StringComparison.CurrentCultureIgnoreCase) : a.CompareTo(b);
+        });
 
         private IEnumerable<Row> ApplyImpCols(IEnumerable<Row> list)
         {
             var st = ImpCols;
             list = list.Where(r => PassCols(r));
             var by = ImpFacets(st.sort).FirstOrDefault()?.order ?? (r => r.number);
-            var sorted = st.desc ? list.OrderByDescending(by) : list.OrderBy(by);
+            var sorted = st.desc ? list.OrderByDescending(by, Cmp) : list.OrderBy(by, Cmp);
             return sorted.ThenBy(r => r.number);
         }
 
-        private bool ColFiltered(int col) => ImpFacets(col).Any(fc => ImpCols.sel.ContainsKey(fc.key));
+        private bool ColFiltered(int col) => ImpFacets(col).Any(fc => ImpCols.ex.TryGetValue(fc.key, out var l) && l.Count > 0);
+
+        /// <summary>Fecha o menu ao clicar fora dele (com StaysOpen=false o Popup fechava no proprio clique que o abriu).</summary>
+        private void HookColPop()
+        {
+            PreviewMouseDown += (s, e) =>
+            {
+                if (colPop == null || !colPop.IsOpen) return;
+                var d = e.OriginalSource as DependencyObject;
+                while (d != null)
+                {
+                    if (d == colPop.Child) return;
+                    d = (d is Visual ? VisualTreeHelper.GetParent(d) : null) ?? LogicalTreeHelper.GetParent(d);
+                }
+                colPopClosedCol = colPopCol;
+                colPopClosedTick = Environment.TickCount;
+                colPop.IsOpen = false;
+            };
+            Deactivated += (s, e) => { if (colPop != null) colPop.IsOpen = false; };
+            LocationChanged += (s, e) => { if (colPop != null) colPop.IsOpen = false; };
+            SizeChanged += (s, e) => { if (colPop != null) colPop.IsOpen = false; };
+        }
 
         /// <summary>Titulos das colunas: na aba Melhorias viram botoes com o menu de filtro.</summary>
         private void ImpHeaders(bool imp, IEnumerable<Row> baseRows)
         {
             if (clearCols == null)
             {
+                HookColPop();
                 clearCols = new Button { Style = (Style)FindResource("BtnGhost"), Margin = new Thickness(0, 0, 8, 0), ToolTip = "Tirar todos os filtros das colunas e voltar à ordem pelo número",
                     Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ico("x", 13, null) { Margin = new Thickness(0, 0, 6, 0) }, new TextBlock { Text = "Limpar filtros" } } } };
                 clearCols.Click += (s, e) => { impCols = new ColState(); SaveImpCols(); Render(); };
                 ((Panel)TechFilter.Parent).Children.Insert(0, clearCols);
             }
             Sort.Visibility = imp ? Visibility.Collapsed : Visibility.Visible;
-            clearCols.Visibility = imp && (ImpCols.sel.Count > 0 || ImpCols.sort != 1 || ImpCols.desc) ? Visibility.Visible : Visibility.Collapsed;
-            if (!imp || (colPop != null && colPop.IsOpen)) return;
+            clearCols.Visibility = imp && (ImpCols.ex.Values.Any(l => l.Count > 0) || ImpCols.sort != 1 || ImpCols.desc) ? Visibility.Visible : Visibility.Collapsed;
+            if (!imp) { if (colPop != null) colPop.IsOpen = false; return; }
+            // Com o menu aberto nao troca os titulos (a atualizacao automatica fecharia o menu)
+            if (colPop != null && colPop.IsOpen) return;
             for (int i = 1; i < Tickets.Columns.Count && i < ImpHeads.Length; i++)
             {
                 int col = i;
@@ -147,28 +188,74 @@ namespace AtivaAtendimento
                 sp.PreviewMouseLeftButtonDown += (s, e) =>
                 {
                     e.Handled = true;
-                    Dispatcher.BeginInvoke(new Action(() => ColMenu(sp, col, baseRows)), System.Windows.Threading.DispatcherPriority.Input);
+                    // O mesmo clique acabou de fechar o menu desta coluna: so fecha
+                    if (colPopClosedCol == col && unchecked(Environment.TickCount - colPopClosedTick) < 400) { colPopClosedCol = 0; return; }
+                    ColMenu(sp, col, baseRows);
                 };
                 Tickets.Columns[col].Header = sp;
             }
         }
 
-        /// <summary>Menu do titulo: classificar, pesquisar, marcar valores, OK/Cancelar.</summary>
+        // ---------------------------------------------------------------- menu
+
+        /// <summary>Linha marcavel do menu (valor, grupo de data ou "Selecionar tudo").</summary>
+        private sealed class Opt
+        {
+            public string value;          // null = grupo
+            public CheckBox box;
+            public Border row;
+            public Button plus;
+            public List<Opt> kids = new List<Opt>();
+            public StackPanel kidsPanel;
+            public string search = "";
+            public IEnumerable<Opt> Leaves => value != null ? new[] { this } : kids.SelectMany(k => k.Leaves);
+            public bool Shown => row.Visibility == Visibility.Visible;
+        }
+
+        /// <summary>Caixa + texto + contagem; o modelo da caixa do App.xaml nao mostra o Content, por isso o texto fica fora dela.</summary>
+        private Border OptRow(string label, int count, bool bold, Button plus, out CheckBox box)
+        {
+            box = new CheckBox { IsHitTestVisible = false, Focusable = false, Margin = new Thickness(0, 0, 9, 0) };
+            var dp = new DockPanel { LastChildFill = true };
+            var cnt = new TextBlock { Text = count.ToString(), Foreground = Tones.B("#9AA3B8"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 2, 0) };
+            DockPanel.SetDock(cnt, Dock.Right);
+            dp.Children.Add(cnt);
+            if (plus != null) { DockPanel.SetDock(plus, Dock.Left); dp.Children.Add(plus); }
+            DockPanel.SetDock(box, Dock.Left);
+            dp.Children.Add(box);
+            dp.Children.Add(new TextBlock { Text = label, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Foreground = Tones.B("#1B2233"), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = label });
+            var row = new Border { Padding = new Thickness(6, 4, 6, 4), CornerRadius = new CornerRadius(6), Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = dp };
+            row.MouseEnter += (s, e) => row.Background = Tones.B("#F3F5FC");
+            row.MouseLeave += (s, e) => row.Background = Brushes.Transparent;
+            return row;
+        }
+
+        private static void SetPlus(Opt g, bool open)
+        {
+            g.kidsPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            ((TextBlock)g.plus.Content).Text = open ? "−" : "+";
+        }
+
+        /// <summary>Menu do titulo: classificar, limpar, pesquisar, marcar valores (datas em ano > mes > dia), OK/Cancelar.</summary>
         private void ColMenu(FrameworkElement anchor, int col, IEnumerable<Row> baseRows)
         {
+            if (colPop != null) colPop.IsOpen = false;
             var st = ImpCols;
             var facets = ImpFacets(col);
-            var pop = new Popup { PlacementTarget = anchor, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade, VerticalOffset = 6 };
-            var body = new StackPanel { Width = 290 };
-            var card = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(12), BorderBrush = Tones.B("#E3E7F1"), BorderThickness = new Thickness(1), Padding = new Thickness(8), Margin = new Thickness(8),
-                Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 3, Opacity = 0.16 }, Child = body };
+            var type = facets[0].type;
+            var pop = new Popup { PlacementTarget = anchor, Placement = PlacementMode.Bottom, StaysOpen = true, AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade, VerticalOffset = 6, HorizontalOffset = -14 };
+            var body = new StackPanel { Width = 300 };
+            var card = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(12), BorderBrush = Tones.B("#E3E7F1"), BorderThickness = new Thickness(1), Padding = new Thickness(8), Margin = new Thickness(10),
+                Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 20, ShadowDepth = 3, Opacity = 0.18 }, Child = body };
             pop.Child = card;
             colPop = pop;
+            colPopCol = col;
+            card.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; pop.IsOpen = false; } };
 
             Func<string, string, bool, Action, Border> item = (icon, text, enabled, run) =>
             {
                 var b = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 7, 8, 7), Background = Brushes.Transparent, Cursor = enabled ? Cursors.Hand : Cursors.Arrow, Opacity = enabled ? 1 : 0.45,
-                    Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ico(icon, 14, Tones.B("#4B5470")) { Margin = new Thickness(0, 0, 10, 0) }, new TextBlock { Text = text } } } };
+                    Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ico(icon, 14, Tones.B("#4B5470")) { Margin = new Thickness(0, 0, 10, 0) }, new TextBlock { Text = text, Foreground = Tones.B("#1B2233") } } } };
                 if (enabled)
                 {
                     b.MouseEnter += (s, e) => b.Background = Tones.B("#F3F5FC");
@@ -177,106 +264,163 @@ namespace AtivaAtendimento
                 }
                 return b;
             };
-            body.Children.Add(item("down", "Classificar de A a Z", true, () => { st.sort = col; st.desc = false; SaveImpCols(); Render(); }));
-            body.Children.Add(item("down", "Classificar de Z a A", true, () => { st.sort = col; st.desc = true; SaveImpCols(); Render(); }));
-            body.Children.Add(item("x", "Limpar filtro de \"" + ImpHeads[col] + "\"", ColFiltered(col), () => { foreach (var fc in facets) st.sel.Remove(fc.key); SaveImpCols(); Render(); }));
-            body.Children.Add(new Border { Height = 1, Background = Tones.B("#EEF0F6"), Margin = new Thickness(0, 6, 0, 8) });
+            var lbl = type == "text" ? new[] { "Classificar de A a Z", "Classificar de Z a A" }
+                : type == "num" ? new[] { "Do menor para o maior", "Do maior para o menor" }
+                : new[] { "Do mais antigo para o mais novo", "Do mais novo para o mais antigo" };
+            body.Children.Add(item("list", lbl[0], true, () => { st.sort = col; st.desc = false; SaveImpCols(); Render(); }));
+            body.Children.Add(item("list", lbl[1], true, () => { st.sort = col; st.desc = true; SaveImpCols(); Render(); }));
+            body.Children.Add(new Border { Height = 1, Background = Tones.B("#EEF0F6"), Margin = new Thickness(0, 4, 0, 4) });
+            body.Children.Add(item("x", "Limpar filtro de \"" + ImpHeads[col] + "\"", ColFiltered(col), () => { foreach (var fc in facets) st.ex.Remove(fc.key); SaveImpCols(); Render(); }));
 
-            var search = new TextBox { Padding = new Thickness(4, 3, 4, 3), BorderThickness = new Thickness(0), Background = Brushes.Transparent };
-            var hint = new TextBlock { Text = "Pesquisar", Foreground = Tones.B("#9AA3B8"), IsHitTestVisible = false, Margin = new Thickness(7, 4, 0, 0) };
+            var search = new TextBox { Padding = new Thickness(2, 3, 2, 3), BorderThickness = new Thickness(0), Background = Brushes.Transparent, VerticalContentAlignment = VerticalAlignment.Center };
+            var hint = new TextBlock { Text = "Pesquisar", Foreground = Tones.B("#9AA3B8"), IsHitTestVisible = false, Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             search.TextChanged += (s, e) => hint.Visibility = search.Text == "" ? Visibility.Visible : Visibility.Collapsed;
-            body.Children.Add(new Border { BorderBrush = Tones.B("#C7CCE0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(0, 0, 0, 8),
-                Child = new DockPanel { Children = { new Ico("search", 14, Tones.B("#6B7490")) { Margin = new Thickness(0, 0, 4, 0) }, new Grid { Children = { search, hint } } } } });
+            var sIco = new Ico("search", 14, Tones.B("#6B7490")) { Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(sIco, Dock.Left);
+            body.Children.Add(new Border { BorderBrush = Tones.B("#C7CCE0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 8, 0, 8),
+                Child = new DockPanel { Children = { sIco, new Grid { Children = { search, hint } } } } });
 
             var lists = new StackPanel();
-            var checks = new Dictionary<string, List<CheckBox>>();
-            var alls = new List<Action>();
+            var roots = new List<Opt>();
+            var groups = new List<Opt>();
+            var facetOf = new Dictionary<Opt, Facet>();
+            var allLeaves = new List<Opt>();
+
+            // Grupos e "Selecionar tudo" seguem as folhas visiveis (marcado, meio ou desmarcado)
+            Action sync = () =>
+            {
+                foreach (var o in groups.AsEnumerable().Reverse().Concat(roots))
+                {
+                    var vis = o.Leaves.Where(l => l.Shown).ToList();
+                    o.box.IsChecked = vis.Count > 0 && vis.All(l => l.box.IsChecked == true) ? true : vis.Any(l => l.box.IsChecked == true) ? (bool?)null : false;
+                }
+            };
+            Action<Opt> toggle = o =>
+            {
+                bool to = o.box.IsChecked != true;
+                foreach (var l in o.Leaves) if (l.Shown) l.box.IsChecked = to;
+                sync();
+            };
+
             foreach (var fc in facets)
             {
-                var src = baseRows.Where(r => PassCols(r, fc.key)).ToList();
                 var counts = new Dictionary<string, int>();
+                foreach (var r in baseRows.Where(r => PassCols(r, fc.key)))
+                    foreach (var v in fc.values(r).Distinct())
+                        counts[v] = counts.TryGetValue(v, out var n) ? n + 1 : 1;
                 var order = new Dictionary<string, IComparable>();
-                foreach (var r in src)
+                foreach (var r in baseRows)
                     foreach (var v in fc.values(r).Distinct())
                     {
-                        counts[v] = counts.TryGetValue(v, out var n) ? n + 1 : 1;
                         var o = fc.order(r);
-                        if (!order.ContainsKey(v) || o.CompareTo(order[v]) < 0) order[v] = o;
+                        if (!order.ContainsKey(v) || Cmp.Compare(o, order[v]) < 0) order[v] = o;
                     }
-                // valores marcados que sumiram da lista continuam aparecendo (com 0)
-                if (st.sel.TryGetValue(fc.key, out var cur)) foreach (var v in cur) if (!counts.ContainsKey(v)) { counts[v] = 0; order[v] = v; }
-                var vals = counts.Keys.OrderBy(v => v == Empty_ ? 1 : 0).ThenBy(v => order[v], Comparer<IComparable>.Create((a, b) =>
-                {
-                    if (a.GetType() != b.GetType()) return string.CompareOrdinal(a.GetType().Name, b.GetType().Name);
-                    return a is string sa ? string.Compare(sa, (string)b, StringComparison.CurrentCultureIgnoreCase) : a.CompareTo(b);
-                })).ToList();
-                var picked = cur != null ? new HashSet<string>(cur) : null;
+                st.ex.TryGetValue(fc.key, out var ex);
+                var exSet = new HashSet<string>(ex ?? new List<string>());
+                // valores desmarcados que sumiram da lista continuam nela (com 0), para poder marcar de novo
+                foreach (var v in exSet) if (!counts.ContainsKey(v)) counts[v] = 0;
+                var vals = counts.Keys
+                    .OrderBy(v => v == EmptyVal ? 1 : 0)
+                    .ThenBy(v => type == "date" ? (IComparable)(Dmy(v) ?? DateTime.MaxValue) : order.TryGetValue(v, out var k) ? k : v, Cmp)
+                    .ToList();
 
-                if (facets.Count > 1) lists.Children.Add(new TextBlock { Text = fc.title.ToUpperInvariant(), FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = Tones.B("#7A839C"), Margin = new Thickness(4, lists.Children.Count > 0 ? 10 : 2, 0, 4) });
-                var all = new CheckBox { Content = new TextBlock { Text = "(Selecionar tudo)", FontWeight = FontWeights.SemiBold }, Margin = new Thickness(4, 3, 0, 3) };
-                lists.Children.Add(all);
-                var boxes = new List<CheckBox>();
-                bool sync = false;
-                Action refreshAll = () =>
+                if (facets.Count > 1) lists.Children.Add(new TextBlock { Text = fc.title.ToUpperInvariant(), FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = Tones.B("#7A839C"), Margin = new Thickness(6, lists.Children.Count > 0 ? 10 : 2, 0, 4) });
+                var root = new Opt();
+                root.row = OptRow("(Selecionar tudo)", counts.Values.Sum(), true, null, out root.box);
+                root.row.MouseLeftButtonUp += (s, e) => toggle(root);
+                lists.Children.Add(root.row);
+                roots.Add(root);
+                facetOf[root] = fc;
+
+                Action<string, string, Opt, Panel> leaf = (v, label, parent, panel) =>
                 {
-                    sync = true;
-                    var vis = boxes.Where(b => b.Visibility == Visibility.Visible).ToList();
-                    all.IsChecked = vis.Count > 0 && vis.All(b => b.IsChecked == true) ? true : vis.Any(b => b.IsChecked == true) ? (bool?)null : false;
-                    sync = false;
+                    var o = new Opt { value = v, search = (v + " " + label).ToLowerInvariant() };
+                    o.row = OptRow(label, counts[v], false, null, out o.box);
+                    o.box.IsChecked = !exSet.Contains(v);
+                    o.row.MouseLeftButtonUp += (s, e) => { o.box.IsChecked = o.box.IsChecked != true; sync(); };
+                    parent.kids.Add(o);
+                    panel.Children.Add(o.row);
+                    allLeaves.Add(o);
                 };
-                foreach (var v in vals)
+                Func<string, int, Opt, Panel, Opt> group = (label, n, parent, panel) =>
                 {
-                    var cnt = new TextBlock { Text = counts[v].ToString(), Foreground = Tones.B("#9AA3B8"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-                    DockPanel.SetDock(cnt, Dock.Right);
-                    var cb = new CheckBox { Tag = v, IsChecked = picked == null || picked.Contains(v), Margin = new Thickness(4, 3, 0, 3),
-                        Content = new DockPanel { Width = 225, Children = { cnt, new TextBlock { Text = v, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = v } } } };
-                    cb.Click += (s, e) => refreshAll();
-                    boxes.Add(cb);
-                    lists.Children.Add(cb);
+                    var g = new Opt();
+                    g.plus = new Button { Style = (Style)FindResource("BtnIconGhost"), Width = 22, Height = 22, Padding = new Thickness(0), Margin = new Thickness(0, 0, 4, 0), ToolTip = "Abrir",
+                        Content = new TextBlock { Text = "+", FontWeight = FontWeights.Bold, Foreground = Tones.B("#6B7490"), HorizontalAlignment = HorizontalAlignment.Center } };
+                    g.row = OptRow(label, n, false, g.plus, out g.box);
+                    g.kidsPanel = new StackPanel { Margin = new Thickness(24, 0, 0, 0), Visibility = Visibility.Collapsed };
+                    g.plus.Click += (s, e) => SetPlus(g, g.kidsPanel.Visibility != Visibility.Visible);
+                    g.row.MouseLeftButtonUp += (s, e) => toggle(g);
+                    parent.kids.Add(g);
+                    panel.Children.Add(g.row);
+                    panel.Children.Add(g.kidsPanel);
+                    groups.Add(g);
+                    return g;
+                };
+
+                if (type != "date")
+                {
+                    foreach (var v in vals) leaf(v, v, root, lists);
                 }
-                all.Click += (s, e) =>
+                else
                 {
-                    if (sync) return;
-                    bool to = all.IsChecked == true;
-                    foreach (var b in boxes) if (b.Visibility == Visibility.Visible) b.IsChecked = to;
-                    refreshAll();
-                };
-                refreshAll();
-                checks[fc.key] = boxes;
-                alls.Add(refreshAll);
+                    // Datas em arvore, como no navegador: ano > mes > dia
+                    foreach (var y in vals.Where(v => Dmy(v) != null).GroupBy(v => Dmy(v).Value.Year))
+                    {
+                        var gy = group(y.Key.ToString(), y.Sum(v => counts[v]), root, lists);
+                        foreach (var m in y.GroupBy(v => Dmy(v).Value.Month))
+                        {
+                            var gm = group(Months[m.Key - 1], m.Sum(v => counts[v]), gy, gy.kidsPanel);
+                            foreach (var d in m) leaf(d, Dmy(d).Value.Day.ToString("00"), gm, gm.kidsPanel);
+                        }
+                    }
+                    foreach (var v in vals.Where(v => Dmy(v) == null)) leaf(v, v, root, lists);
+                }
             }
+            sync();
+
             search.TextChanged += (s, e) =>
             {
                 var q = search.Text.Trim().ToLowerInvariant();
-                foreach (var l in checks.Values) foreach (var b in l) b.Visibility = q == "" || ((string)b.Tag).ToLowerInvariant().Contains(q) ? Visibility.Visible : Visibility.Collapsed;
-                foreach (var a in alls) a();
+                foreach (var l in allLeaves) l.row.Visibility = q == "" || l.search.Contains(q) ? Visibility.Visible : Visibility.Collapsed;
+                // grupos: somem sem nada achado e abrem durante a pesquisa
+                foreach (var g in groups.AsEnumerable().Reverse())
+                {
+                    bool any = g.Leaves.Any(l => l.Shown);
+                    g.row.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+                    SetPlus(g, q != "" && any);
+                }
+                sync();
             };
             body.Children.Add(new Border { BorderBrush = Tones.B("#EEF0F6"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(2, 4, 2, 4),
-                Child = new ScrollViewer { MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = lists } });
+                Child = new ScrollViewer { MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = lists } });
 
             var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
             var cancel = new Button { Style = (Style)FindResource("Btn"), Content = "Cancelar", Margin = new Thickness(0, 0, 8, 0) };
             cancel.Click += (s, e) => pop.IsOpen = false;
-            var ok = new Button { Style = (Style)FindResource("BtnPrimary"), Content = "OK", MinWidth = 64, IsDefault = true };
-            ok.Click += (s, e) =>
+            var ok = new Button { Style = (Style)FindResource("BtnPrimary"), Content = "OK", MinWidth = 70 };
+            Action apply = () =>
             {
-                var q = search.Text.Trim();
-                foreach (var kv in checks)
+                bool searching = search.Text.Trim() != "";
+                foreach (var root in roots)
                 {
-                    // Com pesquisa: fica so o que esta marcado entre os achados (como no Excel)
-                    var keep = kv.Value.Where(b => b.IsChecked == true && (q == "" || b.Visibility == Visibility.Visible)).Select(b => (string)b.Tag).ToList();
-                    if (keep.Count == kv.Value.Count) st.sel.Remove(kv.Key);
-                    else st.sel[kv.Key] = keep;
+                    // Com pesquisa: o que nao foi achado fica de fora (como no Excel)
+                    var off = root.Leaves.Where(l => l.box.IsChecked != true || (searching && !l.Shown)).Select(l => l.value).ToList();
+                    if (off.Count == 0) st.ex.Remove(facetOf[root].key);
+                    else st.ex[facetOf[root].key] = off;
                 }
-                pop.IsOpen = false;
                 SaveImpCols();
-                Render();
+                pop.IsOpen = false;
             };
+            ok.Click += (s, e) => apply();
+            search.KeyDown += (s, e) => { if (e.Key == Key.Enter) { e.Handled = true; apply(); } };
             foot.Children.Add(cancel);
             foot.Children.Add(ok);
             body.Children.Add(foot);
+            // Ao fechar (OK, Cancelar, clique fora, Esc) redesenha a lista e os titulos
+            pop.Closed += (s, e) => Dispatcher.BeginInvoke(new Action(() => { if (colPop == pop) Render(); }));
             pop.IsOpen = true;
-            search.Focus();
+            Dispatcher.BeginInvoke(new Action(() => Keyboard.Focus(search)), System.Windows.Threading.DispatcherPriority.Input);
         }
     }
 }
