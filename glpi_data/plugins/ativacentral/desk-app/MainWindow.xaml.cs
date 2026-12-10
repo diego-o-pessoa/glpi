@@ -67,6 +67,8 @@ namespace AtivaAtendimento
             this.client = client;
             try { filter = File.ReadAllText(System.IO.Path.Combine(Settings.DataDir, "filtro.txt")).Trim(); } catch { }
             if (string.IsNullOrEmpty(filter)) filter = "all:open";
+            // Status (Aguardando usuario/aceite) saiu da lateral: fica nos botoes de status do topo
+            if (filter.EndsWith(":wuser") || filter.EndsWith(":waccept")) filter = filter.Split(':')[0] + ":open";
 
             listTimer.Tick += async (s, e) => await LoadList(true);
             ticketTimer.Tick += async (s, e) => { if (ticket != null && Box.Text.Trim() == "" && IsActive) await OpenTicket(ticket.id, true); };
@@ -196,8 +198,6 @@ namespace AtivaAtendimento
             Item(all, "all:all", "Chamados: Todos", "Todos", "list");
             Item(all, "all:new", "Chamados: Não iniciados", "Não iniciados", "play");
             Item(all, "all:open", "Chamados: Abertos", "Abertos", "inbox");
-            Item(all, "all:wuser", "Chamados: Aguardando usuário", "Aguardando usuário", "user");
-            Item(all, "all:waccept", "Chamados: Aguardando aceite", "Aguardando aceite", "clock");
             Item(all, "all:done", "Chamados: Finalizados", "Finalizados", "done");
             Sec(all, "Prazos");
             Item(all, "all:late", "Chamados: SLA estourado", "SLA estourado", "alert");
@@ -211,10 +211,8 @@ namespace AtivaAtendimento
             var mine = Group("Meus chamados", "user");
             Item(mine, "me:all", "Meus chamados: Todos", "Todos", "list");
             Item(mine, "me:open", "Meus chamados: Abertos", "Abertos", "inbox");
-            Item(mine, "me:wuser", "Meus chamados: Aguardando usuário", "Aguardando usuário", "user");
             Item(mine, "me:late", "Meus chamados: SLA estourado", "SLA estourado", "alert");
             Item(mine, "me:watch", "Meus chamados: Acompanhando", "Acompanhando", "eye");
-            Item(mine, "me:waccept", "Meus chamados: Aguardando aceite", "Aguardando aceite", "clock");
             Item(mine, "me:done", "Meus chamados: Finalizados", "Finalizados", "done");
             Side.Children.Add(new Border { Height = 1, Background = Tones.B("#22FFFFFF"), Margin = new Thickness(6, 12, 6, 12) });
             var imp = Group("Melhorias", "flag");
