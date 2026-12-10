@@ -559,7 +559,7 @@ final class Sla
         }
         $h = intdiv($m, 60);
         $r = $m % 60;
-        return $h . 'h' . ($r > 0 && $h < 10 ? ' ' . $r . 'm' : '');
+        return $h . 'h' . ($r > 0 ? ' ' . $r . 'm' : '');
     }
 
     /**
