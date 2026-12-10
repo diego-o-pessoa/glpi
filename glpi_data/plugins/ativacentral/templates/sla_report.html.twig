@@ -1,0 +1,208 @@
+{# Relatorio de SLA: 1o atendimento e encerramento (estilo do PDF de referencia) #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{% macro pct(v) %}{{ v is null ? '—' : (v == v|round ? v|round ~ '%' : v|number_format(1, ',', '.') ~ '%') }}{% endmacro %}
+{% import _self as m %}
+<style>
+.ac-slr{--b:#1d4ed8;--bl:#93a8ef;--o:#ea8a3a;--bad:#b4471b;--line:#e8eaee;--mut:#6b7280;max-width:1180px;margin:0 auto;padding:18px 8px 40px;color:#1f2937}
+.ac-slr .hd{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.ac-slr .eyebrow{font-size:12px;color:var(--mut)}
+.ac-slr h1{font-size:24px;font-weight:700;margin:4px 0 0}
+.ac-slr .flt{display:flex;gap:8px}
+.ac-slr .flt label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:4px}
+.ac-slr .flt select{min-width:170px;border:1px solid #d6d9df;border-radius:8px;padding:7px 10px;background:#fff;font-size:14px}
+.ac-slr .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:16px}
+.ac-slr .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.ac-slr .two .card{margin-bottom:16px}
+.ac-slr .ct{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:15px;gap:10px}
+.ac-slr .pill{font-size:11.5px;font-weight:600;border-radius:999px;padding:3px 10px;white-space:nowrap;display:inline-block}
+.ac-slr .pill.ok{background:#dbe5ff;color:#1e40af}.ac-slr .pill.bad{background:#fde5d3;color:#9a3412}.ac-slr .pill.mut{background:#eef0f3;color:#4b5563}
+.ac-slr .big{font-size:46px;font-weight:700;letter-spacing:-1px;margin:10px 0 4px}
+.ac-slr .big small{font-size:14px;font-weight:400;color:var(--mut);margin-left:10px;letter-spacing:0}
+.ac-slr .bar{position:relative;height:10px;background:#eceef2;border-radius:6px}
+.ac-slr .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--b)}
+.ac-slr .bar.is-bad i{background:var(--o)}
+.ac-slr .bar b{position:absolute;top:-4px;bottom:-4px;width:2px;background:#111827}
+.ac-slr .scale{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:4px}
+.ac-slr .nums{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.ac-slr .nums small{display:block;font-size:12px;color:var(--mut)}
+.ac-slr .nums b{font-size:20px}.ac-slr .nums .in{color:var(--b)}.ac-slr .nums .out{color:var(--bad)}
+.ac-slr .foot{font-size:12px;color:var(--mut);margin-top:10px}
+.ac-slr .legend{display:flex;gap:16px;font-size:12px;color:var(--mut);margin-top:6px}
+.ac-slr .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.ac-slr .chart{display:flex;align-items:flex-end;height:150px;border-bottom:1px solid var(--line);margin-top:18px;position:relative}
+.ac-slr .chart .goal{position:absolute;left:0;right:0;border-top:1px dashed #9ca3af}
+.ac-slr .chart .col{flex:1;display:flex;justify-content:center;align-items:flex-end;gap:6px;height:100%}
+.ac-slr .chart .col span{width:14px;border-radius:3px 3px 0 0;background:var(--b);min-height:2px}
+.ac-slr .chart .col span.e{background:var(--o)}
+.ac-slr .chart .col span.z{background:#eceef2}
+.ac-slr .xl{display:flex}.ac-slr .xl div{flex:1;text-align:center;font-size:12px;color:var(--mut);padding-top:6px}
+.ac-slr table{width:100%;border-collapse:collapse;font-size:13.5px}
+.ac-slr th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);font-weight:600;text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.ac-slr td{padding:11px 8px;border-bottom:1px solid #f0f1f4;vertical-align:middle}
+.ac-slr .who a{color:var(--b);font-weight:600;text-decoration:none}
+.ac-slr tr.on td{background:#f5f8ff}
+.ac-slr .mb{display:flex;align-items:center;gap:10px}
+.ac-slr .mb .bar{flex:1;height:6px;min-width:90px}
+.ac-slr .mb .bar.lt i{background:var(--bl)}
+.ac-slr .mb b{min-width:52px;text-align:right}
+.ac-slr .hint{font-size:12px;color:var(--mut);font-weight:400}
+.ac-slr .tabs{display:inline-flex;background:#f1f2f5;border-radius:9px;padding:3px;gap:2px}
+.ac-slr .tabs button{border:0;background:none;padding:6px 12px;border-radius:7px;font-size:12.5px;color:#4b5563;cursor:pointer}
+.ac-slr .tabs button.on{background:#fff;color:#111827;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.ac-slr .list{max-height:470px;overflow:auto;margin-top:10px}
+.ac-slr .list thead th{position:sticky;top:0;background:#fff;z-index:1}
+.ac-slr .list td{white-space:nowrap}
+.ac-slr .list a{color:inherit;text-decoration:none}.ac-slr .list a:hover{color:var(--b)}
+.ac-slr .list .no{font-weight:600;margin-right:6px}
+.ac-slr .st{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#4b5563}
+.ac-slr .lf{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:10px}
+.ac-slr .lf a{color:var(--b)}
+.ac-slr .cat tr.g td{background:#f6f7f9;font-weight:600}
+.ac-slr .cat tr.s td:first-child{padding-left:22px;color:#374151}
+.ac-slr .good{color:var(--b);font-weight:600}.ac-slr .low{color:var(--bad);font-weight:600}
+.ac-slr .empty{color:var(--mut);padding:18px 0;text-align:center}
+@media (max-width:860px){.ac-slr .two{grid-template-columns:1fr}.ac-slr .big{font-size:36px}.ac-slr .scroll{overflow-x:auto}}
+</style>
+{% set s = sum %}
+<div class="ac-slr">
+    <form method="get" action="{{ action }}" class="hd">
+        <div>
+            <div class="eyebrow">Chamados · 1º atendimento: {{ tto_hours is null ? 'sem prazo' : tto_hours|number_format(tto_hours == tto_hours|round ? 0 : 1, ',', '.') ~ ' h' }} para todos · Encerramento: conforme categoria e subcategoria · horas úteis (seg. a sex., 8h–18h)</div>
+            <h1>SLA de primeiro atendimento e de encerramento</h1>
+        </div>
+        <div class="flt">
+            <label>Período
+                <select name="month" onchange="this.form.submit()">
+                    {% for k, v in months %}<option value="{{ k }}" {{ month == k ? 'selected' }}>{{ v }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>Atendente
+                <select name="agent" onchange="this.form.submit()">
+                    <option value="0">Toda a equipe</option>
+                    {% for id, n in agents %}<option value="{{ id }}" {{ agent == id ? 'selected' }}>{{ n }}</option>{% endfor %}
+                </select>
+            </label>
+        </div>
+    </form>
+
+    <div class="two">
+        {% for k in ['tto', 'ttr'] %}
+            {% set p = attribute(s, k ~ '_pct') %}
+            {% set ok = p is null or p >= goal %}
+            <div class="card">
+                <div class="ct">{{ k == 'tto' ? 'SLA de primeiro atendimento' : 'SLA de encerramento' }}
+                    <span class="pill {{ p is null ? 'mut' : (ok ? 'ok' : 'bad') }}">{{ p is null ? 'Sem dados' : (ok ? 'Dentro da meta' : 'Abaixo da meta') }}</span></div>
+                <div class="big">{{ m.pct(p) }}<small>dentro do SLA</small></div>
+                <div class="bar {{ ok ? '' : 'is-bad' }}"><i style="width:{{ p ?? 0 }}%"></i><b style="left:{{ goal }}%"></b></div>
+                <div class="scale"><span>0%</span><span>Meta {{ goal }}%</span></div>
+                <div class="nums">
+                    <div><small>Dentro</small><b class="in">{{ attribute(s, k ~ '_in') }}</b></div>
+                    <div><small>Fora</small><b class="out">{{ attribute(s, k ~ '_out') }}</b></div>
+                    <div><small>Tempo médio</small><b>{{ attribute(s, k ~ '_avg') }}</b></div>
+                </div>
+                <div class="foot">{% if k == 'tto' %}{{ s.total }} chamado{{ s.total == 1 ? '' : 's' }} aberto{{ s.total == 1 ? '' : 's' }} no período{% else %}{{ s.closed }} encerrado{{ s.closed == 1 ? '' : 's' }} · {{ s.open }} ainda em aberto{% endif %}</div>
+            </div>
+        {% endfor %}
+    </div>
+
+    <div class="card">
+        <div class="ct">Evolução mensal</div>
+        <div class="legend"><span><i style="background:var(--b)"></i>1º atendimento</span><span><i style="background:var(--o)"></i>Encerramento</span></div>
+        {# escala de 50% a 100% para a diferenca aparecer #}
+        <div class="chart">
+            <div class="goal" style="bottom:{{ (goal - 50) * 2 }}%"></div>
+            {% for c in chart %}
+                <div class="col" title="{{ c.label }}: 1º atend. {{ m.pct(c.tto) }} · encerramento {{ m.pct(c.ttr) }} · {{ c.n }} chamados">
+                    {% for v in [c.tto, c.ttr] %}
+                        <span class="{{ loop.index == 2 ? 'e' }} {{ v is null ? 'z' }}" style="height:{{ v is null ? 2 : max(2, (v - 50) * 2) }}%"></span>
+                    {% endfor %}
+                </div>
+            {% endfor %}
+        </div>
+        <div class="xl">{% for c in chart %}<div>{{ c.label }}</div>{% endfor %}</div>
+        <div class="foot">Escala de 50% a 100% · linha tracejada = meta de {{ goal }}% nos dois</div>
+    </div>
+
+    <div class="card">
+        <div class="ct">Por atendente <span class="hint">Clique em um atendente para filtrar a página</span></div>
+        {% if by_agent is empty %}<div class="empty">Nenhum chamado com SLA no período.</div>{% else %}
+        <div class="scroll"><table>
+            <thead><tr><th>Atendente</th><th>Chamados</th><th>1º atendimento no SLA</th><th>Tempo médio</th><th>Encerramento no SLA</th><th>Tempo médio</th><th>Meta {{ goal }}%</th></tr></thead>
+            <tbody>
+            {% for a in by_agent %}
+                <tr class="{{ agent and agent == a.id ? 'on' }}">
+                    <td class="who">{% if a.id %}<a href="{{ action }}?month={{ month }}&agent={{ agent == a.id ? 0 : a.id }}">{{ a.name }}</a>{% else %}{{ a.name }}{% endif %}</td>
+                    <td>{{ a.count }}</td>
+                    {% for k in ['tto', 'ttr'] %}
+                        {% set p = attribute(a, k ~ '_pct') %}
+                        <td><div class="mb"><div class="bar {{ p is not null and p < goal ? (k == 'ttr' ? 'is-bad' : 'lt') }}"><i style="width:{{ p ?? 0 }}%"></i></div><b>{{ m.pct(p) }}</b></div></td>
+                        <td>{{ attribute(a, k ~ '_avg') }}</td>
+                    {% endfor %}
+                    <td><span class="pill {{ a.goal[1] }}">{{ a.goal[0] }}</span></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% endif %}
+    </div>
+
+    <div class="card" id="ac-slr-list">
+        <div class="ct">Chamados do período{{ agent_name ? ' · ' ~ agent_name }}
+            <div class="tabs">
+                <button type="button" class="on" data-f="">Todos · {{ rows|length }}</button>
+                <button type="button" data-f="tto">Fora no 1º atend. · {{ out_tto }}</button>
+                <button type="button" data-f="ttr">Fora no encerr. · {{ out_ttr }}</button>
+            </div>
+        </div>
+        {% if rows is empty %}<div class="empty">Nenhum chamado com SLA aberto no período.</div>{% else %}
+        <div class="list"><table>
+            <thead><tr><th>Chamado</th><th>Categoria</th><th>Atendente</th><th>Aberto em</th><th>1º atendimento</th><th>Encerramento</th></tr></thead>
+            <tbody>
+            {% for r in rows %}
+                {% set tc = r.tto_key == 'in' ? 'ok' : (r.tto_key == 'out' ? 'bad' : 'mut') %}
+                {% set ec = r.ttr_key == 'in' ? 'ok' : (r.ttr_key in ['out', 'late'] ? 'bad' : 'mut') %}
+                <tr data-tto="{{ r.tto_key == 'out' ? 1 : 0 }}" data-ttr="{{ r.ttr_key in ['out', 'late'] ? 1 : 0 }}">
+                    <td><a href="{{ r.url }}"><span class="no">{{ r.number }}</span>{{ r.name|length > 42 ? r.name|slice(0, 40) ~ '…' : r.name }}</a></td>
+                    <td>{{ r.category ?: '—' }}</td>
+                    <td>{{ r.tech ?: '—' }}</td>
+                    <td>{{ r.date_txt }}</td>
+                    <td><div class="st"><span class="pill {{ tc }}">{{ r.tto_label }}</span>{{ r.tto_key != 'wait' ? r.tto_txt }}</div></td>
+                    <td><div class="st"><span class="pill {{ ec }}">{{ r.ttr_label }}</span>{{ r.ttr_txt }}</div></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% endif %}
+        <div class="lf"><span>{{ rows|length }} chamado{{ rows|length == 1 ? '' : 's' }} aberto{{ rows|length == 1 ? '' : 's' }} no período</span><a href="{{ export_url }}">Exportar CSV</a></div>
+    </div>
+
+    <div class="card cat">
+        <div class="ct">SLA de encerramento por categoria <span class="hint">{{ agent_name ?: 'Toda a equipe' }} · chamados encerrados · SLA de cada subcategoria</span></div>
+        {% if categories is empty %}<div class="empty">Nenhum chamado encerrado com SLA no período.</div>{% else %}
+        <div class="scroll"><table>
+            <thead><tr><th>Categoria / subcategoria</th><th>SLA encerr.</th><th>Encerrados</th><th>Fora</th><th>% no SLA</th></tr></thead>
+            <tbody>
+            {% for g in categories %}
+                <tr class="g"><td>{{ g.name }}</td><td></td><td>{{ g.n }}</td><td>{{ g.out }}</td><td class="{{ g.pct >= goal ? 'good' : 'low' }}">{{ m.pct(g.pct) }}</td></tr>
+                {% for sc in g.subs %}
+                    <tr class="s"><td>{{ sc.name }}</td><td>{{ sc.sla ?: '—' }}</td><td>{{ sc.n }}</td><td>{{ sc.out }}</td><td class="{{ sc.pct >= goal ? 'good' : 'low' }}">{{ m.pct(sc.pct) }}</td></tr>
+                {% endfor %}
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% endif %}
+    </div>
+</div>
+<script>
+(function () {
+    var box = document.getElementById('ac-slr-list');
+    if (!box) return;
+    box.querySelectorAll('.tabs button').forEach(function (b) {
+        b.addEventListener('click', function () {
+            box.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
+            var f = b.dataset.f;
+            box.querySelectorAll('tbody tr').forEach(function (tr) { tr.style.display = !f || tr.dataset[f] === '1' ? '' : 'none'; });
+        });
+    });
+})();
+</script>

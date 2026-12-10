@@ -219,6 +219,19 @@ final class Hubs
                 'cta'   => 'Abrir',
             ];
         }
+        if (SlaReport::canView()) {
+            $cards[] = [
+                'key'   => 'sla',
+                'title' => 'SLA dos chamados',
+                'desc'  => 'Primeiro atendimento e encerramento dentro do SLA: meta de 90%, evolução mensal, por atendente e por categoria.',
+                'icon'  => 'ti ti-clock-check',
+                'url'   => SlaReport::url(),
+                'count' => null,
+                'unit'  => '',
+                'add'   => '',
+                'cta'   => 'Abrir',
+            ];
+        }
         if (AgentLoad::canView()) {
             $cards[] = [
                 'key'   => 'pending',
