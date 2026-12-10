@@ -622,7 +622,7 @@ namespace AtivaAtendimento
         private void RenderProject()
         {
             var p = project;
-            Title = "#" + p.id + " · " + p.name + " – Ativa Atendimento";
+            Title = p.No + " · " + p.name + " – Ativa Atendimento";
             ProjBody.Children.Clear();
             var mut = Tones.B("#6B7490");
 
@@ -642,7 +642,7 @@ namespace AtivaAtendimento
             // ---------- Cabecalho: titulo, selos e indicadores
             var head = new StackPanel();
             var titleRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 14) };
-            titleRow.Children.Add(new TextBlock { Text = "#" + p.id + "  " + p.name, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Tones.B("#111827"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+            titleRow.Children.Add(new TextBlock { Text = p.No + "  " + p.name, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Tones.B("#111827"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
             titleRow.Children.Add(Pill(p.state, StateTone(p.state)));
             if (p.priority != "") titleRow.Children.Add(Pill("Prioridade " + p.priority, "gray"));
             head.Children.Add(titleRow);
@@ -1023,7 +1023,7 @@ namespace AtivaAtendimento
             }));
             top.Children.Add(acts);
             var crumb = new Border { Background = Tones.B("#F1F3F9"), CornerRadius = new CornerRadius(10), Padding = new Thickness(11, 4, 11, 4), Margin = new Thickness(12, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = "Voltar para o projeto",
-                Child = new TextBlock { Text = "#" + t.project_id + " " + t.project + (t.phase != "" ? "  ›  " + t.phase : ""), Foreground = Tones.B("#4B5470"), FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 420 } };
+                Child = new TextBlock { Text = t.ProjectNo + " " + t.project + (t.phase != "" ? "  ›  " + t.phase : ""), Foreground = Tones.B("#4B5470"), FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 420 } };
             crumb.MouseLeftButtonUp += (s, e) => CloseTask();
             top.Children.Add(crumb);
             ProjBody.Children.Add(top);

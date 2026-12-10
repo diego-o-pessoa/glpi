@@ -90,7 +90,7 @@ namespace AtivaAtendimento
         public bool IsProject => kind == "proj";
 
         // Para a tela
-        public string Protocol => "#" + (kind == "imp" && number > 0 ? number : id);
+        public string Protocol => "#" + ((kind == "imp" || kind == "proj") && number > 0 ? number : id);
         public string DateDay => date.Split(' ').FirstOrDefault() ?? "";
         public string DateTime => date.Contains(" ") ? date.Substring(date.IndexOf(' ') + 1) : "";
         public string RequesterText => string.IsNullOrEmpty(requester) ? "—" : requester;
@@ -275,6 +275,8 @@ namespace AtivaAtendimento
         public int id { get; set; }
         public string name { get; set; } = "";
         public int project_id { get; set; }
+        public int project_number { get; set; }
+        public string ProjectNo => "#" + (project_number > 0 ? project_number : project_id);
         public string project { get; set; } = "";
         public string phase { get; set; } = "";
         public string status { get; set; } = "";
@@ -320,6 +322,8 @@ namespace AtivaAtendimento
 
     internal sealed class ProjectData
     {
+        public int number { get; set; }
+        public string No => "#" + (number > 0 ? number : id);
         public int id { get; set; }
         public string name { get; set; } = "";
         public string state { get; set; } = "";

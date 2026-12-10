@@ -253,6 +253,26 @@ final class Desk
         return $rows;
     }
 
+    /** Numero sequencial dos projetos (1, 2, 3...) pela ordem de criacao, sem buracos dos excluidos. */
+    public static function projectNumbers(): array
+    {
+        global $DB;
+        static $map = null;
+        if ($map === null) {
+            $map = [];
+            $n = 0;
+            foreach ($DB->request(['SELECT' => ['id'], 'FROM' => 'glpi_projects', 'WHERE' => ['is_deleted' => 0, 'is_template' => 0], 'ORDER' => 'id']) as $r) {
+                $map[(int) $r['id']] = ++$n;
+            }
+        }
+        return $map;
+    }
+
+    public static function projectNumber(int $id): int
+    {
+        return self::projectNumbers()[$id] ?? $id;
+    }
+
     /** Projetos (os mesmos da tela Projetos). */
     private static function projectRows(): array
     {
@@ -288,6 +308,7 @@ final class Desk
                 'date'      => (string) $p['start_date'],
                 'ts'        => self::dmy((string) $p['start_date']) ?: (int) $p['id'],
                 'kind'      => 'proj',
+                'number'    => self::projectNumber((int) $p['id']),
                 'state'     => (string) $p['state'],
                 'percent'   => (int) $p['percent'],
             ] + $r;
@@ -334,6 +355,7 @@ final class Desk
         $requester = ProjectClosure::requester($id);
         return [
             'id'        => $id,
+            'number'    => self::projectNumber($id),
             'name'      => (string) $f['name'],
             'state'     => ProjectForm::stateLabel($state, $finished),
             'percent'   => (int) $f['percent_done'],

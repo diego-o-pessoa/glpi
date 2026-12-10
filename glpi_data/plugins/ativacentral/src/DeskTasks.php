@@ -70,6 +70,7 @@ final class DeskTasks
             'id'          => $id,
             'name'        => (string) $f['name'],
             'project_id'  => (int) $project->getID(),
+            'project_number' => Desk::projectNumber((int) $project->getID()),
             'project'     => (string) $project->fields['name'],
             'phase'       => $parent,
             'status'      => $status,
