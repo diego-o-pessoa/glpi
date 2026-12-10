@@ -386,6 +386,18 @@ final class Shell
                 return PartnersLists::contactsUrl() . ($id > 0 ? '?edit=' . $id : '?new=1');
             }
         }
+        // Base de conhecimento: lista e artigo novos (so no Super-Admin; links
+        // vindos de chamado, revisao ou janela continuam no GLPI).
+        if (\KnowbaseItem::canView() && Session::getCurrentInterface() === 'central'
+            && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+            if (preg_match('#/front/knowbaseitem\.php$#i', $path) === 1 && array_diff(array_keys($_GET), ['reset']) === []) {
+                return KnowledgeBase::url();
+            }
+            if (preg_match('#/front/knowbaseitem\.form\.php$#i', $path) === 1
+                && array_diff(array_keys($_GET), ['id', 'forcetab', '_highlight']) === []) {
+                return KnowledgeBase::viewUrl((int) ($_GET['id'] ?? 0));
+            }
+        }
         // Status de itens (Cadastros): lista e tela novas.
         if (\State::canView()) {
             if (preg_match('#/front/state\.php$#i', $path) === 1) {

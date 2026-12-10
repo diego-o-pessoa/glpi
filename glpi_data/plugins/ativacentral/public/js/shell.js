@@ -337,6 +337,10 @@
                     && (url.searchParams.get('s') || '') === (hereQuery.get('s') || '')) {
                     score = 100;
                 }
+                // Artigo da base de conhecimento marca a lista
+                if (!score && fileOf(location.pathname) === 'knowledge.view.php' && fileOf(url.pathname) === 'knowledge.php') {
+                    score = 100;
+                }
                 // Entregas no prazo e Pendencias ficam dentro de Relatorios
                 if (!score && /^(reports|pending|shift|sla\.report)\.php$/.test(fileOf(location.pathname))
                     && fileOf(url.pathname) === 'hub.php' && url.searchParams.get('s') === 'reports') {

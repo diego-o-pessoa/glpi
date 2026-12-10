@@ -1,0 +1,197 @@
+{# Base de conhecimento > artigo: ler, criar e editar numa tela so, sem rolar a pagina. #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{% set vis_types = {Entity: ['Entidade', 'ti-building'], Group: ['Grupo', 'ti-users-group'], Profile: ['Perfil', 'ti-id-badge-2'], User: ['Usuário', 'ti-user']} %}
+<div class="ac-app ac-kbv {{ edit ? 'is-edit' : 'is-read' }}">
+{% if edit %}
+    <form method="post" action="{{ action }}" class="ac-kbv-wrap" id="ac-kbv-form" autocomplete="off" enctype="multipart/form-data">
+        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="id" value="{{ id }}">
+
+        <div class="ac-kbv-head">
+            <a class="ac-kbv-back" href="{{ is_new ? back : view_url }}" title="Voltar"><i class="ti ti-arrow-left"></i></a>
+            <div class="ac-kbv-headtxt">
+                <div class="ac-eyebrow">Base de conhecimento · {{ is_new ? 'Novo artigo' : 'Editar artigo' }}</div>
+                <h1 class="ac-title">{{ is_new ? 'Novo artigo' : title }}</h1>
+            </div>
+            <div class="ac-kbv-actions">
+                {% if can_delete %}<button class="ac-impv-icon is-del" name="kb_delete" value="1" formnovalidate title="Excluir o artigo" onclick="return confirm('Excluir este artigo de vez?');"><i class="ti ti-trash"></i></button>{% endif %}
+                <a class="ac-btn" href="{{ is_new ? back : view_url }}">Cancelar</a>
+                <button type="submit" class="ac-btn is-primary"><i class="ti ti-device-floppy"></i> {{ is_new ? 'Publicar artigo' : 'Salvar' }}</button>
+            </div>
+        </div>
+
+        <div class="ac-kbv-grid">
+            {# Esquerda: assunto e conteudo (o editor ocupa o resto da altura) #}
+            <section class="ac-panel ac-kbv-main">
+                <label class="ac-pnew-field">
+                    <span class="ac-pnew-label">Assunto <b>*</b></span>
+                    <input type="text" name="name" value="{{ title }}" class="ac-pnew-input ac-kbv-subject" required maxlength="500" placeholder="Ex.: Como configurar a VPN no notebook">
+                </label>
+                <div class="ac-pnew-field ac-kbv-content">
+                    <span class="ac-pnew-label">Conteúdo <small>Pode colar prints direto no texto e anexar arquivos embaixo.</small></span>
+                    <div class="ac-pnew-glpi ac-pnew-editor ac-kbv-editor">{{ answer_editor|raw }}</div>
+                </div>
+            </section>
+
+            {# Direita: publicacao, categorias e quem pode ver #}
+            <aside class="ac-kbv-side">
+                <section class="ac-panel ac-kbv-card">
+                    <h2 class="ac-pnew-title"><i class="ti ti-world-upload"></i> Publicação</h2>
+                    {% if can_faq and not only_faq %}
+                        <label class="ac-kbv-faq">
+                            <input type="checkbox" name="is_faq" value="1" {{ faq ? 'checked' : '' }}>
+                            <span class="ac-kbv-switch"></span>
+                            <span><b>Mostrar no FAQ do portal</b><small>Os usuários veem este artigo no Self-Service e nas sugestões ao abrir chamado.</small></span>
+                        </label>
+                    {% else %}
+                        {% if only_faq %}<input type="hidden" name="is_faq" value="1">{% endif %}
+                        <div class="ac-kbv-note"><i class="ti {{ (faq or only_faq) ? 'ti-help-circle' : 'ti-lock' }}"></i> {{ (faq or only_faq) ? 'Este artigo fica no FAQ do portal.' : 'Artigo interno, fora do FAQ.' }}</div>
+                    {% endif %}
+                    <div class="ac-kbv-dates">
+                        <label class="ac-pnew-field"><span class="ac-pnew-label">Visível desde</span>
+                            <input type="date" name="begin_date" value="{{ begin }}" class="ac-pnew-input"></label>
+                        <label class="ac-pnew-field"><span class="ac-pnew-label">Visível até</span>
+                            <input type="date" name="end_date" value="{{ end }}" class="ac-pnew-input"></label>
+                    </div>
+                    <div class="ac-kbv-hint">Em branco = sempre visível.</div>
+                </section>
+
+                <section class="ac-panel ac-kbv-card">
+                    <h2 class="ac-pnew-title"><i class="ti ti-folders"></i> Categorias</h2>
+                    <div class="ac-pnew-glpi ac-kbv-cats">{{ categories_html|raw }}</div>
+                </section>
+
+                <section class="ac-panel ac-kbv-card" id="ac-kb-vis">
+                    <h2 class="ac-pnew-title"><i class="ti ti-eye-check"></i> Quem pode ver</h2>
+                    {% if not is_new %}
+                        {% if targets %}
+                            <div class="ac-kbv-targets">
+                                {% for t in targets %}
+                                    <div class="ac-kbv-target">
+                                        <span class="ac-kbv-tic"><i class="ti {{ t.icon }}"></i></span>
+                                        <span><b>{{ t.name }}</b><small>{{ t.label }}{{ t.extra ? ' · ' ~ t.extra : '' }}</small></span>
+                                        <button type="submit" name="target_remove" value="{{ t.type }}:{{ t.id }}" formnovalidate title="Tirar" onclick="return confirm('Tirar {{ t.name|e('js') }} de quem pode ver?');"><i class="ti ti-x"></i></button>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <div class="ac-kbv-note is-warn"><i class="ti ti-alert-triangle"></i> Ninguém além de você e dos administradores vê este artigo.</div>
+                        {% endif %}
+                        <span class="ac-pnew-label ac-kbv-addlbl">Adicionar</span>
+                    {% endif %}
+                    <div class="ac-kbv-seg" role="radiogroup">
+                        {% if is_new %}
+                            <label><input type="radio" name="vis_type" value=""><span><i class="ti ti-lock"></i> Só eu</span></label>
+                        {% else %}
+                            <label><input type="radio" name="vis_type" value="" checked><span><i class="ti ti-minus"></i> Nenhum</span></label>
+                        {% endif %}
+                        {% for key, v in vis_types %}
+                            <label><input type="radio" name="vis_type" value="{{ key }}" {{ (is_new and key == 'Entity') ? 'checked' : '' }}><span><i class="ti {{ v[1] }}"></i> {{ v[0] }}</span></label>
+                        {% endfor %}
+                    </div>
+                    <div class="ac-kbv-pick" data-for="Entity" hidden>
+                        <div class="ac-kbv-note"><i class="ti ti-building"></i> Todos de <b>{{ entity_name }}</b></div>
+                    </div>
+                    {% for key, html in vis_html %}
+                        <div class="ac-kbv-pick ac-pnew-glpi" data-for="{{ key }}" hidden>{{ html|raw }}</div>
+                    {% endfor %}
+                    <label class="ac-kbv-rec" hidden><input type="checkbox" name="vis_recursive" value="1" checked> Incluir as subentidades (filiais)</label>
+                    {% if not is_new %}
+                        <button type="submit" name="target_add" value="1" class="ac-btn is-small ac-kbv-addbtn" hidden><i class="ti ti-plus"></i> Adicionar</button>
+                    {% endif %}
+                </section>
+            </aside>
+        </div>
+    </form>
+{% else %}
+    <div class="ac-kbv-wrap">
+        <div class="ac-kbv-head">
+            <a class="ac-kbv-back" href="{{ back }}" title="Voltar para a base de conhecimento"><i class="ti ti-arrow-left"></i></a>
+            <div class="ac-kbv-headtxt">
+                <div class="ac-eyebrow">Base de conhecimento · {{ faq ? 'FAQ do portal' : 'Só T.I.' }}</div>
+                <h1 class="ac-title">{{ title }}</h1>
+            </div>
+            <div class="ac-kbv-actions">
+                {% if can_delete %}
+                    <form method="post" action="{{ action }}" onsubmit="return confirm('Excluir este artigo de vez?');">
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                        <input type="hidden" name="id" value="{{ id }}">
+                        <button class="ac-impv-icon is-del" name="kb_delete" value="1" title="Excluir o artigo"><i class="ti ti-trash"></i></button>
+                    </form>
+                {% endif %}
+                {% if can_update %}<a class="ac-btn is-primary" href="{{ edit_url }}"><i class="ti ti-pencil"></i> Editar</a>{% endif %}
+            </div>
+        </div>
+
+        <div class="ac-kbv-grid">
+            <article class="ac-panel ac-kbv-main ac-kbv-read">
+                <div class="ac-kbv-chips">
+                    {% if faq %}<em class="ac-kb-tag is-faq"><i class="ti ti-help-circle"></i> FAQ</em>{% else %}<em class="ac-kb-tag"><i class="ti ti-lock"></i> Só T.I.</em>{% endif %}
+                    {% for c in cats %}<em class="ac-kb-tag is-cat"><i class="ti ti-folder"></i> {{ c }}</em>{% endfor %}
+                </div>
+                <div class="ac-kbv-answer">{{ answer_html|raw }}</div>
+            </article>
+
+            <aside class="ac-kbv-side">
+                <section class="ac-panel ac-kbv-card">
+                    <h2 class="ac-pnew-title"><i class="ti ti-info-circle"></i> Informações</h2>
+                    <dl class="ac-kbv-info">
+                        <dt>Autor</dt><dd>{{ author ?: '—' }}</dd>
+                        <dt>Criado em</dt><dd>{{ created ?: '—' }}</dd>
+                        <dt>Atualizado em</dt><dd>{{ updated ?: '—' }}</dd>
+                        <dt>Visualizações</dt><dd>{{ views }}</dd>
+                        <dt>Visível</dt><dd>{% if begin_txt or end_txt %}{{ begin_txt ? 'de ' ~ begin_txt : '' }} {{ end_txt ? 'até ' ~ end_txt : '' }}{% else %}Sempre{% endif %}</dd>
+                    </dl>
+                </section>
+                <section class="ac-panel ac-kbv-card">
+                    <h2 class="ac-pnew-title"><i class="ti ti-eye-check"></i> Quem pode ver</h2>
+                    {% if targets %}
+                        <div class="ac-kbv-targets">
+                            {% for t in targets %}
+                                <div class="ac-kbv-target"><span class="ac-kbv-tic"><i class="ti {{ t.icon }}"></i></span><span><b>{{ t.name }}</b><small>{{ t.label }}{{ t.extra ? ' · ' ~ t.extra : '' }}</small></span></div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="ac-kbv-note is-warn"><i class="ti ti-alert-triangle"></i> Só o autor e os administradores veem.</div>
+                    {% endif %}
+                </section>
+                {% if docs %}
+                    <section class="ac-panel ac-kbv-card">
+                        <h2 class="ac-pnew-title"><i class="ti ti-paperclip"></i> Anexos</h2>
+                        <div class="ac-kbv-docs">
+                            {% for d in docs %}<a href="{{ d.url }}" target="_blank" rel="noopener"><i class="ti {{ d.icon }}"></i><span>{{ d.name }}</span><i class="ti ti-download"></i></a>{% endfor %}
+                        </div>
+                    </section>
+                {% endif %}
+            </aside>
+        </div>
+    </div>
+{% endif %}
+</div>
+{% if edit %}
+<script>
+    (function () {
+        var form = document.getElementById('ac-kbv-form');
+        var picks = form.querySelectorAll('.ac-kbv-pick');
+        var rec = form.querySelector('.ac-kbv-rec');
+        var add = form.querySelector('.ac-kbv-addbtn');
+        function sync() {
+            var on = form.querySelector('input[name="vis_type"]:checked');
+            var type = on ? on.value : '';
+            picks.forEach(function (p) { p.hidden = p.dataset.for !== type; });
+            if (rec) { rec.hidden = type === '' || type === 'User'; }
+            if (add) { add.hidden = type === ''; }
+        }
+        form.querySelectorAll('input[name="vis_type"]').forEach(function (r) { r.addEventListener('change', sync); });
+        sync();
+        // Ctrl+S salva
+        document.addEventListener('keydown', function (e) {
+            if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+                e.preventDefault();
+                if (window.tinymce) { window.tinymce.triggerSave(); }
+                if (form.reportValidity()) { form.requestSubmit ? form.requestSubmit() : form.submit(); }
+            }
+        });
+    })();
+</script>
+{% endif %}

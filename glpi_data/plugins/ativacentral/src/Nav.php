@@ -120,7 +120,7 @@ final class Nav
                 $attend['ac_tools'] = self::link('Relatórios', 'ti ti-chart-bar', self::hubUrl('reports'));
             }
             if (isset($menu['tools']['content']['knowbaseitem']['page'])) {
-                $attend['ac_kb'] = self::link('Base de conhecimento', 'ti ti-book', (string) $menu['tools']['content']['knowbaseitem']['page']);
+                $attend['ac_kb'] = self::link('Base de conhecimento', 'ti ti-book', KnowledgeBase::url());
             }
         }
 

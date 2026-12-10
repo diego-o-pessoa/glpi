@@ -1,0 +1,118 @@
+{# Base de conhecimento: lista de artigos (busca, categorias, FAQ). #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-kb">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Ativa Central · Atendimento</div>
+            <h1 class="ac-title">Base de conhecimento</h1>
+            <div class="ac-subtitle">Artigos e respostas prontas do T.I. Os marcados como FAQ aparecem para os usuários no portal.</div>
+        </div>
+        <div class="ac-actions">
+            {% if can_create %}<a class="ac-btn is-primary" href="{{ new_url }}"><i class="ti ti-plus"></i> Novo artigo</a>{% endif %}
+        </div>
+    </div>
+
+    <div class="ac-sup-kpis">
+        <div class="ac-panel ac-sup-kpi"><span class="ac-sup-kpi-icon is-blue"><i class="ti ti-book"></i></span><div><b>{{ kpis.total }}</b><small>artigos</small></div></div>
+        <div class="ac-panel ac-sup-kpi"><span class="ac-sup-kpi-icon is-green"><i class="ti ti-help-circle"></i></span><div><b>{{ kpis.faq }}</b><small>no FAQ do portal</small></div></div>
+        <div class="ac-panel ac-sup-kpi"><span class="ac-sup-kpi-icon is-violet"><i class="ti ti-eye"></i></span><div><b>{{ kpis.views }}</b><small>visualizações</small></div></div>
+        <div class="ac-panel ac-sup-kpi"><span class="ac-sup-kpi-icon is-orange"><i class="ti ti-calendar-plus"></i></span><div><b>{{ kpis.month }}</b><small>criados este mês</small></div></div>
+    </div>
+
+    <div class="ac-kb-body">
+        <aside class="ac-panel ac-kb-cats">
+            <div class="ac-kb-cats-title">Categorias</div>
+            <button type="button" class="ac-kb-cat is-active" data-cat=""><i class="ti ti-layout-list"></i><span>Todas</span><em>{{ kpis.total }}</em></button>
+            {% for c in categories %}
+                <button type="button" class="ac-kb-cat" data-cat="{{ c.id }}" title="{{ c.name }}"><i class="ti ti-folder"></i><span>{{ c.name }}</span><em>{{ c.n }}</em></button>
+            {% endfor %}
+            {% if uncategorized %}
+                <button type="button" class="ac-kb-cat" data-cat="none"><i class="ti ti-folder-off"></i><span>Sem categoria</span><em>{{ uncategorized }}</em></button>
+            {% endif %}
+        </aside>
+
+        <div class="ac-panel ac-kb-list">
+            <div class="ac-sup-toolbar">
+                <div class="ac-sup-filters">
+                    <button type="button" class="ac-sup-filter is-active" data-kind="all">Todos</button>
+                    <button type="button" class="ac-sup-filter" data-kind="faq"><i class="ti ti-help-circle"></i> FAQ</button>
+                    <button type="button" class="ac-sup-filter" data-kind="internal"><i class="ti ti-lock"></i> Só T.I.</button>
+                </div>
+                <label class="ac-sup-search">
+                    <i class="ti ti-search"></i>
+                    <input type="search" id="ac-kb-q" placeholder="Buscar no título, texto ou categoria" autocomplete="off">
+                </label>
+            </div>
+
+            {% if items is empty %}
+                <div class="ac-ptasks-empty"><i class="ti ti-book-off"></i><b>Nenhum artigo ainda</b><span>Crie o primeiro pelo botão Novo artigo.</span></div>
+            {% else %}
+                <div class="ac-kb-rows" id="ac-kb-rows">
+                    {% for i in items %}
+                        <a class="ac-kb-row" href="{{ i.url }}" data-faq="{{ i.faq ? 1 : 0 }}" data-cats="{{ i.cat_ids }}" data-q="{{ i.search }}">
+                            <span class="ac-kb-ic {{ i.faq ? 'is-faq' : '' }}"><i class="ti {{ i.faq ? 'ti-help-circle' : 'ti-file-text' }}"></i></span>
+                            <span class="ac-kb-main">
+                                <span class="ac-kb-name">{{ i.title }}
+                                    {% if i.faq %}<em class="ac-kb-tag is-faq">FAQ</em>{% endif %}
+                                    {% if i.hidden %}<em class="ac-kb-tag is-off" title="Fora do período de visibilidade">Fora do prazo</em>{% endif %}
+                                </span>
+                                {% if i.snippet %}<span class="ac-kb-snip">{{ i.snippet }}</span>{% endif %}
+                                {% if i.cats %}<span class="ac-kb-chips">{% for c in i.cats %}<em>{{ c }}</em>{% endfor %}</span>{% endif %}
+                            </span>
+                            <span class="ac-kb-meta">
+                                <span><i class="ti ti-eye"></i> {{ i.views }}</span>
+                                {% if i.updated %}<span>{{ i.updated }}</span>{% endif %}
+                                {% if i.author %}<small>{{ i.author }}</small>{% endif %}
+                            </span>
+                        </a>
+                    {% endfor %}
+                </div>
+                <div class="ac-ptasks-empty" id="ac-kb-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outro termo, categoria ou filtro.</span></div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+<script>
+    (function () {
+        var rows = Array.prototype.slice.call(document.querySelectorAll('.ac-kb-row'));
+        var none = document.getElementById('ac-kb-none');
+        var q = document.getElementById('ac-kb-q');
+        var state = {kind: 'all', cat: ''};
+        function fold(s) { return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+        function apply() {
+            var words = fold(q ? q.value : '').split(/\s+/).filter(Boolean);
+            var shown = 0;
+            rows.forEach(function (r) {
+                var ok = true;
+                if (state.kind === 'faq') { ok = r.dataset.faq === '1'; }
+                if (state.kind === 'internal') { ok = r.dataset.faq !== '1'; }
+                if (ok && state.cat) {
+                    var cats = r.dataset.cats ? r.dataset.cats.split(',') : [];
+                    ok = state.cat === 'none' ? cats.length === 0 : cats.indexOf(state.cat) !== -1;
+                }
+                if (ok && words.length) {
+                    var text = fold(r.dataset.q);
+                    ok = words.every(function (w) { return text.indexOf(w) !== -1; });
+                }
+                r.hidden = !ok;
+                if (ok) { shown++; }
+            });
+            if (none) { none.hidden = shown > 0 || rows.length === 0; }
+        }
+        document.querySelectorAll('.ac-sup-filter[data-kind]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                document.querySelectorAll('.ac-sup-filter[data-kind]').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+                state.kind = b.dataset.kind;
+                apply();
+            });
+        });
+        document.querySelectorAll('.ac-kb-cat').forEach(function (b) {
+            b.addEventListener('click', function () {
+                document.querySelectorAll('.ac-kb-cat').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+                state.cat = b.dataset.cat;
+                apply();
+            });
+        });
+        if (q) { q.addEventListener('input', apply); q.focus(); }
+    })();
+</script>
