@@ -192,6 +192,7 @@ final class Desk
             'sit' => '', 'sit_label' => '', 'sit_tone' => '', 'st' => '', 'st_label' => '', 'st_tone' => '',
             'sla' => null, 'sla_key' => '', 'date' => '', 'ts' => 0, 'age' => '',
             'kind' => '', 'number' => 0, 'state' => '', 'percent' => 0,
+            'tool' => '', 'imodule' => '', 'hours' => '', 'due' => '',
         ];
     }
 
@@ -224,8 +225,13 @@ final class Desk
                     'id'        => (int) $it['id'],
                     'number'    => (int) $it['number'],
                     'name'      => (string) $it['subject'],
-                    'module'    => trim(implode(' · ', array_filter([(string) $it['tool'], (string) $it['module'], $it['hours'] !== '' ? $it['hours'] . ' estimadas' : ''])), ' ·'),
-                    'category'  => $labels[$status] ?? $status,
+                    'module'    => $it['hours'] !== '' ? $it['hours'] . ' estimadas' : '',
+                    // Coluna Ferramenta/Modulo e filtros por coluna do programa
+                    'category'  => (string) $it['tool'],
+                    'tool'      => (string) $it['tool'],
+                    'imodule'   => (string) $it['module'],
+                    'hours'     => (string) $it['hours'],
+                    'due'       => $due,
                     'cat'       => $status,
                     'prio'      => (int) $it['priority'] > 0 ? (int) $it['priority'] : 3,
                     'prio_label' => (string) $it['priority_label'],

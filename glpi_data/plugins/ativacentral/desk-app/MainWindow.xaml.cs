@@ -476,7 +476,10 @@ namespace AtivaAtendimento
                 && (stFilter == "" || r.st == stFilter)
                 && (tech == "" || (r.techs ?? "").Split(new[] { ", " }, StringSplitOptions.None).Contains(tech))
                 && (query == "" || r.Search.Contains(query)));
-            switch (sort)
+            string secNow = Section(filter);
+            var baseRows = list.ToList();
+            if (secNow == "imp") list = ApplyImpCols(baseRows);
+            else switch (sort)
             {
                 case "old": list = list.OrderBy(r => r.ts); break;
                 case "prio": list = list.OrderByDescending(r => r.prio).ThenByDescending(r => r.ts); break;
@@ -501,6 +504,7 @@ namespace AtivaAtendimento
                 ? new[] { "", "Projeto", "Nome", "Status", "Solicitante", "Entidade", "Início", "Andamento", "Prazo", "Prioridade", "Equipe" }
                 : new[] { "", "Protocolo", "Assunto", "Status", "Cliente", "Categoria", "Criado em", "Situação", "SLA", "Prioridade", "Atendente" };
             for (int i = 1; i < Tickets.Columns.Count && i < heads.Length; i++) Tickets.Columns[i].Header = heads[i];
+            ImpHeaders(sec == "imp", baseRows);
             Tickets.Columns[0].Visibility = sec == "proj" ? Visibility.Collapsed : Visibility.Visible;
             Tickets.Columns[4].Visibility = sec == "proj" ? Visibility.Collapsed : Visibility.Visible;
             UpdatePick();

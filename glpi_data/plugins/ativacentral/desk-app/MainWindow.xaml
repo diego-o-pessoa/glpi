@@ -262,7 +262,12 @@
                                 </DataGridTemplateColumn>
                                 <DataGridTemplateColumn Header="Categoria" Width="1.1*">
                                     <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate><TextBlock Text="{Binding category}" Foreground="#6B7490" TextWrapping="Wrap"/></DataTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding category}" Foreground="#6B7490" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding imodule}" Foreground="#8B93A8" FontSize="11.5" TextWrapping="Wrap" Visibility="{Binding ModuleVis}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTemplateColumn Header="Criado em" Width="92">

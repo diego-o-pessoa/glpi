@@ -87,7 +87,12 @@ namespace AtivaAtendimento
         public int number { get; set; }
         public string state { get; set; } = "";
         public int percent { get; set; }
+        public string tool { get; set; } = "";
+        public string imodule { get; set; } = "";
+        public string hours { get; set; } = "";
+        public string due { get; set; } = "";
         public bool IsProject => kind == "proj";
+        public System.Windows.Visibility ModuleVis => string.IsNullOrEmpty(imodule) ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
 
         // Para a tela
         public string Protocol => "#" + ((kind == "imp" || kind == "proj") && number > 0 ? number : id);
@@ -104,7 +109,7 @@ namespace AtivaAtendimento
         public Brush SlaBg => sla == null ? Brushes.Transparent : Tones.Bg(sla.tone);
         public Brush PrioBrush => Tones.Prio(prio);
         public Brush Stripe => !open ? Brushes.Transparent : sla_key == "late" ? Tones.B("#EF4444") : sla_key == "soon" ? Tones.B("#F59E0B") : sla_key == "ok" ? Tones.B("#22C55E") : Brushes.Transparent;
-        public string Search => ("#" + id + " " + id + " " + (number > 0 ? "#" + number + " " + number + " " : "") + name + " " + requester + " " + techs + " " + category + " " + module).ToLowerInvariant();
+        public string Search => ("#" + id + " " + id + " " + (number > 0 ? "#" + number + " " + number + " " : "") + name + " " + requester + " " + techs + " " + category + " " + module + " " + imodule).ToLowerInvariant();
     }
 
     internal sealed class Option
