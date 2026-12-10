@@ -97,6 +97,35 @@ namespace AtivaAtendimento
             return await Read<ApiReply>(resp);
         }
 
+        /// <summary>Acao numa tarefa de projeto (iniciar, finalizar, atualizacao...).</summary>
+        public async Task<ApiReply> TaskAct(int taskId, Dictionary<string, string> data)
+        {
+            data["id"] = taskId.ToString();
+            var req = new HttpRequestMessage(HttpMethod.Post, settings.ApiUrl + "?a=task_act&id=" + taskId)
+            {
+                Content = new FormUrlEncodedContent(data),
+            };
+            req.Headers.Add("X-Glpi-Csrf-Token", csrf);
+            return await Read<ApiReply>(await http.SendAsync(req));
+        }
+
+        /// <summary>Anexa arquivos a uma tarefa de projeto.</summary>
+        public async Task<ApiReply> TaskUpload(int taskId, IEnumerable<string> paths)
+        {
+            var form = new MultipartFormDataContent();
+            form.Add(new StringContent(taskId.ToString()), "id");
+            form.Add(new StringContent("upload"), "task_action");
+            foreach (var p in paths)
+            {
+                var bytes = new ByteArrayContent(File.ReadAllBytes(p));
+                bytes.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+                form.Add(bytes, "files[]", Path.GetFileName(p));
+            }
+            var req = new HttpRequestMessage(HttpMethod.Post, settings.ApiUrl + "?a=task_act&id=" + taskId) { Content = form };
+            req.Headers.Add("X-Glpi-Csrf-Token", csrf);
+            return await Read<ApiReply>(await http.SendAsync(req));
+        }
+
         /// <summary>Baixa um anexo para a pasta temporaria (com a sessao) e devolve o caminho.</summary>
         public async Task<string> Download(string url, string name)
         {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use GlpiPlugin\Ativacentral\Desk;
 use GlpiPlugin\Ativacentral\DeskApi;
+use GlpiPlugin\Ativacentral\DeskTasks;
 use GlpiPlugin\Ativacentral\NotificationsMenu;
 use GlpiPlugin\Ativacentral\TicketView;
 
@@ -45,6 +46,30 @@ try {
         case 'project':
             $proj = Desk::project((int) ($_GET['id'] ?? 0));
             $out($proj === null ? 404 : 200, $proj === null ? ['ok' => false, 'error' => 'Projeto não encontrado.'] : ['ok' => true, 'project' => $proj]);
+            return;
+        case 'task':
+        case 'task_act':
+            $loaded = DeskTasks::load((int) ($_GET['id'] ?? $_POST['id'] ?? 0));
+            if ($loaded === null) {
+                $out(404, ['ok' => false, 'error' => 'Tarefa não encontrada.']);
+                return;
+            }
+            [$task, $proj] = $loaded;
+            $msg = '';
+            if ($a === 'task_act') {
+                if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+                    $out(405, ['ok' => false, 'error' => 'Use POST.']);
+                    return;
+                }
+                try {
+                    $msg = DeskTasks::act($task, $proj, $_POST, $_FILES);
+                } catch (InvalidArgumentException $e) {
+                    $out(200, ['ok' => false, 'error' => $e->getMessage()]);
+                    return;
+                }
+                $task->getFromDB((int) $task->getID());
+            }
+            $out(200, ['ok' => true, 'message' => $msg, 'task' => DeskTasks::data($task, $proj)]);
             return;
         case 'delete':
             if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {

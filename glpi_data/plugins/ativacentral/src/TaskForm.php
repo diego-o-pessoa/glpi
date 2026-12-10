@@ -542,7 +542,7 @@ final class TaskForm
         return self::statusOf($task) === 'done';
     }
 
-    private static function statusOf(ProjectTask $task): string
+    public static function statusOf(ProjectTask $task): string
     {
         global $DB;
         $state = (int) $task->fields['projectstates_id'];

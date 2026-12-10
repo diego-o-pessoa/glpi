@@ -563,7 +563,8 @@ namespace AtivaAtendimento
         {
             Anim.Rotate(RefreshIco, ((RotateTransform)RefreshIco.RenderTransform).Angle + 360, 600);
             if (ticket != null) await OpenTicket(ticket.id, true);
-            if (project != null) await OpenProject(project.id);
+            if (openTask != null) await OpenTask(openTask.id);
+            else if (project != null) await OpenProject(project.id);
             await LoadList(false);
         }
 
@@ -585,8 +586,9 @@ namespace AtivaAtendimento
                 bool same = project != null && project.id == id;
                 if (!same) { projTaskFilter = "all"; projClosed.Clear(); }
                 project = r.project;
+                if (!same) openTask = null;
                 if (ticket != null) { ticket = null; TicketView.Visibility = Visibility.Collapsed; }
-                RenderProject();
+                if (openTask != null) RenderTask(); else RenderProject();
                 if (!same)
                 {
                     ListPane.Visibility = Visibility.Collapsed;
@@ -607,6 +609,7 @@ namespace AtivaAtendimento
         private void CloseProject()
         {
             project = null;
+            openTask = null;
             ProjectView.Visibility = Visibility.Collapsed;
             ListPane.Visibility = Visibility.Visible;
             Render();
@@ -913,12 +916,276 @@ namespace AtivaAtendimento
             var pill = Pill(t.state, TaskTone(t.kind));
             pill.HorizontalAlignment = HorizontalAlignment.Left;
             AddCell(g, 3, pill);
-            var row = new Border { Padding = new Thickness(12, 10, 12, 10), BorderBrush = Tones.B("#F1F3F8"), BorderThickness = new Thickness(0, 0, 0, 1), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Abrir a tarefa no navegador", Child = g };
+            var row = new Border { Padding = new Thickness(12, 10, 12, 10), BorderBrush = Tones.B("#F1F3F8"), BorderThickness = new Thickness(0, 0, 0, 1), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Abrir a tarefa", Child = g };
             row.MouseEnter += (s, e) => row.Background = Tones.B("#F7F8FD");
             row.MouseLeave += (s, e) => row.Background = Brushes.Transparent;
-            var url = t.url;
-            row.MouseLeftButtonUp += (s, e) => { if (url != "") OpenExternal(Absolute(url)); };
+            var tid = t.id;
+            row.MouseLeftButtonUp += async (s, e) => await OpenTask(tid);
             return row;
+        }
+
+        // ------------------------------------------------------------- tarefa do projeto
+
+        private TaskInfo openTask;
+
+        private async Task OpenTask(int id)
+        {
+            try
+            {
+                Busy(true);
+                var r = await client.Get<ApiReply>("task", "&id=" + id);
+                if (!r.ok || r.task == null) { ShowToast(r.error != "" ? r.error : "Tarefa não encontrada."); return; }
+                bool same = openTask != null && openTask.id == id;
+                openTask = r.task;
+                RenderTask();
+                if (!same) Anim.FadeIn(ProjBody, 10);
+            }
+            catch (Exception ex) { await Handle(ex); }
+            finally { Busy(false); }
+        }
+
+        private async void CloseTask()
+        {
+            openTask = null;
+            if (project != null) await OpenProject(project.id);
+            Anim.FadeIn(ProjBody, 10);
+        }
+
+        private async Task TaskDo(Dictionary<string, string> data)
+        {
+            if (openTask == null) return;
+            try
+            {
+                Busy(true);
+                var r = await client.TaskAct(openTask.id, data);
+                if (!r.ok) { ShowToast(r.error != "" ? r.error : "Não foi possível concluir."); return; }
+                ShowToast(r.message);
+                if (r.task != null) { openTask = r.task; RenderTask(); }
+                _ = LoadList(true);
+            }
+            catch (Exception ex) { await Handle(ex); }
+            finally { Busy(false); }
+        }
+
+        private async Task TaskAttach(IEnumerable<string> files)
+        {
+            var list = files.Where(File.Exists).ToList();
+            if (openTask == null || list.Count == 0) return;
+            try
+            {
+                Busy(true);
+                var r = await client.TaskUpload(openTask.id, list);
+                ShowToast(r.ok ? (r.message != "" ? r.message : "Arquivo anexado.") : r.error);
+                if (r.task != null) { openTask = r.task; RenderTask(); }
+            }
+            catch (Exception ex) { await Handle(ex); }
+            finally { Busy(false); }
+        }
+
+        private Button ActBtn(string style, string icon, string text, Func<Task> run)
+        {
+            var b = new Button { Style = (Style)FindResource(style), Margin = new Thickness(6, 0, 0, 0), Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ico(icon, 15, null) { Margin = new Thickness(0, 0, 7, 0) }, new TextBlock { Text = text } } } };
+            b.Click += async (s, e) => { b.IsEnabled = false; try { await run(); } finally { b.IsEnabled = true; } };
+            return b;
+        }
+
+        private void RenderTask()
+        {
+            var t = openTask;
+            var mut = Tones.B("#6B7490");
+            Title = "Tarefa · " + t.name + " – Ativa Atendimento";
+            ProjBody.Children.Clear();
+
+            // ---------- Barra de acoes
+            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 16) };
+            var back = new Button { Style = (Style)FindResource("Btn"), ToolTip = "Voltar para o projeto (Esc)", Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ico("back", 15, null) { Margin = new Thickness(0, 0, 7, 0) }, new TextBlock { Text = "Voltar" } } } };
+            back.Click += (s, e) => CloseTask();
+            DockPanel.SetDock(back, Dock.Left);
+            top.Children.Add(back);
+            var acts = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            DockPanel.SetDock(acts, Dock.Right);
+            if (t.can_stop) acts.Children.Add(ActBtn("Btn", "back", "Voltar para Não iniciada", () => TaskDo(new Dictionary<string, string> { ["task_action"] = "todo" })));
+            if (t.can_approve)
+            {
+                acts.Children.Add(ActBtn("BtnDanger", "x", "Reprovar", async () =>
+                {
+                    var reason = Prompt.Ask(this, "Reprovar tarefa", "Motivo da reprovação (quem fez a tarefa vê):");
+                    if (reason != null) await TaskDo(new Dictionary<string, string> { ["task_action"] = "reject", ["reason"] = reason });
+                }));
+                acts.Children.Add(ActBtn("BtnGreen", "check", "Aprovar", () => TaskDo(new Dictionary<string, string> { ["task_action"] = "approve" })));
+            }
+            if (t.can_start) acts.Children.Add(ActBtn("BtnPrimary", "play", "Iniciar tarefa", () => TaskDo(new Dictionary<string, string> { ["task_action"] = "start" })));
+            if (t.can_resubmit) acts.Children.Add(ActBtn("BtnPrimary", "refresh", "Corrigi — pedir aprovação de novo", () => TaskDo(new Dictionary<string, string> { ["task_action"] = "resubmit" })));
+            if (t.can_finish) acts.Children.Add(ActBtn("BtnGreen", "check", "Finalizar tarefa", async () =>
+            {
+                if (MessageBox.Show(this, "Finalizar a tarefa \"" + t.name + "\"?\n\nEla vai para a aprovação do gestor do projeto (se você for o gestor, já fica concluída).", "Finalizar tarefa", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                    await TaskDo(new Dictionary<string, string> { ["task_action"] = "finish" });
+            }));
+            top.Children.Add(acts);
+            var crumb = new Border { Background = Tones.B("#F1F3F9"), CornerRadius = new CornerRadius(10), Padding = new Thickness(11, 4, 11, 4), Margin = new Thickness(12, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = "Voltar para o projeto",
+                Child = new TextBlock { Text = "#" + t.project_id + " " + t.project + (t.phase != "" ? "  ›  " + t.phase : ""), Foreground = Tones.B("#4B5470"), FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 420 } };
+            crumb.MouseLeftButtonUp += (s, e) => CloseTask();
+            top.Children.Add(crumb);
+            ProjBody.Children.Add(top);
+
+            var titleRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 16) };
+            titleRow.Children.Add(new TextBlock { Text = t.name, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Tones.B("#111827"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap });
+            titleRow.Children.Add(Pill(t.status_label, TaskTone(t.status)));
+            if (t.due == "late") titleRow.Children.Add(Pill("Atrasada", "red"));
+            else if (t.due == "soon") titleRow.Children.Add(Pill("Vence logo", "orange"));
+            ProjBody.Children.Add(titleRow);
+
+            // ---------- Duas colunas
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.7, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 300 });
+            var left = new StackPanel();
+            var right = new StackPanel();
+            Grid.SetColumn(right, 2);
+            grid.Children.Add(left);
+            grid.Children.Add(right);
+            ProjBody.Children.Add(grid);
+
+            // Aviso de aprovacao
+            if (t.approval != null && t.approval.state != "approved")
+            {
+                bool rej = t.approval.state == "rejected";
+                var tone = rej ? "red" : "orange";
+                var sp = new StackPanel();
+                sp.Children.Add(new TextBlock { Text = rej ? "Reprovada por " + t.approval.by + (t.approval.at != "" ? " em " + t.approval.at : "") : "Aguardando aprovação do gestor" + (t.approval.by != "" ? " · pedida por " + t.approval.by : "") + (t.approval.at != "" ? " em " + t.approval.at : ""), FontWeight = FontWeights.Bold, Foreground = Tones.Fg(tone), TextWrapping = TextWrapping.Wrap });
+                if (rej && t.approval.reason != "") sp.Children.Add(new TextBlock { Text = "Motivo: " + t.approval.reason, Foreground = Tones.Fg(tone), Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
+                left.Children.Add(new Border { Background = Tones.Bg(tone), BorderBrush = Tones.Bd(tone), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 0, 0, 16), Child = sp });
+            }
+
+            // Descricao
+            var desc = new StackPanel();
+            desc.Children.Add(new TextBlock { Text = "DESCRIÇÃO", Style = (Style)FindResource("H4") });
+            desc.Children.Add(new TextBlock { Text = t.content == "" ? "Sem descrição." : t.content, TextWrapping = TextWrapping.Wrap, Foreground = t.content == "" ? mut : Tones.B("#374151") });
+            left.Children.Add(Card(desc));
+
+            // Atualizacoes
+            var up = new StackPanel();
+            up.Children.Add(new TextBlock { Text = "ATUALIZAÇÕES", Style = (Style)FindResource("H4") });
+            if (t.notes.Count == 0) up.Children.Add(new TextBlock { Text = "Nenhuma atualização ainda.", Foreground = mut, Margin = new Thickness(0, 0, 0, 8) });
+            foreach (var n in t.notes)
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 4, 0, 10) };
+                var av = Avatar(n.author, 30);
+                av.VerticalAlignment = VerticalAlignment.Top;
+                DockPanel.SetDock(av, Dock.Left);
+                row.Children.Add(av);
+                var bubble = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
+                bubble.Children.Add(new TextBlock { Inlines = { new System.Windows.Documents.Run(n.author) { FontWeight = FontWeights.Bold }, new System.Windows.Documents.Run("   " + n.date) { Foreground = mut, FontSize = 11 } } });
+                bubble.Children.Add(new Border { Background = Tones.B("#F5F7FC"), CornerRadius = new CornerRadius(4, 12, 12, 12), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 4, 0, 0), Child = new TextBlock { Text = n.text, TextWrapping = TextWrapping.Wrap } });
+                row.Children.Add(bubble);
+                up.Children.Add(row);
+            }
+            if (t.can_note)
+            {
+                var box = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 70, MaxHeight = 200, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(2) };
+                var hint = new TextBlock { Text = "Escreva o que foi feito…", Foreground = Tones.B("#9AA3B8"), IsHitTestVisible = false, Margin = new Thickness(5, 3, 0, 0) };
+                box.TextChanged += (s, e) => hint.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Collapsed;
+                var boxGrid = new Grid { Children = { box, hint } };
+                var boxBorder = new Border { BorderBrush = Tones.B("#DDE2EE"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 8, 0, 8), Child = boxGrid, Background = Brushes.White };
+                box.GotFocus += (s, e) => boxBorder.BorderBrush = Tones.B("#6D4AFF");
+                box.LostFocus += (s, e) => boxBorder.BorderBrush = Tones.B("#DDE2EE");
+                up.Children.Add(boxBorder);
+                var send = ActBtn("BtnPrimary", "send", "Registrar atualização", async () =>
+                {
+                    if (box.Text.Trim().Length < 2) { ShowToast("Escreva a atualização antes de enviar."); return; }
+                    await TaskDo(new Dictionary<string, string> { ["task_action"] = "note", ["content"] = box.Text.Trim() });
+                });
+                send.HorizontalAlignment = HorizontalAlignment.Right;
+                box.KeyDown += async (s, e) => { if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control && box.Text.Trim().Length >= 2) { e.Handled = true; await TaskDo(new Dictionary<string, string> { ["task_action"] = "note", ["content"] = box.Text.Trim() }); } };
+                up.Children.Add(send);
+            }
+            left.Children.Add(Card(up));
+
+            // ---------- Lateral: detalhes
+            var info = new Grid();
+            info.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(105) });
+            info.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Action<string, string, Brush> f = (l, v, b) => Field(info, l, new TextBlock { Text = v == "" ? "—" : v, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold, Foreground = b ?? Tones.B("#1B2233") });
+            f("Status", t.status_label, Tones.Fg(TaskTone(t.status)));
+            f("Fase", t.phase, null);
+            f("Prazo", t.end, t.due == "late" ? Tones.B("#B91C1C") : t.due == "soon" ? Tones.B("#B45309") : null);
+            f("Início previsto", t.start, null);
+            f("Iniciada em", t.real_start, null);
+            if (t.real_end != "") f(t.status == "done" ? "Concluída em" : "Finalizada em", t.real_end, null);
+            var det = new StackPanel();
+            det.Children.Add(new TextBlock { Text = "DETALHES", Style = (Style)FindResource("H4") });
+            det.Children.Add(info);
+            right.Children.Add(Card(det));
+
+            var team = new StackPanel();
+            team.Children.Add(new TextBlock { Text = "EQUIPE", Style = (Style)FindResource("H4") });
+            if (t.team.Count == 0) team.Children.Add(new TextBlock { Text = "Ninguém na equipe.", Foreground = mut });
+            foreach (var m in t.team) team.Children.Add(PersonLine(m, "Equipe da tarefa"));
+            right.Children.Add(Card(team));
+
+            // Anexos
+            var docs = new StackPanel();
+            var dh = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            if (t.can_attach)
+            {
+                var add = new Button { Style = (Style)FindResource("BtnGhost"), Padding = new Thickness(8, 3, 8, 3), Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ico("clip", 13, null) { Margin = new Thickness(0, 0, 5, 0) }, new TextBlock { Text = "Anexar", FontSize = 12 } } } };
+                add.Click += async (s, e) =>
+                {
+                    var dlg = new OpenFileDialog { Multiselect = true, Title = "Anexar arquivos à tarefa" };
+                    if (dlg.ShowDialog(this) == true) await TaskAttach(dlg.FileNames);
+                };
+                DockPanel.SetDock(add, Dock.Right);
+                dh.Children.Add(add);
+            }
+            dh.Children.Add(new TextBlock { Text = "ANEXOS" + (t.docs.Count > 0 ? " (" + t.docs.Count + ")" : ""), Style = (Style)FindResource("H4"), Margin = new Thickness(2, 4, 0, 0) });
+            docs.Children.Add(dh);
+            foreach (var d in t.docs)
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+                if (t.can_attach)
+                {
+                    var del = new Button { Style = (Style)FindResource("BtnIconGhost"), ToolTip = "Excluir anexo", Content = new Ico("trash", 14, Tones.B("#B91C1C")) };
+                    var link = d.link_id;
+                    var nm = d.name;
+                    del.Click += async (s, e) =>
+                    {
+                        if (MessageBox.Show(this, "Excluir o anexo \"" + nm + "\" desta tarefa?", "Excluir anexo", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+                            await TaskDo(new Dictionary<string, string> { ["task_action"] = "unlink", ["link_id"] = link.ToString() });
+                    };
+                    DockPanel.SetDock(del, Dock.Right);
+                    row.Children.Add(del);
+                }
+                var file = new StackPanel { Orientation = Orientation.Horizontal, Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Abrir" };
+                file.Children.Add(new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(8), Background = Tones.B("#EEF0FF"), Child = new Ico("clip", 15, Tones.B("#4F46E5")) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+                var txt = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+                txt.Children.Add(new TextBlock { Text = d.name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260 });
+                txt.Children.Add(new TextBlock { Text = string.Join(" · ", new[] { d.size, d.author, d.date }.Where(x => x != "")), FontSize = 11, Foreground = mut });
+                file.Children.Add(txt);
+                var doc = new Doc { name = d.name, url = d.url };
+                file.MouseLeftButtonUp += async (s, e) => { if (doc.url != "") await OpenDoc(doc); };
+                row.Children.Add(file);
+                docs.Children.Add(row);
+            }
+            if (t.can_attach)
+            {
+                var drop = new Border { BorderBrush = Tones.B("#C7CCE0"), BorderThickness = new Thickness(1.2), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 14, 10, 14), Margin = new Thickness(0, 8, 0, 0), Background = Tones.B("#FAFBFE"), AllowDrop = true,
+                    Child = new TextBlock { Text = "Arraste arquivos aqui para anexar", Foreground = mut, HorizontalAlignment = HorizontalAlignment.Center } };
+                drop.DragEnter += (s, e) => { drop.Background = Tones.B("#EEF0FF"); };
+                drop.DragLeave += (s, e) => { drop.Background = Tones.B("#FAFBFE"); };
+                drop.Drop += async (s, e) =>
+                {
+                    drop.Background = Tones.B("#FAFBFE");
+                    if (e.Data.GetData(DataFormats.FileDrop) is string[] files) await TaskAttach(files);
+                };
+                docs.Children.Add(drop);
+            }
+            else if (t.docs.Count == 0) docs.Children.Add(new TextBlock { Text = "Nenhum anexo.", Foreground = mut });
+            right.Children.Add(Card(docs));
+
+            var web = new TextBlock { Text = "Abrir no navegador", Foreground = Tones.B("#4F46E5"), Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 4, 0) };
+            web.MouseLeftButtonUp += (s, e) => OpenExternal(Absolute(t.url));
+            right.Children.Add(web);
         }
 
         // ------------------------------------------------------------- selecao e exclusao
@@ -1582,7 +1849,12 @@ namespace AtivaAtendimento
                 e.Handled = true;
                 CloseTicket();
             }
-            else if (e.Key == Key.Escape && project != null)
+            else if (e.Key == Key.Escape && openTask != null && !(Keyboard.FocusedElement is TextBox))
+            {
+                e.Handled = true;
+                CloseTask();
+            }
+            else if (e.Key == Key.Escape && project != null && openTask == null)
             {
                 e.Handled = true;
                 CloseProject();

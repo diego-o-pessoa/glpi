@@ -240,6 +240,66 @@ namespace AtivaAtendimento
         public TicketData ticket { get; set; }
         public List<NoticeGroup> groups { get; set; }
         public ProjectData project { get; set; }
+        public TaskInfo task { get; set; }
+    }
+
+    internal sealed class TaskNote
+    {
+        public string author { get; set; } = "";
+        public string initials { get; set; } = "";
+        public string date { get; set; } = "";
+        public string text { get; set; } = "";
+    }
+
+    internal sealed class TaskDoc
+    {
+        public int link_id { get; set; }
+        public string name { get; set; } = "";
+        public string size { get; set; } = "";
+        public string date { get; set; } = "";
+        public string author { get; set; } = "";
+        public string url { get; set; } = "";
+    }
+
+    internal sealed class TaskApprovalInfo
+    {
+        public string state { get; set; } = "";
+        public string label { get; set; } = "";
+        public string by { get; set; } = "";
+        public string at { get; set; } = "";
+        public string reason { get; set; } = "";
+    }
+
+    internal sealed class TaskInfo
+    {
+        public int id { get; set; }
+        public string name { get; set; } = "";
+        public int project_id { get; set; }
+        public string project { get; set; } = "";
+        public string phase { get; set; } = "";
+        public string status { get; set; } = "";
+        public string status_label { get; set; } = "";
+        public bool is_phase { get; set; }
+        public string start { get; set; } = "";
+        public string end { get; set; } = "";
+        public string real_start { get; set; } = "";
+        public string real_end { get; set; } = "";
+        public string due { get; set; } = "";
+        public List<string> team { get; set; } = new List<string>();
+        public string content { get; set; } = "";
+        public List<TaskNote> notes { get; set; } = new List<TaskNote>();
+        public List<TaskDoc> docs { get; set; } = new List<TaskDoc>();
+        public TaskApprovalInfo approval { get; set; }
+        public bool can_edit { get; set; }
+        public bool can_start { get; set; }
+        public bool can_stop { get; set; }
+        public bool can_finish { get; set; }
+        public bool can_resubmit { get; set; }
+        public bool can_approve { get; set; }
+        public bool can_note { get; set; }
+        public bool can_attach { get; set; }
+        public bool closing { get; set; }
+        public string url { get; set; } = "";
     }
 
     internal sealed class ProjectTask
