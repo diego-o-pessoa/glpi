@@ -318,8 +318,8 @@ final class AgentLoad
                 'n_late'      => $late,
                 'n_soon'      => $soon,
             ];
-            // Tarefas na mesma ordem da lista
-            usort($tasks, static fn (array $a, array $b): int => $key($a) <=> $key($b));
+            // Tarefas dentro do projeto: a que vence primeiro em cima (vencidas
+            // mais antigas antes, sem prazo por ultimo), a ordem de urgencia
             $g['tasks'] = $tasks;
         }
         unset($g);
