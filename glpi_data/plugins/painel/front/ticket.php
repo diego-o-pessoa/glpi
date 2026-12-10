@@ -322,7 +322,10 @@ foreach ($timeline as &$item) {
         $item['content'] = str_replace('<!-- USER_REPLY -->', '', $item['content']);
     } else {
         // Fallback para mensagens antigas ou do GLPI nativo
-        if ($item['type'] == 'Ticket') {
+        if ($item['type'] === 'ITILSolution' || $item['type'] === 'TicketTask') {
+            // Solucao e tarefa so o T.I. registra: sempre do lado do atendimento
+            $item['is_requester'] = false;
+        } elseif ($item['type'] == 'Ticket') {
             // Abertura feita por outra pessoa (robo, atendente) aparece do lado do atendimento
             $item['is_requester'] = ($author_id == $requester_id || $author_id == $uid);
         } else {

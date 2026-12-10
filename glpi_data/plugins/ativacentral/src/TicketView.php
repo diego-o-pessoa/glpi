@@ -404,7 +404,8 @@ final class TicketView
         foreach ($items as $it) {
             $uid = (int) $it['users_id'];
             $names[$uid] ??= $uid > 0 ? self::cleanName((string) getUserName($uid)) : 'Sistema';
-            $isRequester = in_array($uid, $requesterIds, true);
+            // Solucao e tarefa so o T.I. registra: sempre do lado do atendimento
+            $isRequester = !in_array($it['type'], ['ITILSolution', 'TicketTask'], true) && in_array($uid, $requesterIds, true);
             $content = trim((string) $it['content']);
             // Textos antigos gravados com o HTML escapado (&lt;p&gt;).
             if (str_contains($content, '&lt;') && !str_contains($content, '<')) {
