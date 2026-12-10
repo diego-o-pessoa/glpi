@@ -1504,19 +1504,14 @@ namespace AtivaAtendimento
         private UIElement Bubble(Message m)
         {
             bool staff = m.side == "staff";
-            string bg = m.@private ? "#FFFBEB" : m.type == "ITILSolution" ? "#F0FDF4" : staff ? "#F3F7FF" : "#FFFFFF";
+            string bg = m.@private ? "#FFFBEB" : m.type == "ITILSolution" ? "#F0FDF4" : staff ? "#EEF3FF" : "#FFFFFF";
             string bd = m.@private ? "#FDE68A" : m.type == "ITILSolution" ? "#BBF7D0" : staff ? "#D5E3FF" : "#E6E9F0";
             var avatar = new Grid { Width = 34, Height = 34, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 10, 0) };
             avatar.Children.Add(new Ellipse { Fill = Tones.B(m.@private ? "#FEF3C7" : staff ? "#DBEAFE" : "#EDE9FE") });
             avatar.Children.Add(new TextBlock { Text = m.initials, FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Tones.B(m.@private ? "#B45309" : staff ? "#1D4ED8" : "#6D28D9"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
 
-            // Nome, papel e data juntos, encostados na bolha (sem espaco vazio entre eles)
-            var who = new DockPanel { Margin = new Thickness(0, 0, 0, 4), HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left };
-            var date = new TextBlock { Text = m.date, Foreground = Tones.B("#8B93A8"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
-            // Atendente (T.I.) a direita, solicitante a esquerda, como na tela do chamado do GLPI
-            DockPanel.SetDock(date, staff ? Dock.Left : Dock.Right);
-            date.Margin = staff ? new Thickness(0, 0, 10, 0) : new Thickness(10, 0, 0, 0);
-            who.Children.Add(date);
+            // Nome e papel em cima, na mesma ordem dos dois lados; a data fica dentro da bolha
+            var who = new StackPanel { Margin = new Thickness(2, 0, 2, 4), HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left };
             string role = m.@private ? "Nota privada · só o T.I. vê" : m.label != "" ? m.label : staff ? "Atendente" : "Solicitante";
             who.Children.Add(new TextBlock
             {
@@ -1571,6 +1566,7 @@ namespace AtivaAtendimento
                 }
                 body.Children.Add(docs);
             }
+            body.Children.Add(new TextBlock { Text = m.date, FontSize = 10.5, Foreground = Tones.B("#8B93A8"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(16, 4, 0, 0) });
             var box = new Border { Background = Tones.B(bg), BorderBrush = Tones.B(bd), BorderThickness = new Thickness(1), CornerRadius = staff ? new CornerRadius(16, 4, 16, 16) : new CornerRadius(4, 16, 16, 16), Padding = new Thickness(14, 9, 14, 10), Child = body,
                 HorizontalAlignment = staff ? HorizontalAlignment.Right : HorizontalAlignment.Left, MinWidth = 120 };
 
