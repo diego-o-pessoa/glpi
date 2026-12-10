@@ -616,4 +616,21 @@ final class TaskForm
         $value = trim($value);
         return preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value) === 1 ? $value : null;
     }
+
+    /**
+     * Exclui a tarefa de vez, com as subtarefas (fases). Antes ia para a
+     * lixeira do GLPI e continuava aparecendo nos relatorios.
+     */
+    public static function purge(ProjectTask $task): void
+    {
+        global $DB;
+        $id = (int) $task->getID();
+        foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_projecttasks', 'WHERE' => ['projecttasks_id' => $id]]) as $child) {
+            $sub = new ProjectTask();
+            if ($sub->getFromDB((int) $child['id'])) {
+                self::purge($sub);
+            }
+        }
+        $task->delete(['id' => $id], true);
+    }
 }

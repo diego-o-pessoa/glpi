@@ -413,7 +413,7 @@ final class AgentLoad
         $all = [];
         foreach ($DB->request(['SELECT' => ['t.id', 't.name', 't.projects_id', 't.projecttasks_id', 't.planned_duration', 't.plan_end_date', 't.percent_done', 't.real_start_date', 't.real_end_date', 'p.name AS project', 'p.users_id AS manager'],
             'FROM' => 'glpi_projecttasks AS t', 'INNER JOIN' => ['glpi_projects AS p' => ['ON' => ['t' => 'projects_id', 'p' => 'id']]],
-            'WHERE' => ['p.is_deleted' => 0, 'p.is_template' => 0, 't.is_template' => 0]]) as $r) {
+            'WHERE' => ['p.is_deleted' => 0, 'p.is_template' => 0, 't.is_deleted' => 0, 't.is_template' => 0]]) as $r) {
             $parents[(int) $r['projecttasks_id']] = true;
             $done = (int) $r['percent_done'] >= 100 || !empty($r['real_end_date']);
             $all[(int) $r['id']] = [(int) $r['projects_id'], $done];

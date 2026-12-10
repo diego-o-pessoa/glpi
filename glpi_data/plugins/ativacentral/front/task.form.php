@@ -18,7 +18,7 @@ $task = null;
 $project = new Project();
 if ($taskId > 0) {
     $task = new ProjectTask();
-    if (!$task->getFromDB($taskId) || !$project->getFromDB((int) $task->fields['projects_id'])) {
+    if (!$task->getFromDB($taskId) || (int) ($task->fields['is_deleted'] ?? 0) === 1 || !$project->getFromDB((int) $task->fields['projects_id'])) {
         throw new NotFoundHttpException();
     }
     if (!$task->can($taskId, READ)) {
@@ -46,7 +46,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if (!$task->can($taskId, DELETE)) {
             throw new AccessDeniedHttpException();
         }
-        $task->delete(['id' => $taskId]);
+        // Exclui de vez (a lixeira do GLPI deixava a tarefa nos relatorios)
+        TaskForm::purge($task);
         Session::addMessageAfterRedirect('Tarefa excluída.');
         Html::redirect(ProjectPage::url((int) $project->getID(), 'tasks'));
     }
