@@ -1810,10 +1810,15 @@ namespace AtivaAtendimento
             }
         }
 
+        private const string SolutionDefault = "Chamado finalizado.";
+
         private void ComposeTab_Changed(object sender, RoutedEventArgs e)
         {
             if (!IsLoaded) return;
             bool sol = TabSolution.IsChecked == true, priv = TabPrivate.IsChecked == true;
+            // Solucao ja vem com o texto padrao (pode editar); saiu da solucao sem mexer = limpa
+            if (sol && Box.Text.Trim() == "") { Box.Text = SolutionDefault; Box.CaretIndex = Box.Text.Length; }
+            else if (!sol && Box.Text == SolutionDefault) Box.Text = "";
             After.Visibility = AfterLabel.Visibility = sol ? Visibility.Collapsed : Visibility.Visible;
             SendText.Text = sol ? "Finalizar com esta solução" : priv ? "Salvar nota" : "Enviar";
             BoxBorder.Background = priv ? Tones.B("#FFFBEB") : sol ? Tones.B("#F0FDF4") : Brushes.White;
@@ -1987,7 +1992,7 @@ namespace AtivaAtendimento
         {
             TabSolution.IsChecked = true;
             Box.Focus();
-            ShowToast("Escreva a solução e clique em \"Finalizar com esta solução\".");
+            ShowToast("Confira a solução e clique em \"Finalizar com esta solução\".");
         }
 
         private async void Cancel_Click(object sender, RoutedEventArgs e)

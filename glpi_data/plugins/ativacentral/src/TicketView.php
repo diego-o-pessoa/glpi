@@ -282,7 +282,8 @@ final class TicketView
         $data['direct_close'] = self::closesDirect($id, (int) Session::getLoginUserID());
         $data['solution_html'] = Html::textarea([
             'name'            => 'solution',
-            'value'           => '',
+            // Texto padrao da solucao (pode ser editado)
+            'value'           => '<p>Chamado finalizado.</p>',
             'enable_richtext' => true,
             'enable_images'   => false,
             'rows'            => 4,
