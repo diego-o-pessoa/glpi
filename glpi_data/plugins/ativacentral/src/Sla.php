@@ -542,7 +542,7 @@ final class Sla
      *
      * @return array{key: string, label: string, tone: string, due: string, pct: int}|null
      */
-    private static function part(?string $due, ?string $metAt, int $now, bool $paused, string $start, string $what): ?array
+    private static function part(?string $due, ?string $metAt, int $now, bool $paused, string $start, string $what, int $pausedSecs = 0, string $pausedAt = ''): ?array
     {
         if (empty($due)) {
             return null;
@@ -550,6 +550,9 @@ final class Sla
         $d = strtotime($due);
         $s = strtotime($start) ?: $d;
         $total = max(1, self::businessSeconds($s, $d));
+        // Prazo de verdade: o tempo parado (pausas ja encerradas) empurrou o prazo,
+        // entao nao conta como tempo usado na barra.
+        $budget = max(1, $total - max(0, $pausedSecs));
         $dueTxt = date('d/m H:i', $d);
         $doneVerb = str_starts_with($what, '1') ? 'respondido' : 'executado';
         // big/sub/chip: card do SLA na tela do chamado (blocos com contagem grande)
@@ -565,7 +568,7 @@ final class Sla
                 'sub' => $doneVerb . ' ' . date('d/m H:i', $m) . ($ok ? '' : ' · prazo ' . $dueTxt)];
         }
         if ($paused) {
-            return ['key' => 'paused', 'label' => 'Pausado', 'tone' => 'mute', 'due' => $due, 'pct' => (int) min(100, round(self::businessSeconds($s, $now) * 100 / $total)), 'note' => 'aguardando',
+            return ['key' => 'paused', 'label' => 'Pausado', 'tone' => 'mute', 'due' => $due, 'pct' => (int) max(0, min(100, round(($budget - self::businessSeconds(($pausedAt !== '' ? strtotime($pausedAt) : $now) ?: $now, $d)) * 100 / $budget))), 'note' => 'aguardando',
                 'chip' => 'Pausado', 'card' => 'mute', 'big' => 'Pausado', 'sub' => 'aguardando · prazo ' . $dueTxt];
         }
         if ($now > $d) {
@@ -574,7 +577,7 @@ final class Sla
                 'chip' => 'Estourou', 'card' => 'bad', 'big' => 'há ' . $late, 'sub' => 'atrasado · prazo ' . $dueTxt];
         }
         $left = self::businessSeconds($now, $d);
-        $used = (int) min(100, round(self::businessSeconds($s, $now) * 100 / $total));
+        $used = (int) max(0, min(100, round(($budget - $left) * 100 / $budget)));
         $soon = $left <= 3600 || $used >= 75;
         return ['key' => $soon ? 'soon' : 'ok', 'label' => $what . ' em ' . self::fmt($left), 'tone' => $soon ? 'warn' : 'ok', 'due' => $due, 'pct' => $used, 'note' => '',
             'chip' => $soon ? 'Vence logo' : 'No prazo', 'card' => $soon ? 'warn' : 'ok', 'big' => self::fmt($left), 'sub' => 'restam · até ' . $dueTxt];
@@ -600,7 +603,7 @@ final class Sla
         $reply = (string) ($state['first_reply_at'] ?? '') ?: $solved;
         $exec = (string) ($state['exec_start_at'] ?? '');
         $tto = self::part($t['time_to_own'] ?? null, $reply ?: null, $now, false, $start, '1ª resp.');
-        $ttr = $exec !== '' ? self::part($t['time_to_resolve'] ?? null, $solved ?: null, $now, !empty($state['paused_at']), $exec, 'Executar') : null;
+        $ttr = $exec !== '' ? self::part($t['time_to_resolve'] ?? null, $solved ?: null, $now, !empty($state['paused_at']), $exec, 'Executar', (int) ($state['paused_secs'] ?? 0), (string) ($state['paused_at'] ?? '')) : null;
         // Na lista: o que importa agora (1a resposta ate responder; depois, execucao).
         $main = ($tto !== null && $reply === '') ? $tto : ($ttr ?? $tto);
         if ($main !== null && $main['key'] === 'met' && $tto !== null && $tto['key'] === 'missed') {

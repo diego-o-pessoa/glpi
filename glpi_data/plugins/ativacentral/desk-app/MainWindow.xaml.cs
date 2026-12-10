@@ -591,6 +591,7 @@ namespace AtivaAtendimento
                     return;
                 }
                 bool same = ticket != null && ticket.id == id;
+                if (!quiet) slaShown = 0;
                 ticket = r.ticket;
                 RenderTicket(same && quiet);
                 if (!same)
@@ -805,6 +806,8 @@ namespace AtivaAtendimento
             if (t.sla != null)
             {
                 Panel.Children.Add(new TextBlock { Text = "PRAZOS (SLA)", Style = (Style)FindResource("H4") });
+                slaAnim = slaShown != t.id;
+                slaShown = t.id;
                 Panel.Children.Add(SlaBlock("1ª resposta", t.sla.tto, "Sem prazo"));
                 Panel.Children.Add(SlaBlock("Execução", t.sla.ttr, t.sla.exec_wait ? "Não iniciou (começa na 1ª resposta)" : "Sem prazo"));
                 ((FrameworkElement)Panel.Children[Panel.Children.Count - 1]).Margin = new Thickness(0, 0, 0, 16);
@@ -864,6 +867,10 @@ namespace AtivaAtendimento
             filling = false;
         }
 
+        // Barra do SLA anima so ao entrar no chamado, nao a cada atualizacao.
+        private int slaShown;
+        private bool slaAnim;
+
         private UIElement SlaBlock(string title, Sla s, string empty)
         {
             var sp = new StackPanel();
@@ -871,11 +878,14 @@ namespace AtivaAtendimento
             sp.Children.Add(new TextBlock { Text = s?.label ?? empty, FontWeight = FontWeights.Bold, FontSize = 14, Foreground = s == null ? Tones.B("#6B7490") : Tones.Fg(s.tone), Margin = new Thickness(0, 2, 0, 6), TextWrapping = TextWrapping.Wrap });
             if (s != null)
             {
+                // Tempo usado, da esquerda (inicio) para a direita (prazo)
+                double frac = Math.Max(0.02, Math.Min(100, Math.Max(0, s.pct)) / 100.0);
                 var bar = new Grid { Height = 6 };
                 bar.Children.Add(new Border { Background = Tones.B("#EEF1F7"), CornerRadius = new CornerRadius(3) });
-                var fill = new Border { Background = Tones.Fg(s.tone), CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+                var scale = new ScaleTransform(slaAnim ? 0 : frac, 1);
+                var fill = new Border { Background = Tones.Fg(s.tone), CornerRadius = new CornerRadius(3), RenderTransformOrigin = new Point(0, 0.5), RenderTransform = scale };
                 bar.Children.Add(fill);
-                fill.BeginAnimation(WidthProperty, new DoubleAnimation(Math.Max(4, 2.8 * Math.Min(100, Math.Max(0, s.pct))), TimeSpan.FromMilliseconds(600)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+                if (slaAnim) scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, frac, TimeSpan.FromMilliseconds(700)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
                 sp.Children.Add(bar);
                 if (s.due != "") sp.Children.Add(new TextBlock { Text = "Prazo: " + s.due, Foreground = Tones.B("#6B7490"), FontSize = 11, Margin = new Thickness(0, 5, 0, 0) });
             }
