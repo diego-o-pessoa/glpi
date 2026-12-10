@@ -82,9 +82,15 @@ namespace AtivaAtendimento
         public string date { get; set; } = "";
         public long ts { get; set; }
         public string age { get; set; } = "";
+        /// <summary>ticket, imp (melhoria) ou proj (projeto).</summary>
+        public string kind { get; set; } = "ticket";
+        public int number { get; set; }
+        public string state { get; set; } = "";
+        public int percent { get; set; }
+        public bool IsProject => kind == "proj";
 
         // Para a tela
-        public string Protocol => "#" + id;
+        public string Protocol => kind == "imp" ? "M-" + (number > 0 ? number : id) : kind == "proj" ? "P-" + id : "#" + id;
         public string DateDay => date.Split(' ').FirstOrDefault() ?? "";
         public string DateTime => date.Contains(" ") ? date.Substring(date.IndexOf(' ') + 1) : "";
         public string RequesterText => string.IsNullOrEmpty(requester) ? "—" : requester;
@@ -98,7 +104,7 @@ namespace AtivaAtendimento
         public Brush SlaBg => sla == null ? Brushes.Transparent : Tones.Bg(sla.tone);
         public Brush PrioBrush => Tones.Prio(prio);
         public Brush Stripe => !open ? Brushes.Transparent : sla_key == "late" ? Tones.B("#EF4444") : sla_key == "soon" ? Tones.B("#F59E0B") : sla_key == "ok" ? Tones.B("#22C55E") : Brushes.Transparent;
-        public string Search => ("#" + id + " " + id + " " + name + " " + requester + " " + techs + " " + category + " " + module).ToLowerInvariant();
+        public string Search => (Protocol + " #" + id + " " + id + " " + (number > 0 ? "#" + number + " " : "") + name + " " + requester + " " + techs + " " + category + " " + module).ToLowerInvariant();
     }
 
     internal sealed class Option
@@ -232,5 +238,41 @@ namespace AtivaAtendimento
         public List<Row> rows { get; set; }
         public TicketData ticket { get; set; }
         public List<NoticeGroup> groups { get; set; }
+        public ProjectData project { get; set; }
+    }
+
+    internal sealed class ProjectTask
+    {
+        public int id { get; set; }
+        public string name { get; set; } = "";
+        public int depth { get; set; }
+        public bool phase { get; set; }
+        public string state { get; set; } = "";
+        public string kind { get; set; } = "";
+        public string end { get; set; } = "";
+        public string due { get; set; } = "";
+        public string finished { get; set; } = "";
+        public string team { get; set; } = "";
+        public string progress { get; set; } = "";
+        public string url { get; set; } = "";
+    }
+
+    internal sealed class ProjectData
+    {
+        public int id { get; set; }
+        public string name { get; set; } = "";
+        public string state { get; set; } = "";
+        public int percent { get; set; }
+        public string manager { get; set; } = "";
+        public string requester { get; set; } = "";
+        public string priority { get; set; } = "";
+        public string start { get; set; } = "";
+        public string end { get; set; } = "";
+        public string real_end { get; set; } = "";
+        public string content { get; set; } = "";
+        public int tasks_total { get; set; }
+        public int tasks_done { get; set; }
+        public List<ProjectTask> tasks { get; set; } = new List<ProjectTask>();
+        public string url { get; set; } = "";
     }
 }

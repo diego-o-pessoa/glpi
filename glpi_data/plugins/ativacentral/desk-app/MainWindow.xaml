@@ -418,6 +418,14 @@
                 </Border>
             </Grid>
 
+            <!-- Projeto (montado no codigo) -->
+            <Grid x:Name="ProjectView" Grid.Row="1" Visibility="Collapsed">
+                <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="ProjBody" Margin="26,18,26,24"/>
+                </ScrollViewer>
+            </Grid>
+
             <!-- Carregando -->
             <Border x:Name="Loading" Grid.Row="1" VerticalAlignment="Top" Height="3" Visibility="Collapsed" ClipToBounds="True">
                 <Border x:Name="LoadingBar" Width="220" HorizontalAlignment="Left" CornerRadius="2">

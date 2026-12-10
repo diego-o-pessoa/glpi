@@ -170,8 +170,198 @@ final class Desk
                 'date'      => $t['date'],
                 'ts'        => $t['ts'],
                 'age'       => $t['age'],
+                'kind'      => 'ticket',
             ];
         }
+        foreach ([static fn () => self::improvementRows(), static fn () => self::projectRows()] as $more) {
+            try {
+                $rows = array_merge($rows, $more());
+            } catch (\Throwable $e) {
+                \Toolbox::logInFile('ativacentral', 'Ativa Atendimento (lista): ' . $e->getMessage() . "\n");
+            }
+        }
         return $rows;
+    }
+
+    /** Linha vazia no formato da lista do programa. */
+    private static function blank(): array
+    {
+        return [
+            'id' => 0, 'name' => '', 'category' => '', 'cat' => '', 'module' => '', 'prio' => 3, 'prio_label' => '—',
+            'requester' => '', 'techs' => '', 'mine' => false, 'watching' => false, 'open' => true,
+            'sit' => '', 'sit_label' => '', 'sit_tone' => '', 'st' => '', 'st_label' => '', 'st_tone' => '',
+            'sla' => null, 'sla_key' => '', 'date' => '', 'ts' => 0, 'age' => '',
+            'kind' => '', 'number' => 0, 'state' => '', 'percent' => 0,
+        ];
+    }
+
+    /** dd/mm/aaaa -> timestamp (0 sem data). */
+    private static function dmy(string $d): int
+    {
+        $dt = \DateTime::createFromFormat('d/m/Y H:i:s', $d . ' 00:00:00');
+        return $dt ? $dt->getTimestamp() : 0;
+    }
+
+    /** Melhorias (as mesmas da tela Melhorias), para as abas do programa. */
+    private static function improvementRows(): array
+    {
+        if (!Session::haveRight('ticket', \Ticket::READALL) && !Session::haveRight('ticket', \Ticket::READMY)) {
+            return [];
+        }
+        $data = Improvements::listData('approved');
+        $me = TaskApproval::userName((int) Session::getLoginUserID());
+        $labels = ['approved' => 'Aprovada', 'pending' => 'Aguardando aprovação', 'refused' => 'Reprovada', 'cancelled' => 'Cancelada'];
+        $tones = ['approved' => 'green', 'pending' => 'orange', 'refused' => 'red', 'cancelled' => 'gray'];
+        $rows = [];
+        foreach (['items', 'pending', 'refused', 'cancelled'] as $box) {
+            foreach ($data[$box] ?? [] as $it) {
+                $status = (string) $it['status'];
+                $open = in_array($status, ['approved', 'pending'], true) && $it['end'] === '';
+                $ts = self::dmy((string) $it['created']);
+                $due = (string) $it['it_due'];
+                $r = self::blank();
+                $r = [
+                    'id'        => (int) $it['id'],
+                    'number'    => (int) $it['number'],
+                    'name'      => (string) $it['subject'],
+                    'module'    => trim(implode(' · ', array_filter([(string) $it['tool'], (string) $it['module'], $it['hours'] !== '' ? $it['hours'] . ' estimadas' : ''])), ' ·'),
+                    'category'  => $labels[$status] ?? $status,
+                    'cat'       => $status,
+                    'prio'      => (int) $it['priority'] > 0 ? (int) $it['priority'] : 3,
+                    'prio_label' => (string) $it['priority_label'],
+                    'requester' => (string) $it['requester'],
+                    'techs'     => (string) $it['techs'],
+                    'mine'      => $me !== '' && in_array($me, array_map('trim', explode(',', (string) $it['techs'])), true),
+                    'open'      => $open,
+                    'sit'       => $status,
+                    'sit_label' => $labels[$status] ?? $status,
+                    'sit_tone'  => $tones[$status] ?? '',
+                    'st'        => (string) $it['situation'],
+                    'st_label'  => (string) $it['sit_label'],
+                    'st_tone'   => (string) $it['sit_tone'],
+                    // Coluna do prazo: Previsao T.I.
+                    'sla'       => $due === '' ? null : ['label' => ($it['late'] ? 'Atrasada · ' : 'Previsão ') . substr($due, 0, 5), 'tone' => $it['late'] ? 'bad' : 'ok'],
+                    'sla_key'   => $it['late'] ? 'late' : ($due !== '' && $open ? 'ok' : ''),
+                    'date'      => (string) $it['created'],
+                    'ts'        => $ts,
+                    'age'       => $it['end'] !== '' ? 'Concluída em ' . $it['end'] : '',
+                    'kind'      => 'imp',
+                ] + $r;
+                $rows[] = $r;
+            }
+        }
+        return $rows;
+    }
+
+    /** Projetos (os mesmos da tela Projetos). */
+    private static function projectRows(): array
+    {
+        if (!\Project::canView() && !\ProjectTask::canView()) {
+            return [];
+        }
+        $tones = ['planning' => 'blue', 'running' => 'violet', 'done' => 'green'];
+        $rows = [];
+        foreach (Projects::dashboard()['projects'] ?? [] as $p) {
+            $done = $p['bucket'] === 'done';
+            $end = self::dmy((string) $p['end_date']);
+            $late = !$done && $end > 0 && $end < strtotime('today');
+            $r = self::blank();
+            $r = [
+                'id'        => (int) $p['id'],
+                'name'      => (string) $p['name'],
+                'module'    => $p['tasks_total'] > 0 ? $p['tasks_done'] . ' de ' . $p['tasks_total'] . ' tarefas concluídas' : 'Sem tarefas',
+                'category'  => (string) ($p['entity'] ?? ''),
+                'cat'       => (string) $p['bucket'],
+                'prio'      => max(2, min(5, (int) $p['priority'])),
+                'prio_label' => (string) $p['priority_label'],
+                'requester' => '',
+                'techs'     => implode(', ', array_map(static fn ($m) => (string) $m['name'], $p['team'] ?? [])),
+                'mine'      => (bool) $p['mine'],
+                'open'      => !$done,
+                'sit'       => (string) $p['bucket'],
+                'sit_label' => $p['percent'] . '%',
+                'st'        => (string) $p['bucket'],
+                'st_label'  => (string) $p['state'],
+                'st_tone'   => $tones[$p['bucket']] ?? '',
+                'sla'       => $end > 0 ? ['label' => ($late ? 'Atrasado · ' : 'Prazo ') . substr((string) $p['end_date'], 0, 5), 'tone' => $late ? 'bad' : ($done ? 'mute' : 'ok')] : null,
+                'sla_key'   => $late ? 'late' : '',
+                'date'      => (string) $p['start_date'],
+                'ts'        => self::dmy((string) $p['start_date']) ?: (int) $p['id'],
+                'kind'      => 'proj',
+                'state'     => (string) $p['state'],
+                'percent'   => (int) $p['percent'],
+            ] + $r;
+            $rows[] = $r;
+        }
+        return $rows;
+    }
+
+    /** Tela do projeto no programa: dados, equipe e tarefas (arvore achatada). */
+    public static function project(int $id): ?array
+    {
+        global $CFG_GLPI;
+        $project = new \Project();
+        if ($id <= 0 || !$project->getFromDB($id) || !$project->canViewItem()) {
+            return null;
+        }
+        $f = $project->fields;
+        $state = '';
+        $finished = false;
+        if ((int) $f['projectstates_id'] > 0) {
+            $st = new \ProjectState();
+            if ($st->getFromDB((int) $f['projectstates_id'])) {
+                $state = (string) $st->fields['name'];
+                $finished = (int) $st->fields['is_finished'] === 1;
+            }
+        }
+        $tv = ProjectTasksView::data($project);
+        $tasks = [];
+        $walk = static function (array $nodes, int $depth) use (&$walk, &$tasks): void {
+            foreach ($nodes as $n) {
+                $tasks[] = [
+                    'id' => (int) $n['id'], 'name' => (string) $n['name'], 'depth' => $depth,
+                    'phase' => $n['children'] !== [], 'state' => (string) $n['state'], 'kind' => (string) $n['kind'],
+                    'end' => (string) $n['end'], 'due' => (string) $n['due'], 'finished' => (string) $n['finished'],
+                    'team' => implode(', ', array_map(static fn ($m) => (string) $m['name'], $n['members'])),
+                    'progress' => $n['children'] !== [] ? $n['leaf_done'] . ' de ' . $n['leaf_total'] : '',
+                    'url' => self::abs((string) $n['url']),
+                ];
+                $walk($n['children'], $depth + 1);
+            }
+        };
+        $walk($tv['tasks'], 0);
+        $date = static fn ($v) => !empty($v) && !str_starts_with((string) $v, '0000') ? date('d/m/Y', strtotime((string) $v)) : '';
+        $requester = ProjectClosure::requester($id);
+        return [
+            'id'        => $id,
+            'name'      => (string) $f['name'],
+            'state'     => ProjectForm::stateLabel($state, $finished),
+            'percent'   => (int) $f['percent_done'],
+            'manager'   => (int) $f['users_id'] > 0 ? TaskApproval::userName((int) $f['users_id']) : '',
+            'requester' => $requester > 0 ? TaskApproval::userName($requester) : '',
+            'priority'  => ProjectForm::priorityLabel((int) $f['priority']),
+            'start'     => $date($f['plan_start_date']),
+            'end'       => $date($f['plan_end_date']),
+            'real_end'  => $date($f['real_end_date']),
+            'content'   => trim(html_entity_decode(strip_tags(str_replace(['<br>', '<br/>', '<br />', '</p>'], "\n", html_entity_decode((string) $f['content']))))),
+            'tasks_total' => (int) $tv['tasks_total'],
+            'tasks_done'  => (int) $tv['tasks_done'],
+            'tasks'     => $tasks,
+            'url'       => self::abs(ProjectPage::url($id)),
+        ];
+    }
+
+    private static function abs(string $url): string
+    {
+        global $CFG_GLPI;
+        if ($url === '' || preg_match('~^https?://~', $url)) {
+            return $url;
+        }
+        $base = rtrim((string) ($CFG_GLPI['url_base'] ?? ''), '/');
+        $root = (string) ($CFG_GLPI['root_doc'] ?? '');
+        if ($root !== '' && str_starts_with($url, $root)) {
+            $url = substr($url, strlen($root));
+        }
+        return $base . $url;
     }
 }

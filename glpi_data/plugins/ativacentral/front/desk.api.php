@@ -42,6 +42,10 @@ try {
         case 'notif':
             $out(200, ['ok' => true] + Desk::notices());
             return;
+        case 'project':
+            $proj = Desk::project((int) ($_GET['id'] ?? 0));
+            $out($proj === null ? 404 : 200, $proj === null ? ['ok' => false, 'error' => 'Projeto não encontrado.'] : ['ok' => true, 'project' => $proj]);
+            return;
         case 'delete':
             if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
                 $out(405, ['ok' => false, 'error' => 'Use POST.']);

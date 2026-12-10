@@ -202,6 +202,23 @@ namespace AtivaAtendimento
             Item(mine, "me:late", "Meus chamados: SLA estourado", "SLA estourado", "alert");
             Item(mine, "me:watch", "Meus chamados: Acompanhando", "Acompanhando", "eye");
             Item(mine, "me:done", "Meus chamados: Finalizados", "Finalizados", "done");
+            Side.Children.Add(new Border { Height = 1, Background = Tones.B("#22FFFFFF"), Margin = new Thickness(6, 12, 6, 12) });
+            var imp = Group("Melhorias", "flag");
+            Item(imp, "imp:open", "Melhorias: Em aberto", "Em aberto", "inbox");
+            Item(imp, "imp:mine", "Melhorias: Minhas", "Minhas", "user");
+            Item(imp, "imp:pending", "Melhorias: Aguardando aprovação", "Aguardando aprovação", "clock");
+            Item(imp, "imp:late", "Melhorias: Atrasadas", "Atrasadas", "alert");
+            Item(imp, "imp:done", "Melhorias: Concluídas", "Concluídas", "done");
+            Item(imp, "imp:refused", "Melhorias: Reprovadas", "Reprovadas", "x");
+            Item(imp, "imp:cancelled", "Melhorias: Canceladas", "Canceladas", "cancel");
+            Side.Children.Add(new Border { Height = 1, Background = Tones.B("#22FFFFFF"), Margin = new Thickness(6, 12, 6, 12) });
+            var proj = Group("Projetos", "folder");
+            Item(proj, "proj:open", "Projetos: Em aberto", "Em aberto", "inbox");
+            Item(proj, "proj:mine", "Projetos: Meus projetos", "Meus projetos", "user");
+            Item(proj, "proj:running", "Projetos: Em andamento", "Em andamento", "play");
+            Item(proj, "proj:planning", "Projetos: Planejamento", "Planejamento", "list");
+            Item(proj, "proj:late", "Projetos: Atrasados", "Atrasados", "alert");
+            Item(proj, "proj:done", "Projetos: Concluídos", "Concluídos", "done");
             if (!sideItems.ContainsKey(filter)) filter = "all:open";
             sideItems[filter].IsChecked = true;
             ApplySide(false);
@@ -263,9 +280,21 @@ namespace AtivaAtendimento
             dock.Children.Add(text);
             sideText.Add(text);
             var rb = new RadioButton { Style = (Style)FindResource("SideItem"), Content = dock, Tag = title, ToolTip = label };
+            // Clicar de novo no filtro ja marcado (com um chamado ou projeto aberto) volta para a lista.
+            rb.Click += (s, e) =>
+            {
+                if (filter == key && (ticket != null || project != null))
+                {
+                    if (ticket != null) CloseTicket();
+                    if (project != null) CloseProject();
+                    Anim.FadeIn(Tickets, 6);
+                }
+            };
             rb.Checked += (s, e) =>
             {
+                if (Section(filter) != Section(key)) { picked.Clear(); foreach (var r in rows) r.Picked = false; }
                 filter = key;
+                if (project != null) CloseProject();
                 try { Directory.CreateDirectory(Settings.DataDir); File.WriteAllText(System.IO.Path.Combine(Settings.DataDir, "filtro.txt"), key); } catch { }
                 if (ticket != null) CloseTicket();
                 Render();
@@ -361,6 +390,36 @@ namespace AtivaAtendimento
         {
             var p = f.Split(new[] { ':' }, 3);
             string scope = p[0], k = p.Length > 1 ? p[1] : "", v = p.Length > 2 ? p[2] : "";
+            if (scope == "imp")
+            {
+                if (r.kind != "imp") return false;
+                switch (k)
+                {
+                    case "open": return r.open;
+                    case "mine": return r.open && r.mine;
+                    case "pending": return r.sit == "pending";
+                    case "late": return r.open && r.sla_key == "late";
+                    case "done": return !r.open && r.sit == "approved";
+                    case "refused": return r.sit == "refused";
+                    case "cancelled": return r.sit == "cancelled";
+                }
+                return true;
+            }
+            if (scope == "proj")
+            {
+                if (r.kind != "proj") return false;
+                switch (k)
+                {
+                    case "open": return r.open;
+                    case "mine": return r.open && r.mine;
+                    case "running": return r.st == "running";
+                    case "planning": return r.st == "planning";
+                    case "late": return r.open && r.sla_key == "late";
+                    case "done": return !r.open;
+                }
+                return true;
+            }
+            if (r.kind != "ticket") return false;
             if (scope == "me")
             {
                 if (k == "watch") return r.watching && r.open;
@@ -432,9 +491,22 @@ namespace AtivaAtendimento
             Tickets.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Empty.Visibility = items.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
             ListTitle.Text = sideItems.TryGetValue(filter, out var rb) ? (string)rb.Tag : "Chamados";
-            ListSub.Text = items.Count == 0 ? "Nada por aqui" : items.Count + (items.Count == 1 ? " chamado" : " chamados") + (query != "" ? " encontrados" : "");
+            string sec = Section(filter);
+            var word = sec == "imp" ? new[] { " melhoria", " melhorias" } : sec == "proj" ? new[] { " projeto", " projetos" } : new[] { " chamado", " chamados" };
+            ListSub.Text = items.Count == 0 ? "Nada por aqui" : items.Count + (items.Count == 1 ? word[0] : word[1]) + (query != "" ? " encontrados" : "");
+            // Titulos das colunas conforme a aba (chamados, melhorias ou projetos)
+            var heads = sec == "imp"
+                ? new[] { "", "Número", "Melhoria", "Status", "Solicitante", "Aprovação", "Criada em", "Situação", "Previsão T.I.", "Prioridade", "Responsável" }
+                : sec == "proj"
+                ? new[] { "", "Projeto", "Nome", "Status", "Solicitante", "Entidade", "Início", "Andamento", "Prazo", "Prioridade", "Equipe" }
+                : new[] { "", "Protocolo", "Assunto", "Status", "Cliente", "Categoria", "Criado em", "Situação", "SLA", "Prioridade", "Atendente" };
+            for (int i = 1; i < Tickets.Columns.Count && i < heads.Length; i++) Tickets.Columns[i].Header = heads[i];
+            Tickets.Columns[0].Visibility = sec == "proj" ? Visibility.Collapsed : Visibility.Visible;
+            Tickets.Columns[4].Visibility = sec == "proj" ? Visibility.Collapsed : Visibility.Visible;
             UpdatePick();
-            Foot.Text = "Faixa à esquerda = SLA (verde no prazo, amarelo vence logo, vermelho estourou) · Finalizados: os 200 mais recentes";
+            Foot.Text = sec == "imp" ? "Faixa à esquerda = previsão do T.I. (vermelho = atrasada)"
+                : sec == "proj" ? "Faixa à esquerda = prazo do projeto (vermelho = atrasado) · Clique para ver as tarefas"
+                : "Faixa à esquerda = SLA (verde no prazo, amarelo vence logo, vermelho estourou) · Finalizados: os 200 mais recentes";
             if (ticket == null) Title = ListTitle.Text + " – Ativa Atendimento";
         }
 
@@ -467,7 +539,7 @@ namespace AtivaAtendimento
                 if (dep is CheckBox || dep is System.Windows.Controls.Primitives.DataGridColumnHeader) return;
                 dep = dep is Visual || dep is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(dep) : LogicalTreeHelper.GetParent(dep);
             }
-            if (dep is DataGridRow row && row.Item is Row r) await OpenTicket(r.id);
+            if (dep is DataGridRow row && row.Item is Row r) await OpenRow(r);
         }
 
         private async void Grid_KeyDown(object sender, KeyEventArgs e)
@@ -475,15 +547,152 @@ namespace AtivaAtendimento
             if (e.Key == Key.Enter && Tickets.SelectedItem is Row r)
             {
                 e.Handled = true;
-                await OpenTicket(r.id);
+                await OpenRow(r);
             }
+        }
+
+        private static string Section(string f) => f.StartsWith("imp:") ? "imp" : f.StartsWith("proj:") ? "proj" : "ticket";
+
+        private async Task OpenRow(Row r)
+        {
+            if (r.IsProject) await OpenProject(r.id);
+            else await OpenTicket(r.id);
         }
 
         private async void Refresh_Click(object sender, RoutedEventArgs e)
         {
             Anim.Rotate(RefreshIco, ((RotateTransform)RefreshIco.RenderTransform).Angle + 360, 600);
             if (ticket != null) await OpenTicket(ticket.id, true);
+            if (project != null) await OpenProject(project.id);
             await LoadList(false);
+        }
+
+        // ------------------------------------------------------------- projeto
+
+        private ProjectData project;
+
+        private async Task OpenProject(int id)
+        {
+            try
+            {
+                Busy(true);
+                var r = await client.Get<ApiReply>("project", "&id=" + id);
+                if (!r.ok || r.project == null)
+                {
+                    ShowToast(r.error != "" ? r.error : "Projeto não encontrado.");
+                    return;
+                }
+                bool same = project != null && project.id == id;
+                project = r.project;
+                if (ticket != null) { ticket = null; TicketView.Visibility = Visibility.Collapsed; }
+                RenderProject();
+                if (!same)
+                {
+                    ListPane.Visibility = Visibility.Collapsed;
+                    ProjectView.Visibility = Visibility.Visible;
+                    Anim.FadeIn(ProjectView, 10);
+                }
+            }
+            catch (Exception ex)
+            {
+                await Handle(ex);
+            }
+            finally
+            {
+                Busy(false);
+            }
+        }
+
+        private void CloseProject()
+        {
+            project = null;
+            ProjectView.Visibility = Visibility.Collapsed;
+            ListPane.Visibility = Visibility.Visible;
+            Render();
+            Anim.FadeIn(ListPane, 10);
+        }
+
+        private void RenderProject()
+        {
+            var p = project;
+            Title = "P-" + p.id + " · " + p.name + " – Ativa Atendimento";
+            ProjBody.Children.Clear();
+
+            // Topo: voltar, caminho e abrir no navegador
+            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+            var back = new Button { Style = (Style)FindResource("Btn"), ToolTip = "Voltar para a lista (Esc)", Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ico("back", 15, null) { Margin = new Thickness(0, 0, 7, 0) }, new TextBlock { Text = "Voltar" } } } };
+            back.Click += (s, e) => CloseProject();
+            DockPanel.SetDock(back, Dock.Left);
+            top.Children.Add(back);
+            var web = new Button { Style = (Style)FindResource("Btn"), HorizontalAlignment = HorizontalAlignment.Right, Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ico("external", 15, null) { Margin = new Thickness(0, 0, 7, 0) }, new TextBlock { Text = "Abrir no navegador" } } } };
+            web.Click += (s, e) => OpenExternal(Absolute(p.url));
+            DockPanel.SetDock(web, Dock.Right);
+            top.Children.Add(web);
+            top.Children.Add(new Border { Background = Tones.B("#F1F3F9"), CornerRadius = new CornerRadius(10), Padding = new Thickness(11, 4, 11, 4), Margin = new Thickness(12, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = "Projeto · " + p.state, Foreground = Tones.B("#4B5470"), FontSize = 12, FontWeight = FontWeights.SemiBold } });
+            ProjBody.Children.Add(top);
+            ProjBody.Children.Add(new TextBlock { Text = "P-" + p.id + " · " + p.name, FontSize = 22, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, Foreground = Tones.B("#111827"), Margin = new Thickness(0, 0, 0, 14) });
+
+            // Resumo: andamento + campos
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var prog = new StackPanel();
+            prog.Children.Add(new TextBlock { Text = "ANDAMENTO", Style = (Style)FindResource("H4") });
+            prog.Children.Add(new TextBlock { Text = p.percent + "%", FontSize = 26, FontWeight = FontWeights.Bold, Foreground = Tones.B("#4F46E5") });
+            var bar = new Grid { Height = 8, Margin = new Thickness(0, 6, 0, 6) };
+            bar.Children.Add(new Border { Background = Tones.B("#EEF1F7"), CornerRadius = new CornerRadius(4) });
+            var scale = new ScaleTransform(0, 1);
+            bar.Children.Add(new Border { Background = Tones.B("#6366F1"), CornerRadius = new CornerRadius(4), RenderTransformOrigin = new Point(0, 0.5), RenderTransform = scale });
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, Math.Max(0.02, Math.Min(100, p.percent) / 100.0), TimeSpan.FromMilliseconds(700)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+            prog.Children.Add(bar);
+            prog.Children.Add(new TextBlock { Text = p.tasks_total > 0 ? p.tasks_done + " de " + p.tasks_total + " tarefas concluídas" : "Sem tarefas", Foreground = Tones.B("#6B7490") });
+            var c1 = Card(prog);
+            grid.Children.Add(c1);
+            var info = new Grid();
+            info.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+            info.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Action<string, string> f = (l, v) => Field(info, l, new TextBlock { Text = v == "" ? "—" : v, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold });
+            f("Gerente", p.manager);
+            f("Solicitante", p.requester);
+            f("Prioridade", p.priority);
+            f("Início", p.start);
+            f("Prazo", p.end);
+            if (p.real_end != "") f("Concluído em", p.real_end);
+            var c2 = Card(info);
+            Grid.SetColumn(c2, 2);
+            grid.Children.Add(c2);
+            ProjBody.Children.Add(grid);
+            if (p.content != "")
+                ProjBody.Children.Add(Card(new StackPanel { Children = { new TextBlock { Text = "SOBRE O PROJETO", Style = (Style)FindResource("H4") }, new TextBlock { Text = p.content, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) } } }));
+
+            // Tarefas
+            var list = new StackPanel();
+            list.Children.Add(new TextBlock { Text = "TAREFAS", Style = (Style)FindResource("H4") });
+            if (p.tasks.Count == 0) list.Children.Add(new TextBlock { Text = "Nenhuma tarefa.", Foreground = Tones.B("#6B7490"), Margin = new Thickness(0, 6, 0, 0) });
+            foreach (var t in p.tasks)
+            {
+                string tone = t.kind == "done" ? "green" : t.kind == "running" ? "blue" : t.kind == "approval" ? "orange" : t.kind == "cancelled" ? "gray" : "purple";
+                var row = new DockPanel { Margin = new Thickness(18 * t.depth, 0, 0, 0) };
+                var pill = new Border { Background = Tones.Bg(tone), BorderBrush = Tones.Bd(tone), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 2), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = t.state, Foreground = Tones.Fg(tone), FontSize = 10.5, FontWeight = FontWeights.Bold } };
+                DockPanel.SetDock(pill, Dock.Right);
+                row.Children.Add(pill);
+                string when = t.finished != "" ? "Concluída em " + t.finished : t.end != "" ? (t.due == "late" ? "Atrasada · " : t.due == "soon" ? "Vence logo · " : "Prazo ") + t.end : "";
+                var meta = new TextBlock { Text = when, FontSize = 11.5, Foreground = t.due == "late" ? Tones.B("#B91C1C") : t.due == "soon" ? Tones.B("#B45309") : Tones.B("#6B7490"), Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+                DockPanel.SetDock(meta, Dock.Right);
+                row.Children.Add(meta);
+                var name = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                name.Children.Add(new TextBlock { Text = t.name + (t.phase && t.progress != "" ? "  ·  " + t.progress : ""), FontWeight = t.phase ? FontWeights.Bold : FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+                if (t.team != "") name.Children.Add(new TextBlock { Text = t.team, FontSize = 11.5, Foreground = Tones.B("#6B7490"), TextTrimming = TextTrimming.CharacterEllipsis });
+                row.Children.Add(name);
+                var item = new Border { Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(8), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Abrir a tarefa no navegador", Child = row, Margin = new Thickness(0, 2, 0, 0) };
+                item.MouseEnter += (s, e) => item.Background = Tones.B("#F5F7FC");
+                item.MouseLeave += (s, e) => item.Background = Brushes.Transparent;
+                var url = t.url;
+                item.MouseLeftButtonUp += (s, e) => { if (url != "") OpenExternal(Absolute(url)); };
+                list.Children.Add(item);
+            }
+            ProjBody.Children.Add(Card(list));
         }
 
         // ------------------------------------------------------------- selecao e exclusao
@@ -1138,12 +1347,18 @@ namespace AtivaAtendimento
             {
                 e.Handled = true;
                 if (ticket != null) await OpenTicket(ticket.id, true);
+                if (project != null) await OpenProject(project.id);
                 await LoadList(false);
             }
             else if (e.Key == Key.Escape && ticket != null && !Box.IsKeyboardFocused)
             {
                 e.Handled = true;
                 CloseTicket();
+            }
+            else if (e.Key == Key.Escape && project != null)
+            {
+                e.Handled = true;
+                CloseProject();
             }
         }
 
