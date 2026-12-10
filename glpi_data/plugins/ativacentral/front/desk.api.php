@@ -124,6 +124,20 @@ try {
                     $out(405, ['ok' => false, 'error' => 'Use POST.']);
                     return;
                 }
+                // Arquivos enviados pelo programa (Ctrl+V de print, arrastar, clipe): viram anexos da resposta
+                if (!empty($_FILES['files']['name']) && is_array($_FILES['files']['name'])) {
+                    foreach ($_FILES['files']['name'] as $i => $fname) {
+                        if ((int) ($_FILES['files']['error'][$i] ?? 1) !== UPLOAD_ERR_OK || (string) $fname === '') {
+                            continue;
+                        }
+                        $prefix = uniqid('desk_') . '_';
+                        $tmp = $prefix . preg_replace('/[^\w.\-]+/u', '_', basename((string) $fname));
+                        if (move_uploaded_file((string) $_FILES['files']['tmp_name'][$i], GLPI_TMP_DIR . '/' . $tmp)) {
+                            $_POST['_filename'][] = $tmp;
+                            $_POST['_prefix_filename'][] = $prefix;
+                        }
+                    }
+                }
                 try {
                     $msg = TicketView::handle($ticket, $_POST);
                 } catch (InvalidArgumentException $e) {

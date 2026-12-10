@@ -13,6 +13,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -1333,6 +1334,8 @@ namespace AtivaAtendimento
                     return;
                 }
                 bool same = ticket != null && ticket.id == id;
+                // Outro chamado: anexos que estavam esperando nao vao junto
+                if (!same && pending.Count > 0) { pending.Clear(); RenderPending(); }
                 if (!quiet) slaShown = 0;
                 ticket = r.ticket;
                 RenderTicket(same && quiet);
@@ -1358,6 +1361,8 @@ namespace AtivaAtendimento
         private void CloseTicket()
         {
             ticket = null;
+            pending.Clear();
+            RenderPending();
             TicketView.Visibility = Visibility.Collapsed;
             ListPane.Visibility = Visibility.Visible;
             Render();
@@ -1772,13 +1777,13 @@ namespace AtivaAtendimento
 
         // ------------------------------------------------------------- acoes
 
-        private async Task<bool> Act(Dictionary<string, string> data)
+        private async Task<bool> Act(Dictionary<string, string> data, List<string> files = null)
         {
             if (ticket == null) return false;
             try
             {
                 Busy(true);
-                var r = await client.Act(ticket.id, data);
+                var r = files != null && files.Count > 0 ? await client.ActFiles(ticket.id, data, files) : await client.Act(ticket.id, data);
                 if (!r.ok)
                 {
                     ShowToast(r.error != "" ? r.error : "Não foi possível concluir.");
@@ -1819,8 +1824,99 @@ namespace AtivaAtendimento
 
         private async void Send_Click(object sender, RoutedEventArgs e) => await Send();
 
+        // ------------------------------------------------------------- anexos da resposta
+
+        private readonly List<string> pending = new List<string>();
+
+        /** Mostra os arquivos que vao junto com a resposta (com X para tirar). */
+        private void RenderPending()
+        {
+            PendingBox.Children.Clear();
+            foreach (var path in pending.ToList())
+            {
+                var p = path;
+                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                row.Children.Add(new Ico { Kind = IsImage(p) ? "image" : "clip", Size = 13, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
+                row.Children.Add(new TextBlock { Text = System.IO.Path.GetFileName(p), FontSize = 12, MaxWidth = 220, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+                var x = new Button { Content = "✕", Style = (Style)FindResource("BtnGhost"), Padding = new Thickness(6, 0, 6, 0), Margin = new Thickness(6, 0, 0, 0), FontSize = 11, ToolTip = "Tirar" };
+                x.Click += (s2, e2) => { pending.Remove(p); RenderPending(); };
+                row.Children.Add(x);
+                PendingBox.Children.Add(new Border { Background = Tones.B("#EEF2FF"), BorderBrush = Tones.B("#C7D2FE"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 3, 4, 3), Margin = new Thickness(0, 0, 6, 6), Child = row });
+            }
+            PendingBox.Visibility = pending.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private static bool IsImage(string p) => Regex.IsMatch(p, @"\.(png|jpe?g|gif|bmp|webp)$", RegexOptions.IgnoreCase);
+
+        private void AddPending(IEnumerable<string> files)
+        {
+            foreach (var f in files)
+            {
+                if (!File.Exists(f) || pending.Contains(f)) continue;
+                if (new FileInfo(f).Length > 20 * 1024 * 1024) { ShowToast(System.IO.Path.GetFileName(f) + " passa de 20 MB."); continue; }
+                pending.Add(f);
+            }
+            RenderPending();
+        }
+
+        /** Ctrl+V: print (imagem) ou arquivos copiados no Explorer viram anexos. */
+        private bool PasteFromClipboard()
+        {
+            try
+            {
+                if (Clipboard.ContainsFileDropList())
+                {
+                    AddPending(Clipboard.GetFileDropList().Cast<string>());
+                    return true;
+                }
+                if (Clipboard.ContainsImage())
+                {
+                    var img = Clipboard.GetImage();
+                    if (img == null) return false;
+                    var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "AtivaAtendimento");
+                    Directory.CreateDirectory(dir);
+                    var file = System.IO.Path.Combine(dir, "print-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".png");
+                    using (var fs = File.Create(file))
+                    {
+                        var enc = new PngBitmapEncoder();
+                        enc.Frames.Add(BitmapFrame.Create(img));
+                        enc.Save(fs);
+                    }
+                    AddPending(new[] { file });
+                    ShowToast("Print anexado. Ele vai junto com a resposta.");
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowToast("Não foi possível colar: " + ex.Message);
+            }
+            return false;
+        }
+
+        private void Attach_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new OpenFileDialog { Multiselect = true, Title = "Anexar à resposta" };
+            if (dlg.ShowDialog(this) == true) AddPending(dlg.FileNames);
+        }
+
+        private void Box_DragOver(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.Copy; e.Handled = true; }
+        }
+
+        private void Box_Drop(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] files) { AddPending(files); e.Handled = true; }
+        }
+
         private async void Box_KeyDown(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && !Clipboard.ContainsText() && PasteFromClipboard())
+            {
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
             {
                 e.Handled = true;
@@ -1832,7 +1928,8 @@ namespace AtivaAtendimento
         {
             if (ticket == null) return;
             var text = Box.Text.Trim();
-            if (text == "")
+            var files = pending.ToList();
+            if (text == "" && (files.Count == 0 || TabSolution.IsChecked == true))
             {
                 ShowToast(TabSolution.IsChecked == true ? "Descreva a solução para finalizar." : "Escreva a mensagem antes de enviar.");
                 return;
@@ -1840,19 +1937,28 @@ namespace AtivaAtendimento
             SendBtn.IsEnabled = false;
             try
             {
-                bool ok;
-                if (TabSolution.IsChecked == true)
+                bool ok = true;
+                // Solucao com anexos: os arquivos vao antes, numa resposta so com eles
+                if (TabSolution.IsChecked == true && files.Count > 0)
+                {
+                    ok = await Act(new Dictionary<string, string> { ["ticket_action"] = "reply", ["content"] = "", ["is_private"] = "0" }, files);
+                    if (ok) { pending.Clear(); RenderPending(); }
+                }
+                if (!ok) { }
+                else if (TabSolution.IsChecked == true)
                 {
                     ok = await Act(new Dictionary<string, string> { ["ticket_action"] = "solve", ["solution"] = Html(text) });
                 }
                 else
                 {
-                    ok = await Act(new Dictionary<string, string> { ["ticket_action"] = "reply", ["content"] = Html(text), ["is_private"] = TabPrivate.IsChecked == true ? "1" : "0" });
+                    ok = await Act(new Dictionary<string, string> { ["ticket_action"] = "reply", ["content"] = Html(text), ["is_private"] = TabPrivate.IsChecked == true ? "1" : "0" }, files);
                     if (ok && After.SelectedItem is Option o && o.key != "" && ticket != null && ticket.is_open)
                         await Act(new Dictionary<string, string> { ["ticket_action"] = "status", ["status"] = o.key });
                 }
                 if (ok)
                 {
+                    pending.Clear();
+                    RenderPending();
                     Box.Text = "";
                     TabReply.IsChecked = true;
                     After.SelectedIndex = 0;

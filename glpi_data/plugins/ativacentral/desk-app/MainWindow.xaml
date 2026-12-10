@@ -432,11 +432,16 @@
                             </StackPanel>
                             <Border x:Name="BoxBorder" BorderBrush="#D9DEEA" BorderThickness="1" CornerRadius="16" Background="White">
                                 <StackPanel>
+                                    <WrapPanel x:Name="PendingBox" Margin="10,8,10,0" Visibility="Collapsed"/>
                                     <TextBox x:Name="Box" MinHeight="78" MaxHeight="220" AcceptsReturn="True" TextWrapping="Wrap" BorderThickness="0"
                                              Padding="12,10" VerticalScrollBarVisibility="Auto" FontSize="13" PreviewKeyDown="Box_KeyDown" Background="Transparent"
-                                             GotFocus="Box_Focus" LostFocus="Box_Focus"/>
+                                             GotFocus="Box_Focus" LostFocus="Box_Focus"
+                                             AllowDrop="True" PreviewDragOver="Box_DragOver" PreviewDrop="Box_Drop"/>
                                     <Border Background="#F8F9FD" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" CornerRadius="0,0,16,16" Padding="12,8">
                                         <DockPanel>
+                                            <Button DockPanel.Dock="Left" Style="{StaticResource BtnGhost}" Click="Attach_Click" ToolTip="Anexar arquivos (ou cole um print com Ctrl+V, ou arraste para a caixa)" Padding="8,4" Margin="0,0,8,0">
+                                                <local:Ico Kind="clip" Size="15"/>
+                                            </Button>
                                             <TextBlock x:Name="BoxHint" Foreground="{StaticResource Mut}" FontSize="11.5" VerticalAlignment="Center" Text="Ctrl+Enter envia"/>
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                                 <TextBlock x:Name="AfterLabel" Text="Depois de enviar:" Foreground="{StaticResource Mut}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"/>

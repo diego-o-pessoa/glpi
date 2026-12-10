@@ -81,6 +81,16 @@
             </div>
 
             <hr class="my-4">
+            <h4 class="mb-1"><i class="ti ti-alarm me-1"></i>Chamados parados</h4>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="ac-escalate">Avisar os gestores do T.I. depois de (horas úteis)</label>
+                    <input class="form-control" id="ac-escalate" type="number" min="0" max="200" name="escalate_hours" value="{{ s.escalate_hours|default('4') }}">
+                    <div class="form-text">Chamado aberto sem nenhuma resposta ou mudança nesse tempo avisa os gestores no sino e por e-mail (e o responsável no sino); repete a cada período, até 3 vezes. 0 desliga.</div>
+                </div>
+            </div>
+
+            <hr class="my-4">
             <h4 class="mb-1"><i class="ti ti-phone me-1"></i>Abertura guiada</h4>
             <div class="row g-3">
                 <div class="col-md-4">

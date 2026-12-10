@@ -262,6 +262,7 @@ $renderField = static function (string $key, array $f) use ($h, $v, $ctx): strin
             <button type="submit" class="submit"><i class="fa-solid fa-paper-plane"></i> <?= ($form['kind']['default'] ?? '') === 'improvement' ? 'Enviar melhoria para análise' : 'Abrir chamado' ?></button>
         </form>
     </div>
+    <?php require_once __DIR__ . '/_kb_suggest.php'; painel_kb_widget('#gf textarea, #gf input[type="text"]', '#gf button.submit', 'overview.php'); ?>
     <script>
     (function () {
         var C = <?= json_encode($js, JSON_UNESCAPED_UNICODE) ?>;

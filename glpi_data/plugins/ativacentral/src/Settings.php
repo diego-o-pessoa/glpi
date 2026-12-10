@@ -35,6 +35,8 @@ final class Settings
             'ssh_user'             => 'Ativa',
             // Telefone/ramal do T.I. mostrado nos avisos da abertura guiada (Internet e Wifi)
             'ti_phone'             => '',
+            // Escalonamento: chamado parado ha X horas uteis avisa os gestores do T.I. (0 = desligado)
+            'escalate_hours'       => '4',
         ];
     }
 
@@ -97,6 +99,7 @@ final class Settings
             'alert_mem'            => (string) max(50, min(100, (int) ($input['alert_mem'] ?? 90))),
             'alert_disk'           => (string) max(50, min(100, (int) ($input['alert_disk'] ?? 90))),
             'ssh_port'             => (string) max(1, min(65535, (int) ($input['ssh_port'] ?? 2222))),
+            'escalate_hours'       => (string) max(0, min(200, (int) ($input['escalate_hours'] ?? 4))),
             'ti_phone'             => mb_substr(trim(strip_tags((string) ($input['ti_phone'] ?? ''))), 0, 60),
             'ssh_user'             => preg_match('/^[A-Za-z0-9._-]{0,64}$/', trim((string) ($input['ssh_user'] ?? ''))) === 1 ? trim((string) ($input['ssh_user'] ?? '')) : '',
         ]);

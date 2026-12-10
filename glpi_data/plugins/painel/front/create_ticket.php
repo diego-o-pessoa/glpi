@@ -205,6 +205,7 @@ foreach ($tiles as $t) {
             <input type="hidden" name="add" value="1">
         </form>
     </div>
+    <?php require_once __DIR__ . '/_kb_suggest.php'; painel_kb_widget('input[name="name"], #content-textarea', 'button.btn-submit', 'overview.php'); ?>
 
     <script>
         // TinyMCE Initialization
