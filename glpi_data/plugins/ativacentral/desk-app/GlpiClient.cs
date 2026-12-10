@@ -126,6 +126,22 @@ namespace AtivaAtendimento
             return await Read<ApiReply>(await http.SendAsync(req));
         }
 
+        /// <summary>Baixa o instalador publicado (atualizacao automatica) para o arquivo indicado.</summary>
+        public async Task DownloadUpdate(string file)
+        {
+            using (var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(10)))
+            using (var req = new HttpRequestMessage(HttpMethod.Get, settings.ApiUrl + "?a=update_get"))
+            {
+                // o Timeout do HttpClient (40 s) vale para tudo; a copia em partes respeita so o token
+                var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                if (!resp.IsSuccessStatusCode || (resp.Content.Headers.ContentType?.MediaType ?? "") != "application/octet-stream")
+                    throw new Exception("Não foi possível baixar a atualização (" + (int)resp.StatusCode + ").");
+                using (var src = await resp.Content.ReadAsStreamAsync())
+                using (var dst = File.Create(file))
+                    await src.CopyToAsync(dst, 81920, cts.Token);
+            }
+        }
+
         /// <summary>Baixa um anexo para a pasta temporaria (com a sessao) e devolve o caminho.</summary>
         public async Task<string> Download(string url, string name)
         {

@@ -164,6 +164,14 @@ namespace AtivaAtendimento
         public string url { get; set; } = "";
     }
 
+    internal sealed class UpdateInfo
+    {
+        public string version { get; set; } = "";
+        public long size { get; set; }
+        public string sha256 { get; set; } = "";
+        public string notes { get; set; } = "";
+    }
+
     internal sealed class LogEntry
     {
         public string date_txt { get; set; } = "";
@@ -264,6 +272,7 @@ namespace AtivaAtendimento
         public string csrf { get; set; } = "";
         public List<Row> rows { get; set; }
         public List<LogEntry> log { get; set; }
+        public UpdateInfo update { get; set; }
         public TicketData ticket { get; set; }
         public List<NoticeGroup> groups { get; set; }
         public ProjectData project { get; set; }

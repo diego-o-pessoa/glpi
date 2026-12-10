@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use GlpiPlugin\Ativacentral\Desk;
 use GlpiPlugin\Ativacentral\DeskApi;
+use GlpiPlugin\Ativacentral\DeskRelease;
 use GlpiPlugin\Ativacentral\DeskTasks;
 use GlpiPlugin\Ativacentral\NotificationsMenu;
 use GlpiPlugin\Ativacentral\TicketView;
@@ -70,6 +71,15 @@ try {
                 $task->getFromDB((int) $task->getID());
             }
             $out(200, ['ok' => true, 'message' => $msg, 'task' => DeskTasks::data($task, $proj)]);
+            return;
+        case 'update':
+            $out(200, ['ok' => true, 'update' => DeskRelease::info()]);
+            return;
+        case 'update_get':
+            header_remove('Content-Type');
+            if (!DeskRelease::send()) {
+                $out(404, ['ok' => false, 'error' => 'Nenhuma versão publicada.']);
+            }
             return;
         case 'log':
             // Log de alteracoes do chamado/melhoria (historico do GLPI + campos da melhoria)

@@ -1,6 +1,9 @@
 ; Instalador do Ativa Atendimento (programa do T.I. para atender chamados).
 ; Instalar uma versao nova por cima atualiza: fecha o programa aberto, troca os
 ; arquivos e abre de novo. Configuracao e login ficam (em %LOCALAPPDATA%).
+; Instala na pasta do usuario (sem pedir administrador) para o programa poder se
+; atualizar sozinho: ele baixa a versao publicada no GLPI (front/desk.release.php)
+; e roda este instalador com /VERYSILENT.
 ; Gerado pelo build-desk.ps1 ou pelo GitHub Actions (ativa-atendimento.yml).
 
 #ifndef AppVersion
@@ -17,12 +20,12 @@ AppVersion={#AppVersion}
 AppVerName=Ativa Atendimento {#AppVersion}
 AppPublisher=Ativa Locação
 VersionInfoVersion={#AppVersion}
-DefaultDirName={autopf}\Ativa Atendimento
+DefaultDirName={localappdata}\Programs\Ativa Atendimento
 DefaultGroupName=Ativa Atendimento
 DisableProgramGroupPage=yes
 DisableDirPage=auto
 UsePreviousAppDir=yes
-PrivilegesRequired=admin
+PrivilegesRequired=lowest
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\output
 OutputBaseFilename=AtivaAtendimento-Setup-{#AppVersion}
@@ -53,7 +56,7 @@ Name: "{group}\Desinstalar Ativa Atendimento"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Ativa Atendimento"; Filename: "{app}\AtivaAtendimento.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\AtivaAtendimento.exe"; Description: "Abrir o Ativa Atendimento"; Flags: nowait postinstall runasoriginaluser
+Filename: "{app}\AtivaAtendimento.exe"; Description: "Abrir o Ativa Atendimento"; Flags: nowait postinstall
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM AtivaAtendimento.exe"; Flags: runhidden; RunOnceId: "FecharAtendimento"

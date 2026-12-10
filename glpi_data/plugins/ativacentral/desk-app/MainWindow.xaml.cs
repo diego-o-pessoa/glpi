@@ -140,6 +140,10 @@ namespace AtivaAtendimento
                 return;
             }
             UserName.Text = me.name;
+            // Iniciar com o Windows aponta sempre para a pasta atual (mudou para a do usuario na 1.8)
+            try { if (StartsWithWindows()) SetStartsWithWindows(true); } catch { }
+            StartUpdates();
+            ShowNews();
             UserInitials.Text = Initials(me.name);
             NewBtn.Visibility = me.can_create ? Visibility.Visible : Visibility.Collapsed;
             BuildSide();
