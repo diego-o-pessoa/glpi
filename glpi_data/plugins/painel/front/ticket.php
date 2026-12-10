@@ -586,6 +586,14 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .dl-btn.is-ok:hover { background: #15803D; }
         .dl-btn.is-no { background: #fff; color: #B91C1C; border-color: #FECACA; }
         .dl-btn.is-no:hover { background: #FEF2F2; }
+        .dl-modal { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 16px; }
+        .dl-modal[hidden] { display: none; }
+        .dl-modal-card { background: #fff; border-radius: 14px; padding: 24px 24px 20px; max-width: 380px; width: 100%; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.25); animation: dlPop .15s ease-out; }
+        .dl-modal-ic { width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 50%; background: #FEF3C7; color: #D97706; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+        .dl-modal-card h4 { margin: 0 0 6px; font-size: 17px; color: #111827; }
+        .dl-modal-card p { margin: 0 0 18px; font-size: 14px; color: #4B5563; line-height: 1.5; }
+        .dl-modal-card .dl-btn { justify-content: center; min-width: 120px; }
+        @keyframes dlPop { from { transform: scale(.94); opacity: 0; } to { transform: scale(1); opacity: 1; } }
         .dl-box textarea { width: 100%; padding: 9px 12px; border: 1px solid #D1D5DB; border-radius: 9px; font: inherit; font-size: 13.5px; resize: vertical; background: #fff; box-sizing: border-box; }
         .closed-box { margin: 22px; text-align: center; padding: 30px 20px; background: #F9FAFB; border: 1px dashed #D1D5DB; border-radius: 10px; color: #6B7280; font-size: 14px; }
         .closed-box i { font-size: 24px; color: #9CA3AF; margin-bottom: 10px; display: block; }
@@ -1065,13 +1073,58 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
                     <em class="dl-lbl"></em>
                 </div>
                 <div class="dl-btns">
-                    <button type="submit" name="refuse_delivery" value="1" class="dl-btn is-no" onclick="var t=this.form.delivery_comment; if(!t.value.trim()){t.focus(); t.placeholder='Conte o que faltou para recusar'; return false;}"><i class="fa-solid fa-rotate-left"></i> Recusar</button>
-                    <button type="submit" name="approve_delivery" value="1" class="dl-btn is-ok" onclick="var f=this.form, p=f.querySelector('input[name=delivery_rating]:checked'), t=f.delivery_comment; if(!p){f.querySelector('.dl-rate').classList.add('is-need'); return false;} if(+p.value<=3 && t.value.trim().length<5){t.focus(); t.placeholder='Com nota '+p.value+', conte o que pode melhorar'; return false;}"><i class="fa-solid fa-check"></i> Aprovar</button>
+                    <button type="submit" name="refuse_delivery" value="1" class="dl-btn is-no" onclick="return dlCheck(this.form, false);"><i class="fa-solid fa-rotate-left"></i> Recusar</button>
+                    <button type="submit" name="approve_delivery" value="1" class="dl-btn is-ok" onclick="return dlCheck(this.form, true);"><i class="fa-solid fa-check"></i> Aprovar</button>
                 </div>
             </div>
             <textarea name="delivery_comment" rows="2" placeholder="Comentário (obrigatório para recusar ou com nota até 3)"></textarea>
         </form>
+        <div class="dl-modal" id="dl-modal" hidden>
+            <div class="dl-modal-card" role="alertdialog" aria-modal="true" aria-labelledby="dl-modal-t">
+                <div class="dl-modal-ic"><i class="fa-solid fa-circle-exclamation"></i></div>
+                <h4 id="dl-modal-t"></h4>
+                <p id="dl-modal-p"></p>
+                <button type="button" class="dl-btn is-ok" id="dl-modal-ok">Entendi</button>
+            </div>
+        </div>
         <script>
+            // Aviso na tela quando falta a nota ou a justificativa
+            var dlModal = document.getElementById('dl-modal'), dlAfter = null;
+            function dlWarn(title, text, after) {
+                document.getElementById('dl-modal-t').textContent = title;
+                document.getElementById('dl-modal-p').textContent = text;
+                dlAfter = after || null;
+                dlModal.hidden = false;
+                document.getElementById('dl-modal-ok').focus();
+            }
+            function dlClose() {
+                dlModal.hidden = true;
+                if (dlAfter) { dlAfter(); dlAfter = null; }
+            }
+            document.getElementById('dl-modal-ok').addEventListener('click', dlClose);
+            dlModal.addEventListener('click', function (e) { if (e.target === dlModal) { dlClose(); } });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !dlModal.hidden) { dlClose(); } });
+            function dlCheck(f, approve) {
+                var t = f.delivery_comment, box = f.querySelector('.dl-rate');
+                if (!approve) {
+                    if (!t.value.trim()) {
+                        dlWarn('Conte o que faltou', 'Para recusar a entrega, escreva no comentário o que ainda não foi resolvido.', function () { t.focus(); });
+                        return false;
+                    }
+                    return true;
+                }
+                var p = f.querySelector('input[name=delivery_rating]:checked');
+                if (!p) {
+                    box.classList.add('is-need');
+                    dlWarn('Escolha uma nota', 'Para aprovar a entrega, selecione uma nota de 1 a 5 de como foi o atendimento.');
+                    return false;
+                }
+                if (+p.value <= 3 && t.value.trim().length < 5) {
+                    dlWarn('Justifique a nota', 'Você deu nota ' + p.value + ' (' + p.closest('label').title + '). Conte no comentário o que pode melhorar para podermos aprovar com essa nota.', function () { t.focus(); });
+                    return false;
+                }
+                return true;
+            }
             document.querySelectorAll('.dl-rate input').forEach(function (i) {
                 i.addEventListener('change', function () {
                     var box = i.closest('.dl-rate');
