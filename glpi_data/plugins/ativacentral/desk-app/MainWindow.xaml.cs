@@ -1378,7 +1378,7 @@ namespace AtivaAtendimento
             double offset = ConvScroll.VerticalOffset;
             bool atEnd = ConvScroll.VerticalOffset >= ConvScroll.ScrollableHeight - 20;
             Conv.Children.Clear();
-            foreach (var m in t.messages) Conv.Children.Add(m.kind == "event" ? EventLine(m) : Bubble(m));
+            RenderConversation(t.messages);
             if (!keepScroll) Anim.FadeIn(Conv, 8);
             if (keepScroll && !atEnd) ConvScroll.ScrollToVerticalOffset(offset);
             else Dispatcher.BeginInvoke(new Action(() => ConvScroll.ScrollToEnd()), DispatcherPriority.Loaded);
@@ -1386,18 +1386,101 @@ namespace AtivaAtendimento
             RenderPanel();
         }
 
-        private UIElement EventLine(Message m)
+        private static readonly Regex ImportNote = new Regex(@"\s*Importad[oa] da planilha(?:\s*\(ID\s*(\d+)\))?\s*em\s*(\d{2}/\d{2}/\d{4})\.?\s*", RegexOptions.IgnoreCase);
+        private static readonly Regex ImportEvent = new Regex(@"^Importad[oa] da planilha por (.+)$", RegexOptions.IgnoreCase);
+
+        /// <summary>Conversa: o aviso de importacao vai para uma faixa fixa no topo e os eventos seguidos viram um bloco de historico.</summary>
+        private void RenderConversation(List<Message> messages)
         {
+            string importId = "", importDate = "", importBy = "", importAt = "";
+            var list = new List<Message>();
+            foreach (var m in messages)
+            {
+                if (m.kind == "event")
+                {
+                    var ev = ImportEvent.Match((m.text ?? "").Trim());
+                    if (ev.Success) { importBy = ev.Groups[1].Value.Trim(); importAt = m.date; continue; }
+                }
+                else if (ImportNote.IsMatch(m.text ?? ""))
+                {
+                    var g = ImportNote.Match(m.text);
+                    importId = g.Groups[1].Value;
+                    importDate = g.Groups[2].Value;
+                    m.text = ImportNote.Replace(m.text, "\n").Trim();
+                }
+                list.Add(m);
+            }
+            if (importDate != "" || importBy != "") Conv.Children.Add(ImportBanner(importId, importDate, importBy, importAt));
+
+            List<Message> run = null;
+            Action flush = () => { if (run != null && run.Count > 0) Conv.Children.Add(History(run)); run = null; };
+            foreach (var m in list)
+            {
+                if (m.kind == "event") { (run = run ?? new List<Message>()).Add(m); continue; }
+                flush();
+                Conv.Children.Add(Bubble(m));
+            }
+            flush();
+        }
+
+        private UIElement ImportBanner(string id, string date, string by, string at)
+        {
+            var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(new TextBlock { Text = "Importada da planilha" + (id != "" ? " · ID " + id : ""), FontWeight = FontWeights.SemiBold, Foreground = Tones.B("#1E3A8A") });
+            var sub = new List<string>();
+            if (by != "") sub.Add("por " + by);
+            if (date != "" || at != "") sub.Add("em " + (date != "" ? date : at));
+            if (sub.Count > 0) sp.Children.Add(new TextBlock { Text = string.Join(" ", sub), FontSize = 11.5, Foreground = Tones.B("#4B5D8F") });
+            var icon = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(8), Background = Tones.B("#DBE7FF"), Margin = new Thickness(0, 0, 10, 0),
+                Child = new Ico("list", 15, Tones.B("#1D4ED8")) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             return new Border
             {
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Background = Tones.B("#FFF7E6"),
-                BorderBrush = Tones.B("#FDE3B0"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(10, 3, 10, 3),
-                Margin = new Thickness(0, 2, 0, 14),
-                Child = new TextBlock { Text = m.text + (m.date != "" ? " · " + m.date : ""), Foreground = Tones.B("#B45309"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap },
+                Background = Tones.B("#F2F6FF"), BorderBrush = Tones.B("#D5E3FF"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(12, 8, 14, 8), Margin = new Thickness(0, 0, 0, 16), HorizontalAlignment = HorizontalAlignment.Left,
+                Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, sp } },
+            };
+        }
+
+        /// <summary>Eventos seguidos (status, alteracoes, atendente) num bloco de historico com linha do tempo.</summary>
+        private UIElement History(List<Message> evs)
+        {
+            var box = new StackPanel();
+            for (int i = 0; i < evs.Count; i++)
+            {
+                var m = evs[i];
+                string text = (m.text ?? "").Trim();
+                string low = text.ToLowerInvariant();
+                string tone = low.StartsWith("status") ? "#6D4AFF" : low.Contains("alterad") ? "#0EA5E9" : low.Contains("aprov") ? "#16A34A" : low.Contains("recus") || low.Contains("cancel") ? "#DC2626" : "#F59E0B";
+                // "Status X por Fulano": a acao em negrito e o autor separado
+                string who = "";
+                int k = text.LastIndexOf(" por ", StringComparison.Ordinal);
+                if (k > 0) { who = text.Substring(k + 5).Trim(); text = text.Substring(0, k).Trim(); }
+
+                var g = new Grid();
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var rail = new Grid();
+                if (i < evs.Count - 1) rail.Children.Add(new Border { Width = 2, Background = Tones.B("#E5E8F0"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 0) });
+                if (i > 0) rail.Children.Add(new Border { Width = 2, Height = 8, Background = Tones.B("#E5E8F0"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top });
+                rail.Children.Add(new Ellipse { Width = 10, Height = 10, Fill = Tones.B(tone), Stroke = Brushes.White, StrokeThickness = 2, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 0, 0) });
+                g.Children.Add(rail);
+                var tb = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 2, 10, 8), FontSize = 12.5 };
+                tb.Inlines.Add(new System.Windows.Documents.Run(text) { Foreground = Tones.B("#1B2233"), FontWeight = FontWeights.SemiBold });
+                if (who != "") tb.Inlines.Add(new System.Windows.Documents.Run("  ·  " + who) { Foreground = Tones.B("#6B7490") });
+                Grid.SetColumn(tb, 1);
+                g.Children.Add(tb);
+                var dt = new TextBlock { Text = m.date, Foreground = Tones.B("#8B93A8"), FontSize = 11.5, Margin = new Thickness(0, 3, 0, 0) };
+                Grid.SetColumn(dt, 2);
+                g.Children.Add(dt);
+                box.Children.Add(g);
+            }
+            var head = new TextBlock { Text = evs.Count == 1 ? "ATUALIZAÇÃO" : "ATUALIZAÇÕES", FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = Tones.B("#7A839C"), Margin = new Thickness(0, 0, 0, 8) };
+            return new Border
+            {
+                Background = Tones.B("#FAFBFE"), BorderBrush = Tones.B("#E8EBF3"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(14, 10, 14, 4), Margin = new Thickness(44, 0, 0, 16),
+                Child = new StackPanel { Children = { head, box } },
             };
         }
 
