@@ -121,6 +121,31 @@ final class ImprovementLog
         } catch (\Throwable $e) {
             \Toolbox::logInFile('ativacentral', 'Log da melhoria: ' . $e->getMessage() . "\n");
         }
+        // Melhoria importada da planilha: o que foi gravado na importacao aparece
+        // como feito pelo responsavel (senao o solicitante), nao por quem importou.
+        if (str_contains((string) $ticket->fields['content'], 'Importado da planilha')) {
+            $importer = (int) $ticket->fields['users_id_recipient'];
+            $importerName = $importer > 0 ? TaskApproval::userName($importer) : '';
+            $limit = strtotime((string) ($ticket->fields['date_creation'] ?: $ticket->fields['date'])) + 600;
+            $owner = 0;
+            foreach ([\CommonITILActor::ASSIGN, \CommonITILActor::REQUESTER] as $type) {
+                foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => (int) $ticket->getID(), 'type' => $type], 'ORDER' => 'id', 'LIMIT' => 1]) as $r) {
+                    $owner = (int) $r['users_id'];
+                }
+                if ($owner > 0) {
+                    break;
+                }
+            }
+            if ($importerName !== '' && $owner > 0 && $owner !== $importer) {
+                $ownerName = TaskApproval::userName($owner);
+                foreach ($out as &$o) {
+                    if ($o['date'] !== '' && strtotime($o['date']) <= $limit && self::cleanUser($o['user']) === self::cleanUser($importerName)) {
+                        $o['user'] = $ownerName;
+                    }
+                }
+                unset($o);
+            }
+        }
         usort($out, static fn (array $a, array $b): int => strcmp($b['date'], $a['date']));
         foreach ($out as &$o) {
             $o['date_txt'] = $o['date'] !== '' ? date('d/m/Y H:i', strtotime($o['date'])) : '';

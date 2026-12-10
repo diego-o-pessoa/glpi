@@ -389,7 +389,7 @@
                                     <Button x:Name="LogBtn" Style="{StaticResource Btn}" Margin="0,0,6,0" Click="Log_Click" ToolTip="Ver tudo o que foi alterado (Ctrl+L)">
                                         <StackPanel Orientation="Horizontal"><local:Ico Kind="clock" Size="15" Margin="0,0,7,0"/><TextBlock Text="Log de alterações"/></StackPanel>
                                     </Button>
-                                    <Button x:Name="WebBtn" Style="{StaticResource Btn}" Margin="0,0,6,0" Click="Web_Click" ToolTip="Abrir este chamado no GLPI">
+                                    <Button x:Name="WebBtn" Visibility="Collapsed" Style="{StaticResource Btn}" Margin="0,0,6,0" Click="Web_Click" ToolTip="Abrir este chamado no GLPI">
                                         <StackPanel Orientation="Horizontal"><local:Ico Kind="external" Size="15" Margin="0,0,7,0"/><TextBlock Text="Navegador"/></StackPanel>
                                     </Button>
                                     <Button x:Name="ReopenBtn" Style="{StaticResource Btn}" Margin="0,0,6,0" Click="Reopen_Click">

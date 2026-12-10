@@ -1428,13 +1428,11 @@ namespace AtivaAtendimento
             if (ticket == null) return;
             try
             {
-                Busy(true);
                 var r = await client.Get<ApiReply>("log", "&id=" + ticket.id);
                 if (!r.ok) { ShowToast(r.error != "" ? r.error : "Não foi possível carregar o log."); return; }
                 LogWindow.Show(this, (ticket.improvement && ticket.number > 0 ? "Melhoria #" + ticket.number : "Chamado #" + ticket.id) + " · " + ticket.title, r.log ?? new List<LogEntry>());
             }
             catch (Exception ex) { await Handle(ex); }
-            finally { Busy(false); }
         }
 
         private UIElement ImportBanner(string id, string date, string by, string at)
