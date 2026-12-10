@@ -127,6 +127,9 @@ if (!function_exists('painel_render_topbar')) {
         $avatar = (string) ($ctx['avatar_url'] ?? '');
         $first = (string) ($ctx['primeiro_nome'] ?? '');
         $hasAdmin = !empty($ctx['has_super_admin']);
+        // Icone da Ativa na aba do navegador (as paginas do portal nao tinham)
+        $ico = $root . '/pics/favicon.ico?v=ativa1';
+        echo '<script>(function(){if(document.querySelector(\'link[rel~="icon"]\'))return;var l=document.createElement(\'link\');l.rel=\'icon\';l.href=' . json_encode($ico) . ';document.head.appendChild(l);})();</script>';
         ?>
         <style>
             /* Topo igual em todas as paginas: nada muda de lugar ao trocar de aba */
