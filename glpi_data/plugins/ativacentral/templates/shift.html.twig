@@ -17,6 +17,7 @@
             <h1>{{ day_txt }} <span class="ac-shf-st {{ st[status][1] }}">{{ st[status][0] }}</span></h1>
             <div class="ac-shf-who"><i class="ti ti-users"></i>
                 {% if who %}Quem atuou: <b>{{ who|join(', ') }}</b>{% else %}Ninguém do T.I. mexeu em chamados ou projetos neste dia{% endif %}
+                {% if scheduled %}<span class="ac-shf-saved"><i class="ti ti-calendar-user"></i> Na escala: <b>{{ scheduled|join(', ') }}</b></span>{% endif %}
                 {% if saved_txt %}<span class="ac-shf-saved"><i class="ti ti-device-floppy"></i> Salvo automaticamente pelo Jarbas em {{ saved_txt }}</span>{% elseif status == 'running' %}<span class="ac-shf-saved"><i class="ti ti-refresh"></i> O Jarbas salva sozinho a cada hora e fecha o dia depois da meia-noite</span>{% endif %}
             </div>
         </div>
@@ -128,7 +129,77 @@
     </dialog>
     {% endif %}
     {% endif %}
+
+    {# Escala do plantao: agenda de quem fica em cada sabado #}
+    <section class="ac-pend-box ac-shf-card ac-shf-sched ac-shf-noprint" id="escala">
+        <div class="ac-shf-cardh">
+            <h3><i class="ti ti-calendar-user"></i> Escala do plantão</h3>
+            {% if can_schedule and team %}
+            <form method="post" action="{{ action }}">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="day" value="{{ day }}">
+                <input type="hidden" name="schedule_action" value="rotate">
+                <button class="ac-btn" title="Preenche os sábados sem ninguém, um de cada vez, continuando de quem ficou por último"><i class="ti ti-refresh"></i> Preencher em rodízio</button>
+            </form>
+            {% endif %}
+        </div>
+        <p class="ac-shf-muted">Quem fica no plantão de cada sábado. {{ can_schedule ? 'Quem entra na escala recebe aviso no sino e um lembrete na sexta.' : 'Só o gestor do T.I. monta a escala.' }}</p>
+        {% if can_schedule and not team %}<div class="ac-shf-muted">Cadastre o setor do T.I. em Gestores para montar a escala.</div>{% endif %}
+        <div class="ac-shf-slist">
+            {% for d in schedule %}
+                <div class="ac-shf-srow {{ d.mine ? 'is-mine' }} {{ d.people is empty ? 'is-empty' }}">
+                    <div class="ac-shf-sday"><b>Sáb, {{ d.label }}</b><small>{{ d.when }}</small></div>
+                    <div class="ac-shf-sppl">
+                        {% for uid, n in d.people %}
+                            <span class="ac-shf-person"><i class="ti ti-user"></i> {{ n }}
+                            {% if can_schedule %}
+                                <form method="post" action="{{ action }}">
+                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                    <input type="hidden" name="day" value="{{ day }}">
+                                    <input type="hidden" name="schedule_action" value="remove">
+                                    <input type="hidden" name="sched_day" value="{{ d.day }}">
+                                    <input type="hidden" name="users_id" value="{{ uid }}">
+                                    <button title="Tirar da escala" aria-label="Tirar {{ n }} da escala"><i class="ti ti-x"></i></button>
+                                </form>
+                            {% endif %}
+                            </span>
+                        {% else %}
+                            <span class="ac-shf-nobody">Ninguém na escala</span>
+                        {% endfor %}
+                    </div>
+                    {% if can_schedule and team %}
+                    <form method="post" action="{{ action }}" class="ac-shf-sadd">
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                        <input type="hidden" name="day" value="{{ day }}">
+                        <input type="hidden" name="schedule_action" value="add">
+                        <input type="hidden" name="sched_day" value="{{ d.day }}">
+                        <select name="users_id" onchange="if (this.value) this.form.submit()" aria-label="Adicionar na escala de {{ d.label }}">
+                            <option value="">+ Adicionar</option>
+                            {% for uid, n in team %}{% if d.people[uid] is not defined %}<option value="{{ uid }}">{{ n }}</option>{% endif %}{% endfor %}
+                        </select>
+                    </form>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    </section>
 </div>
+<style>
+.ac-shf-sched .ac-shf-muted { margin: 2px 0 10px; }
+.ac-shf-slist { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.ac-shf-srow { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: #fff; }
+.ac-shf-srow.is-mine { border-color: #93c5fd; background: #f5f9ff; }
+.ac-shf-srow.is-empty { border-style: dashed; }
+.ac-shf-sday { display: flex; justify-content: space-between; align-items: baseline; }
+.ac-shf-sday small { color: #6b7280; font-size: 12px; }
+.ac-shf-sppl { display: flex; flex-wrap: wrap; gap: 6px; min-height: 26px; align-items: center; }
+.ac-shf-person { display: inline-flex; align-items: center; gap: 5px; background: #eef2ff; color: #1e3a8a; border-radius: 999px; padding: 3px 6px 3px 10px; font-size: 12.5px; font-weight: 500; }
+.ac-shf-person form { display: inline; margin: 0; }
+.ac-shf-person button { border: 0; background: none; color: #64748b; padding: 0 2px; cursor: pointer; line-height: 1; }
+.ac-shf-person button:hover { color: #b91c1c; }
+.ac-shf-nobody { color: #9ca3af; font-size: 12.5px; }
+.ac-shf-sadd select { width: 100%; height: 32px; border: 1px solid #d1d5db; border-radius: 8px; padding: 0 8px; font-size: 13px; background: #fff; color: #374151; }
+</style>
 <script>
 (function () {
     var root = document.querySelector('.ac-shf');

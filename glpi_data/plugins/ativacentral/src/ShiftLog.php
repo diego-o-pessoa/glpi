@@ -119,6 +119,8 @@ final class ShiftLog
                 $done++;
             }
         }
+        // Sexta: lembrete para quem esta na escala de sabado
+        $done += ShiftSchedule::remind();
         $task->addVolume($done);
         return $done > 0 ? 1 : 0;
     }
@@ -231,6 +233,13 @@ final class ShiftLog
             'today'     => date('Y-m-d'),
             'start'     => $start,
             'start_txt' => date('d/m/Y', strtotime($start)),
+        ];
+        // Escala do plantao (agenda do T.I.), tambem antes do primeiro plantao
+        $dayInfo += [
+            'schedule'     => ShiftSchedule::upcoming(),
+            'team'         => ShiftSchedule::team(),
+            'can_schedule' => ShiftSchedule::canEdit(),
+            'scheduled'    => array_values(ShiftSchedule::people([$day])[$day] ?? []),
         ];
         if ($start > date('Y-m-d')) {
             // Plantao ainda nao comecou: so o aviso
