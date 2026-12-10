@@ -1416,7 +1416,8 @@ namespace AtivaAtendimento
             Action flush = () => { if (run != null && run.Count > 0) Conv.Children.Add(History(run)); run = null; };
             foreach (var m in list)
             {
-                if (m.kind == "event") { (run = run ?? new List<Message>()).Add(m); continue; }
+                // Eventos (status, assumiu...) nao aparecem na conversa: ja estao nas fases e no Log de alteracoes
+                if (m.kind == "event") continue;
                 flush();
                 Conv.Children.Add(Bubble(m));
             }
