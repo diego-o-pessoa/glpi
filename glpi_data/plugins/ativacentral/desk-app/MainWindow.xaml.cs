@@ -878,7 +878,7 @@ namespace AtivaAtendimento
             sp.Children.Add(new TextBlock { Text = s?.label ?? empty, FontWeight = FontWeights.Bold, FontSize = 14, Foreground = s == null ? Tones.B("#6B7490") : Tones.Fg(s.tone), Margin = new Thickness(0, 2, 0, 6), TextWrapping = TextWrapping.Wrap });
             if (s != null)
             {
-                // Tempo usado, da esquerda (inicio) para a direita (prazo)
+                // Tempo de SLA que ainda resta, crescendo da esquerda para a direita
                 double frac = Math.Max(0.02, Math.Min(100, Math.Max(0, s.pct)) / 100.0);
                 var bar = new Grid { Height = 6 };
                 bar.Children.Add(new Border { Background = Tones.B("#EEF1F7"), CornerRadius = new CornerRadius(3) });
@@ -887,7 +887,7 @@ namespace AtivaAtendimento
                 bar.Children.Add(fill);
                 if (slaAnim) scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, frac, TimeSpan.FromMilliseconds(700)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
                 sp.Children.Add(bar);
-                if (s.due != "") sp.Children.Add(new TextBlock { Text = "Prazo: " + s.due + (s.used != "" ? " · usado " + s.used : ""), Foreground = Tones.B("#6B7490"), FontSize = 11, Margin = new Thickness(0, 5, 0, 0) });
+                if (s.due != "") sp.Children.Add(new TextBlock { Text = "Prazo: " + s.due + (s.used != "" ? " · " + s.used : ""), Foreground = Tones.B("#6B7490"), FontSize = 11, Margin = new Thickness(0, 5, 0, 0) });
             }
             var card = Card(sp);
             card.Margin = new Thickness(0, 0, 0, 8);

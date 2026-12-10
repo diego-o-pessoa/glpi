@@ -568,7 +568,7 @@ final class Sla
                 'sub' => $doneVerb . ' ' . date('d/m H:i', $m) . ($ok ? '' : ' · prazo ' . $dueTxt)];
         }
         if ($paused) {
-            return ['key' => 'paused', 'label' => 'Pausado', 'tone' => 'mute', 'due' => $due, 'pct' => (int) max(0, min(100, round(($budget - self::businessSeconds(($pausedAt !== '' ? strtotime($pausedAt) : $now) ?: $now, $d)) * 100 / $budget))), 'note' => 'aguardando', 'used' => self::fmt(max(0, $budget - self::businessSeconds(($pausedAt !== '' ? strtotime($pausedAt) : $now) ?: $now, $d))) . ' de ' . self::fmt($budget),
+            return ['key' => 'paused', 'label' => 'Pausado', 'tone' => 'mute', 'due' => $due, 'pct' => (int) max(0, min(100, round(($budget - self::businessSeconds(($pausedAt !== '' ? strtotime($pausedAt) : $now) ?: $now, $d)) * 100 / $budget))), 'note' => 'aguardando', 'total' => self::fmt($budget), 'used' => self::fmt(max(0, $budget - self::businessSeconds(($pausedAt !== '' ? strtotime($pausedAt) : $now) ?: $now, $d))) . ' de ' . self::fmt($budget),
                 'chip' => 'Pausado', 'card' => 'mute', 'big' => 'Pausado', 'sub' => 'aguardando · prazo ' . $dueTxt];
         }
         if ($now > $d) {
@@ -579,7 +579,7 @@ final class Sla
         $left = self::businessSeconds($now, $d);
         $used = (int) max(0, min(100, round(($budget - $left) * 100 / $budget)));
         $soon = $left <= 3600 || $used >= 75;
-        return ['key' => $soon ? 'soon' : 'ok', 'label' => $what . ' em ' . self::fmt($left), 'tone' => $soon ? 'warn' : 'ok', 'due' => $due, 'pct' => $used, 'note' => '', 'used' => self::fmt(max(0, $budget - $left)) . ' de ' . self::fmt($budget),
+        return ['key' => $soon ? 'soon' : 'ok', 'label' => $what . ' em ' . self::fmt($left), 'tone' => $soon ? 'warn' : 'ok', 'due' => $due, 'pct' => $used, 'note' => '', 'total' => self::fmt($budget), 'used' => self::fmt(max(0, $budget - $left)) . ' de ' . self::fmt($budget),
             'chip' => $soon ? 'Vence logo' : 'No prazo', 'card' => $soon ? 'warn' : 'ok', 'big' => self::fmt($left), 'sub' => 'restam · até ' . $dueTxt];
     }
 
