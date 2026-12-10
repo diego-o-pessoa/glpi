@@ -39,6 +39,7 @@ namespace AtivaAtendimento
         public string tone { get; set; } = "";
         public int pct { get; set; }
         public string due { get; set; } = "";
+        public string used { get; set; } = "";
     }
 
     internal sealed class Row : System.ComponentModel.INotifyPropertyChanged

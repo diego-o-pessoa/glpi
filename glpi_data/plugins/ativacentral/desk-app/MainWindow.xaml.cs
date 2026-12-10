@@ -887,7 +887,7 @@ namespace AtivaAtendimento
                 bar.Children.Add(fill);
                 if (slaAnim) scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, frac, TimeSpan.FromMilliseconds(700)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
                 sp.Children.Add(bar);
-                if (s.due != "") sp.Children.Add(new TextBlock { Text = "Prazo: " + s.due, Foreground = Tones.B("#6B7490"), FontSize = 11, Margin = new Thickness(0, 5, 0, 0) });
+                if (s.due != "") sp.Children.Add(new TextBlock { Text = "Prazo: " + s.due + (s.used != "" ? " · usado " + s.used : ""), Foreground = Tones.B("#6B7490"), FontSize = 11, Margin = new Thickness(0, 5, 0, 0) });
             }
             var card = Card(sp);
             card.Margin = new Thickness(0, 0, 0, 8);

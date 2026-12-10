@@ -89,7 +89,7 @@ final class DeskApi
             ];
         }
         $sla = $v['sla'];
-        $part = static fn (?array $p): ?array => $p === null ? null : ['label' => (string) $p['label'], 'tone' => (string) $p['tone'], 'pct' => (int) ($p['pct'] ?? 0), 'due' => !empty($p['due']) ? date('d/m H:i', strtotime((string) $p['due'])) : ''];
+        $part = static fn (?array $p): ?array => $p === null ? null : ['label' => (string) $p['label'], 'tone' => (string) $p['tone'], 'pct' => (int) ($p['pct'] ?? 0), 'used' => (string) ($p['used'] ?? ''), 'due' => !empty($p['due']) ? date('d/m H:i', strtotime((string) $p['due'])) : ''];
         $phases = [];
         foreach (TicketPhases::build($id) ?? [] as $p) {
             $phases[] = ['label' => (string) $p['label'], 'state' => (string) $p['state'], 'sub' => (string) ($p['sub'] ?? '')];
