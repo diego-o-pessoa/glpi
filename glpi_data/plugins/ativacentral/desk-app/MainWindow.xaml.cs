@@ -479,6 +479,8 @@ namespace AtivaAtendimento
             string secNow = Section(filter);
             var baseRows = list.ToList();
             if (secNow == "imp") list = ApplyImpCols(baseRows);
+            // Projetos sempre do menor para o maior numero (#1, #2, #3...)
+            else if (secNow == "proj") list = baseRows.OrderBy(r => r.number > 0 ? r.number : r.id);
             else switch (sort)
             {
                 case "old": list = list.OrderBy(r => r.ts); break;

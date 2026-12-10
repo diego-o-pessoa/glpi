@@ -196,7 +196,7 @@ namespace AtivaAtendimento
                 clearCols.Click += (s, e) => { impCols = new ColState(); SaveImpCols(); Render(); };
                 ((Panel)TechFilter.Parent).Children.Insert(0, clearCols);
             }
-            Sort.Visibility = imp ? Visibility.Collapsed : Visibility.Visible;
+            Sort.Visibility = imp || Section(filter) == "proj" ? Visibility.Collapsed : Visibility.Visible;
             clearCols.Visibility = imp && (ImpCols.ex.Values.Any(l => l.Count > 0) || ImpCols.sort != 1 || ImpCols.desc) ? Visibility.Visible : Visibility.Collapsed;
             if (!imp) { if (colPop != null) colPop.IsOpen = false; return; }
             // Com o menu aberto nao troca os titulos (a atualizacao automatica fecharia o menu)
