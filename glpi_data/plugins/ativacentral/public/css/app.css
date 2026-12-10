@@ -4013,7 +4013,11 @@ a.ac-mt-row:hover { background: rgba(var(--ac-blue-rgb), 0.04); color: var(--ac-
 .ac-impv-desc { white-space: pre-line; font-size: 14px; line-height: 1.55; color: var(--ac-ink); max-height: 22vh; overflow: auto; padding: 12px 14px; border-radius: 12px; background: var(--ac-track); }
 .ac-impv-form { display: flex; flex-direction: column; gap: 12px; margin: 0; }
 .ac-impv-form[hidden], .ac-impv-refuse[hidden], .ac-impv-btns[hidden] { display: none; }
-.ac-impv-row4 { display: grid; grid-template-columns: 130px repeat(2, minmax(0, 1fr)) 170px; gap: 10px; }
+.ac-impv-row4 { display: grid; grid-template-columns: 140px repeat(2, minmax(0, 1fr)) 170px; gap: 12px; }
+/* Self-Service nao tem o box-sizing do Bootstrap: campo passava da coluna e ficava embaixo do vizinho */
+.ac-impv-form, .ac-impv-form *, .ac-impv-form *::before, .ac-impv-form *::after { box-sizing: border-box; }
+.ac-impv-form .ac-pnew-field { min-width: 0; }
+.ac-impv-form .ac-pnew-input { width: 100%; max-width: 100%; min-width: 0; }
 .ac-impv .ac-pnew-input { border-radius: 12px; }
 .ac-impv textarea.ac-pnew-input { min-height: 0; resize: vertical; padding-top: 8px; }
 .ac-impv-prio { display: flex; gap: 8px; flex-wrap: wrap; }

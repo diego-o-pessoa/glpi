@@ -80,6 +80,8 @@ function plugin_init_ativacentral(): void
         'TicketValidation' => [\GlpiPlugin\Ativacentral\Improvements::class, 'beforeValidationUpdate'],
     ];
     $PLUGIN_HOOKS[Hooks::PRE_ITEM_DELETE]['ativacentral'] = ['ProjectTask' => [ProjectClosure::class, 'beforeTaskDelete']];
+    // Chamado excluido de vez por qualquer tela: tira os dados do plugin dele
+    $PLUGIN_HOOKS[Hooks::ITEM_PURGE]['ativacentral'] = ['Ticket' => [\GlpiPlugin\Ativacentral\Desk::class, 'onTicketPurge']];
     $PLUGIN_HOOKS[Hooks::PRE_ITEM_PURGE]['ativacentral'] = [
         'ProjectTask' => [ProjectClosure::class, 'beforeTaskDelete'],
         'Project'     => [ProjectClosure::class, 'beforeProjectPurge'],
@@ -94,6 +96,8 @@ function plugin_init_ativacentral(): void
             \GlpiPlugin\Ativacentral\People::ensure();
             // Anexos: qualquer extensao, menos as que executam codigo (1x)
             \GlpiPlugin\Ativacentral\DocumentTypes::ensure();
+            // Chamado que herdou o cancelamento de um excluido com o mesmo id (1x)
+            \GlpiPlugin\Ativacentral\Desk::fixInheritedOnce();
             // Alerta do servidor por e-mail (acao automatica, registrada 1x).
             \GlpiPlugin\Ativacentral\ServerHealth::ensureCron();
             // Escalonamento de chamado parado (acao automatica, registrada 1x).

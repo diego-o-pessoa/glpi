@@ -153,14 +153,67 @@ final class Desk
             }
             if ($ticket->delete(['id' => $id], true)) {
                 $done++;
-                foreach (['glpi_plugin_ativacentral_improvements', 'glpi_plugin_ativacentral_ticketkinds', 'glpi_plugin_ativacentral_ticketevents', 'glpi_plugin_ativacentral_slastate', 'glpi_plugin_ativacentral_ticketmodules', 'glpi_plugin_ativacentral_ticketclosed', 'glpi_plugin_ativacentral_openapprovals', TicketNumbers::TABLE] as $table) {
-                    if ($DB->tableExists($table) && $DB->fieldExists($table, 'tickets_id')) {
-                        $DB->delete($table, ['tickets_id' => $id]);
-                    }
-                }
+                self::forget($id);
             }
         }
         return ['done' => $done, 'denied' => $denied];
+    }
+
+    /** Tabelas do plugin presas ao id do chamado. */
+    private const TICKET_TABLES = ['glpi_plugin_ativacentral_improvements', 'glpi_plugin_ativacentral_ticketkinds', 'glpi_plugin_ativacentral_ticketevents',
+        'glpi_plugin_ativacentral_slastate', 'glpi_plugin_ativacentral_ticketmodules', 'glpi_plugin_ativacentral_ticketclosed', 'glpi_plugin_ativacentral_openapprovals',
+        'glpi_plugin_ativacentral_ticketnumbers', 'glpi_plugin_ativacentral_ticketratings', 'glpi_plugin_ativacentral_escalations', 'glpi_plugin_ativacentral_improvementlog'];
+
+    /**
+     * Apaga os dados do plugin ligados ao id do chamado. Usado ao excluir de vez
+     * e ao criar um chamado: o banco pode reaproveitar o id de um chamado
+     * excluido, e o novo herdava a melhoria, o cancelamento e o numero dele.
+     */
+    public static function forget(int $id): void
+    {
+        global $DB;
+        if ($id <= 0) {
+            return;
+        }
+        foreach (self::TICKET_TABLES as $table) {
+            try {
+                if ($DB->tableExists($table) && $DB->fieldExists($table, 'tickets_id')) {
+                    $DB->delete($table, ['tickets_id' => $id]);
+                }
+            } catch (\Throwable $e) {
+                \Toolbox::logInFile('ativacentral', 'Limpeza do chamado #' . $id . ' em ' . $table . ': ' . $e->getMessage() . "\n");
+            }
+        }
+    }
+
+    public static function onTicketPurge(Ticket $ticket): void
+    {
+        self::forget((int) $ticket->getID());
+    }
+
+    /**
+     * Correcao unica: chamados que herdaram de um excluido o cancelamento ou
+     * os eventos (datas anteriores a abertura do chamado).
+     */
+    public static function fixInheritedOnce(): void
+    {
+        global $DB;
+        $cfg = \Config::getConfigurationValues('plugin:ativacentral', ['ticket_inherited_fix_v1']);
+        if (!empty($cfg['ticket_inherited_fix_v1'])) {
+            return;
+        }
+        \Config::setConfigurationValues('plugin:ativacentral', ['ticket_inherited_fix_v1' => '1']);
+        foreach (['glpi_plugin_ativacentral_ticketclosed', 'glpi_plugin_ativacentral_ticketevents'] as $table) {
+            try {
+                if (!$DB->tableExists($table)) {
+                    continue;
+                }
+                $DB->doQuery('DELETE x FROM `' . $table . '` x INNER JOIN `glpi_tickets` t ON t.id = x.tickets_id'
+                    . ' WHERE x.`date` IS NOT NULL AND t.date_creation IS NOT NULL AND x.`date` < t.date_creation - INTERVAL 1 MINUTE');
+            } catch (\Throwable $e) {
+                \Toolbox::logInFile('ativacentral', 'Correcao de chamados herdados: ' . $e->getMessage() . "\n");
+            }
+        }
     }
 
     /** Linhas da lista (tambem usadas na atualizacao automatica). */

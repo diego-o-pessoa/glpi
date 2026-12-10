@@ -1134,14 +1134,17 @@ final class Improvements
     private static function nextNumber(): int
     {
         global $DB;
-        // Melhorias apagadas (chamado excluido ou na lixeira) nao seguram numero
+        // Numero nunca se repete: sempre acima do maior ja usado, mesmo de
+        // melhoria excluida (o maior fica guardado em Config)
         $row = $DB->request([
-            'SELECT'     => ['MAX' => 'i.number AS n'],
-            'FROM'       => self::TABLE . ' AS i',
-            'INNER JOIN' => ['glpi_tickets AS t' => ['ON' => ['i' => 'tickets_id', 't' => 'id']]],
-            'WHERE'      => ['t.is_deleted' => 0],
+            'SELECT' => ['MAX' => 'number AS n'],
+            'FROM'   => self::TABLE,
+            'WHERE'  => ['number' => ['<', 1000000]],
         ])->current();
-        return (int) ($row['n'] ?? 0) + 1;
+        $cfg = \Config::getConfigurationValues('plugin:ativacentral', ['improvement_last_number']);
+        $next = max((int) ($row['n'] ?? 0), (int) ($cfg['improvement_last_number'] ?? 0)) + 1;
+        \Config::setConfigurationValues('plugin:ativacentral', ['improvement_last_number' => (string) $next]);
+        return $next;
     }
 
     /** Etapas da melhoria (barra do Self-Service e coluna Etapa da lista). */

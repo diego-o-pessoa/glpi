@@ -483,6 +483,8 @@ final class Sla
     /** Gancho item_add de Ticket. */
     public static function onTicketAdd(Ticket $ticket): void
     {
+        // Id reaproveitado de chamado excluido: tira o que ficou dele
+        Desk::forget((int) $ticket->getID());
         self::sync((int) $ticket->getID());
     }
 
