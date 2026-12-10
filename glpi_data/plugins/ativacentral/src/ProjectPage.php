@@ -106,6 +106,7 @@ final class ProjectPage
                 'blueprint_csrf'   => Session::getNewCSRFToken(),
                 'order_action'     => self::url($id, 'tasks'),
                 'order_csrf'       => Session::getNewCSRFToken(),
+                'copy_csrf'        => Session::getNewCSRFToken(),
             ];
         }
         if ($tab === 'team') {

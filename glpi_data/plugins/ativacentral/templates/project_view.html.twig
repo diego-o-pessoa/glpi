@@ -54,6 +54,9 @@
                     {% endif %}
                 </div>
             </a>
+            {% if reorder and not phase and not t.stage and t.parent > 0 %}
+                <button type="button" class="ac-ptask-copy" data-copy="{{ t.id }}" style="--depth: {{ depth }}" title="Copiar esta tarefa para a mesma principal (a cópia fica logo abaixo)"><i class="ti ti-copy"></i></button>
+            {% endif %}
             {% if phase %}
                 <div class="ac-ptask-children">{{ m.task_rows(t.children, depth + 1, reorder) }}</div>
             {% endif %}
@@ -156,6 +159,11 @@
                                 <input type="hidden" name="task_order" value="1">
                                 <input type="hidden" name="task_id"><input type="hidden" name="parent_id">
                             </form>
+                            <form method="post" action="{{ order_action }}" id="ac-ptask-copyform" hidden>
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ copy_csrf }}">
+                                <input type="hidden" name="id" value="{{ id }}">
+                                <input type="hidden" name="task_copy">
+                            </form>
                             <div class="ac-ptask-draghint"><i class="ti ti-grip-vertical"></i> Segure pela alça para reordenar. Solte no meio de uma principal para colocar a tarefa dentro dela; para tirar de dentro, arraste a tarefa para a esquerda (sobre a própria linha ou abaixo da última filha).</div>
                         {% endif %}
                     {% endif %}
@@ -167,6 +175,18 @@
                                 e.preventDefault();
                                 e.stopPropagation();
                                 btn.closest('[data-node]').classList.toggle('is-collapsed');
+                            });
+                        });
+                        // Copiar tarefa filha: a copia fica na mesma principal, logo abaixo
+                        document.querySelectorAll('[data-copy]').forEach(function (btn) {
+                            btn.addEventListener('click', function (e) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                var f = document.getElementById('ac-ptask-copyform');
+                                if (!f || btn.disabled) { return; }
+                                btn.disabled = true;
+                                f.elements.task_copy.value = btn.getAttribute('data-copy');
+                                f.submit();
                             });
                         });
                         // Arrastar e soltar pela alca: reordena irmaos, leva a principal com as filhas

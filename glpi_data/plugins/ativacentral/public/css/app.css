@@ -6326,3 +6326,30 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
 .ac-pnew-about .ac-pnew-desc .ac-pnew-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ac-pnew-about .ac-pnew-desc .ac-pnew-editor > * { flex: none; }
 .ac-pnew-about .ac-pnew-desc .ac-pnew-editor > .tox-tinymce { flex: 1 1 auto; height: auto !important; min-height: 320px !important; }
+
+/* Copiar tarefa filha (aba Tarefas do projeto): aparece ao passar o mouse na linha */
+.ac-ptask-node { position: relative; }
+.ac-ptask-copy {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    transform: translateY(-50%);
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--ac-line);
+    border-radius: 8px;
+    background: var(--ac-surface, #fff);
+    color: var(--ac-muted);
+    font-size: 15px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s, color 0.15s, border-color 0.15s;
+}
+.ac-ptask-node:hover > .ac-ptask-copy,
+.ac-ptask-copy:focus-visible { opacity: 1; }
+.ac-ptask-copy:hover { color: var(--ac-blue); border-color: var(--ac-blue); }
+.ac-ptask-copy:disabled { opacity: 0.5; cursor: wait; }
+@media (hover: none) { .ac-ptask-copy { opacity: 1; } }

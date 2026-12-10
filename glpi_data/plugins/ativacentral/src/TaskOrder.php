@@ -119,4 +119,77 @@ final class TaskOrder
             return $ok = false;
         }
     }
+
+    /**
+     * Copia a tarefa (sem filhas) para a mesma principal, logo abaixo da
+     * original: nome, descricao, tipo, prazos, duracao e equipe. A copia
+     * comeca do zero (sem status, andamento, datas reais nem aprovacao).
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function copy(Project $project, int $taskId): int
+    {
+        global $DB;
+        $projectId = (int) $project->getID();
+        if (!$project->can($projectId, UPDATE) || !ProjectTask::canCreate()) {
+            throw new \InvalidArgumentException('Você não pode criar tarefas neste projeto.');
+        }
+        $task = new ProjectTask();
+        if (!$task->getFromDB($taskId) || (int) $task->fields['projects_id'] !== $projectId || (int) $task->fields['is_deleted'] === 1) {
+            throw new \InvalidArgumentException('Tarefa não encontrada neste projeto.');
+        }
+        $parentId = (int) $task->fields['projecttasks_id'];
+        $stage = ProjectClosure::stageIds($projectId);
+        if (in_array($taskId, $stage, true) || in_array($parentId, $stage, true)) {
+            throw new \InvalidArgumentException('A etapa de encerramento é fixa: não pode ser copiada.');
+        }
+        if (countElementsInTable('glpi_projecttasks', ['projecttasks_id' => $taskId, 'is_deleted' => 0]) > 0) {
+            throw new \InvalidArgumentException('Só dá para copiar tarefa sem subtarefas.');
+        }
+        $f = $task->fields;
+        $input = [
+            'name'                => mb_substr(trim((string) $f['name']) . ' (cópia)', 0, 255),
+            'content'             => (string) ($f['content'] ?? ''),
+            'projects_id'         => $projectId,
+            'projecttasks_id'     => $parentId,
+            'projecttasktypes_id' => (int) ($f['projecttasktypes_id'] ?? 0),
+            'planned_duration'    => (int) ($f['planned_duration'] ?? 0),
+            'entities_id'         => (int) $f['entities_id'],
+            'is_recursive'        => (int) $f['is_recursive'],
+            'users_id'            => (int) \Session::getLoginUserID(),
+            'percent_done'        => 0,
+        ];
+        foreach (['plan_start_date', 'plan_end_date'] as $k) {
+            if (!empty($f[$k])) {
+                $input[$k] = $f[$k];
+            }
+        }
+        $copy = new ProjectTask();
+        $newId = (int) $copy->add($input);
+        if ($newId <= 0) {
+            throw new \InvalidArgumentException('Não foi possível copiar a tarefa.');
+        }
+        // Mesma equipe da original
+        foreach ($DB->request(['SELECT' => ['itemtype', 'items_id'], 'FROM' => 'glpi_projecttaskteams', 'WHERE' => ['projecttasks_id' => $taskId]]) as $m) {
+            (new \ProjectTaskTeam())->add(['projecttasks_id' => $newId, 'itemtype' => (string) $m['itemtype'], 'items_id' => (int) $m['items_id']]);
+        }
+        // Posicao: logo abaixo da original, entre os irmaos
+        $siblings = [];
+        foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_projecttasks', 'WHERE' => ['projects_id' => $projectId, 'projecttasks_id' => $parentId, 'is_deleted' => 0, 'NOT' => ['id' => $newId]]]) as $r) {
+            $siblings[(int) $r['id']] = [];
+        }
+        $order = [];
+        foreach (array_keys(self::sort($siblings)) as $sid) {
+            $order[] = $sid;
+            if ($sid === $taskId) {
+                $order[] = $newId;
+            }
+        }
+        try {
+            self::move($project, $newId, $parentId, $order);
+        } catch (\InvalidArgumentException $e) {
+            // sem a posicao, a copia fica no fim da principal
+        }
+        return $newId;
+    }
 }

@@ -82,6 +82,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['task_order
     }
     Html::redirect(ProjectPage::url($id, 'tasks'));
 }
+// Copiar tarefa filha para a mesma principal.
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['task_copy'])) {
+    try {
+        GlpiPlugin\Ativacentral\TaskOrder::copy($project, (int) $_POST['task_copy']);
+        Session::addMessageAfterRedirect('Tarefa copiada: a cópia está logo abaixo da original.');
+    } catch (InvalidArgumentException $exception) {
+        Session::addMessageAfterRedirect(htmlescape($exception->getMessage()), false, ERROR);
+    }
+    Html::redirect(ProjectPage::url($id, 'tasks'));
+}
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['team_action'])) {
     // Aba Equipe: adicionar/remover membros.
