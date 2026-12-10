@@ -31,7 +31,7 @@ final class MyApprovals
     public static function pending(int $uid, array $myGroups): array
     {
         $out = [];
-        foreach (['certs', 'improvements', 'tasks', 'validations'] as $part) {
+        foreach (['certs', 'improvements', 'tasks', 'validations', 'deliveries'] as $part) {
             try {
                 $out = array_merge($out, self::{$part}($uid, $myGroups));
             } catch (\Throwable $e) {
@@ -138,6 +138,31 @@ final class MyApprovals
             $kind = ['Onboarding de Colaborador' => 'Onboarding', 'Solicitar certificado' => 'Certificado'][$sub] ?? ($sub !== '' ? $sub : 'Chamado');
             $out[] = self::item('validation', (int) $r['id'], $kind, '#' . (int) $r['tickets_id'] . ' ' . $r['name'],
                 self::requester((int) $r['tickets_id']), (string) $r['submission_date'], self::portal('/front/ticket.form.php?id=' . (int) $r['tickets_id']));
+        }
+        return $out;
+    }
+
+    /**
+     * Chamados e melhorias finalizados pelo T.I. em que a pessoa e o solicitante:
+     * aprovar a entrega pede a nota de 1 a 5, por isso abre a tela do chamado.
+     */
+    private static function deliveries(int $uid, array $myGroups): array
+    {
+        global $DB;
+        $out = [];
+        foreach ($DB->request([
+            'SELECT'     => ['t.id', 't.name', 't.solvedate', 't.date_mod'],
+            'FROM'       => 'glpi_tickets AS t',
+            'INNER JOIN' => ['glpi_tickets_users AS tu' => ['ON' => ['tu' => 'tickets_id', 't' => 'id']]],
+            'WHERE'      => ['tu.users_id' => $uid, 'tu.type' => 1, 't.status' => Ticket::SOLVED, 't.is_deleted' => 0],
+            'ORDER'      => 't.solvedate DESC',
+        ]) as $r) {
+            $tid = (int) $r['id'];
+            $num = Improvements::number($tid);
+            $tech = $DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $tid, 'type' => 2], 'LIMIT' => 1])->current();
+            $out[] = self::item('delivery', $tid, $num > 0 ? 'Entrega da melhoria' : 'Entrega do chamado', ($num > 0 ? '#' . $num : '#' . $tid) . ' ' . $r['name'],
+                $tech ? TaskApproval::userName((int) $tech['users_id']) : '', (string) ($r['solvedate'] ?: $r['date_mod']),
+                self::portal('/plugins/painel/front/ticket.php?id=' . $tid), false);
         }
         return $out;
     }
@@ -281,6 +306,12 @@ final class MyApprovals
         switch ($type) {
             case 'cert':
                 return CertRequests::decide($id, $approve, $reason, $uid);
+            case 'delivery':
+                // Aprovar pede a nota: so pela tela do chamado. Recusar reabre com o motivo.
+                if ($approve) {
+                    throw new \InvalidArgumentException('Para aprovar a entrega, abra o chamado e dê uma nota de 1 a 5.');
+                }
+                return People::answerDelivery($id, $uid, false, $reason);
             case 'improvement':
                 if ($approve) {
                     throw new \InvalidArgumentException('Para aprovar a melhoria, abra a tela dela e defina as horas e a prioridade.');

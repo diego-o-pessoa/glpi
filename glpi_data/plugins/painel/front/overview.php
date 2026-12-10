@@ -240,7 +240,7 @@ $token = static fn (): string => Session::getNewCSRFToken();
         .ov-it:hover { background: #fafbfd; }
         .ov-k { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; font-size: 13px; }
         .k-cert { background: #e3f4e8; color: #2f8a4e; } .k-improvement { background: #f1e8fd; color: #8b3fd9; }
-        .k-task { background: #e2f3f1; color: #0f766e; } .k-validation { background: #e7ebfd; color: #4f5bd5; }
+        .k-task { background: #e2f3f1; color: #0f766e; } .k-validation { background: #e7ebfd; color: #4f5bd5; } .k-delivery { background: #dbeafe; color: #1d4ed8; }
         .ov-it-body { flex: 1; min-width: 0; }
         .ov-it-top { display: flex; align-items: center; gap: 8px; }
         .ov-it a.tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1A1F36; font-size: 13px; font-weight: 600; }
@@ -354,7 +354,7 @@ $token = static fn (): string => Session::getNewCSRFToken();
                 <label class="ov-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="ov-q" placeholder="Buscar: senha, impressora, VPN..." autocomplete="off"></label>
 
                 <?php if ($showApprovals):
-                    $kindIcon = ['cert' => 'fa-certificate', 'improvement' => 'fa-lightbulb', 'task' => 'fa-diagram-project', 'validation' => 'fa-ticket'];
+                    $kindIcon = ['cert' => 'fa-certificate', 'improvement' => 'fa-lightbulb', 'task' => 'fa-diagram-project', 'validation' => 'fa-ticket', 'delivery' => 'fa-clipboard-check'];
                     $tab = $pending !== [] ? 'todo' : 'mine'; ?>
                     <section class="card ov-ap">
                         <div class="ov-ap-head">
@@ -378,7 +378,7 @@ $token = static fn (): string => Session::getNewCSRFToken();
                             </div>
                             <a class="ov-ap-foot" href="<?= $h($self) ?>">← Voltar</a>
                         <?php else: ?>
-                            <?php if ($isApprover): ?>
+                            <?php // Abas para todos: Para aprovar (inclui entregas a aceitar) e Meus pedidos ?>
                                 <div class="ov-ap-tabs" role="tablist">
                                     <button type="button" data-ap-tab="todo" class="<?= $tab === 'todo' ? 'on' : '' ?>">Para aprovar <span><?= count($pending) ?></span></button>
                                     <button type="button" data-ap-tab="mine" class="<?= $tab === 'mine' ? 'on' : '' ?>">Meus pedidos <span><?= count($myReqs) ?></span></button>
@@ -392,7 +392,7 @@ $token = static fn (): string => Session::getNewCSRFToken();
                                                 <div class="ov-it-top"><a class="tt" href="<?= $h($a['url']) ?>" title="<?= $h($a['title']) ?>"><?= $h($a['title']) ?></a></div>
                                                 <div class="meta"><?= $h($a['kind']) ?> · <?= $h($a['when']) ?> · <?= $h($a['who'] !== '' ? $a['who'] : '—') ?><?= $a['extra'] !== '' ? ' · ' . $h($a['extra']) : '' ?></div>
                                                 <div class="ov-ap-btns">
-                                                    <button type="button" class="ov-btn det" data-detail="<?= $h($a['type']) ?>:<?= (int) $a['id'] ?>" title="Ver o que vai aprovar"><i class="fa-regular fa-eye"></i> Detalhes</button>
+                                                    <?php if ($a['type'] !== 'delivery'): ?><button type="button" class="ov-btn det" data-detail="<?= $h($a['type']) ?>:<?= (int) $a['id'] ?>" title="Ver o que vai aprovar"><i class="fa-regular fa-eye"></i> Detalhes</button><?php endif; ?>
                                                     <?php if ($a['inline']): ?>
                                                         <form method="post" action="<?= $h($self) ?>">
                                                             <input type="hidden" name="_glpi_csrf_token" value="<?= $h($token()) ?>">
@@ -417,10 +417,7 @@ $token = static fn (): string => Session::getNewCSRFToken();
                                         </div>
                                     <?php endforeach; ?>
                                 </div>
-                            <?php else: ?>
-                                <div class="ov-ap-sub">Acompanhe seus pedidos que passam pela aprovação do gestor.</div>
-                            <?php endif; ?>
-                            <div class="ov-ap-list" data-ap-pane="mine"<?= $isApprover && $tab !== 'mine' ? ' hidden' : '' ?>>
+                            <div class="ov-ap-list" data-ap-pane="mine"<?= $tab !== 'mine' ? ' hidden' : '' ?>>
                                 <?php if ($myReqs === []): ?><div class="ov-ap-empty"><i class="fa-solid fa-circle-check"></i>Nenhum pedido com aprovação.</div><?php endif; ?>
                                 <?php foreach ($myReqs as $a):
                                     $tone = $a['extra'] === 'Aprovado' ? 'ok' : (in_array($a['extra'], ['Recusado', 'Cancelado'], true) ? 'no' : 'wait'); ?>
