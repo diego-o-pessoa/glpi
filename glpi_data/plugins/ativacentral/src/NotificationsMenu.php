@@ -342,7 +342,7 @@ final class NotificationsMenu
             $count++;
             $late = !empty($r['time_to_resolve']) && $r['time_to_resolve'] < $now;
             $sub = $late ? 'Prazo venceu em ' . date('d/m H:i', strtotime((string) $r['time_to_resolve'])) : 'Sem movimento ' . self::ago((string) $r['date_mod']);
-            $ref = $improvements && $num > 0 ? 'Melhoria #' . $num : '#' . $r['id'];
+            $ref = $improvements && $num > 0 ? 'Melhoria #' . $num : TicketNumbers::label((int) $r['id']);
             $items[] = self::item('late:' . $r['id'] . ':' . date('Y-m-d'), $ref . ' ' . $r['name'], $sub, TicketView::url((int) $r['id']));
         }
         if ($improvements) {
@@ -512,7 +512,7 @@ final class NotificationsMenu
         $count = (int) ($DB->request(['COUNT' => 'c', 'FROM' => 'glpi_tickets AS t', 'WHERE' => $where])->current()['c'] ?? 0);
         $items = [];
         foreach ($DB->request(['SELECT' => ['t.id', 't.name', 't.date'], 'FROM' => 'glpi_tickets AS t', 'WHERE' => $where, 'ORDER' => 't.date DESC', 'LIMIT' => 200]) as $r) {
-            $items[] = self::item('new:' . $r['id'], '#' . $r['id'] . ' ' . $r['name'], 'Aberto ' . self::ago((string) $r['date']), TicketView::url((int) $r['id']));
+            $items[] = self::item('new:' . $r['id'], TicketNumbers::label((int) $r['id']) . ' ' . $r['name'], 'Aberto ' . self::ago((string) $r['date']), TicketView::url((int) $r['id']));
         }
         return ['key' => 'new', 'title' => 'Chamados novos sem atendente', 'icon' => 'ti-inbox', 'tone' => 'blue', 'count' => $count, 'items' => $items, 'more' => TicketsList::url()];
     }
@@ -545,7 +545,7 @@ final class NotificationsMenu
             if ((int) $r['users_id'] === $me) {
                 continue;
             }
-            $items[] = self::item('r:' . $id . ':' . $r['date'], '#' . $id . ' ' . $r['name'], TaskApproval::userName((int) $r['users_id']) . ' respondeu ' . self::ago((string) $r['date']), TicketView::url($id));
+            $items[] = self::item('r:' . $id . ':' . $r['date'], TicketNumbers::label((int) $id) . ' ' . $r['name'], TaskApproval::userName((int) $r['users_id']) . ' respondeu ' . self::ago((string) $r['date']), TicketView::url($id));
         }
         return ['key' => 'replies', 'title' => 'Respostas novas nos seus chamados', 'icon' => 'ti-message-dots', 'tone' => 'violet', 'count' => count($items), 'items' => $items, 'more' => ''];
     }
@@ -624,7 +624,7 @@ final class NotificationsMenu
             {
                 // Melhoria abre a tela de aprovacao (com horas, prioridade, ferramenta e modulo).
                 $isImp = Improvements::isImprovement((int) $r['id']);
-                $items[] = self::item('tv:' . $r['vid'], ($isImp ? 'Melhoria #' . Improvements::number((int) $r['id']) : '#' . $r['id']) . ' ' . $r['name'], ($isImp ? 'Melhoria · ' : '') . 'Pedida por ' . TaskApproval::userName((int) $r['users_id']) . ' ' . self::ago((string) $r['submission_date']), $isImp ? Improvements::approveUrl((int) $r['id']) : TicketView::url((int) $r['id']));
+                $items[] = self::item('tv:' . $r['vid'], ($isImp ? 'Melhoria #' . Improvements::number((int) $r['id']) : TicketNumbers::label((int) $r['id'])) . ' ' . $r['name'], ($isImp ? 'Melhoria · ' : '') . 'Pedida por ' . TaskApproval::userName((int) $r['users_id']) . ' ' . self::ago((string) $r['submission_date']), $isImp ? Improvements::approveUrl((int) $r['id']) : TicketView::url((int) $r['id']));
             }
         }
         return ['key' => 'ticket_approvals', 'title' => 'Chamados aguardando sua aprovação', 'icon' => 'ti-thumb-up', 'tone' => 'orange', 'count' => $count, 'items' => $items, 'more' => ''];

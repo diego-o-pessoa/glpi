@@ -25,7 +25,7 @@ use UserEmail;
 final class Mail
 {
     private const VERSION_KEY = 'mail_templates_version';
-    private const VERSION = '8';
+    private const VERSION = '9';
 
     private static function layout(string $title, string $subtitle, string $content, string $button, string $url, string $footer): string
     {
@@ -165,7 +165,7 @@ final class Mail
     {
         global $CFG_GLPI;
         $base = rtrim((string) ($CFG_GLPI['url_base'] ?? ''), '/');
-        return $base === '' ? '##ticket.url##' : $base . '/index.php?redirect=' . rawurlencode('/plugins/painel/front/ticket.php?id=') . '##ticket.id##';
+        return $base === '' ? '##ticket.url##' : $base . '/index.php?redirect=' . rawurlencode('/plugins/painel/front/ticket.php?id=') . '##ticket.glpiid##';
     }
 
     /** Instala/atualiza os modelos dos chamados e liga os avisos nativos a eles (uma vez por versao). */

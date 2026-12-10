@@ -301,7 +301,7 @@
                     <thead><tr><th>Chamado</th><th>Status</th><th>Aberto em</th></tr></thead>
                     <tbody>
                     {% for t in tickets %}
-                        <tr><td><a href="{{ t.url }}"><b>#{{ t.id }}</b> {{ t.name }}</a></td><td><span class="ac-pc-chip {{ t.open ? 'is-orange' : 'is-muted' }}">{{ t.status }}</span></td><td>{{ t.date }}</td></tr>
+                        <tr><td><a href="{{ t.url }}"><b>#{{ t.number|default(t.id) }}</b> {{ t.name }}</a></td><td><span class="ac-pc-chip {{ t.open ? 'is-orange' : 'is-muted' }}">{{ t.status }}</span></td><td>{{ t.date }}</td></tr>
                     {% else %}
                         <tr><td colspan="3" class="ac-pc-empty">Nenhum chamado ligado a este computador.</td></tr>
                     {% endfor %}

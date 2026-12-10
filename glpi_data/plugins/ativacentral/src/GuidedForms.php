@@ -761,7 +761,7 @@ final class GuidedForms
                 $v = ltrim((string) $v, '#');
                 $values[$key] = $v = ctype_digit($v) && (int) $v > 0 ? (string) (int) $v : '';
                 // Numero de chamado: precisa existir
-                if ($v !== '' && !empty($f['ticket']) && !(new Ticket())->getFromDB((int) $v)) {
+                if ($v !== '' && !empty($f['ticket']) && TicketNumbers::idOf((int) $v) === 0) {
                     throw new \InvalidArgumentException('Chamado #' . $v . ' não encontrado (' . $f['label'] . ').');
                 }
             }
@@ -893,7 +893,8 @@ final class GuidedForms
                 }
             }
             foreach ($form['link_tickets'] ?? [] as $key) {
-                $other = (int) ($values[$key] ?? 0);
+                // Valor digitado = numero do chamado (#1, #2...)
+                $other = TicketNumbers::idOf((int) ($values[$key] ?? 0));
                 if ($other > 0 && $other !== $id) {
                     $DB->insert('glpi_tickets_tickets', ['tickets_id_1' => $id, 'tickets_id_2' => $other, 'link' => 1]);
                 }

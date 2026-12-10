@@ -389,8 +389,8 @@ final class AgentLoad
             $out[] = [
                 'type'   => $isImp ? 'improvement' : 'ticket',
                 'id'     => $id,
-                'code'   => $isImp ? 'M-' . str_pad((string) ($impr[$id]['number'] ?: $id), 4, '0', STR_PAD_LEFT) : 'C-' . $id,
-                'ref'    => '#' . ($isImp ? ($impr[$id]['number'] ?: $id) : $id),
+                'code'   => $isImp ? 'M-' . str_pad((string) ($impr[$id]['number'] ?: $id), 4, '0', STR_PAD_LEFT) : 'C-' . TicketNumbers::of($id),
+                'ref'    => '#' . ($isImp ? ($impr[$id]['number'] ?: $id) : TicketNumbers::of($id)),
                 'situation' => (int) $t['status'] === Ticket::WAITING ? 'Aguardando'
                     : ((int) $t['status'] === Ticket::INCOMING || empty($t['takeintoaccountdate']) ? 'Não iniciada' : 'Em andamento'),
                 'title'  => (string) $t['name'],

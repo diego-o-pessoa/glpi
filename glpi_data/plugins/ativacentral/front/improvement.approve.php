@@ -54,7 +54,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     }
                     Improvements::convertTo($id, $me, $kind);
                     Improvements::privateNote($id, (string) ($_POST['type_note'] ?? ''));
-                    Session::addMessageAfterRedirect('Tipo alterado para ' . GlpiPlugin\Ativacentral\Statuses::KINDS[$kind][0] . ': agora é o chamado #' . $id . '.');
+                    Session::addMessageAfterRedirect('Tipo alterado para ' . GlpiPlugin\Ativacentral\Statuses::KINDS[$kind][0] . ': agora é o chamado #' . GlpiPlugin\Ativacentral\TicketNumbers::of((int) $id) . '.');
                     Html::redirect(Session::getCurrentInterface() === 'central' ? TicketView::url($id) : Shell::glpiUrl('/'));
                 }
                 Improvements::refuse($id, $me, (string) ($_POST['reason'] ?? ''), (string) ($_POST['reason_code'] ?? 'other'), !empty($_POST['notify_requester']));
@@ -66,7 +66,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     break;
                 }
                 Improvements::convertTo($id, $me, $kind);
-                Session::addMessageAfterRedirect('Tipo alterado para ' . GlpiPlugin\Ativacentral\Statuses::KINDS[$kind][0] . ': agora é o chamado #' . $id . '.');
+                Session::addMessageAfterRedirect('Tipo alterado para ' . GlpiPlugin\Ativacentral\Statuses::KINDS[$kind][0] . ': agora é o chamado #' . GlpiPlugin\Ativacentral\TicketNumbers::of((int) $id) . '.');
                 Html::redirect(Session::getCurrentInterface() === 'central' ? TicketView::url($id) : Shell::glpiUrl('/'));
                 break;
             case 'remind':

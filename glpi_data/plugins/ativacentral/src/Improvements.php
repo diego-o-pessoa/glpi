@@ -107,6 +107,8 @@ final class Improvements
             }
             return;
         }
+        // Virou melhoria logo ao abrir: devolve o numero de chamado
+        TicketNumbers::release($ticketId);
         try {
             $row = self::row($ticketId);
             // Nova, ou voltou a ser melhoria depois de virar servico.

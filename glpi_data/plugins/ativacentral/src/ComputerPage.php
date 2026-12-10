@@ -450,7 +450,7 @@ final class ComputerPage
             $st = (int) $r['status'];
             $out[] = ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'status' => Statuses::status($st),
                 'open' => !in_array($st, [5, 6], true), 'date' => $r['date'] ? date('d/m/Y', strtotime((string) $r['date'])) : '',
-                'url' => TicketView::url((int) $r['id'])];
+                'number' => TicketNumbers::of((int) $r['id']), 'url' => TicketView::url((int) $r['id'])];
         }
         return $out;
     }

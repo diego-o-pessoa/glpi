@@ -215,6 +215,7 @@ class CertRequests
                 'decision_comment' => (string) ($r['decision_comment'] ?? ''),
                 'tickets_id'  => (int) $r['tickets_id'],
                 'ticket_url'  => (int) $r['tickets_id'] > 0 ? TicketView::url((int) $r['tickets_id']) : '',
+                'ticket_no'   => (int) $r['tickets_id'] > 0 ? TicketNumbers::of((int) $r['tickets_id']) : 0,
                 'computer'    => (string) ($r['computer_name'] ?? ''),
                 'install_status'  => (string) ($r['install_status'] ?? ''),
                 'computers_id'    => (int) ($r['computers_id'] ?? 0),
@@ -937,7 +938,7 @@ class CertRequests
         $date = (string) ($orig['decided_at'] ?? '');
         return 'aprovado por ' . TaskApproval::userName((int) $orig['decided_by'])
             . ($date !== '' ? ' em ' . date('d/m/Y', strtotime($date)) : '')
-            . ((int) ($orig['tickets_id'] ?? 0) > 0 ? ' (chamado #' . (int) $orig['tickets_id'] . ')' : '') . '.';
+            . ((int) ($orig['tickets_id'] ?? 0) > 0 ? ' (chamado ' . TicketNumbers::label((int) $orig['tickets_id']) . ')' : '') . '.';
     }
 
     /**

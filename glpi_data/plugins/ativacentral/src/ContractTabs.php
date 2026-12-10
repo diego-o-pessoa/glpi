@@ -323,6 +323,7 @@ final class ContractTabs
             $rows[] = [
                 'link_id' => (int) $r['link_id'],
                 'id'      => $tid,
+                'number'  => TicketNumbers::of($tid),
                 'name'    => (string) $r['name'],
                 'date'    => self::date($r['date'] ?? null),
                 'tech'    => $tech,
@@ -337,14 +338,16 @@ final class ContractTabs
         ];
     }
 
-    private static function ticketLink(Contract $contract, int $ticketId): string
+    private static function ticketLink(Contract $contract, int $number): string
     {
+        // O usuario digita o numero do chamado (#1, #2...), nao o ID do GLPI
+        $ticketId = TicketNumbers::idOf($number);
         $ticket = new Ticket();
         if ($ticketId <= 0 || !$ticket->getFromDB($ticketId) || !empty($ticket->fields['is_deleted'])) {
-            throw new \InvalidArgumentException('Chamado #' . $ticketId . ' não encontrado.');
+            throw new \InvalidArgumentException('Chamado #' . $number . ' não encontrado.');
         }
         if (!$ticket->can($ticketId, READ)) {
-            throw new \InvalidArgumentException('Sem acesso ao chamado #' . $ticketId . '.');
+            throw new \InvalidArgumentException('Sem acesso ao chamado #' . $number . '.');
         }
         $input = ['tickets_id' => $ticketId, 'contracts_id' => (int) $contract->getID()];
         if (countElementsInTable('glpi_tickets_contracts', $input) > 0) {
@@ -353,7 +356,7 @@ final class ContractTabs
         if (!(new Ticket_Contract())->add($input)) {
             throw new \InvalidArgumentException('Não foi possível ligar o chamado.');
         }
-        return 'Chamado #' . $ticketId . ' ligado ao contrato.';
+        return 'Chamado #' . $number . ' ligado ao contrato.';
     }
 
     private static function ticketUnlink(Contract $contract, int $linkId): string

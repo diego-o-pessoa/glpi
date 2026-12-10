@@ -104,10 +104,10 @@
                 {% for t in tickets %}
                     <a class="ac-tk-row ac-list-row{{ can_delete ? ' has-check' : '' }}" href="{{ t.url }}"
                        data-sit="{{ t.situation }}" data-st="{{ t.st }}" data-prio="{{ min(5, max(2, t.priority)) }}" data-open="{{ t.open ? 1 : 0 }}" data-mine="{{ t.mine ? 1 : 0 }}" data-cat="{{ t.cat_root }}" data-sla="{{ t.sla_key }}"
-                       data-search="{{ ('#' ~ t.id ~ ' ' ~ t.id ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category ~ ' ' ~ t.module)|lower }}">
+                       data-search="{{ ('#' ~ t.number ~ ' ' ~ t.number ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category ~ ' ' ~ t.module)|lower }}">
                         {% if can_delete %}<span class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ t.id }}" tabindex="-1"></span>{% endif %}
                         <div class="ac-tk-main">
-                            <b><span class="ac-tk-id">#{{ t.id }}</span> {{ t.name }}</b>
+                            <b><span class="ac-tk-id">#{{ t.number }}</span> {{ t.name }}</b>
                             <small>
                                 <span class="ac-tk-prio is-p{{ t.priority }}">{{ t.priority_label }}</span>
                                 {% if t.category %}<span>{{ t.category }}</span>{% endif %}

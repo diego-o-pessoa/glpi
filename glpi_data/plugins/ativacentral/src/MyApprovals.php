@@ -136,7 +136,7 @@ final class MyApprovals
         ]) as $r) {
             [, $sub] = TicketCategories::split((int) $r['itilcategories_id']);
             $kind = ['Onboarding de Colaborador' => 'Onboarding', 'Solicitar certificado' => 'Certificado'][$sub] ?? ($sub !== '' ? $sub : 'Chamado');
-            $out[] = self::item('validation', (int) $r['id'], $kind, '#' . (int) $r['tickets_id'] . ' ' . $r['name'],
+            $out[] = self::item('validation', (int) $r['id'], $kind, TicketNumbers::label((int) $r['tickets_id']) . ' ' . $r['name'],
                 self::requester((int) $r['tickets_id']), (string) $r['submission_date'], self::portal('/front/ticket.form.php?id=' . (int) $r['tickets_id']));
         }
         return $out;
@@ -160,7 +160,7 @@ final class MyApprovals
             $tid = (int) $r['id'];
             $num = Improvements::number($tid);
             $tech = $DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $tid, 'type' => 2], 'LIMIT' => 1])->current();
-            $out[] = self::item('delivery', $tid, $num > 0 ? 'Entrega da melhoria' : 'Entrega do chamado', ($num > 0 ? '#' . $num : '#' . $tid) . ' ' . $r['name'],
+            $out[] = self::item('delivery', $tid, $num > 0 ? 'Entrega da melhoria' : 'Entrega do chamado', TicketNumbers::label($tid) . ' ' . $r['name'],
                 $tech ? TaskApproval::userName((int) $tech['users_id']) : '', (string) ($r['solvedate'] ?: $r['date_mod']),
                 self::portal('/plugins/painel/front/ticket.php?id=' . $tid), false);
         }
@@ -203,7 +203,7 @@ final class MyApprovals
                 'INNER JOIN' => ['glpi_tickets AS t' => ['ON' => ['t' => 'id', 'v' => 'tickets_id']]],
                 'WHERE' => array_merge(['v.users_id_validate' => $uid, 'v.status' => [TicketValidation::ACCEPTED, TicketValidation::REFUSED]], Improvements::excludeCriteria('t')),
                 'ORDER' => 'v.validation_date DESC', 'LIMIT' => $limit]) as $r) {
-                $out[] = self::item('validation', (int) $r['id'], 'Chamado', '#' . (int) $r['tickets_id'] . ' ' . $r['name'], self::requester((int) $r['tickets_id']),
+                $out[] = self::item('validation', (int) $r['id'], 'Chamado', TicketNumbers::label((int) $r['tickets_id']) . ' ' . $r['name'], self::requester((int) $r['tickets_id']),
                     (string) $r['validation_date'], self::portal('/front/ticket.form.php?id=' . (int) $r['tickets_id']), false, $label((int) $r['status'] === TicketValidation::ACCEPTED));
             }
         } catch (\Throwable $e) {
@@ -283,7 +283,7 @@ final class MyApprovals
                     $st = 'cancelled';
                 }
                 $by = (int) $r['users_id_validate'] ?: ($r['itemtype_target'] === 'User' ? (int) $r['items_id_target'] : 0);
-                $add(self::item('validation', (int) $r['id'], $kind, '#' . (int) $r['tickets_id'] . ' ' . $r['name'], '',
+                $add(self::item('validation', (int) $r['id'], $kind, TicketNumbers::label((int) $r['tickets_id']) . ' ' . $r['name'], '',
                     (string) ($r['validation_date'] ?: $r['submission_date']), self::portal('/front/ticket.form.php?id=' . (int) $r['tickets_id']), false), $st, $by);
             }
         } catch (\Throwable $e) {
@@ -506,7 +506,7 @@ final class MyApprovals
         [$cat, $sub] = TicketCategories::split((int) $t->fields['itilcategories_id']);
         $module = TicketCategories::module($ticketId);
         $num = $improvement ? Improvements::number($ticketId) : 0;
-        $d['kind'] = ($improvement ? 'Melhoria #' . ($num ?: $ticketId) : $d['kind'] . ' · Chamado #' . $ticketId);
+        $d['kind'] = ($improvement ? 'Melhoria #' . ($num ?: $ticketId) : $d['kind'] . ' · Chamado ' . TicketNumbers::label($ticketId));
         $d['title'] = (string) $t->fields['name'];
         $d['fields'] = [
             ['Solicitante', self::requester($ticketId) ?: '—'], ['Aberto em', self::day((string) $t->fields['date'], true)],

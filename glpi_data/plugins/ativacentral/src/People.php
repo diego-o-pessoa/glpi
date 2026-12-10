@@ -130,8 +130,8 @@ final class People
         if ((new Ticket_User())->add(['tickets_id' => $ticketId, 'users_id' => $userId, 'type' => CommonITILActor::OBSERVER])) {
             $ticket = new Ticket();
             if ($ticket->getFromDB($ticketId)) {
-                self::tell($userId, 'Você está acompanhando o chamado #' . $ticketId, (string) $ticket->fields['name'], self::ticketUrl($ticketId),
-                    '[Chamado #' . $ticketId . '] Você foi incluído como visualizador',
+                self::tell($userId, 'Você está acompanhando o chamado ' . TicketNumbers::label($ticketId), (string) $ticket->fields['name'], self::ticketUrl($ticketId),
+                    '[Chamado ' . TicketNumbers::label($ticketId) . '] Você foi incluído como visualizador',
                     'Você foi incluído como visualizador do chamado <b>#' . $ticketId . ' — ' . self::e((string) $ticket->fields['name']) . '</b>. Você recebe as atualizações e acompanha pelo portal, sem responder.');
             }
         }
@@ -179,7 +179,7 @@ final class People
             $id = (int) $ticket->getID();
             $label = Statuses::STATUS[Statuses::status((int) $ticket->fields['status'], '', Statuses::isCancelled($id))][0] ?? '';
             foreach (self::ticketViewers($id) as $uid) {
-                self::feed($uid, '#' . $id . ' ' . (string) $ticket->fields['name'], 'Status: ' . $label, self::ticketUrl($id));
+                self::feed($uid, TicketNumbers::label($id) . ' ' . (string) $ticket->fields['name'], 'Status: ' . $label, self::ticketUrl($id));
             }
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Pessoas (status): ' . $e->getMessage() . "\n");
@@ -205,7 +205,7 @@ final class People
             $author = TaskApproval::userName((int) $fup->fields['users_id']);
             foreach (self::ticketViewers($id) as $uid) {
                 if ($uid !== (int) $fup->fields['users_id']) {
-                    self::feed($uid, '#' . $id . ' ' . (string) $ticket->fields['name'], ($author !== '' ? $author : 'Alguém') . ' respondeu', self::ticketUrl($id));
+                    self::feed($uid, TicketNumbers::label($id) . ' ' . (string) $ticket->fields['name'], ($author !== '' ? $author : 'Alguém') . ' respondeu', self::ticketUrl($id));
                 }
             }
         } catch (\Throwable $e) {

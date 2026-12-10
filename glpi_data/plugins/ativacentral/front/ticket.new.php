@@ -20,7 +20,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $old = $_POST;
     try {
         $id = TicketForm::create($_POST);
-        Session::addMessageAfterRedirect(htmlescape('Chamado #' . $id . ' aberto.'));
+        Session::addMessageAfterRedirect(htmlescape('Chamado #' . GlpiPlugin\Ativacentral\TicketNumbers::of((int) $id) . ' aberto.'));
         Html::redirect(GlpiPlugin\Ativacentral\TicketView::url($id));
     } catch (InvalidArgumentException $exception) {
         $error = $exception->getMessage();

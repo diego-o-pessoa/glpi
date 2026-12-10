@@ -167,7 +167,7 @@
                 <div class="ac-ctab-row">
                     <span class="ac-ctab-av is-{{ t.tone }}"><i class="ti ti-ticket"></i></span>
                     <div class="ac-ctab-main">
-                        <a href="{{ t.url }}"><b>#{{ t.id }} · {{ t.name }}</b></a>
+                        <a href="{{ t.url }}"><b>#{{ t.number|default(t.id) }} · {{ t.name }}</b></a>
                         <small>
                             <span>Aberto em {{ t.date }}</span>
                             <span>{{ t.tech ? 'Responsável: ' ~ t.tech : 'Sem responsável' }}</span>

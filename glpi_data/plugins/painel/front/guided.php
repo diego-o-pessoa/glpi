@@ -31,8 +31,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $early = class_exists(\GlpiPlugin\Ativacentral\OpenApproval::class) && \GlpiPlugin\Ativacentral\OpenApproval::has($id);
         Session::addMessageAfterRedirect(htmlescape(match (true) {
             $kind === 'improvement' => 'Melhoria #' . $id . ' enviada para análise do gestor.',
-            $early                  => 'Chamado #' . $id . ' aberto e enviado para a aprovação do gestor do módulo. Depois de aprovado, segue para o T.I.',
-            default                 => 'Chamado #' . $id . ' aberto. O T.I. já foi avisado.',
+            $early                  => 'Chamado #' . \GlpiPlugin\Ativacentral\TicketNumbers::of((int) $id) . ' aberto e enviado para a aprovação do gestor do módulo. Depois de aprovado, segue para o T.I.',
+            default                 => 'Chamado #' . \GlpiPlugin\Ativacentral\TicketNumbers::of((int) $id) . ' aberto. O T.I. já foi avisado.',
         }));
         Html::redirect($root . '/front/ticket.form.php?id=' . $id);
     } catch (InvalidArgumentException $e) {

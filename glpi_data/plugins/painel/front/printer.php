@@ -23,7 +23,7 @@ if ($enabled && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $old = $_POST;
     try {
         $id = PrinterRequest::create($_POST, $_FILES['files'] ?? [], (int) $ctx['uid']);
-        Session::addMessageAfterRedirect(htmlescape('Chamado #' . $id . ' aberto. O T.I. já foi avisado.'));
+        Session::addMessageAfterRedirect(htmlescape('Chamado #' . \GlpiPlugin\Ativacentral\TicketNumbers::of((int) $id) . ' aberto. O T.I. já foi avisado.'));
         Html::redirect($root . '/front/ticket.form.php?id=' . $id);
     } catch (InvalidArgumentException $e) {
         $error = $e->getMessage();

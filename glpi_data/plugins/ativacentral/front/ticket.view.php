@@ -41,7 +41,7 @@ if ($improvementNumber > 0) {
     Html::header('Melhoria #' . $improvementNumber, '', 'ac_improvements');
 } else {
     $GLOBALS['ATIVACENTRAL_SECTION'] = 'tickets';
-    Html::header('Chamado #' . $id, '', 'helpdesk', 'ticket');
+    Html::header('Chamado #' . GlpiPlugin\Ativacentral\TicketNumbers::of($id), '', 'helpdesk', 'ticket');
 }
 TemplateRenderer::getInstance()->display('@ativacentral/ticket_view.html.twig', TicketView::viewData($ticket, $tab));
 Html::footer();

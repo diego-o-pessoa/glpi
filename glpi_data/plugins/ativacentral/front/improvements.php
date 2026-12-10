@@ -34,7 +34,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['improvemen
     $tid = (int) ($_POST['tickets_id'] ?? 0);
     try {
         Improvements::refusedToTicket($tid, (int) Session::getLoginUserID());
-        Session::addMessageAfterRedirect('A melhoria recusada virou o chamado #' . $tid . '.');
+        Session::addMessageAfterRedirect('A melhoria recusada virou o chamado #' . GlpiPlugin\Ativacentral\TicketNumbers::of((int) $tid) . '.');
         Html::redirect(\GlpiPlugin\Ativacentral\TicketView::url($tid));
     } catch (InvalidArgumentException $exception) {
         Session::addMessageAfterRedirect($exception->getMessage(), false, ERROR);

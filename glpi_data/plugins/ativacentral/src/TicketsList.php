@@ -99,6 +99,7 @@ final class TicketsList
         $cancelled = Statuses::cancelled($ids);
         $slaStates = Sla::states($ids);
         $slaCount = ['late' => 0, 'soon' => 0];
+        $numbers = TicketNumbers::map(array_keys($rows));
         foreach ($rows as $id => $row) {
             $status = (int) $row['status'];
             $techs = $actors[$id][2] ?? [];
@@ -130,6 +131,7 @@ final class TicketsList
                 'sla'        => $sla['main'] ?? null,
                 'sla_key'    => $slaKey,
                 'id'         => $id,
+                'number'     => $numbers[$id] ?? $id,
                 'name'       => (string) $row['name'],
                 'category'   => str_replace(' > ', ' › ', $catName),
                 'cat_root'   => trim(explode(' > ', $catName)[0]),

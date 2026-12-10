@@ -8,7 +8,7 @@
                 {% if improvement %}
                     <span class="ac-tv-kind"><i class="ti ti-bulb"></i> Melhoria #{{ improvement.number }}</span>
                 {% else %}
-                    <span class="ac-tv-kind is-ticket"><i class="ti ti-ticket"></i> Chamado #{{ id }}</span>
+                    <span class="ac-tv-kind is-ticket"><i class="ti ti-ticket"></i> Chamado #{{ number }}</span>
                 {% endif %}
             </div>
             <h1 class="ac-tv-title">{{ title }}</h1>
@@ -26,7 +26,7 @@
                 </form>
             {% endif %}
             {% if can_delete %}
-                <form method="post" action="{{ delete_url }}" onsubmit="return confirm('Excluir {{ improvement ? 'a melhoria #' ~ improvement.number : 'o chamado #' ~ id }}? Não dá para desfazer.');">
+                <form method="post" action="{{ delete_url }}" onsubmit="return confirm('Excluir {{ improvement ? 'a melhoria #' ~ improvement.number : 'o chamado #' ~ number }}? Não dá para desfazer.');">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="ids[]" value="{{ id }}">
                     <input type="hidden" name="back" value="{{ back }}">
@@ -252,7 +252,7 @@
             {% if not improvement %}
             {# Chamado: tudo num card so, no estilo da melhoria #}
             <section class="ac-panel ac-tv-card">
-                <h3><i class="ti ti-ticket"></i> Chamado #{{ id }}</h3>
+                <h3><i class="ti ti-ticket"></i> Chamado #{{ number }}</h3>
                 <form method="post" action="{{ action }}" id="ac-tv-details" hidden>
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="ticket_action" value="details">
@@ -459,7 +459,7 @@
             <form method="post" action="{{ action }}" class="ac-panel ac-tv-modal-card">
                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                 <input type="hidden" name="ticket_action" value="solve">
-                <h3><i class="ti ti-circle-check"></i> Finalizar chamado #{{ id }}</h3>
+                <h3><i class="ti ti-circle-check"></i> Finalizar chamado #{{ number }}</h3>
                 {% if direct_close ?? false %}
                     <p>Descreva o que foi feito. <b>Como gestor do T.I., a melhoria já fica concluída, sem esperar a aprovação do solicitante e sem e-mail para ele.</b></p>
                 {% else %}
@@ -481,7 +481,7 @@
                 <form method="post" action="{{ action }}" class="ac-panel ac-tv-modal-card">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="ticket_action" value="{{ improvement ? 'improvement_cancel' : 'cancel' }}">
-                    <h3><i class="ti ti-ban"></i> Cancelar {{ improvement ? 'a melhoria #' ~ improvement.number : 'o chamado #' ~ id }}</h3>
+                    <h3><i class="ti ti-ban"></i> Cancelar {{ improvement ? 'a melhoria #' ~ improvement.number : 'o chamado #' ~ number }}</h3>
                     <p>{{ improvement ? 'Ela fica como Cancelada, sai das aprovações pendentes e o chamado é fechado.' : 'O chamado fica como Cancelado e é fechado.' }} O motivo aparece para quem pediu.</p>
                     <textarea name="cancel_reason" class="ac-pnew-input" rows="4" required minlength="3" placeholder="Motivo do cancelamento"></textarea>
                     <div class="ac-tv-modal-foot">

@@ -68,7 +68,7 @@ class DesktopAlerts
             }
             $me = (int) Session::getLoginUserID();
             if ($tech !== $me) {
-                self::push($tech, 'ticket', '#' . $id . ' ' . $ticket->fields['name'], 'Você é o responsável por este chamado', People::ticketUrl($id));
+                self::push($tech, 'ticket', TicketNumbers::label($id) . ' ' . $ticket->fields['name'], 'Você é o responsável por este chamado', People::ticketUrl($id));
             }
             // Na abertura o solicitante ja sabe do chamado; avisa so depois.
             if (strtotime((string) $ticket->fields['date_creation']) < time() - 120) {

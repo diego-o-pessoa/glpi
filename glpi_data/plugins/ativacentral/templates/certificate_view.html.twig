@@ -55,7 +55,7 @@
                                     {% if r.status != 'pending' %}
                                         <small><b>{{ r.decided_by }}</b> · {{ r.decided_at }}</small>
                                         {% if r.decision_comment %}<small class="ac-cert-muted">"{{ r.decision_comment }}"</small>{% endif %}
-                                        {% if r.ticket_url %}<a class="ac-cert-tk" href="{{ r.ticket_url }}"><i class="ti ti-ticket"></i> Chamado #{{ r.tickets_id }}</a>{% endif %}
+                                        {% if r.ticket_url %}<a class="ac-cert-tk" href="{{ r.ticket_url }}"><i class="ti ti-ticket"></i> Chamado #{{ r.ticket_no|default(r.tickets_id) }}</a>{% endif %}
                                     {% elseif can_decide %}
                                         <form method="post" action="{{ action }}" class="ac-cert-rform">
                                             <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">

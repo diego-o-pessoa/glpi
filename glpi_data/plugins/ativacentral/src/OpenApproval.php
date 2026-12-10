@@ -52,7 +52,7 @@ final class OpenApproval
                 (new \Ticket_User())->add(['tickets_id' => $ticketId, 'users_id' => $uid, 'type' => \CommonITILActor::OBSERVER, '_disablenotif' => true]);
             }
             self::mail($uid, $ticket, $module, $what);
-            NotificationsMenu::pushFeed($uid, 'approval', 'Chamado #' . $ticketId . ' ' . $ticket->fields['name'], 'Aguardando a sua aprovação (gestor do módulo ' . $module . ')', People::ticketUrl($ticketId));
+            NotificationsMenu::pushFeed($uid, 'approval', 'Chamado ' . TicketNumbers::label($ticketId) . ' ' . $ticket->fields['name'], 'Aguardando a sua aprovação (gestor do módulo ' . $module . ')', People::ticketUrl($ticketId));
         }
         try {
             $ticket->getFromDB($ticketId);
@@ -84,7 +84,7 @@ final class OpenApproval
             $by = TaskApproval::userName((int) $ticket->fields['users_id_recipient']);
             $link = rtrim((string) ($CFG_GLPI['url_base'] ?? ''), '/') . '/plugins/painel/front/overview.php';
             $rows = [
-                'Chamado'    => '#' . $id . ' — ' . (string) $ticket->fields['name'],
+                'Chamado'    => TicketNumbers::label($id) . ' — ' . (string) $ticket->fields['name'],
                 'Pedido'     => $what,
                 'Módulo'     => $module,
                 'Pedido por' => $by !== '' ? $by : '—',
@@ -99,7 +99,7 @@ final class OpenApproval
                 $e($link),
                 'Equipe de T.I. — Ativa Locação.'
             );
-            $subject = '[Chamado #' . $id . '] Aprovação necessária: ' . $what . ' (' . $module . ')';
+            $subject = '[Chamado ' . TicketNumbers::label($id) . '] Aprovação necessária: ' . $what . ' (' . $module . ')';
             Mail::queueSystemMail($email, $subject, $html, $subject . "\n" . $link, 'ativa_open_approval');
         } catch (\Throwable $ex) {
             Toolbox::logInFile('ativacentral', 'E-mail da aprovacao antes do atendimento: ' . $ex->getMessage() . "\n");
@@ -158,7 +158,7 @@ final class OpenApproval
                 // Sem mensagem na conversa: a recusa e o motivo aparecem na barra de fases;
                 // o solicitante e avisado pelo sino (e notificacao do Windows)
                 foreach ($DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ticketId, 'type' => \CommonITILActor::REQUESTER]]) as $req) {
-                    NotificationsMenu::pushFeed((int) $req['users_id'], 'ticket', 'Chamado #' . $ticketId . ' ' . $ticket->fields['name'],
+                    NotificationsMenu::pushFeed((int) $req['users_id'], 'ticket', 'Chamado ' . TicketNumbers::label($ticketId) . ' ' . $ticket->fields['name'],
                         'Pedido recusado por ' . $name . ($reason !== '' && $reason !== '-' ? ': ' . $reason : ''), People::ticketUrl($ticketId));
                 }
                 PendingReason_Item::deleteForItem($ticket);

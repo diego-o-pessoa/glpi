@@ -130,7 +130,7 @@ final class Desk
             }
             if ($ticket->delete(['id' => $id], true)) {
                 $done++;
-                foreach (['glpi_plugin_ativacentral_improvements', 'glpi_plugin_ativacentral_ticketkinds', 'glpi_plugin_ativacentral_ticketevents', 'glpi_plugin_ativacentral_slastate', 'glpi_plugin_ativacentral_ticketmodules', 'glpi_plugin_ativacentral_ticketclosed', 'glpi_plugin_ativacentral_openapprovals'] as $table) {
+                foreach (['glpi_plugin_ativacentral_improvements', 'glpi_plugin_ativacentral_ticketkinds', 'glpi_plugin_ativacentral_ticketevents', 'glpi_plugin_ativacentral_slastate', 'glpi_plugin_ativacentral_ticketmodules', 'glpi_plugin_ativacentral_ticketclosed', 'glpi_plugin_ativacentral_openapprovals', TicketNumbers::TABLE] as $table) {
                     if ($DB->tableExists($table) && $DB->fieldExists($table, 'tickets_id')) {
                         $DB->delete($table, ['tickets_id' => $id]);
                     }
@@ -148,6 +148,7 @@ final class Desk
         foreach ($data['tickets'] as $t) {
             $rows[] = [
                 'id'        => $t['id'],
+                'number'    => $t['number'],
                 'name'      => $t['name'],
                 'category'  => $t['category'],
                 'cat'       => $t['cat_root'],

@@ -63,6 +63,8 @@ function plugin_init_ativacentral(): void
     ];
     // Assunto: sem o prefixo "[GLPI #...]" e com "[Chamado #12]".
     $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['ativacentral'] = ['QueuedNotification' => [Mail::class, 'beforeQueued']];
+    // E-mails: ##ticket.id## = numero proprio do chamado (#1, #2...), nao o ID do GLPI.
+    $PLUGIN_HOOKS[Hooks::ITEM_GET_DATA]['ativacentral'] = ['NotificationTargetTicket' => [\GlpiPlugin\Ativacentral\TicketNumbers::class, 'onNotificationData']];
     // Etapa de encerramento obrigatoria: nao sai do lugar nem pode ser excluida.
     $PLUGIN_HOOKS[Hooks::ITEM_UPDATE]['ativacentral'] = [
         // Aceite do projeto + aviso aos visualizadores (People chama ProjectClosure).
@@ -87,6 +89,8 @@ function plugin_init_ativacentral(): void
         try {
             Mail::ensureTemplates();
             Statuses::ensure();
+            // Numero proprio dos chamados (numera os que ja existem 1x)
+            \GlpiPlugin\Ativacentral\TicketNumbers::ensure();
             \GlpiPlugin\Ativacentral\People::ensure();
             // Anexos: qualquer extensao, menos as que executam codigo (1x)
             \GlpiPlugin\Ativacentral\DocumentTypes::ensure();

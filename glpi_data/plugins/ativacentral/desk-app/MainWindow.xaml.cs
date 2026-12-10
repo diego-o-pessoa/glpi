@@ -1346,7 +1346,7 @@ namespace AtivaAtendimento
         private void RenderTicket(bool keepScroll)
         {
             var t = ticket;
-            string num = "#" + (t.improvement && t.number > 0 ? t.number : t.id);
+            string num = "#" + (t.number > 0 ? t.number : t.id);
             Title = num + " · " + t.title + " – Ativa Atendimento";
             Crumb.Text = (t.improvement ? "Melhoria" : "Chamado") + " · " + t.situation;
             TkTitle.Text = num + " · " + t.title;
@@ -1439,7 +1439,7 @@ namespace AtivaAtendimento
             {
                 var r = await client.Get<ApiReply>("log", "&id=" + ticket.id);
                 if (!r.ok) { ShowToast(r.error != "" ? r.error : "Não foi possível carregar o log."); return; }
-                LogWindow.Show(this, (ticket.improvement && ticket.number > 0 ? "Melhoria #" + ticket.number : "Chamado #" + ticket.id) + " · " + ticket.title, r.log ?? new List<LogEntry>());
+                LogWindow.Show(this, (ticket.improvement ? "Melhoria #" : "Chamado #") + (ticket.number > 0 ? ticket.number : ticket.id) + " · " + ticket.title, r.log ?? new List<LogEntry>());
             }
             catch (Exception ex) { await Handle(ex); }
         }

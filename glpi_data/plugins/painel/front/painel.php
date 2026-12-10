@@ -116,6 +116,17 @@ $follow_count = count($tickets_acompanhando);
 $open_count = count($tickets_abertos);
 $closed_count = count($tickets_fechados);
 $accept_count = count($tickets_aceite);
+// Numero proprio dos chamados (#1, #2...), o ID do GLPI fica so no link
+$tk_no = [];
+if (class_exists(\GlpiPlugin\Ativacentral\TicketNumbers::class)) {
+    $all_ids = [];
+    foreach ([$tickets_abertos, $tickets_fechados, $tickets_aceite, $tickets_acompanhando] as $lst) {
+        foreach ($lst as $t) {
+            $all_ids[] = (int) $t['id'];
+        }
+    }
+    $tk_no = \GlpiPlugin\Ativacentral\TicketNumbers::map($all_ids);
+}
 $total_active_tickets = $open_count + $accept_count + $solved_closed_count;
 
 $open_progress = $total_active_tickets > 0 ? (int) round(100 * $open_count / $total_active_tickets) : 0;
@@ -312,7 +323,7 @@ $closed_progress = $total_active_tickets > 0 ? (int) round(100 * $solved_closed_
                         </div>
                         <?php foreach ($tickets_abertos as $t): ?>
                             <a href="<?=$CFG_GLPI['root_doc']?>/front/ticket.form.php?id=<?=$t['id']?>" class="ticket-card">
-                                <div class="t-id">#<?=$t['id']?></div>
+                                <div class="t-id">#<?=(int) ($tk_no[(int) $t['id']] ?? $t['id'])?></div>
                                 <div class="t-title"><?=htmlspecialchars($t['name'])?></div>
                                 <div class="t-date"><?=date('d/m/Y H:i', strtotime($t['date']))?></div>
                                 <div class="t-status <?=$t['status_class']?>"><span class="status-badge"><?=$t['status_display']?></span></div>
@@ -334,7 +345,7 @@ $closed_progress = $total_active_tickets > 0 ? (int) round(100 * $solved_closed_
                     </div>
                     <?php foreach ($tickets_aceite as $t): ?>
                         <a href="<?=$CFG_GLPI['root_doc']?>/front/ticket.form.php?id=<?=$t['id']?>" class="ticket-card">
-                            <div class="t-id">#<?=$t['id']?></div>
+                            <div class="t-id">#<?=(int) ($tk_no[(int) $t['id']] ?? $t['id'])?></div>
                             <div class="t-title"><?=htmlspecialchars($t['name'])?></div>
                             <div class="t-date"><?=date('d/m/Y H:i', strtotime($t['date']))?></div>
                             <div class="t-status <?=$t['status_class']?>"><span class="status-badge"><?=$t['status_display']?></span></div>
@@ -363,7 +374,7 @@ $closed_progress = $total_active_tickets > 0 ? (int) round(100 * $solved_closed_
                         </div>
                         <?php foreach ($tickets_fechados as $t): ?>
                             <a href="<?=$CFG_GLPI['root_doc']?>/front/ticket.form.php?id=<?=$t['id']?>" class="ticket-card">
-                                <div class="t-id">#<?=$t['id']?></div>
+                                <div class="t-id">#<?=(int) ($tk_no[(int) $t['id']] ?? $t['id'])?></div>
                                 <div class="t-title"><?=htmlspecialchars($t['name'])?></div>
                                 <div class="t-date"><?=date('d/m/Y H:i', strtotime($t['date']))?></div>
                                 <div class="t-status <?=$t['status_class']?>"><span class="status-badge"><?=$t['status_display']?></span></div>
@@ -384,7 +395,7 @@ $closed_progress = $total_active_tickets > 0 ? (int) round(100 * $solved_closed_
                     </div>
                     <?php foreach ($tickets_acompanhando as $t): ?>
                         <a href="<?=$CFG_GLPI['root_doc']?>/front/ticket.form.php?id=<?=$t['id']?>" class="ticket-card">
-                            <div class="t-id">#<?=$t['id']?></div>
+                            <div class="t-id">#<?=(int) ($tk_no[(int) $t['id']] ?? $t['id'])?></div>
                             <div class="t-title"><?=htmlspecialchars($t['name'])?> <span class="viewer-tag"><i class="fa-regular fa-eye"></i> Visualizador</span></div>
                             <div class="t-date"><?=date('d/m/Y H:i', strtotime($t['date']))?></div>
                             <div class="t-status <?=$t['status_class']?>"><span class="status-badge"><?=$t['status_display']?></span></div>

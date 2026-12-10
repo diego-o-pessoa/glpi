@@ -105,7 +105,7 @@ namespace AtivaAtendimento
         public System.Windows.Visibility ModuleVis => string.IsNullOrEmpty(imodule) ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
 
         // Para a tela
-        public string Protocol => "#" + ((kind == "imp" || kind == "proj") && number > 0 ? number : id);
+        public string Protocol => "#" + (number > 0 ? number : id);
         public string DateDay => date.Split(' ').FirstOrDefault() ?? "";
         public string DateTime => date.Contains(" ") ? date.Substring(date.IndexOf(' ') + 1) : "";
         public string RequesterText => string.IsNullOrEmpty(requester) ? "—" : requester;

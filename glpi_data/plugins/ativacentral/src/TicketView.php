@@ -243,6 +243,8 @@ final class TicketView
             'validators'    => $techs + self::managers(),
             'validations'   => $validations,
             'improvement'   => $improvement,
+            // Numero proprio do chamado (#1, #2...), o ID do GLPI fica so nos links
+            'number'        => TicketNumbers::of($id),
             'sla'           => $improvement === null ? Sla::info($f, Sla::states([$id])[$id] ?? null) : null,
             // Barra de fases so no Self-Service (no Super-Admin o SLA e o status bastam)
             'phases'        => null,
