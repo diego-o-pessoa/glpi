@@ -129,6 +129,9 @@ namespace AtivaAtendimento
             }
             int n = 0;
             foreach (var i in order.Concat(all.Except(order))) Tickets.Columns[i].DisplayIndex = n++;
+            // Na aba Melhorias o # e curto (numero proprio) e sobra espaco para as datas
+            Tickets.Columns[1].Width = new DataGridLength(sec == "imp" ? 62 : 96);
+            Tickets.Columns[9].Width = new DataGridLength(sec == "imp" ? 88 : 96);
         }
 
         /// <summary>A linha passa nos filtros por coluna (menos a faceta indicada, para as contagens).</summary>

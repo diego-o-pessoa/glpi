@@ -325,22 +325,22 @@
                                         <DataTemplate><TextBlock Text="{Binding HoursText}" HorizontalAlignment="Right"/></DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="Inclusão" Width="84" Visibility="Collapsed">
+                                <DataGridTemplateColumn Header="Inclusão" Width="96" Visibility="Collapsed">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate><TextBlock Text="{Binding DateDay}"/></DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="Previsão T.I." Width="92" Visibility="Collapsed">
+                                <DataGridTemplateColumn Header="Previsão T.I." Width="96" Visibility="Collapsed">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate><TextBlock Text="{Binding DueText}" Foreground="{Binding DueBrush}"/></DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="Início real" Width="84" Visibility="Collapsed">
+                                <DataGridTemplateColumn Header="Início real" Width="96" Visibility="Collapsed">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate><TextBlock Text="{Binding StartText}"/></DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="Fim real" Width="84" Visibility="Collapsed">
+                                <DataGridTemplateColumn Header="Fim real" Width="96" Visibility="Collapsed">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate><TextBlock Text="{Binding EndText}"/></DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
