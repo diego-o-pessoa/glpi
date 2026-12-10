@@ -408,6 +408,12 @@ final class TicketView
             if (str_contains($content, '&lt;') && !str_contains($content, '<')) {
                 $content = html_entity_decode($content, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             }
+            // Marcas de onde a mensagem foi escrita: Self-Service = solicitante;
+            // Super-Admin ou Ativa Atendimento (perfil central) = atendente.
+            // Vale mesmo quando a pessoa e o proprio solicitante do chamado.
+            if (preg_match('/(?:<|&(?:amp;)*lt;)!--\s*(USER|ATENDENTE)_REPLY\s*--/i', $content, $mk)) {
+                $isRequester = strtoupper($mk[1]) === 'USER';
+            }
             // Marcas internas do Self-Service (quem respondeu), cruas ou escapadas
             $content = trim((string) preg_replace('/(?:<|&(?:amp;)*lt;)!--\s*(?:USER|ATENDENTE)_REPLY\s*--(?:>|&(?:amp;)*gt;)/i', '', $content));
             $out[] = $it + [
