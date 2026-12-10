@@ -91,6 +91,16 @@ namespace AtivaAtendimento
         public string imodule { get; set; } = "";
         public string hours { get; set; } = "";
         public string due { get; set; } = "";
+        public string start { get; set; } = "";
+        public string end { get; set; } = "";
+        public string Dash(string v) => string.IsNullOrWhiteSpace(v) ? "—" : v;
+        public string ToolText => Dash(tool);
+        public string ModuleText => Dash(imodule);
+        public string HoursText => Dash(hours);
+        public string DueText => Dash(due);
+        public string StartText => Dash(start);
+        public string EndText => Dash(end);
+        public Brush DueBrush => sla_key == "late" ? Tones.B("#B91C1C") : Tones.B("#1D2433");
         public bool IsProject => kind == "proj";
         public System.Windows.Visibility ModuleVis => string.IsNullOrEmpty(imodule) ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
 

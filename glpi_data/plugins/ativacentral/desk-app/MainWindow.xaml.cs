@@ -505,8 +505,7 @@ namespace AtivaAtendimento
                 : new[] { "", "Protocolo", "Assunto", "Status", "Cliente", "Categoria", "Criado em", "Situação", "SLA", "Prioridade", "Atendente" };
             if (sec != "imp") for (int i = 1; i < Tickets.Columns.Count && i < heads.Length; i++) Tickets.Columns[i].Header = heads[i];
             ImpHeaders(sec == "imp", baseRows);
-            Tickets.Columns[0].Visibility = sec == "proj" ? Visibility.Collapsed : Visibility.Visible;
-            Tickets.Columns[4].Visibility = sec == "proj" ? Visibility.Collapsed : Visibility.Visible;
+            ImpColumns(sec);
             UpdatePick();
             Foot.Text = sec == "imp" ? "Faixa à esquerda = previsão do T.I. (vermelho = atrasada)"
                 : sec == "proj" ? "Faixa à esquerda = prazo do projeto (vermelho = atrasado) · Clique para ver as tarefas"

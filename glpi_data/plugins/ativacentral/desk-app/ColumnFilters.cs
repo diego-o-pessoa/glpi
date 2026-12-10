@@ -35,7 +35,13 @@ namespace AtivaAtendimento
     {
         private const string EmptyVal = "(Vazias)";
         private static readonly string[] Months = { "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro" };
-        private static readonly string[] ImpHeads = { "", "Número", "Melhoria", "Status", "Solicitante", "Ferramenta / Módulo", "Criada em", "Aprovação", "Previsão T.I.", "Prioridade", "Responsável" };
+        /// <summary>Colunas da aba Melhorias na ordem e com os nomes da lista do navegador (indice da coluna no DataGrid -> titulo).</summary>
+        private static readonly int[] ImpOrder = { 0, 1, 11, 12, 9, 2, 4, 10, 3, 13, 14, 15, 16, 17 };
+        private static readonly Dictionary<int, string> ImpHeads = new Dictionary<int, string>
+        {
+            [1] = "#", [11] = "Ferramenta", [12] = "Módulo", [9] = "Prioridade", [2] = "Assunto", [4] = "Solicitante", [10] = "Responsável",
+            [3] = "Status", [13] = "HR Est.", [14] = "Inclusão", [15] = "Previsão T.I.", [16] = "Início real", [17] = "Fim real",
+        };
 
         private ColState impCols;
         private readonly string impColsFile = Path.Combine(Settings.DataDir, "melhorias-filtros.json");
@@ -51,7 +57,7 @@ namespace AtivaAtendimento
             {
                 if (impCols != null) return impCols;
                 try { impCols = new JavaScriptSerializer().Deserialize<ColState>(File.ReadAllText(impColsFile)); } catch { }
-                if (impCols == null || impCols.sort < 1 || impCols.sort > 10) impCols = new ColState();
+                if (impCols == null || !ImpHeads.ContainsKey(impCols.sort)) impCols = new ColState();
                 if (impCols.ex == null) impCols.ex = new Dictionary<string, List<string>>();
                 return impCols;
             }
@@ -80,31 +86,50 @@ namespace AtivaAtendimento
                 (k, t, ty, v, o) => new Facet { key = k, title = t, type = ty, values = v, order = o };
             switch (col)
             {
-                case 1: return new List<Facet> { f("num", "Número", "num", r => new[] { r.Protocol }, r => r.number > 0 ? r.number : r.id) };
-                case 2: return new List<Facet> { f("name", "Melhoria", "text", r => new[] { Or(r.name) }, r => r.name ?? "") };
-                case 3: return new List<Facet> { f("st", "Status", "text", r => new[] { Or(r.st_label) }, r => r.st_label ?? "") };
-                case 4: return new List<Facet> { f("req", "Solicitante", "text", r => new[] { Or(r.requester) }, r => r.requester ?? "") };
-                case 5:
-                    return new List<Facet>
-                    {
-                        f("tool", "Ferramenta", "text", r => new[] { Or(r.tool) }, r => (r.tool ?? "") + " " + (r.imodule ?? "")),
-                        f("mod", "Módulo", "text", r => new[] { Or(r.imodule) }, r => r.imodule ?? ""),
-                    };
-                case 6: return new List<Facet> { f("date", "Criada em", "date", r => new[] { DayOf(r.date) }, r => r.ts) };
-                case 7: return new List<Facet> { f("appr", "Aprovação", "text", r => new[] { Or(r.sit_label) }, r => r.sit_label ?? "") };
-                case 8: return new List<Facet> { f("due", "Previsão T.I.", "date", r => new[] { DayOf(r.due) }, r => Dmy(r.due) ?? DateTime.MaxValue) };
+                case 1: return new List<Facet> { f("num", "#", "num", r => new[] { r.Protocol }, r => r.number > 0 ? r.number : r.id) };
+                case 11: return new List<Facet> { f("tool", "Ferramenta", "text", r => new[] { Or(r.tool) }, r => r.tool ?? "") };
+                case 12: return new List<Facet> { f("mod", "Módulo", "text", r => new[] { Or(r.imodule) }, r => r.imodule ?? "") };
                 case 9: return new List<Facet> { f("prio", "Prioridade", "num", r => new[] { Or(r.prio_label) }, r => r.prio) };
+                case 2: return new List<Facet> { f("name", "Assunto", "text", r => new[] { Or(r.name) }, r => r.name ?? "") };
+                case 4: return new List<Facet> { f("req", "Solicitante", "text", r => new[] { Or(r.requester) }, r => r.requester ?? "") };
                 case 10:
                     return new List<Facet> { f("tech", "Responsável", "text", r =>
                     {
                         var l = (r.techs ?? "").Split(new[] { ", " }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).ToList();
                         return l.Count == 0 ? new List<string> { EmptyVal } : l;
                     }, r => r.techs ?? "") };
+                case 3: return new List<Facet> { f("st", "Status", "text", r => new[] { Or(r.st_label) }, r => r.st_label ?? "") };
+                case 13: return new List<Facet> { f("hours", "HR Est.", "num", r => new[] { Or(r.hours) }, r => HoursNum(r.hours)) };
+                case 14: return new List<Facet> { f("date", "Inclusão", "date", r => new[] { DayOf(r.date) }, r => r.ts) };
+                case 15: return new List<Facet> { f("due", "Previsão T.I.", "date", r => new[] { DayOf(r.due) }, r => Dmy(r.due) ?? DateTime.MaxValue) };
+                case 16: return new List<Facet> { f("start", "Início real", "date", r => new[] { DayOf(r.start) }, r => Dmy(r.start) ?? DateTime.MaxValue) };
+                case 17: return new List<Facet> { f("end", "Fim real", "date", r => new[] { DayOf(r.end) }, r => Dmy(r.end) ?? DateTime.MaxValue) };
             }
             return new List<Facet>();
         }
 
-        private static IEnumerable<Facet> AllImpFacets() => Enumerable.Range(1, 10).SelectMany(ImpFacets);
+        private static IEnumerable<Facet> AllImpFacets() => ImpHeads.Keys.SelectMany(ImpFacets);
+
+        /// <summary>"20 h", "1,5 h" -> numero para ordenar; sem horas vai para o fim.</summary>
+        private static double HoursNum(string v)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(v ?? "", @"[\d]+([.,]\d+)?");
+            return m.Success ? double.Parse(m.Value.Replace(',', '.'), CultureInfo.InvariantCulture) : double.MaxValue;
+        }
+
+        /// <summary>Mostra so as colunas da aba (Melhorias = as do navegador, na mesma ordem).</summary>
+        private void ImpColumns(string sec)
+        {
+            var order = sec == "imp" ? ImpOrder.ToList() : Enumerable.Range(0, 11).ToList();
+            var all = Enumerable.Range(0, Tickets.Columns.Count).ToList();
+            foreach (var i in all)
+            {
+                bool show = order.Contains(i) && !(sec == "proj" && (i == 0 || i == 4));
+                Tickets.Columns[i].Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            }
+            int n = 0;
+            foreach (var i in order.Concat(all.Except(order))) Tickets.Columns[i].DisplayIndex = n++;
+        }
 
         /// <summary>A linha passa nos filtros por coluna (menos a faceta indicada, para as contagens).</summary>
         private bool PassCols(Row r, string skip = null)
@@ -173,9 +198,8 @@ namespace AtivaAtendimento
             if (!imp) { if (colPop != null) colPop.IsOpen = false; return; }
             // Com o menu aberto nao troca os titulos (a atualizacao automatica fecharia o menu)
             if (colPop != null && colPop.IsOpen) return;
-            for (int i = 1; i < Tickets.Columns.Count && i < ImpHeads.Length; i++)
+            foreach (var col in ImpHeads.Keys)
             {
-                int col = i;
                 bool on = ColFiltered(col);
                 bool sorted = ImpCols.sort == col;
                 var sp = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Classificar e filtrar" };
