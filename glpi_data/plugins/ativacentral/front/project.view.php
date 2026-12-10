@@ -85,8 +85,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['task_order
 // Copiar tarefa filha para a mesma principal.
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['task_copy'])) {
     try {
-        GlpiPlugin\Ativacentral\TaskOrder::copy($project, (int) $_POST['task_copy']);
-        Session::addMessageAfterRedirect('Tarefa copiada: a cópia está logo abaixo da original.');
+        $newId = GlpiPlugin\Ativacentral\TaskOrder::copy($project, (int) $_POST['task_copy']);
+        Session::addMessageAfterRedirect('Tarefa copiada.');
+        Html::redirect(GlpiPlugin\Ativacentral\TaskForm::editUrl($newId));
     } catch (InvalidArgumentException $exception) {
         Session::addMessageAfterRedirect(htmlescape($exception->getMessage()), false, ERROR);
     }

@@ -164,15 +164,20 @@ final class TaskOrder
                 $input[$k] = $f[$k];
             }
         }
+        // O GLPI avisa a agenda de cada pessoa da equipe com a lista de todas as
+        // tarefas dela no periodo (texto enorme): na copia esses avisos saem.
+        $messages = $_SESSION['MESSAGE_AFTER_REDIRECT'] ?? [];
         $copy = new ProjectTask();
         $newId = (int) $copy->add($input);
         if ($newId <= 0) {
+            $_SESSION['MESSAGE_AFTER_REDIRECT'] = $messages;
             throw new \InvalidArgumentException('Não foi possível copiar a tarefa.');
         }
         // Mesma equipe da original
         foreach ($DB->request(['SELECT' => ['itemtype', 'items_id'], 'FROM' => 'glpi_projecttaskteams', 'WHERE' => ['projecttasks_id' => $taskId]]) as $m) {
             (new \ProjectTaskTeam())->add(['projecttasks_id' => $newId, 'itemtype' => (string) $m['itemtype'], 'items_id' => (int) $m['items_id']]);
         }
+        $_SESSION['MESSAGE_AFTER_REDIRECT'] = $messages;
         // Posicao: logo abaixo da original, entre os irmaos
         $siblings = [];
         foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_projecttasks', 'WHERE' => ['projects_id' => $projectId, 'projecttasks_id' => $parentId, 'is_deleted' => 0, 'NOT' => ['id' => $newId]]]) as $r) {
