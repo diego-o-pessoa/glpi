@@ -484,7 +484,7 @@ final class Sla
     public static function onTicketAdd(Ticket $ticket): void
     {
         // Id reaproveitado de chamado excluido: tira o que ficou dele
-        Desk::forget((int) $ticket->getID());
+        Desk::forget((int) $ticket->getID(), true);
         self::sync((int) $ticket->getID());
     }
 

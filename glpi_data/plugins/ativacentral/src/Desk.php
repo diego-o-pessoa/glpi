@@ -169,13 +169,17 @@ final class Desk
      * e ao criar um chamado: o banco pode reaproveitar o id de um chamado
      * excluido, e o novo herdava a melhoria, o cancelamento e o numero dele.
      */
-    public static function forget(int $id): void
+    public static function forget(int $id, bool $keepNumber = false): void
     {
         global $DB;
         if ($id <= 0) {
             return;
         }
         foreach (self::TICKET_TABLES as $table) {
+            // Ao criar: o e-mail de abertura ja gravou o numero do chamado
+            if ($keepNumber && $table === TicketNumbers::TABLE) {
+                continue;
+            }
             try {
                 if ($DB->tableExists($table) && $DB->fieldExists($table, 'tickets_id')) {
                     $DB->delete($table, ['tickets_id' => $id]);
