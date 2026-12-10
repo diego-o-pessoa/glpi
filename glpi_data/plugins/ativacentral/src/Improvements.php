@@ -243,7 +243,8 @@ final class Improvements
                     break;
                 case 'approved':
                 case 'refused':
-                    $team = Managers::improvementTeam();
+                    // So o responsavel definido pelo gestor recebe (sem responsavel, ninguem do T.I.)
+                    $team = array_values(array_diff(self::actorIds($ticketId, 2), [(int) $row['approver_id']]));
                     $ok = $kind === 'approved';
                     $extra = $ok
                         ? ['Horas estimadas' => $e(self::hours((float) $row['hours'])), 'Prioridade' => $e(TicketForm::PRIORITIES[(int) $row['priority']] ?? ''), 'Ferramenta' => $e($row['tool']), 'Módulo' => $e($row['module'])]
