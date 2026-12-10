@@ -89,8 +89,8 @@ final class DeskApi
             ];
         }
         $sla = $v['sla'];
-        $part = static fn (?array $p): ?array => $p === null ? null : ['label' => (string) $p['label'], 'tone' => (string) $p['tone'], // barra do programa = tempo de SLA que ainda resta (cumprido/estourado = cheia)
-            'pct' => in_array($p['key'] ?? '', ['ok', 'soon', 'paused'], true) ? 100 - (int) ($p['pct'] ?? 0) : 100,
+        $part = static fn (?array $p): ?array => $p === null ? null : ['label' => (string) $p['label'], 'tone' => (string) $p['tone'], // barra do programa = tempo de SLA que ja passou: enche da esquerda para a direita ate o prazo
+            'pct' => (int) ($p['pct'] ?? 0),
             'used' => !empty($p['total']) ? 'SLA de ' . $p['total'] : '', 'due' => !empty($p['due']) ? date('d/m H:i', strtotime((string) $p['due'])) : ''];
         $phases = [];
         foreach (TicketPhases::build($id) ?? [] as $p) {

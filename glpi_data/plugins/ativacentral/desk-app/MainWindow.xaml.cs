@@ -878,7 +878,7 @@ namespace AtivaAtendimento
             sp.Children.Add(new TextBlock { Text = s?.label ?? empty, FontWeight = FontWeights.Bold, FontSize = 14, Foreground = s == null ? Tones.B("#6B7490") : Tones.Fg(s.tone), Margin = new Thickness(0, 2, 0, 6), TextWrapping = TextWrapping.Wrap });
             if (s != null)
             {
-                // Tempo de SLA que ainda resta, crescendo da esquerda para a direita
+                // Tempo de SLA que ja passou: a barra enche da esquerda para a direita ate o prazo
                 double frac = Math.Max(0.02, Math.Min(100, Math.Max(0, s.pct)) / 100.0);
                 var bar = new Grid { Height = 6 };
                 bar.Children.Add(new Border { Background = Tones.B("#EEF1F7"), CornerRadius = new CornerRadius(3) });
