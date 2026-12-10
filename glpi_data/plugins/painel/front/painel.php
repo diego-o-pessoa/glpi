@@ -13,6 +13,8 @@ global $DB;
 
 $tickets_abertos = [];
 $tickets_fechados = [];
+// Finalizados pelo T.I. esperando o solicitante aprovar a entrega (nota de 1 a 5)
+$tickets_aceite = [];
 $waiting_first_count = 0;
 $in_progress_count = 0;
 $waiting_user_count = 0;
@@ -78,6 +80,8 @@ foreach ($iterator as $row) {
         }
 
         $tickets_abertos[] = $row;
+    } elseif ($status === 5) {
+        $tickets_aceite[] = $row;
     } else {
         $solved_closed_count++;
         $tickets_fechados[] = $row;
@@ -87,7 +91,7 @@ foreach ($iterator as $row) {
 // Chamados em que o usuario e visualizador (somente leitura)
 $tickets_acompanhando = [];
 $own_ids = [];
-foreach (array_merge($tickets_abertos, $tickets_fechados) as $r) {
+foreach (array_merge($tickets_abertos, $tickets_aceite, $tickets_fechados) as $r) {
     $own_ids[(int) $r['id']] = true;
 }
 foreach ($DB->request([
@@ -111,7 +115,8 @@ $follow_count = count($tickets_acompanhando);
 
 $open_count = count($tickets_abertos);
 $closed_count = count($tickets_fechados);
-$total_active_tickets = $open_count + $solved_closed_count;
+$accept_count = count($tickets_aceite);
+$total_active_tickets = $open_count + $accept_count + $solved_closed_count;
 
 $open_progress = $total_active_tickets > 0 ? (int) round(100 * $open_count / $total_active_tickets) : 0;
 $in_progress_pct = $open_count > 0 ? (int) round(100 * $in_progress_count / $open_count) : 0;
@@ -172,6 +177,9 @@ $closed_progress = $total_active_tickets > 0 ? (int) round(100 * $solved_closed_
         .tab.active { background-color: #FFFFFF; color: #1a2340; box-shadow: 0 2px 10px rgba(0,0,0,0.04); border: 1px solid #e9ecf4; }
         .tab-content { display: none; background-color: #FFFFFF; border-radius: 16px; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 30px -20px rgba(16, 24, 40, 0.22); padding: 32px; min-height: 440px; border: 1px solid #e9ecf4; }
         .tab-content.active { display: block; }
+        .tab.tab-accept { color: #1D4ED8; background: #EFF6FF; }
+        .tab.tab-accept i { margin-right: 4px; }
+        .accept-note { display: flex; gap: 10px; align-items: center; padding: 12px 14px; margin-bottom: 16px; border-radius: 12px; background: #EFF6FF; color: #1E3A8A; font-size: 13.5px; }
         .empty-state { text-align: center; padding: 50px 0; }
         .empty-state .illustration { margin-bottom: 24px; }
         .empty-state h3 { font-size: 20px; font-weight: 700; color: #1A1F36; margin-bottom: 12px; }
@@ -275,6 +283,9 @@ $closed_progress = $total_active_tickets > 0 ? (int) round(100 * $solved_closed_
         <div class="content-box" id="chamados-box">
             <div class="tabs">
                 <div class="tab active" data-target="abertos">ABERTOS (<?= $open_count ?>)</div>
+                <?php if ($accept_count > 0): ?>
+                <div class="tab tab-accept" data-target="aceite"><i class="fa-solid fa-star"></i> AGUARDANDO SEU ACEITE (<?= $accept_count ?>)</div>
+                <?php endif; ?>
                 <div class="tab" data-target="fechados">FECHADOS (<?= $closed_count ?>)</div>
                 <?php if ($follow_count > 0): ?>
                 <div class="tab" data-target="acompanhando">ACOMPANHANDO (<?= $follow_count ?>)</div>
@@ -310,6 +321,28 @@ $closed_progress = $total_active_tickets > 0 ? (int) round(100 * $solved_closed_
                     </div>
                 <?php endif; ?>
             </div>
+
+            <?php if ($accept_count > 0): ?>
+            <div class="tab-content" id="tab-aceite">
+                <div class="accept-note"><i class="fa-solid fa-clipboard-check"></i> O T.I. finalizou estes chamados. Abra cada um, confira a solução e aprove a entrega dando uma nota de 1 a 5, ou recuse contando o que faltou.</div>
+                <div class="tickets-list">
+                    <div class="ticket-header">
+                        <div class="t-id">ID</div>
+                        <div class="t-title">Título</div>
+                        <div class="t-date">Data de Abertura</div>
+                        <div class="t-status">Status</div>
+                    </div>
+                    <?php foreach ($tickets_aceite as $t): ?>
+                        <a href="<?=$CFG_GLPI['root_doc']?>/front/ticket.form.php?id=<?=$t['id']?>" class="ticket-card">
+                            <div class="t-id">#<?=$t['id']?></div>
+                            <div class="t-title"><?=htmlspecialchars($t['name'])?></div>
+                            <div class="t-date"><?=date('d/m/Y H:i', strtotime($t['date']))?></div>
+                            <div class="t-status <?=$t['status_class']?>"><span class="status-badge"><?=$t['status_display']?></span></div>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <?php endif; ?>
 
             <div class="tab-content" id="tab-fechados">
                 <?php if ($closed_count === 0): ?>

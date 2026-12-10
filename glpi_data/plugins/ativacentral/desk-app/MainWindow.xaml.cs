@@ -189,6 +189,7 @@ namespace AtivaAtendimento
             Item(all, "all:new", "Chamados: Não iniciados", "Não iniciados", "play");
             Item(all, "all:open", "Chamados: Abertos", "Abertos", "inbox");
             Item(all, "all:wuser", "Chamados: Aguardando usuário", "Aguardando usuário", "user");
+            Item(all, "all:waccept", "Chamados: Aguardando aceite", "Aguardando aceite", "clock");
             Item(all, "all:done", "Chamados: Finalizados", "Finalizados", "done");
             Sec(all, "Prazos");
             Item(all, "all:late", "Chamados: SLA estourado", "SLA estourado", "alert");
@@ -205,6 +206,7 @@ namespace AtivaAtendimento
             Item(mine, "me:wuser", "Meus chamados: Aguardando usuário", "Aguardando usuário", "user");
             Item(mine, "me:late", "Meus chamados: SLA estourado", "SLA estourado", "alert");
             Item(mine, "me:watch", "Meus chamados: Acompanhando", "Acompanhando", "eye");
+            Item(mine, "me:waccept", "Meus chamados: Aguardando aceite", "Aguardando aceite", "clock");
             Item(mine, "me:done", "Meus chamados: Finalizados", "Finalizados", "done");
             Side.Children.Add(new Border { Height = 1, Background = Tones.B("#22FFFFFF"), Margin = new Thickness(6, 12, 6, 12) });
             var imp = Group("Melhorias", "flag");
@@ -435,7 +437,9 @@ namespace AtivaAtendimento
                 case "new": return r.sit == "waiting_tech";
                 case "open": return r.open;
                 case "wuser": return r.open && r.st == "waiting_user";
-                case "done": return !r.open;
+                // Finalizado pelo T.I. esperando o solicitante aprovar a entrega (nota de 1 a 5)
+                case "waccept": return r.st == "waiting_accept";
+                case "done": return !r.open && r.st != "waiting_accept";
                 case "late": return r.open && r.sla_key == "late";
                 case "soon": return r.open && r.sla_key == "soon";
                 case "prio": return r.open && r.prio.ToString() == v;
