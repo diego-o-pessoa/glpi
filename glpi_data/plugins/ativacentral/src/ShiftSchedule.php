@@ -25,12 +25,13 @@ final class ShiftSchedule
     /** Pessoas do T.I. que podem entrar na escala: setor das melhorias + gestores. @return array<int, string> */
     public static function team(): array
     {
-        $ids = array_unique(array_merge(Managers::improvementTeam(), Managers::improvementApprovers()));
+        // So o setor do T.I., sem os gestores (quem monta a escala)
+        $ids = array_diff(array_unique(Managers::improvementTeam()), Managers::improvementApprovers());
         // Sem id invalido (0) e sem o robo Jarbas
         $jarbas = (int) (\Config::getConfigurationValues('plugin:ativacentral', ['jarbas_user'])['jarbas_user'] ?? 0);
         $out = [];
         foreach ($ids as $id) {
-            if ((int) $id <= 0 || (int) $id === $jarbas) {
+            if ((int) $id <= 0 || (int) $id === $jarbas || countElementsInTable('glpi_users', ['id' => (int) $id, 'name' => 'jarbas']) > 0) {
                 continue;
             }
             $out[(int) $id] = self::name((int) $id);
