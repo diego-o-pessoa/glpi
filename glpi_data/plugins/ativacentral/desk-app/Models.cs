@@ -90,7 +90,7 @@ namespace AtivaAtendimento
         public bool IsProject => kind == "proj";
 
         // Para a tela
-        public string Protocol => kind == "imp" ? "M-" + (number > 0 ? number : id) : kind == "proj" ? "P-" + id : "#" + id;
+        public string Protocol => "#" + (kind == "imp" && number > 0 ? number : id);
         public string DateDay => date.Split(' ').FirstOrDefault() ?? "";
         public string DateTime => date.Contains(" ") ? date.Substring(date.IndexOf(' ') + 1) : "";
         public string RequesterText => string.IsNullOrEmpty(requester) ? "—" : requester;
@@ -104,7 +104,7 @@ namespace AtivaAtendimento
         public Brush SlaBg => sla == null ? Brushes.Transparent : Tones.Bg(sla.tone);
         public Brush PrioBrush => Tones.Prio(prio);
         public Brush Stripe => !open ? Brushes.Transparent : sla_key == "late" ? Tones.B("#EF4444") : sla_key == "soon" ? Tones.B("#F59E0B") : sla_key == "ok" ? Tones.B("#22C55E") : Brushes.Transparent;
-        public string Search => (Protocol + " #" + id + " " + id + " " + (number > 0 ? "#" + number + " " : "") + name + " " + requester + " " + techs + " " + category + " " + module).ToLowerInvariant();
+        public string Search => ("#" + id + " " + id + " " + (number > 0 ? "#" + number + " " + number + " " : "") + name + " " + requester + " " + techs + " " + category + " " + module).ToLowerInvariant();
     }
 
     internal sealed class Option
@@ -190,6 +190,7 @@ namespace AtivaAtendimento
         public int id { get; set; }
         public string title { get; set; } = "";
         public bool improvement { get; set; }
+        public int number { get; set; }
         public string situation { get; set; } = "";
         public string status_key { get; set; } = "";
         public string status { get; set; } = "";

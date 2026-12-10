@@ -101,6 +101,8 @@ final class DeskApi
             'id'          => $id,
             'title'       => (string) $v['title'],
             'improvement' => $v['improvement'] !== null,
+            // Melhoria mostra o numero proprio (#1, #2...), como na lista
+            'number'      => $v['improvement'] !== null ? Improvements::number($id) : 0,
             'situation'   => (string) $v['sit_label'],
             'status_key'  => (string) $v['status_key'],
             'status'      => (string) $v['status_label'],

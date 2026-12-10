@@ -583,6 +583,7 @@ namespace AtivaAtendimento
                     return;
                 }
                 bool same = project != null && project.id == id;
+                if (!same) { projTaskFilter = "all"; projClosed.Clear(); }
                 project = r.project;
                 if (ticket != null) { ticket = null; TicketView.Visibility = Visibility.Collapsed; }
                 RenderProject();
@@ -612,14 +613,18 @@ namespace AtivaAtendimento
             Anim.FadeIn(ListPane, 10);
         }
 
+        private string projTaskFilter = "all";
+        private readonly HashSet<int> projClosed = new HashSet<int>();
+
         private void RenderProject()
         {
             var p = project;
-            Title = "P-" + p.id + " · " + p.name + " – Ativa Atendimento";
+            Title = "#" + p.id + " · " + p.name + " – Ativa Atendimento";
             ProjBody.Children.Clear();
+            var mut = Tones.B("#6B7490");
 
-            // Topo: voltar, caminho e abrir no navegador
-            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+            // ---------- Barra de acoes
+            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 16) };
             var back = new Button { Style = (Style)FindResource("Btn"), ToolTip = "Voltar para a lista (Esc)", Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ico("back", 15, null) { Margin = new Thickness(0, 0, 7, 0) }, new TextBlock { Text = "Voltar" } } } };
             back.Click += (s, e) => CloseProject();
             DockPanel.SetDock(back, Dock.Left);
@@ -628,71 +633,292 @@ namespace AtivaAtendimento
             web.Click += (s, e) => OpenExternal(Absolute(p.url));
             DockPanel.SetDock(web, Dock.Right);
             top.Children.Add(web);
-            top.Children.Add(new Border { Background = Tones.B("#F1F3F9"), CornerRadius = new CornerRadius(10), Padding = new Thickness(11, 4, 11, 4), Margin = new Thickness(12, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = "Projeto · " + p.state, Foreground = Tones.B("#4B5470"), FontSize = 12, FontWeight = FontWeights.SemiBold } });
+            top.Children.Add(new Border { Background = Tones.B("#F1F3F9"), CornerRadius = new CornerRadius(10), Padding = new Thickness(11, 4, 11, 4), Margin = new Thickness(12, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = "Projeto", Foreground = Tones.B("#4B5470"), FontSize = 12, FontWeight = FontWeights.SemiBold } });
             ProjBody.Children.Add(top);
-            ProjBody.Children.Add(new TextBlock { Text = "P-" + p.id + " · " + p.name, FontSize = 22, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, Foreground = Tones.B("#111827"), Margin = new Thickness(0, 0, 0, 14) });
 
-            // Resumo: andamento + campos
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var prog = new StackPanel();
-            prog.Children.Add(new TextBlock { Text = "ANDAMENTO", Style = (Style)FindResource("H4") });
-            prog.Children.Add(new TextBlock { Text = p.percent + "%", FontSize = 26, FontWeight = FontWeights.Bold, Foreground = Tones.B("#4F46E5") });
-            var bar = new Grid { Height = 8, Margin = new Thickness(0, 6, 0, 6) };
-            bar.Children.Add(new Border { Background = Tones.B("#EEF1F7"), CornerRadius = new CornerRadius(4) });
-            var scale = new ScaleTransform(0, 1);
-            bar.Children.Add(new Border { Background = Tones.B("#6366F1"), CornerRadius = new CornerRadius(4), RenderTransformOrigin = new Point(0, 0.5), RenderTransform = scale });
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, Math.Max(0.02, Math.Min(100, p.percent) / 100.0), TimeSpan.FromMilliseconds(700)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-            prog.Children.Add(bar);
-            prog.Children.Add(new TextBlock { Text = p.tasks_total > 0 ? p.tasks_done + " de " + p.tasks_total + " tarefas concluídas" : "Sem tarefas", Foreground = Tones.B("#6B7490") });
-            var c1 = Card(prog);
-            grid.Children.Add(c1);
-            var info = new Grid();
-            info.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
-            info.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Action<string, string> f = (l, v) => Field(info, l, new TextBlock { Text = v == "" ? "—" : v, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold });
-            f("Gerente", p.manager);
-            f("Solicitante", p.requester);
-            f("Prioridade", p.priority);
-            f("Início", p.start);
-            f("Prazo", p.end);
-            if (p.real_end != "") f("Concluído em", p.real_end);
-            var c2 = Card(info);
-            Grid.SetColumn(c2, 2);
-            grid.Children.Add(c2);
-            ProjBody.Children.Add(grid);
-            if (p.content != "")
-                ProjBody.Children.Add(Card(new StackPanel { Children = { new TextBlock { Text = "SOBRE O PROJETO", Style = (Style)FindResource("H4") }, new TextBlock { Text = p.content, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) } } }));
+            // ---------- Cabecalho: titulo, selos e indicadores
+            var head = new StackPanel();
+            var titleRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 14) };
+            titleRow.Children.Add(new TextBlock { Text = "#" + p.id + "  " + p.name, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Tones.B("#111827"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+            titleRow.Children.Add(Pill(p.state, StateTone(p.state)));
+            if (p.priority != "") titleRow.Children.Add(Pill("Prioridade " + p.priority, "gray"));
+            head.Children.Add(titleRow);
 
+            var kpis = new UniformGrid { Columns = 4 };
+            // Andamento
+            var k1 = new StackPanel();
+            k1.Children.Add(new TextBlock { Text = "ANDAMENTO", Style = (Style)FindResource("H4") });
+            k1.Children.Add(new TextBlock { Text = p.percent + "%", FontSize = 24, FontWeight = FontWeights.Bold, Foreground = Tones.B("#4F46E5") });
+            k1.Children.Add(Bar(p.percent / 100.0, "#6366F1", 6));
+            kpis.Children.Add(Kpi(k1));
             // Tarefas
-            var list = new StackPanel();
-            list.Children.Add(new TextBlock { Text = "TAREFAS", Style = (Style)FindResource("H4") });
-            if (p.tasks.Count == 0) list.Children.Add(new TextBlock { Text = "Nenhuma tarefa.", Foreground = Tones.B("#6B7490"), Margin = new Thickness(0, 6, 0, 0) });
+            int open = p.tasks.Count(t => !t.phase && t.kind != "done" && t.kind != "cancelled");
+            var k2 = new StackPanel();
+            k2.Children.Add(new TextBlock { Text = "TAREFAS", Style = (Style)FindResource("H4") });
+            k2.Children.Add(new TextBlock { FontSize = 24, FontWeight = FontWeights.Bold, Foreground = Tones.B("#111827"), Inlines = { new System.Windows.Documents.Run(p.tasks_done.ToString()), new System.Windows.Documents.Run(" de " + p.tasks_total) { FontSize = 14, Foreground = mut, FontWeight = FontWeights.SemiBold } } });
+            k2.Children.Add(new TextBlock { Text = open == 0 ? "Nenhuma em aberto" : open + (open == 1 ? " em aberto" : " em aberto"), Foreground = mut, FontSize = 12 });
+            kpis.Children.Add(Kpi(k2));
+            // Prazo
+            var k3 = new StackPanel();
+            k3.Children.Add(new TextBlock { Text = "PRAZO", Style = (Style)FindResource("H4") });
+            string left = "";
+            var leftBrush = mut;
+            if (p.real_end != "") { left = "Concluído em " + p.real_end; leftBrush = Tones.B("#15803D"); }
+            else if (DateTime.TryParseExact(p.end, "dd/MM/yyyy", null, System.Globalization.DateTimeStyles.None, out var due))
+            {
+                int d = (int)(due.Date - DateTime.Today).TotalDays;
+                left = d < 0 ? "Atrasado há " + (-d) + (d == -1 ? " dia" : " dias") : d == 0 ? "Vence hoje" : "Faltam " + d + (d == 1 ? " dia" : " dias");
+                leftBrush = d < 0 ? Tones.B("#B91C1C") : d <= 7 ? Tones.B("#B45309") : mut;
+            }
+            k3.Children.Add(new TextBlock { Text = p.end == "" ? "—" : p.end, FontSize = 24, FontWeight = FontWeights.Bold, Foreground = Tones.B("#111827") });
+            k3.Children.Add(new TextBlock { Text = (p.start != "" ? "Início " + p.start : "") + (left != "" ? (p.start != "" ? " · " : "") + left : ""), Foreground = leftBrush, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+            kpis.Children.Add(Kpi(k3));
+            // Pessoas
+            var k4 = new StackPanel();
+            k4.Children.Add(new TextBlock { Text = "PESSOAS", Style = (Style)FindResource("H4") });
+            k4.Children.Add(PersonLine(p.manager, "Gerente"));
+            k4.Children.Add(PersonLine(p.requester, "Solicitante"));
+            kpis.Children.Add(Kpi(k4));
+            head.Children.Add(kpis);
+            ProjBody.Children.Add(head);
+
+            // ---------- Sobre o projeto (recolhido em 3 linhas)
+            if (p.content != "")
+            {
+                var text = p.content.Replace("\r", "");
+                while (text.Contains("\n\n\n")) text = text.Replace("\n\n\n", "\n\n");
+                var body = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Tones.B("#374151"), MaxHeight = 60, Margin = new Thickness(0, 2, 0, 0) };
+                var about = new StackPanel();
+                about.Children.Add(new TextBlock { Text = "SOBRE O PROJETO", Style = (Style)FindResource("H4") });
+                about.Children.Add(body);
+                if (text.Split('\n').Length > 3 || text.Length > 260)
+                {
+                    var more = new TextBlock { Text = "Ver mais", Foreground = Tones.B("#4F46E5"), FontWeight = FontWeights.SemiBold, Cursor = Cursors.Hand, Margin = new Thickness(0, 6, 0, 0) };
+                    more.MouseLeftButtonUp += (s, e) => { bool open2 = body.MaxHeight > 1000; body.MaxHeight = open2 ? 60 : double.PositiveInfinity; more.Text = open2 ? "Ver mais" : "Ver menos"; };
+                    about.Children.Add(more);
+                }
+                var card = Card(about);
+                card.Margin = new Thickness(0, 16, 0, 0);
+                ProjBody.Children.Add(card);
+            }
+
+            // ---------- Tarefas
+            var bar = new DockPanel { Margin = new Thickness(0, 24, 0, 10) };
+            var chips = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            DockPanel.SetDock(chips, Dock.Right);
+            foreach (var (key, label) in new[] { ("all", "Todas"), ("open", "Em aberto"), ("late", "Atrasadas"), ("done", "Concluídas") })
+            {
+                var chip = new RadioButton { Style = (Style)FindResource("Chip"), Content = label, IsChecked = projTaskFilter == key, Margin = new Thickness(6, 0, 0, 0), GroupName = "projtask" };
+                var k = key;
+                chip.Checked += (s, e) => { if (projTaskFilter != k) { projTaskFilter = k; RenderProject(); } };
+                chips.Children.Add(chip);
+            }
+            bar.Children.Add(chips);
+            bar.Children.Add(new TextBlock { Text = "Tarefas", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Tones.B("#111827"), VerticalAlignment = VerticalAlignment.Center });
+            ProjBody.Children.Add(bar);
+
+            // Arvore: cada principal (fase) vira um bloco; tarefas soltas ficam em "Outras tarefas"
+            var groups = new List<(ProjectTask head, List<ProjectTask> items)>();
+            var loose = new List<ProjectTask>();
             foreach (var t in p.tasks)
             {
-                string tone = t.kind == "done" ? "green" : t.kind == "running" ? "blue" : t.kind == "approval" ? "orange" : t.kind == "cancelled" ? "gray" : "purple";
-                var row = new DockPanel { Margin = new Thickness(18 * t.depth, 0, 0, 0) };
-                var pill = new Border { Background = Tones.Bg(tone), BorderBrush = Tones.Bd(tone), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 2), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = t.state, Foreground = Tones.Fg(tone), FontSize = 10.5, FontWeight = FontWeights.Bold } };
-                DockPanel.SetDock(pill, Dock.Right);
-                row.Children.Add(pill);
-                string when = t.finished != "" ? "Concluída em " + t.finished : t.end != "" ? (t.due == "late" ? "Atrasada · " : t.due == "soon" ? "Vence logo · " : "Prazo ") + t.end : "";
-                var meta = new TextBlock { Text = when, FontSize = 11.5, Foreground = t.due == "late" ? Tones.B("#B91C1C") : t.due == "soon" ? Tones.B("#B45309") : Tones.B("#6B7490"), Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-                DockPanel.SetDock(meta, Dock.Right);
-                row.Children.Add(meta);
-                var name = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-                name.Children.Add(new TextBlock { Text = t.name + (t.phase && t.progress != "" ? "  ·  " + t.progress : ""), FontWeight = t.phase ? FontWeights.Bold : FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-                if (t.team != "") name.Children.Add(new TextBlock { Text = t.team, FontSize = 11.5, Foreground = Tones.B("#6B7490"), TextTrimming = TextTrimming.CharacterEllipsis });
-                row.Children.Add(name);
-                var item = new Border { Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(8), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Abrir a tarefa no navegador", Child = row, Margin = new Thickness(0, 2, 0, 0) };
-                item.MouseEnter += (s, e) => item.Background = Tones.B("#F5F7FC");
-                item.MouseLeave += (s, e) => item.Background = Brushes.Transparent;
-                var url = t.url;
-                item.MouseLeftButtonUp += (s, e) => { if (url != "") OpenExternal(Absolute(url)); };
-                list.Children.Add(item);
+                if (t.depth == 0 && t.phase) groups.Add((t, new List<ProjectTask>()));
+                else if (t.depth == 0) loose.Add(t);
+                else if (groups.Count > 0) groups[groups.Count - 1].items.Add(t);
             }
-            ProjBody.Children.Add(Card(list));
+            if (loose.Count > 0) groups.Add((null, loose));
+            int shown = 0;
+            foreach (var g in groups)
+            {
+                var items = g.items.Where(t => TaskVisible(t)).ToList();
+                if (items.Count == 0 && projTaskFilter != "all") continue;
+                shown += items.Count;
+                ProjBody.Children.Add(PhaseCard(g.head, items));
+            }
+            if (p.tasks.Count == 0 || (shown == 0 && projTaskFilter != "all"))
+            {
+                var empty = Card(new TextBlock { Text = p.tasks.Count == 0 ? "Este projeto ainda não tem tarefas." : "Nenhuma tarefa neste filtro.", Foreground = mut, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 10) });
+                ProjBody.Children.Add(empty);
+            }
+        }
+
+        private bool TaskVisible(ProjectTask t)
+        {
+            switch (projTaskFilter)
+            {
+                case "open": return t.kind != "done" && t.kind != "cancelled";
+                case "late": return t.due == "late";
+                case "done": return t.kind == "done";
+            }
+            return true;
+        }
+
+        private static string StateTone(string state)
+        {
+            var s = (state ?? "").ToLowerInvariant();
+            return s.Contains("conclu") || s.Contains("aprovad") ? "green" : s.Contains("cancel") ? "gray" : s.Contains("andamento") || s.Contains("execu") ? "blue" : s.Contains("aguard") ? "orange" : "purple";
+        }
+
+        private static string TaskTone(string kind) =>
+            kind == "done" ? "green" : kind == "running" ? "blue" : kind == "approval" ? "orange" : kind == "cancelled" ? "gray" : "purple";
+
+        private static Border Pill(string text, string tone) =>
+            new Border { Background = Tones.Bg(tone), BorderBrush = Tones.Bd(tone), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(9, 3, 9, 3), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = text, Foreground = Tones.Fg(tone), FontSize = 11, FontWeight = FontWeights.Bold } };
+
+        private static Grid Bar(double frac, string color, double height)
+        {
+            var g = new Grid { Height = height, Margin = new Thickness(0, 8, 0, 0) };
+            g.Children.Add(new Border { Background = Tones.B("#EEF1F7"), CornerRadius = new CornerRadius(height / 2) });
+            var scale = new ScaleTransform(0, 1);
+            g.Children.Add(new Border { Background = Tones.B(color), CornerRadius = new CornerRadius(height / 2), RenderTransformOrigin = new Point(0, 0.5), RenderTransform = scale });
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, Math.Max(0.02, Math.Min(1, frac)), TimeSpan.FromMilliseconds(700)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+            return g;
+        }
+
+        private Border Kpi(UIElement child)
+        {
+            var b = Card(child);
+            b.Margin = new Thickness(0, 0, 12, 0);
+            b.Padding = new Thickness(16, 14, 16, 14);
+            return b;
+        }
+
+        private static FrameworkElement Avatar(string name, double size = 26)
+        {
+            var g = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+            g.Children.Add(new Border { CornerRadius = new CornerRadius(size / 2), Background = Tones.B("#EEF0FF") });
+            g.Children.Add(new TextBlock { Text = Initials(name), FontSize = size * 0.38, FontWeight = FontWeights.Bold, Foreground = Tones.B("#4F46E5"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            return g;
+        }
+
+        private static UIElement PersonLine(string name, string role)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 4) };
+            sp.Children.Add(Avatar(name == "" ? "?" : name, 26));
+            var txt = new StackPanel { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            txt.Children.Add(new TextBlock { Text = name == "" ? "—" : name, FontWeight = FontWeights.SemiBold, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis });
+            txt.Children.Add(new TextBlock { Text = role, FontSize = 10.5, Foreground = Tones.B("#8A92A8") });
+            sp.Children.Add(txt);
+            return sp;
+        }
+
+        /// <summary>Bloco de uma fase: cabecalho com progresso e as tarefas em tabela.</summary>
+        private Border PhaseCard(ProjectTask phase, List<ProjectTask> items)
+        {
+            var sp = new StackPanel();
+            int key = phase?.id ?? 0;
+            var rows = new StackPanel();
+            bool closed = projClosed.Contains(key);
+            // Cabecalho
+            var hd = new DockPanel { Cursor = Cursors.Hand, Background = Brushes.Transparent };
+            var caret = new Ico("down", 14, Tones.B("#8A92A8")) { RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(closed ? -90 : 0), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(caret, Dock.Left);
+            hd.Children.Add(caret);
+            if (phase != null)
+            {
+                var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                if (phase.end != "" && phase.kind != "done") right.Children.Add(new TextBlock { Text = "Prazo " + phase.end, Foreground = phase.due == "late" ? Tones.B("#B91C1C") : Tones.B("#6B7490"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+                right.Children.Add(Pill(phase.state, TaskTone(phase.kind)));
+                DockPanel.SetDock(right, Dock.Right);
+                hd.Children.Add(right);
+            }
+            var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            title.Children.Add(new TextBlock { Text = phase?.name ?? "Outras tarefas", FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Tones.B("#111827") });
+            int tot = 0, dn = 0;
+            if (phase != null && phase.progress.Contains(" de "))
+            {
+                var pr = phase.progress.Split(new[] { " de " }, StringSplitOptions.None);
+                int.TryParse(pr[0], out dn); int.TryParse(pr[1], out tot);
+            }
+            else { tot = items.Count(t => t.kind != "cancelled"); dn = items.Count(t => t.kind == "done"); }
+            var prog = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+            var pb = Bar(tot > 0 ? (double)dn / tot : 0, dn == tot && tot > 0 ? "#22C55E" : "#6366F1", 5);
+            pb.Width = 140; pb.Margin = new Thickness(0, 0, 10, 0); pb.VerticalAlignment = VerticalAlignment.Center;
+            prog.Children.Add(pb);
+            prog.Children.Add(new TextBlock { Text = dn + " de " + tot + " concluídas", FontSize = 11.5, Foreground = Tones.B("#6B7490"), VerticalAlignment = VerticalAlignment.Center });
+            title.Children.Add(prog);
+            hd.Children.Add(title);
+            sp.Children.Add(hd);
+
+            // Titulos das colunas
+            var cols = TaskGrid();
+            AddCell(cols, 0, new TextBlock { Text = "TAREFA", Style = (Style)FindResource("H4"), Margin = new Thickness(0) });
+            AddCell(cols, 1, new TextBlock { Text = "RESPONSÁVEL", Style = (Style)FindResource("H4"), Margin = new Thickness(0) });
+            AddCell(cols, 2, new TextBlock { Text = "PRAZO", Style = (Style)FindResource("H4"), Margin = new Thickness(0) });
+            AddCell(cols, 3, new TextBlock { Text = "STATUS", Style = (Style)FindResource("H4"), Margin = new Thickness(0) });
+            var colsBox = new Border { BorderBrush = Tones.B("#EEF1F7"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(12, 14, 12, 8), Child = cols };
+            rows.Children.Add(colsBox);
+            if (items.Count == 0) rows.Children.Add(new TextBlock { Text = "Sem tarefas aqui.", Foreground = Tones.B("#8A92A8"), Margin = new Thickness(12, 10, 0, 4) });
+            foreach (var t in items) rows.Children.Add(TaskRow(t));
+            rows.Visibility = closed ? Visibility.Collapsed : Visibility.Visible;
+            sp.Children.Add(rows);
+            hd.MouseLeftButtonUp += (s, e) =>
+            {
+                bool open = rows.Visibility != Visibility.Visible;
+                rows.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+                Anim.Rotate(caret, open ? 0 : -90);
+                if (open) { projClosed.Remove(key); Anim.FadeIn(rows, 6); } else projClosed.Add(key);
+            };
+            var card = Card(sp);
+            card.Padding = new Thickness(18, 16, 18, 12);
+            card.Margin = new Thickness(0, 0, 0, 14);
+            return card;
+        }
+
+        private static Grid TaskGrid()
+        {
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+            return g;
+        }
+
+        private static void AddCell(Grid g, int col, UIElement el)
+        {
+            Grid.SetColumn(el, col);
+            g.Children.Add(el);
+        }
+
+        private Border TaskRow(ProjectTask t)
+        {
+            var g = TaskGrid();
+            var name = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18 * Math.Max(0, t.depth - 1), 0, 12, 0) };
+            bool done = t.kind == "done";
+            var dot = new Grid { Width = 18, Height = 18, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            dot.Children.Add(new Border { CornerRadius = new CornerRadius(9), Background = done ? Tones.B("#22C55E") : Brushes.White, BorderBrush = done ? Tones.B("#22C55E") : t.due == "late" ? Tones.B("#EF4444") : Tones.B("#CBD5E1"), BorderThickness = new Thickness(1.6) });
+            if (done) dot.Children.Add(new Ico("check", 11, Brushes.White) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            name.Children.Add(dot);
+            name.Children.Add(new TextBlock { Text = t.name + (t.phase && t.progress != "" ? "  (" + t.progress + ")" : ""), FontWeight = t.phase ? FontWeights.Bold : FontWeights.SemiBold, Foreground = done ? Tones.B("#6B7490") : Tones.B("#1B2233"), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            AddCell(g, 0, name);
+            // Responsavel
+            var who = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (t.team != "")
+            {
+                var first = t.team.Split(',')[0].Trim();
+                who.Children.Add(Avatar(first, 24));
+                int more = t.team.Split(',').Length - 1;
+                who.Children.Add(new TextBlock { Text = first + (more > 0 ? " +" + more : ""), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = t.team, FontSize = 12.5 });
+            }
+            else who.Children.Add(new TextBlock { Text = "—", Foreground = Tones.B("#8A92A8") });
+            AddCell(g, 1, who);
+            // Prazo
+            string when = done ? (t.finished != "" ? "Concluída " + t.finished : "Concluída") : t.end;
+            var whenTb = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            whenTb.Children.Add(new TextBlock { Text = when == "" ? "—" : when, FontSize = 12.5, Foreground = done ? Tones.B("#15803D") : t.due == "late" ? Tones.B("#B91C1C") : t.due == "soon" ? Tones.B("#B45309") : Tones.B("#374151"), FontWeight = t.due == "late" ? FontWeights.SemiBold : FontWeights.Normal });
+            if (!done && t.due == "late") whenTb.Children.Add(new TextBlock { Text = "Atrasada", FontSize = 10.5, Foreground = Tones.B("#B91C1C") });
+            else if (!done && t.due == "soon") whenTb.Children.Add(new TextBlock { Text = "Vence logo", FontSize = 10.5, Foreground = Tones.B("#B45309") });
+            AddCell(g, 2, whenTb);
+            var pill = Pill(t.state, TaskTone(t.kind));
+            pill.HorizontalAlignment = HorizontalAlignment.Left;
+            AddCell(g, 3, pill);
+            var row = new Border { Padding = new Thickness(12, 10, 12, 10), BorderBrush = Tones.B("#F1F3F8"), BorderThickness = new Thickness(0, 0, 0, 1), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Abrir a tarefa no navegador", Child = g };
+            row.MouseEnter += (s, e) => row.Background = Tones.B("#F7F8FD");
+            row.MouseLeave += (s, e) => row.Background = Brushes.Transparent;
+            var url = t.url;
+            row.MouseLeftButtonUp += (s, e) => { if (url != "") OpenExternal(Absolute(url)); };
+            return row;
         }
 
         // ------------------------------------------------------------- selecao e exclusao
@@ -840,9 +1066,10 @@ namespace AtivaAtendimento
         private void RenderTicket(bool keepScroll)
         {
             var t = ticket;
-            Title = "#" + t.id + " · " + t.title + " – Ativa Atendimento";
+            string num = "#" + (t.improvement && t.number > 0 ? t.number : t.id);
+            Title = num + " · " + t.title + " – Ativa Atendimento";
             Crumb.Text = (t.improvement ? "Melhoria" : "Chamado") + " · " + t.situation;
-            TkTitle.Text = "#" + t.id + " · " + t.title;
+            TkTitle.Text = num + " · " + t.title;
             AssignBtn.Visibility = t.can_update && t.is_open && !t.i_am_assigned ? Visibility.Visible : Visibility.Collapsed;
             CancelBtn.Visibility = t.is_open && !t.is_solved && t.can_update ? Visibility.Visible : Visibility.Collapsed;
             SolveBtn.Visibility = t.is_open && !t.is_solved && t.can_update ? Visibility.Visible : Visibility.Collapsed;
