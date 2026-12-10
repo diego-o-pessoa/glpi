@@ -954,6 +954,7 @@ final class Improvements
         $tabs = ['approved' => 'Aprovadas', 'pending' => 'Aguardando aprovação', 'refused' => 'Reprovadas', 'cancelled' => 'Canceladas'];
         $tab = isset($tabs[$tab]) ? $tab : 'approved';
         ImprovementImport::fixImportedStarts();
+        ImprovementImport::fixImportedEvents();
         TicketCategories::stripModuleNumbers();
         self::renumberImported();
         $counts = array_fill_keys(array_keys($tabs), 0);

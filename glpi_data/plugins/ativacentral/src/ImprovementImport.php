@@ -350,7 +350,7 @@ final class ImprovementImport
             'type'                => Statuses::KINDS[$it['kind']][1],
             'entities_id'         => (int) ($_SESSION['glpiactive_entity'] ?? 0),
             'requesttypes_id'     => 1,
-            '_users_id_requester' => $it['requester_id'] ?: $me,
+            '_users_id_requester' => $it['requester_id'] ?: ($it['tech_id'] ?: $me), // sem solicitante na planilha: o responsavel
             '_disablenotif'       => true,
             '_no_message'         => true,
         ];
@@ -406,6 +406,11 @@ final class ImprovementImport
             TicketView::setStatus($ticket, $it['status'] === 'backlog' ? '' : $it['status']);
         }
         self::setRealStart($id, $it['real_start']);
+        // Status da planilha: fica no nome do responsavel, nao de quem importou.
+        if ($it['tech_id'] > 0) {
+            global $DB;
+            $DB->update('glpi_plugin_ativacentral_ticketevents', ['users_id' => (int) $it['tech_id']], ['tickets_id' => $id, 'users_id' => $me]);
+        }
         Statuses::logEvent($id, 'Importado da planilha por ' . TaskApproval::userName($me));
     }
 
@@ -427,6 +432,35 @@ final class ImprovementImport
      * Uma vez: corrige o Inicio real e o Fim real das ja importadas, lendo as
      * datas que ficaram no texto do chamado ("Inicio real: dd/mm/aaaa").
      */
+    /**
+     * Uma vez: nas melhorias ja importadas, os eventos de status gravados no nome
+     * de quem importou passam para o responsavel (marcador improvement_import_events_v1).
+     */
+    public static function fixImportedEvents(): void
+    {
+        global $DB;
+        $ev = 'glpi_plugin_ativacentral_ticketevents';
+        try {
+            if (!$DB->tableExists($ev) || !empty(\Config::getConfigurationValues('plugin:ativacentral', ['improvement_import_events_v1'])['improvement_import_events_v1'])) {
+                return;
+            }
+            \Config::setConfigurationValues('plugin:ativacentral', ['improvement_import_events_v1' => '1']);
+            foreach ($DB->request(['SELECT' => ['tickets_id', 'users_id'], 'FROM' => $ev, 'WHERE' => ['text' => ['LIKE', 'Importado da planilha%']]]) as $r) {
+                $tid = (int) $r['tickets_id'];
+                $tech = (int) ($DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $tid, 'type' => 2], 'LIMIT' => 1])->current()['users_id'] ?? 0);
+                if ($tech > 0 && (int) $r['users_id'] > 0) {
+                    $DB->update($ev, ['users_id' => $tech], [
+                        'tickets_id' => $tid,
+                        'users_id'   => (int) $r['users_id'],
+                        'NOT'        => ['text' => ['LIKE', 'Importado da planilha%']],
+                    ]);
+                }
+            }
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativacentral', 'Melhorias (eventos importados): ' . $e->getMessage() . "\n");
+        }
+    }
+
     public static function fixImportedStarts(): void
     {
         global $DB;

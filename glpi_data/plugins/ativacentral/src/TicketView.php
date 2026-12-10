@@ -347,6 +347,12 @@ final class TicketView
         };
 
         $opener = (int) ($ticket->fields['users_id_recipient'] ?: ($requesterIds[0] ?? 0));
+        // Melhoria (inclusive importada da planilha): a mensagem de abertura e do
+        // solicitante; sem solicitante, do responsavel.
+        if (Improvements::isImprovement($id)) {
+            $tech = (int) ($DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $id, 'type' => 2], 'LIMIT' => 1])->current()['users_id'] ?? 0);
+            $opener = (int) ($requesterIds[0] ?? 0) ?: ($tech ?: $opener);
+        }
         $add('Ticket', $id, (string) $ticket->fields['date'], $opener, (string) $ticket->fields['content']);
         foreach ($DB->request(['FROM' => 'glpi_itilfollowups', 'WHERE' => ['itemtype' => 'Ticket', 'items_id' => $id]]) as $r) {
             $add('ITILFollowup', (int) $r['id'], (string) $r['date'], (int) $r['users_id'], (string) $r['content'], ['private' => (bool) $r['is_private']]);
