@@ -6320,3 +6320,9 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
     .ac-kbv-main { min-height: 560px; }
     .ac-kbv-side { overflow: visible; }
 }
+
+/* Novo projeto: a descricao ocupa o resto do card, como na tarefa */
+.ac-pnew-about .ac-pnew-desc { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ac-pnew-about .ac-pnew-desc .ac-pnew-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ac-pnew-about .ac-pnew-desc .ac-pnew-editor > * { flex: none; }
+.ac-pnew-about .ac-pnew-desc .ac-pnew-editor > .tox-tinymce { flex: 1 1 auto; height: auto !important; min-height: 320px !important; }
