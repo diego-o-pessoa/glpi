@@ -25,7 +25,7 @@ use UserEmail;
 final class Mail
 {
     private const VERSION_KEY = 'mail_templates_version';
-    private const VERSION = '7';
+    private const VERSION = '8';
 
     private static function layout(string $title, string $subtitle, string $content, string $button, string $url, string $footer): string
     {
@@ -132,12 +132,12 @@ final class Mail
                     '###ticket.id## — ##ticket.title##',
                     '<p>Olá, ##ticket.authors##.</p><p>O T.I. finalizou seu chamado com a solução abaixo:</p>'
                         . self::box('##ticket.solution.description##')
-                        . '<p>Acesse o chamado para <b>aprovar a entrega</b> ou recusar contando o que faltou. Sem resposta em ' . People::AUTOCLOSE_DAYS . ' dias, a entrega é aprovada automaticamente.</p>',
+                        . '<p>Acesse o chamado para <b>aprovar a entrega</b> dando uma nota de 1 a 5 ao atendimento, ou recusar contando o que faltou. Sem resposta em ' . People::AUTOCLOSE_DAYS . ' dias, a entrega é aprovada automaticamente.</p>',
                     'Aprovar ou recusar',
-                    '##ticket.url##',
+                    self::selfServiceUrl(),
                     'Obrigado! Equipe de T.I. — Ativa Locação.'
                 ),
-                'text'    => "Olá, ##ticket.authors##.\n\nO T.I. finalizou seu chamado ###ticket.id## (##ticket.title##):\n##ticket.solution.description##\n\nAprove a entrega ou recuse em: ##ticket.url##",
+                'text'    => "Olá, ##ticket.authors##.\n\nO T.I. finalizou seu chamado ###ticket.id## (##ticket.title##):\n##ticket.solution.description##\n\nAprove a entrega (nota de 1 a 5) ou recuse em: " . self::selfServiceUrl(),
             ],
             'closed' => [
                 'name'    => 'Ativa - Chamado encerrado',
@@ -157,13 +157,25 @@ final class Mail
         ];
     }
 
+    /**
+     * Link do chamado no Self-Service (onde o solicitante aprova a entrega e da a nota).
+     * Passa pelo index.php?redirect= para funcionar tambem sem estar logado.
+     */
+    private static function selfServiceUrl(): string
+    {
+        global $CFG_GLPI;
+        $base = rtrim((string) ($CFG_GLPI['url_base'] ?? ''), '/');
+        return $base === '' ? '##ticket.url##' : $base . '/index.php?redirect=' . rawurlencode('/plugins/painel/front/ticket.php?id=') . '##ticket.id##';
+    }
+
     /** Instala/atualiza os modelos dos chamados e liga os avisos nativos a eles (uma vez por versao). */
     public static function ensureTemplates(): void
     {
         global $DB;
         self::ensureOwnEmail();
         $config = Config::getConfigurationValues(Settings::CONTEXT, [self::VERSION_KEY]);
-        if (($config[self::VERSION_KEY] ?? '') === self::VERSION) {
+        global $CFG_GLPI;
+        if (($config[self::VERSION_KEY] ?? '') === self::VERSION || empty($CFG_GLPI['url_base'])) {
             return;
         }
         foreach (self::ticketTemplates() as $event => $tpl) {
