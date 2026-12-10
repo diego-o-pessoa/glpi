@@ -24,23 +24,27 @@ namespace AtivaAtendimento
         private void StartUpdates()
         {
             if (updateTimer.IsEnabled) return;
-            updateTimer.Tick += async (s, e) => await CheckUpdate(false);
+            updateTimer.Tick += async (s, e) => await CheckUpdate(false, false);
             updateTimer.Start();
-            _ = CheckUpdate(true);
+            _ = CheckUpdate(true, false);
         }
 
-        private async Task CheckUpdate(bool atStart)
+        private async Task CheckUpdate(bool atStart, bool asked)
         {
             if (updating) return;
             try
             {
                 var r = await client.Get<ApiReply>("update");
                 var info = r.update;
-                if (info == null || !Version.TryParse(info.version ?? "", out var v)) return;
                 var cur = new Version(Current.Major, Current.Minor, Math.Max(0, Current.Build));
-                if (v <= cur) return;
+                if (info == null || !Version.TryParse(info.version ?? "", out var v) || v <= cur)
+                {
+                    if (asked) await Report("uptodate", "Versão " + cur.ToString(3));
+                    return;
+                }
                 // Com o programa aberto e alguem escrevendo uma resposta, espera a proxima consulta
                 if (!atStart && IsVisible && IsActive && Box.Text.Trim() != "") return;
+                await Report("installing", cur.ToString(3) + " → " + info.version);
                 updating = true;
                 Log.Write("Atualizacao: " + cur + " -> " + v);
                 ShowToast("Atualizando o Ativa Atendimento para a versão " + info.version + "…");
@@ -70,7 +74,14 @@ namespace AtivaAtendimento
             {
                 updating = false;
                 Log.Write("Atualizacao falhou: " + ex.Message);
+                await Report("failed", ex.Message);
             }
+        }
+
+        /// <summary>Conta ao Ativa Updater o que aconteceu com a verificacao.</summary>
+        private async Task Report(string state, string note)
+        {
+            try { await client.Get<ApiReply>("update_report", "&state=" + state + "&note=" + Uri.EscapeDataString(note ?? "")); } catch { }
         }
 
         /// <summary>Depois de atualizar, mostra uma vez o que mudou.</summary>

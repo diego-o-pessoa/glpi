@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use GlpiPlugin\Ativacentral\Desk;
 use GlpiPlugin\Ativacentral\DeskApi;
+use GlpiPlugin\Ativacentral\DeskClients;
 use GlpiPlugin\Ativacentral\DeskRelease;
 use GlpiPlugin\Ativacentral\DeskTasks;
 use GlpiPlugin\Ativacentral\NotificationsMenu;
@@ -31,6 +32,7 @@ if (Session::getCurrentInterface() !== 'central' || !Desk::allowed()) {
     return;
 }
 Desk::touchApp();
+DeskClients::touch();
 
 $a = (string) ($_GET['a'] ?? '');
 try {
@@ -42,7 +44,7 @@ try {
             $out(200, ['ok' => true, 'rows' => Desk::rows()]);
             return;
         case 'notif':
-            $out(200, ['ok' => true] + Desk::notices());
+            $out(200, ['ok' => true, 'update_now' => DeskClients::takeRequest()] + Desk::notices());
             return;
         case 'project':
             $proj = Desk::project((int) ($_GET['id'] ?? 0));
@@ -74,6 +76,10 @@ try {
             return;
         case 'update':
             $out(200, ['ok' => true, 'update' => DeskRelease::info()]);
+            return;
+        case 'update_report':
+            DeskClients::report((string) ($_GET['state'] ?? ''), (string) ($_GET['note'] ?? ''));
+            $out(200, ['ok' => true]);
             return;
         case 'update_get':
             header_remove('Content-Type');

@@ -1997,6 +1997,8 @@ namespace AtivaAtendimento
             try
             {
                 var r = await client.Get<ApiReply>("notif");
+                // "Verificar agora" pedido pelo Ativa Updater
+                if (r.update_now) _ = CheckUpdate(true, true);
                 var fresh = new List<NoticeItem>();
                 foreach (var g in r.groups ?? new List<NoticeGroup>())
                 {

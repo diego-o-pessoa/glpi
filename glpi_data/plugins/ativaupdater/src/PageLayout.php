@@ -13,6 +13,7 @@ final class PageLayout
         $front = $CFG_GLPI['root_doc'] . '/plugins/ativaupdater/front';
         $overviewClass = $active === 'overview' ? ' is-active' : '';
         $settingsClass = $active === 'settings' ? ' is-active' : '';
+        $deskClass = $active === 'desk' ? ' is-active' : '';
 
         $controls = '';
         if ($live) {
@@ -34,6 +35,8 @@ final class PageLayout
             . "<nav class='aw-tabs' aria-label='Navegação do Ativa Updater'>"
             . "<a class='aw-tab{$overviewClass}' href='" . htmlescape($front . '/dashboard.php') . "'>"
             . "<i class='fas fa-home'></i>Visão Geral</a>"
+            . "<a class='aw-tab{$deskClass}' href='" . htmlescape($front . '/desk.php') . "'>"
+            . "<i class='fas fa-headset'></i>Ativa Atendimento</a>"
             . "<a class='aw-tab{$settingsClass}' href='" . htmlescape($front . '/settings.php') . "'>"
             . "<i class='fas fa-cog'></i>Configurações</a>"
             . "</nav>";

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
@@ -45,7 +46,13 @@ namespace AtivaAtendimento
             };
             http.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
             http.DefaultRequestHeaders.UserAgent.ParseAdd("AtivaAtendimento/" + typeof(GlpiClient).Assembly.GetName().Version);
+            // Identifica o computador para a aba Ativa Atendimento do Ativa Updater (computador|usuario do Windows|versao)
+            var v = typeof(GlpiClient).Assembly.GetName().Version;
+            http.DefaultRequestHeaders.TryAddWithoutValidation("X-Ativa-Desk", Clean(Environment.MachineName) + "|" + Clean(Environment.UserName) + "|" + v.ToString(3));
         }
+
+        // Cabecalho HTTP so aceita ASCII: acentos vao codificados (o servidor decodifica)
+        private static string Clean(string v) => Uri.EscapeDataString((v ?? "").Replace("|", " "));
 
         public Uri BaseUri => new Uri(settings.GlpiUrl + "/");
 
