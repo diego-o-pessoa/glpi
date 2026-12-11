@@ -19,6 +19,13 @@ for php_conf_dir in /etc/php/*/apache2/conf.d; do
     [ -d "$php_conf_dir" ] || continue
     printf '%s\n' 'upload_max_filesize=256M' 'post_max_size=260M' 'memory_limit=512M' > "$php_conf_dir/99-ativa-uploads.ini"
     printf '%s\n' 'session.gc_probability=1' 'session.gc_divisor=1000' "session.gc_maxlifetime=${session_lifetime}" > "$php_conf_dir/99-ativa-sessions.ini"
+    # OPcache: GLPI compiles thousands of PHP files on every request without it.
+    # With the bytecode cached each request takes a fraction of the time, so a
+    # worker is free again much sooner (more users with the same 50 workers).
+    # Files are rechecked every 2 s: a git pull shows up almost at once.
+    printf '%s\n' 'opcache.enable=1' 'opcache.memory_consumption=256' 'opcache.interned_strings_buffer=32' \
+        'opcache.max_accelerated_files=40000' 'opcache.validate_timestamps=1' 'opcache.revalidate_freq=2' \
+        'realpath_cache_size=4096K' 'realpath_cache_ttl=600' > "$php_conf_dir/99-ativa-opcache.ini"
 done
 
 # Apache workers: each one loads GLPI (tens of MB). The default limit (150)
@@ -39,6 +46,7 @@ KeepAlive On
 KeepAliveTimeout ${keepalive_timeout}
 MaxKeepAliveRequests 100
 <IfModule mpm_prefork_module>
+    ServerLimit ${apache_workers}
     MaxRequestWorkers ${apache_workers}
     MaxConnectionsPerChild 2000
 </IfModule>

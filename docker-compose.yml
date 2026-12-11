@@ -41,6 +41,8 @@ services:
     entrypoint: ["/opt/glpi-start-ssl.sh"]
     environment:
       - TIMEZONE=America/Sao_Paulo
+      # Processos do Apache (cada um carrega o GLPI); ajustar no .env conforme a memoria
+      - APACHE_MAX_WORKERS=${APACHE_MAX_WORKERS:-50}
     volumes:
       - ./glpi_data:/var/www/html/glpi
       - ./default-ssl.conf:/etc/apache2/sites-available/default-ssl.conf:ro
