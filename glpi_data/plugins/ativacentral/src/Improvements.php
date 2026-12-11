@@ -958,7 +958,7 @@ final class Improvements
         $tab = isset($tabs[$tab]) ? $tab : 'approved';
         ImprovementImport::fixImportedStarts();
         ImprovementImport::fixImportedEvents();
-        TicketCategories::stripModuleNumbers();
+        TicketCategories::numberModules();
         self::renumberImported();
         $counts = array_fill_keys(array_keys($tabs), 0);
         $rows = [];

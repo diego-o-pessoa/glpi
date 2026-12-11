@@ -99,6 +99,8 @@ function plugin_init_ativacentral(): void
             // Chamado que herdou o cancelamento de um excluido com o mesmo id (1x)
             \GlpiPlugin\Ativacentral\Desk::fixInheritedOnce();
             \GlpiPlugin\Ativacentral\Desk::fixInheritedClosedOnce();
+            // Modulos do Protheus com o numero na frente ("05-Faturamento", 1x)
+            \GlpiPlugin\Ativacentral\TicketCategories::numberModules();
             // Alerta do servidor por e-mail (acao automatica, registrada 1x).
             \GlpiPlugin\Ativacentral\ServerHealth::ensureCron();
             // Escalonamento de chamado parado (acao automatica, registrada 1x).
