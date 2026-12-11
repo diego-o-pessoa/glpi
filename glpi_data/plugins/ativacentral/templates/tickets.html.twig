@@ -59,7 +59,11 @@
         </div>
     </div>
 
-    <div class="ac-sup-kpis ac-tk-kpis">
+    <div class="ac-sup-kpis ac-tk-kpis is-5">
+        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="all">
+            <span class="ac-sup-kpi-icon is-blue"><i class="ti ti-list"></i></span>
+            <div><b>{{ tickets|length }}</b><small>todos os chamados</small></div>
+        </button>
         <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="sit:waiting_tech">
             <span class="ac-sup-kpi-icon is-blue"><i class="ti ti-inbox"></i></span>
             <div><b>{{ kpis.new }}</b><small>novos, sem atendente</small></div>
@@ -135,7 +139,8 @@
         var rows = Array.prototype.slice.call(document.querySelectorAll('.ac-tk-list .ac-list-row'));
         var search = document.getElementById('ac-list-search');
         var none = document.getElementById('ac-list-none');
-        var filter = 'open';
+        // Todos e o filtro principal: a tela sempre abre nele
+        var filter = 'all';
         var groups = { waiting: ['waiting_user', 'waiting_approval', 'waiting_third', 'waiting_accept'] };
         function match(r) {
             var sit = r.getAttribute('data-sit');
@@ -164,9 +169,9 @@
         }
         document.querySelectorAll('[data-filter]').forEach(function (b) {
             b.addEventListener('click', function () {
-                // Clicar de novo no card ativo volta para todos os abertos.
+                // Clicar de novo no card ativo volta para Todos.
                 var f = b.getAttribute('data-filter');
-                filter = filter === f ? 'open' : f;
+                filter = filter === f ? 'all' : f;
                 apply();
             });
         });
@@ -194,7 +199,6 @@
             title.addEventListener('click', flip);
             title.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
         });
-        try { filter = sessionStorage.getItem('ac-tk-filter') || 'open'; } catch (e) {}
         apply();
     })();
 </script>
