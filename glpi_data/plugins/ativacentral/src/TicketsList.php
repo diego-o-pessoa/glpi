@@ -31,7 +31,7 @@ final class TicketsList
         if ($noImprovements !== []) {
             $where[] = $noImprovements;
         }
-        $entities = getEntitiesRestrictCriteria('t', '', '', true);
+        $entities = getEntitiesRestrictCriteria('t');
         if ($entities !== []) {
             $where[] = $entities;
         }

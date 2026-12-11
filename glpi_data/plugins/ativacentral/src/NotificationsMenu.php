@@ -504,7 +504,7 @@ final class NotificationsMenu
         if (!Session::haveRight('ticket', Ticket::READALL)) {
             return null;
         }
-        $where = ['t.status' => Ticket::INCOMING, 't.is_deleted' => 0] + getEntitiesRestrictCriteria('t', '', '', true);
+        $where = ['t.status' => Ticket::INCOMING, 't.is_deleted' => 0] + getEntitiesRestrictCriteria('t');
         $noImprovements = Improvements::excludeCriteria('t');
         if ($noImprovements !== []) {
             $where[] = $noImprovements;
