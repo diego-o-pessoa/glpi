@@ -4,10 +4,19 @@ if (!defined('GLPI_ROOT')) {
 }
 Session::checkLoginUser();
 
-if (isset($_POST['add_reply']) && isset($_POST['tickets_id']) && !empty($_POST['content'])) {
+// Arquivo sozinho tambem vale: a mensagem vira a lista dos arquivos enviados
+$reply_files = [];
+foreach ((array) ($_FILES['anexos']['name'] ?? []) as $i => $fname) {
+    if ((string) $fname !== '' && (int) ($_FILES['anexos']['error'][$i] ?? 1) === UPLOAD_ERR_OK) {
+        $reply_files[] = (string) $fname;
+    }
+}
+$reply_text = trim(strip_tags((string) ($_POST['content'] ?? '')));
+if (isset($_POST['add_reply']) && isset($_POST['tickets_id']) && ($reply_text !== '' || $reply_files !== [])) {
     
     $ticket_id = intval($_POST['tickets_id']);
-    $content = $_POST['content'];
+    $content = $reply_text !== '' ? $_POST['content']
+        : (count($reply_files) === 1 ? 'Arquivo enviado: ' : 'Arquivos enviados: ') . htmlescape(implode(', ', $reply_files));
     $uid = Session::getLoginUserID();
 
     // Visualizador so acompanha: responde so o solicitante

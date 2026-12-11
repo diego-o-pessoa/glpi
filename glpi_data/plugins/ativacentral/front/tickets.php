@@ -16,5 +16,22 @@ if (!Session::haveRightsOr('ticket', [Ticket::READALL, Ticket::READMY, Ticket::R
 
 $GLOBALS['ATIVACENTRAL_SECTION'] = 'tickets';
 Html::header('Chamados', '', 'helpdesk', 'ticket');
-TemplateRenderer::getInstance()->display('@ativacentral/tickets.html.twig', TicketsList::data());
+// Erro ao montar a lista: mostra o motivo na tela e grava no log, em vez do
+// "erro inesperado" do GLPI (que nao diz o que houve).
+try {
+    $html = TemplateRenderer::getInstance()->render('@ativacentral/tickets.html.twig', TicketsList::data());
+    echo $html;
+} catch (Throwable $e) {
+    Toolbox::logInFile('ativacentral', sprintf(
+        "Lista de chamados (usuario %d, perfil %d): %s em %s:%d\n%s\n",
+        (int) Session::getLoginUserID(),
+        (int) ($_SESSION['glpiactiveprofile']['id'] ?? 0),
+        $e->getMessage(),
+        $e->getFile(),
+        $e->getLine(),
+        $e->getTraceAsString()
+    ));
+    echo '<div class="alert alert-danger m-3"><b>Não foi possível montar a lista de chamados.</b><br>'
+        . htmlescape($e->getMessage()) . '<br><small>' . htmlescape(basename($e->getFile()) . ':' . $e->getLine()) . '</small></div>';
+}
 Html::footer();

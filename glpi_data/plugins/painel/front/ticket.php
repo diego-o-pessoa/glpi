@@ -864,12 +864,12 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         </div>
         <?php elseif ($is_open): ?>
         <div class="reply-container">
-            <form action="" method="POST" enctype="multipart/form-data">
+            <form action="" method="POST" enctype="multipart/form-data" onsubmit="return replyHasContent(this)">
                 <input type="hidden" name="tickets_id" value="<?=$ticket_id?>">
                 <input type="hidden" name="_glpi_csrf_token" value="<?=Session::getNewCSRFToken()?>">
 
                 <div class="reply-label">Sua resposta</div>
-                <textarea id="reply-textarea" name="content" class="reply-textarea" placeholder="Responder..." required></textarea>
+                <textarea id="reply-textarea" name="content" class="reply-textarea" placeholder="Responder... (ou só anexe um arquivo)"></textarea>
 
                 <div class="file-list" id="file-list"></div>
 
@@ -888,6 +888,17 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         </div>
 
         <script>
+            // Envia com texto ou so com arquivo; sem nenhum dos dois, avisa
+            function replyHasContent(form) {
+                var ed = typeof tinymce !== 'undefined' ? tinymce.get('reply-textarea') : null;
+                var text = ed ? ed.getContent({ format: 'text' }).trim() : (document.getElementById('reply-textarea').value || '').trim();
+                var files = Array.prototype.some.call(form.querySelectorAll('input[type=file]'), function (i) { return i.files && i.files.length > 0; });
+                if (!text && !files) {
+                    alert('Escreva uma resposta ou anexe um arquivo.');
+                    return false;
+                }
+                return true;
+            }
             let fileInputCounter = 0;
             
             function addFileInput() {
