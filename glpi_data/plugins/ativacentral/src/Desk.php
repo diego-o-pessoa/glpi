@@ -114,22 +114,40 @@ final class Desk
     public static function useCentralProfile(): void
     {
         global $DB;
-        if (Session::getCurrentInterface() === 'central') {
-            return;
+        if (Session::getCurrentInterface() !== 'central') {
+            $ids = array_map('intval', array_keys($_SESSION['glpiprofiles'] ?? []));
+            if ($ids === []) {
+                return;
+            }
+            // Perfil central que mais ve chamados: o padrao da pessoa, se for central,
+            // senao o primeiro com "ver todos os chamados", senao o primeiro central.
+            $best = $bestScore = 0;
+            $default = (int) ($_SESSION['glpidefault_profile'] ?? 0);
+            foreach ($DB->request([
+                'SELECT'    => ['p.id', 'r.rights'],
+                'FROM'      => 'glpi_profiles AS p',
+                'LEFT JOIN' => ['glpi_profilerights AS r' => ['ON' => ['p' => 'id', 'r' => 'profiles_id', ['AND' => ['r.name' => 'ticket']]]]],
+                'WHERE'     => ['p.id' => $ids, 'p.interface' => 'central'],
+                'ORDER'     => 'p.id ASC',
+            ]) as $r) {
+                $id = (int) $r['id'];
+                $all = ((int) ($r['rights'] ?? 0) & \Ticket::READALL) !== 0;
+                $score = ($id === $default ? 4 : 0) + ($all ? 2 : 0) + 1;
+                if ($best === 0 || $score > $bestScore) {
+                    [$best, $bestScore] = [$id, $score];
+                }
+            }
+            if ($best === 0) {
+                return;
+            }
+            Session::changeProfile($best);
         }
-        $ids = array_map('intval', array_keys($_SESSION['glpiprofiles'] ?? []));
-        if ($ids === []) {
-            return;
-        }
-        $row = $DB->request([
-            'SELECT' => ['id'],
-            'FROM'   => 'glpi_profiles',
-            'WHERE'  => ['id' => $ids, 'interface' => 'central'],
-            'ORDER'  => 'id ASC',
-            'LIMIT'  => 1,
-        ])->current();
-        if ($row) {
-            Session::changeProfile((int) $row['id']);
+        // O programa ve todas as unidades do perfil, nao so a entidade padrao
+        // (quem tem a Matriz como padrao entrava sem os chamados das outras).
+        $profile = (int) ($_SESSION['glpiactiveprofile']['id'] ?? 0);
+        if (Session::getCurrentInterface() === 'central' && (int) ($_SESSION['ac_desk_all_entities'] ?? 0) !== $profile) {
+            $_SESSION['ac_desk_all_entities'] = $profile;
+            Session::changeActiveEntities('all');
         }
     }
 

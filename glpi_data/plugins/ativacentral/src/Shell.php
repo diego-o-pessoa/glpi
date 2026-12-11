@@ -336,6 +336,29 @@ final class Shell
         return max(0, (int) ($_GET['id'] ?? 0));
     }
 
+    /**
+     * post_init: links de chamado do GLPI (busca front/ticket.php, ticket.form.php)
+     * vao direto para as telas novas pelo servidor, antes de o GLPI montar a tela
+     * antiga. Com o desvio so pelo navegador, um erro na busca nativa (visao
+     * pessoal da lista, por exemplo) aparecia antes como "erro inesperado".
+     */
+    public static function postInit(): void
+    {
+        UsersList::touch();
+        try {
+            if (!Session::getLoginUserID()) {
+                return;
+            }
+            $url = self::nativeTicketUrl();
+            if ($url !== '' && !headers_sent()) {
+                header('Location: ' . $url);
+                exit();
+            }
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativacentral', 'Desvio de chamados: ' . $e->getMessage() . "\n");
+        }
+    }
+
     /** Chamados: sempre as telas novas, sem volta para a tela antiga do GLPI. */
     private static function nativeTicketUrl(): string
     {

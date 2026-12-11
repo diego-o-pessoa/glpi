@@ -35,7 +35,7 @@ function plugin_init_ativacentral(): void
 
     $PLUGIN_HOOKS[Hooks::CONFIG_PAGE]['ativacentral'] = 'front/config.php';
     // Ultimo acesso: o login pelo SSO (SAML) nao grava a data no GLPI
-    $PLUGIN_HOOKS[Hooks::POST_INIT]['ativacentral'] = [\GlpiPlugin\Ativacentral\UsersList::class, 'touch'];
+    $PLUGIN_HOOKS[Hooks::POST_INIT]['ativacentral'] = [\GlpiPlugin\Ativacentral\Shell::class, 'postInit'];
 
     // Listas de usuarios do GLPI: so "Nome - Ativa Locação", sem o sufixo.
     $PLUGIN_HOOKS[Hooks::FILTER_ACTORS]['ativacentral'] = [\GlpiPlugin\Ativacentral\UserNames::class, 'filterActors'];
