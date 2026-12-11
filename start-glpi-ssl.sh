@@ -27,7 +27,17 @@ done
 # unified installer after "Verificar agora" - made the whole server freeze.
 # Requests above the limit wait in the queue instead of exhausting memory.
 apache_workers="${APACHE_MAX_WORKERS:-50}"
+# KeepAlive: with prefork, a kept-alive connection holds a whole worker idle
+# until the timeout (Debian default 5 s). The agents (Guardian every ~12 s,
+# Updater, Wallpaper, Workspace), the Ativa Atendimento app (every 5 s) and the
+# live ticket list (every 15 s) poll all the time, so most of the 50 workers
+# sat idle waiting on those connections and real users hit "server reached
+# MaxRequestWorkers" (timeout). A short timeout frees the worker right away.
+keepalive_timeout="${APACHE_KEEPALIVE_TIMEOUT:-2}"
 cat > /etc/apache2/conf-available/ativa-workers.conf <<CONF
+KeepAlive On
+KeepAliveTimeout ${keepalive_timeout}
+MaxKeepAliveRequests 100
 <IfModule mpm_prefork_module>
     MaxRequestWorkers ${apache_workers}
     MaxConnectionsPerChild 2000
