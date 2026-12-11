@@ -6409,3 +6409,12 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
 .ac-tv-impback form { display: flex; gap: 6px; margin-top: 6px; }
 .ac-tv-impback select { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--ac-line); border-radius: 8px; padding: 0 6px; font-size: 12.5px; background: transparent; color: inherit; }
 .ac-tv-impback > small { display: block; margin-top: 4px; color: var(--ac-muted); font-size: 11px; }
+/* Pessoas na lateral estreita: tudo alinhado a esquerda; ficha da pessoa
+   dentro da largura do card (antes saia para o lado e criava rolagem) */
+.ac-tv.is-imp .ac-ppl-role { align-items: stretch; text-align: left; }
+.ac-tv.is-imp .ac-ppl-role > * { justify-content: flex-start; align-self: stretch; }
+.ac-tv.is-imp .ac-ppl-role .ac-tv-vadd { justify-content: flex-start; }
+.ac-tv.is-imp .ac-ppl .ac-tv-chip { position: relative; justify-content: flex-start; }
+.ac-tv.is-imp .ac-ppl-hover { position: static; }
+.ac-tv.is-imp .ac-ppl-pop { left: 0; right: 0; min-width: 0; max-width: none; }
+.ac-tv.is-imp .ac-tv-side { overflow-x: hidden; }
