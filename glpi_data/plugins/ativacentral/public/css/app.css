@@ -6368,3 +6368,30 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
     font-size: 13px;
 }
 .ac-tv-locked b { color: var(--ac-ink); }
+
+/* Tela do chamado/melhoria: lateral mais estreita, conversa maior (dez/2026) */
+.ac-tv.is-imp .ac-tv-grid { grid-template-columns: minmax(0, 1fr) 350px; height: calc(100vh - 236px); }
+.ac-tv.is-imp .ac-tv-impgrid { grid-template-columns: 1fr 1fr; gap: 6px; }
+.ac-tv.is-imp .ac-tv-impgrid > .is-span2, .ac-tv.is-imp .ac-tv-impgrid > .ac-tv-metaline { grid-column: 1 / -1; }
+.ac-tv-metaline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; padding: 2px 0 4px; background: none !important; }
+.ac-tv-metaline b { font-weight: 600; }
+.ac-tv-metaline span { color: var(--ac-muted); }
+.ac-tv.is-imp .ac-tv-impgrid > div, .ac-tv.is-imp .ac-tv-impgrid > label { padding: 5px 8px; }
+.ac-tv.is-imp .ac-tv-impgrid small { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+.ac-tv.is-imp .ac-tv-impgrid.is-edit label { padding: 5px 8px; }
+.ac-tv.is-imp .ac-tv-impgrid.is-edit select, .ac-tv.is-imp .ac-tv-impgrid.is-edit input { height: 26px; font-size: 12.5px; }
+.ac-tv.is-imp .ac-tv-stats { display: flex; flex-wrap: wrap; gap: 5px; }
+.ac-tv.is-imp .ac-tv-stats button { min-height: 26px; padding: 3px 10px; border-radius: 999px; font-size: 12px; width: auto; }
+.ac-tv.is-imp .ac-tv-slagrid { grid-template-columns: 1fr 1fr; gap: 6px; }
+.ac-tv.is-imp .ac-tv-slatile { padding: 7px 8px 7px 11px; border-radius: 10px; }
+.ac-tv.is-imp .ac-tv-slatile small { padding-right: 0; font-size: 9.5px; }
+.ac-tv.is-imp .ac-tv-slatile b { font-size: 16px; margin: 2px 0 1px; }
+.ac-tv.is-imp .ac-tv-slachip { position: static; margin-top: 3px; font-size: 10px; padding: 1px 6px; }
+.ac-tv.is-imp .ac-ppl-role { grid-template-columns: 86px minmax(0, 1fr); }
+@media (max-width: 1280px) {
+    .ac-tv.is-imp .ac-tv-grid { grid-template-columns: minmax(0, 1fr) 330px; }
+    .ac-tv.is-imp .ac-ppl-role { grid-template-columns: 86px minmax(0, 1fr); }
+    .ac-tv.is-imp .ac-ppl-role > * { grid-column: 2; }
+    .ac-tv.is-imp .ac-ppl-role > .ac-ppl-lbl { grid-column: 1; grid-row: 1 / span 6; }
+}
+@media (max-width: 980px) { .ac-tv.is-imp .ac-tv-grid { grid-template-columns: 1fr; height: auto; } }

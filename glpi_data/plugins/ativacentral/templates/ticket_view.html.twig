@@ -198,8 +198,7 @@
                             <form method="post" action="{{ action }}" class="ac-tv-impgrid is-edit" id="ac-tv-impedit">
                                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                                 <input type="hidden" name="ticket_action" value="improvement_details">
-                                <div class="ac-tv-sitcell"><small>Situação</small><b><i class="ac-tk-dot is-{{ sit_tone }}"></i> {{ sit_label }}</b></div>
-                                <div><small>Aberto em</small><b>{{ date }}</b></div>
+                                <div class="ac-tv-metaline"><i class="ac-tk-dot is-{{ sit_tone }}"></i><b>{{ sit_label }}</b><span>· aberto {{ date }}</span></div>
                                 <label><small>Tipo</small>
                                     <select name="kind">{% for key, label in kinds %}<option value="{{ key }}" {{ key == 'improvement' ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>
                                 <label><small>Prioridade</small>
@@ -216,8 +215,7 @@
                             </form>
                         {% else %}
                         <div class="ac-tv-impgrid">
-                            <div class="ac-tv-sitcell"><small>Situação</small><b><i class="ac-tk-dot is-{{ sit_tone }}"></i> {{ sit_label }}</b></div>
-                            <div><small>Aberto em</small><b>{{ date }}</b></div>
+                            <div class="ac-tv-metaline"><i class="ac-tk-dot is-{{ sit_tone }}"></i><b>{{ sit_label }}</b><span>· aberto {{ date }}</span></div>
                             <div><small>Ferramenta</small><b>{{ imp.tool }}</b></div>
                             <div><small>Módulo</small><b>{{ imp.module }}</b></div>
                             <div><small>Horas estimadas</small><b>{{ imp.hours }}</b></div>
@@ -232,8 +230,7 @@
                     {% else %}
                         <small class="ac-tv-hint">Aguardando a aprovação do gestor{{ imp.approver ? ' (' ~ imp.approver ~ ')' : '' }}, que define horas, prioridade, ferramenta e módulo.</small>
                         <div class="ac-tv-impgrid">
-                            <div class="ac-tv-sitcell"><small>Situação</small><b><i class="ac-tk-dot is-{{ sit_tone }}"></i> {{ sit_label }}</b></div>
-                            <div><small>Aberto em</small><b>{{ date }}</b></div>
+                            <div class="ac-tv-metaline"><i class="ac-tk-dot is-{{ sit_tone }}"></i><b>{{ sit_label }}</b><span>· aberto {{ date }}</span></div>
                             <div><small>Tipo</small><b>Melhoria</b></div>
                             <div><small>Prioridade</small><b>{{ priority_label }}</b></div>
                             <div class="is-span2"><small>Categoria</small><b>{{ category ?: '—' }}</b></div>
