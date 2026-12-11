@@ -584,9 +584,54 @@
                 ed.on('ResizeEditor', function () { ed.getBody().style.overflowY = 'auto'; });
             } catch (e) {}
         }
+        // Rascunho da resposta (localStorage): sobrevive a recarregar ou sair sem enviar;
+        // apagado depois do envio (marca na sessionStorage lida na proxima carga)
+        var acDraftKey = 'ac-draft-sa-{{ id }}';
+        try {
+            if (sessionStorage.getItem(acDraftKey + '-sent')) {
+                sessionStorage.removeItem(acDraftKey + '-sent');
+                localStorage.removeItem(acDraftKey);
+            }
+        } catch (e) {}
+        function acDraft(ed) {
+            if (!ed || !ed.getElement || !ed.getElement().closest('#ac-tv-composer') || ed.acDraftOn) { return; }
+            ed.acDraftOn = true;
+            var t = null;
+            function store() {
+                try {
+                    var html = ed.getContent();
+                    if (ed.getContent({ format: 'text' }).trim() || /<img/i.test(html)) { localStorage.setItem(acDraftKey, html); } else { localStorage.removeItem(acDraftKey); }
+                } catch (e) {}
+            }
+            try {
+                var d = localStorage.getItem(acDraftKey);
+                if (d && !ed.getContent({ format: 'text' }).trim()) {
+                    ed.setContent(d);
+                    ed.save();
+                    var c = ed.getContainer();
+                    if (c && c.parentNode) {
+                        var h = document.createElement('div');
+                        h.className = 'ac-tv-draft-hint';
+                        h.textContent = 'Rascunho recuperado: o que você escreveu antes foi mantido.';
+                        h.style.cssText = 'font-size:12px;color:var(--ac-primary,#0b457e);margin:0 0 4px;';
+                        c.parentNode.insertBefore(h, c);
+                        setTimeout(function () { h.remove(); }, 6000);
+                    }
+                }
+            } catch (e) {}
+            ed.on('input keyup change undo redo', function () { clearTimeout(t); t = setTimeout(store, 400); });
+            window.addEventListener('beforeunload', function () { clearTimeout(t); store(); });
+        }
+        var acComposerForm = document.getElementById('ac-tv-composer');
+        if (acComposerForm) {
+            acComposerForm.addEventListener('submit', function () {
+                try { sessionStorage.setItem(acDraftKey + '-sent', '1'); } catch (e) {}
+            });
+        }
+        function acEditorReady(ed) { acGrow(ed); acDraft(ed); }
         if (window.tinymce) {
-            tinymce.get().forEach(function (ed) { ed.initialized ? acGrow(ed) : ed.on('init', function () { acGrow(ed); }); });
-            tinymce.on('AddEditor', function (e) { e.editor.on('init', function () { acGrow(e.editor); }); });
+            tinymce.get().forEach(function (ed) { ed.initialized ? acEditorReady(ed) : ed.on('init', function () { acEditorReady(ed); }); });
+            tinymce.on('AddEditor', function (e) { e.editor.on('init', function () { acEditorReady(e.editor); }); });
         }
         var hint = document.getElementById('ac-tv-mode-hint');
         var composer = document.getElementById('ac-tv-composer');

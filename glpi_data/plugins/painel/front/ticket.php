@@ -880,7 +880,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         </div>
         <?php elseif ($is_open): ?>
         <div class="reply-container">
-            <form action="" method="POST" enctype="multipart/form-data" onsubmit="return replyHasContent(this)">
+            <form action="" method="POST" enctype="multipart/form-data" onsubmit="if (!replyHasContent(this)) { return false; } try { sessionStorage.setItem('ac-draft-ss-<?= (int)$ticket_id ?>-sent', '1'); } catch (e) {} return true;">
                 <input type="hidden" name="tickets_id" value="<?=$ticket_id?>">
                 <input type="hidden" name="_glpi_csrf_token" value="<?=Session::getNewCSRFToken()?>">
 
@@ -1034,6 +1034,48 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         <script src="https://cdnjs.cloudflare.com/ajax/libs/tinymce/6.8.3/tinymce.min.js" referrerpolicy="origin"></script>
         
         <script>
+            // Rascunho da resposta (localStorage): sobrevive a recarregar ou sair sem enviar.
+            // Depois do envio (marca na sessionStorage) o rascunho e apagado.
+            window.acDraft = function (editor, key) {
+                var t = null;
+                try {
+                    if (sessionStorage.getItem(key + '-sent')) {
+                        sessionStorage.removeItem(key + '-sent');
+                        localStorage.removeItem(key);
+                    }
+                } catch (e) {}
+                function save() {
+                    clearTimeout(t);
+                    t = setTimeout(function () {
+                        try {
+                            var txt = editor.getContent({ format: 'text' }).trim();
+                            var html = editor.getContent();
+                            if (txt || /<img/i.test(html)) { localStorage.setItem(key, html); } else { localStorage.removeItem(key); }
+                        } catch (e) {}
+                    }, 400);
+                }
+                editor.on('init', function () {
+                    try {
+                        var d = localStorage.getItem(key);
+                        if (d && !editor.getContent({ format: 'text' }).trim()) {
+                            editor.setContent(d);
+                            editor.save();
+                            var n = editor.getContainer();
+                            if (n && n.parentNode) {
+                                var h = document.createElement('div');
+                                h.textContent = 'Rascunho recuperado: o que você escreveu antes foi mantido.';
+                                h.style.cssText = 'font-size:12px;color:#0b457e;margin:0 0 6px;';
+                                n.parentNode.insertBefore(h, n);
+                                setTimeout(function () { h.remove(); }, 6000);
+                            }
+                        }
+                    } catch (e) {}
+                });
+                editor.on('input keyup change undo redo SetContent', save);
+                window.addEventListener('beforeunload', function () {
+                    try { clearTimeout(t); var txt = editor.getContent({ format: 'text' }).trim(); if (txt) { localStorage.setItem(key, editor.getContent()); } } catch (e) {}
+                });
+            };
             window.onload = function() {
                 if (typeof tinymce !== 'undefined') {
                     tinymce.init({
@@ -1057,6 +1099,9 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
                             editor.on('change', function () {
                                 editor.save();
                             });
+
+                            // Rascunho: o que foi escrito fica guardado no navegador ate enviar
+                            if (window.acDraft) { window.acDraft(editor, 'ac-draft-ss-<?= (int)$ticket_id ?>'); }
                             
                             // Redireciona a imagem colada no editor para a lista de anexos global
                             editor.on('paste', function (e) {
@@ -1252,6 +1297,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             if (typeof tinymce !== 'undefined' && tinymce.get('reply-textarea')) {
                 tinymce.get('reply-textarea').setContent('');
             }
+            try { localStorage.removeItem('ac-draft-ss-<?= (int)$ticket_id ?>'); } catch (e) {}
             var ta = document.getElementById('reply-textarea');
             if (ta) { ta.value = ''; }
             var fl = document.getElementById('file-list');
