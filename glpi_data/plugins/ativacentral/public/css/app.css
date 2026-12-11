@@ -6423,3 +6423,6 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
 .ac-tv-composer-foot.has-upload .fileupload { flex: 1; min-width: 0; margin-top: 0; }
 .ac-tv-composer-foot.has-upload #ac-tv-mode-hint { display: none; }
 .ac-tv-composer-foot.has-upload > .ac-btn { flex: none; align-self: stretch; }
+/* Resposta do chamado: a caixa nunca passa de 240 px (print colado nao empurra o Enviar) */
+#ac-tv-composer .tox-tinymce { max-height: 240px !important; }
+#ac-tv-composer .tox-edit-area, #ac-tv-composer .tox-edit-area__iframe { min-height: 0 !important; }

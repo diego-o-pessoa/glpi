@@ -573,6 +573,13 @@
                 ed.options.set('max_height', 240);
                 ed.execCommand('mceAutoResize');
             } catch (e) {}
+            // Print colado aparece pequeno dentro da caixa (vai no tamanho original)
+            // e o texto rola por dentro: o botao Enviar nunca some.
+            try {
+                ed.dom.addStyle('img{max-width:100%;max-height:160px;width:auto!important;height:auto!important;object-fit:contain}');
+                ed.getBody().style.overflowY = 'auto';
+                ed.on('ResizeEditor', function () { ed.getBody().style.overflowY = 'auto'; });
+            } catch (e) {}
         }
         if (window.tinymce) {
             tinymce.get().forEach(function (ed) { ed.initialized ? acGrow(ed) : ed.on('init', function () { acGrow(ed); }); });
