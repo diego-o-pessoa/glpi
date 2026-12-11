@@ -433,7 +433,13 @@ final class UserPage
                 'LIMIT'      => 100,
             ]) as $r) {
                 $st = (int) $r['status'];
-                $out[$kind][] = ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'status' => Statuses::status($st),
+                $tid = (int) $r['id'];
+                $imp = Improvements::isImprovement($tid);
+                // Melhoria sem cadastro (excluida da lista de Melhorias) nao aparece
+                if ($imp && Improvements::number($tid) <= 0) {
+                    continue;
+                }
+                $out[$kind][] = ['imp' => $imp, 'id' => (int) $r['id'], 'name' => (string) $r['name'], 'status' => Statuses::status($st),
                     'open' => !in_array($st, [5, 6], true), 'date' => $r['date'] ? date('d/m/Y', strtotime((string) $r['date'])) : '',
                     'number' => TicketNumbers::of((int) $r['id']), 'url' => TicketView::url((int) $r['id'])];
             }

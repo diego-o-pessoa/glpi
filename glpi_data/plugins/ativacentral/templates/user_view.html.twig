@@ -245,22 +245,29 @@
             {# Chamados #}
             <div class="ac-pc-pane" data-pane="tickets" hidden>
                 <div class="ac-pc-tool">
+                    <div class="ac-pc-seg" data-tk-type>
+                        <button type="button" class="is-on" data-t="tk">Chamados</button>
+                        <button type="button" data-t="imp">Melhorias</button>
+                    </div>
                     <div class="ac-pc-seg" data-tk-seg>
-                        <button type="button" class="is-on" data-f="requester">Abertos pela pessoa {{ tickets.requester|length }}</button>
-                        <button type="button" data-f="assigned">Atendidos por ela {{ tickets.assigned|length }}</button>
+                        <button type="button" class="is-on" data-f="requester">Abertos pela pessoa <span data-tk-n="requester"></span></button>
+                        <button type="button" data-f="assigned">Atendidos por ela <span data-tk-n="assigned"></span></button>
                     </div>
                 </div>
                 {% for kind in ['requester', 'assigned'] %}
-                    <table class="ac-pc-table" data-tk="{{ kind }}" {{ kind == 'assigned' ? 'hidden' }}>
-                        <thead><tr><th>Chamado</th><th>Status</th><th>Aberto em</th></tr></thead>
-                        <tbody>
-                        {% for t in tickets[kind] %}
-                            <tr><td><a href="{{ t.url }}"><b>#{{ t.number|default(t.id) }}</b> {{ t.name }}</a></td><td><span class="ac-pc-chip {{ t.open ? 'is-orange' : 'is-muted' }}">{{ t.status }}</span></td><td>{{ t.date }}</td></tr>
-                        {% else %}
-                            <tr><td colspan="3" class="ac-pc-empty">Nenhum chamado.</td></tr>
-                        {% endfor %}
-                        </tbody>
-                    </table>
+                    {% for type in ['tk', 'imp'] %}
+                        {% set list = tickets[kind]|filter(t => (type == 'imp') == t.imp) %}
+                        <table class="ac-pc-table" data-tk="{{ kind }}-{{ type }}" data-count="{{ list|length }}" {{ kind ~ type != 'requestertk' ? 'hidden' }}>
+                            <thead><tr><th>{{ type == 'imp' ? 'Melhoria' : 'Chamado' }}</th><th>Status</th><th>Aberto em</th></tr></thead>
+                            <tbody>
+                            {% for t in list %}
+                                <tr><td><a href="{{ t.url }}"><b>#{{ t.number|default(t.id) }}</b> {{ t.name }}</a></td><td><span class="ac-pc-chip {{ t.open ? 'is-orange' : 'is-muted' }}">{{ t.status }}</span></td><td>{{ t.date }}</td></tr>
+                            {% else %}
+                                <tr><td colspan="3" class="ac-pc-empty">{{ type == 'imp' ? 'Nenhuma melhoria.' : 'Nenhum chamado.' }}</td></tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    {% endfor %}
                 {% endfor %}
             </div>
 
@@ -325,14 +332,28 @@
         form.querySelector('[data-pc-cancel]').addEventListener('click', function () { form.reset(); form.hidden = true; view.hidden = false; });
     }
 
+    // Chamados x Melhorias e Abertos x Atendidos
     var seg = root.querySelector('[data-tk-seg]');
-    if (seg) {
-        seg.addEventListener('click', function (e) {
-            var b = e.target.closest('[data-f]');
-            if (!b) { return; }
-            seg.querySelectorAll('[data-f]').forEach(function (x) { x.classList.toggle('is-on', x === b); });
-            root.querySelectorAll('[data-tk]').forEach(function (t) { t.hidden = t.dataset.tk !== b.dataset.f; });
+    var typ = root.querySelector('[data-tk-type]');
+    if (seg && typ) {
+        var cur = { f: 'requester', t: 'tk' };
+        var paint = function () {
+            root.querySelectorAll('[data-tk]').forEach(function (t) { t.hidden = t.dataset.tk !== cur.f + '-' + cur.t; });
+            root.querySelectorAll('[data-tk-n]').forEach(function (n) {
+                var t = root.querySelector('[data-tk="' + n.dataset.tkN + '-' + cur.t + '"]');
+                n.textContent = t ? t.dataset.count : '';
+            });
+        };
+        [[seg, 'f'], [typ, 't']].forEach(function (g) {
+            g[0].addEventListener('click', function (e) {
+                var b = e.target.closest('[data-' + g[1] + ']');
+                if (!b) { return; }
+                g[0].querySelectorAll('button').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+                cur[g[1]] = b.dataset[g[1]];
+                paint();
+            });
         });
+        paint();
     }
 })();
 </script>
