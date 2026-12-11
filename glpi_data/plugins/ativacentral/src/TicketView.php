@@ -497,11 +497,14 @@ final class TicketView
                     }
                 }
                 $fup = new ITILFollowup();
+                Perf::mark('reply.add');
                 if (!$fup->can(-1, CREATE, $input) || !$fup->add($input)) {
                     throw new \InvalidArgumentException('Não foi possível enviar a resposta.');
                 }
+                Perf::mark('reply.added');
                 // Responder ao usuario: quem respondeu passa a ser atendente (se ninguem era).
                 self::assignIfNobody($ticket, $me);
+                Perf::mark('reply.assigned');
                 return !empty($post['is_private']) ? 'Nota interna adicionada.' : 'Resposta enviada ao usuário.';
 
             case 'status':

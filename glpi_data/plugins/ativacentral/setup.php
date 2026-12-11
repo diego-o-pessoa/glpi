@@ -27,6 +27,9 @@ function plugin_init_ativacentral(): void
     global $PLUGIN_HOOKS;
 
     $PLUGIN_HOOKS[Hooks::CSRF_COMPLIANT]['ativacentral'] = true;
+    // Requisicoes lentas (> 1,5 s) vao para files/_log/ativacentral-slow.log
+    \GlpiPlugin\Ativacentral\Perf::register();
+    \GlpiPlugin\Ativacentral\Perf::mark('init');
 
     $plugin = new Plugin();
     if (!$plugin->isActivated('ativacentral')) {

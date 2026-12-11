@@ -189,10 +189,13 @@ final class People
     /** Gancho item_add de ITILFollowup: resposta nova vai para o sino dos visualizadores. */
     public static function onFollowupAdd(\ITILFollowup $fup): void
     {
+        Perf::mark('fup.hook');
         // Solicitante: aviso no sino e notificacao do Windows.
         DesktopAlerts::onFollowupAdd($fup);
+        Perf::mark('fup.alerts');
         // SLA: 1a resposta fecha e a execucao comeca
         Sla::onReply($fup);
+        Perf::mark('fup.sla');
         if (($fup->fields['itemtype'] ?? '') !== 'Ticket' || !empty($fup->fields['is_private'])) {
             return;
         }

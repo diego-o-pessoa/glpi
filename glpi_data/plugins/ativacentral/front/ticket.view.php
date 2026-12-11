@@ -27,7 +27,9 @@ if (!isset(TicketView::TABS[$tab])) {
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     try {
+        GlpiPlugin\Ativacentral\Perf::mark('handle');
         Session::addMessageAfterRedirect(htmlescape(TicketView::handle($ticket, $_POST)));
+        GlpiPlugin\Ativacentral\Perf::mark('handled');
     } catch (InvalidArgumentException $exception) {
         Session::addMessageAfterRedirect(htmlescape($exception->getMessage()), false, ERROR);
     }
@@ -43,5 +45,9 @@ if ($improvementNumber > 0) {
     $GLOBALS['ATIVACENTRAL_SECTION'] = 'tickets';
     Html::header('Chamado #' . GlpiPlugin\Ativacentral\TicketNumbers::of($id), '', 'helpdesk', 'ticket');
 }
-TemplateRenderer::getInstance()->display('@ativacentral/ticket_view.html.twig', TicketView::viewData($ticket, $tab));
+GlpiPlugin\Ativacentral\Perf::mark('header');
+$acViewData = TicketView::viewData($ticket, $tab);
+GlpiPlugin\Ativacentral\Perf::mark('data');
+TemplateRenderer::getInstance()->display('@ativacentral/ticket_view.html.twig', $acViewData);
+GlpiPlugin\Ativacentral\Perf::mark('render');
 Html::footer();
