@@ -102,6 +102,18 @@ if (isset($_POST['cancel_improvement']) && $imp_can_cancel) {
     exit;
 }
 
+// Reabrir chamado fechado (com motivo): so o solicitante
+if (isset($_POST['reopen_ticket']) && $is_requester && $people_ok) {
+    try {
+        $msg = \GlpiPlugin\Ativacentral\People::reopenByRequester((int) $ticket_id, (int) $uid, (string) ($_POST['reopen_reason'] ?? ''));
+        $_SESSION['painel_ticket_flash'] = ['ok', $msg];
+    } catch (\Throwable $e) {
+        $_SESSION['painel_ticket_flash'] = ['error', $e->getMessage()];
+    }
+    header("Location: " . $_SERVER['REQUEST_URI']);
+    exit;
+}
+
 // Fechar Chamado (Encerrar): so o solicitante
 if (isset($_POST['close_ticket']) && $is_requester) {
     $ticket = new Ticket();
@@ -490,6 +502,8 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .btn-close-ticket:hover { background: #ECFDF5; }
         .btn-close-ticket.is-cancel { color: #b91c1c; border-color: #fca5a5; display: inline-flex; align-items: center; gap: 7px; }
         .btn-close-ticket.is-cancel:hover { background: #fef2f2; }
+        .btn-close-ticket.is-reopen { color: #1d4ed8; border-color: #93c5fd; display: inline-flex; align-items: center; gap: 7px; }
+        .btn-close-ticket.is-reopen:hover { background: #eff6ff; }
         .cancel-reason { width: 100%; box-sizing: border-box; border: 1px solid #d1d5db; border-radius: 8px; padding: 10px 12px; font: inherit; font-size: 14px; resize: vertical; margin: -10px 0 20px; }
         .cancel-reason:focus { outline: none; border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .15); }
         .modal-btn-confirm.is-danger { background: #dc2626; }
@@ -724,6 +738,8 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
                     <?php endif; ?>
                 <?php elseif ($is_open && $is_requester): ?>
                     <button type="button" class="btn-close-ticket" onclick="openCloseModal()">Encerrar Chamado</button>
+                <?php elseif ($is_requester && $people_ok && (int) $ticket_data['status'] === 6 && (int) $ticket_data['is_deleted'] === 0): ?>
+                    <button type="button" class="btn-close-ticket is-reopen" onclick="document.getElementById('reopen-modal').classList.add('active')"><i class="fa-solid fa-rotate-right"></i> Reabrir chamado</button>
                 <?php endif; ?>
             </div>
         </div>
@@ -1198,6 +1214,22 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             </div>
         </div>
     </div>
+    <?php if ($imp_stages === null && $is_requester && (int) $ticket_data['status'] === 6): ?>
+    <div class="modal-overlay" id="reopen-modal">
+        <div class="modal-content">
+            <h3>Reabrir chamado</h3>
+            <p>O chamado volta para o T.I. Conte o que ainda precisa ser resolvido:</p>
+            <form method="POST" style="margin: 0;">
+                <input type="hidden" name="_glpi_csrf_token" value="<?=Session::getNewCSRFToken()?>">
+                <textarea name="reopen_reason" class="cancel-reason" rows="3" required minlength="3" placeholder="Ex.: o problema voltou a acontecer hoje de manhã…"></textarea>
+                <div class="modal-actions">
+                    <button type="button" class="modal-btn modal-btn-cancel" onclick="document.getElementById('reopen-modal').classList.remove('active')">Voltar</button>
+                    <button type="submit" name="reopen_ticket" value="1" class="modal-btn modal-btn-confirm">Reabrir chamado</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <?php endif; ?>
     <?php if ($imp_stages !== null && $imp_can_cancel): ?>
     <div class="modal-overlay" id="cancel-modal">
         <div class="modal-content">

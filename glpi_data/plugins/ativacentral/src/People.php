@@ -255,6 +255,49 @@ final class People
         return $approve ? 'Entrega aprovada. Chamado concluído.' : 'Entrega recusada. O chamado voltou para o T.I.';
     }
 
+    /**
+     * Solicitante reabre pelo Self-Service um chamado ja fechado (ou cancelado),
+     * contando o motivo. Volta para o responsavel (ou para a fila, sem responsavel).
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function reopenByRequester(int $ticketId, int $userId, string $reason): string
+    {
+        global $DB;
+        $ticket = new Ticket();
+        if (!$ticket->getFromDB($ticketId) || (int) $ticket->fields['status'] !== Ticket::CLOSED || Improvements::isImprovement($ticketId)) {
+            throw new \InvalidArgumentException('Este chamado não pode ser reaberto.');
+        }
+        if (countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticketId, 'users_id' => $userId, 'type' => CommonITILActor::REQUESTER]) === 0) {
+            throw new \InvalidArgumentException('Só o solicitante reabre o chamado.');
+        }
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 3) {
+            throw new \InvalidArgumentException('Conte por que o chamado precisa ser reaberto.');
+        }
+        $hasTech = countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticketId, 'type' => CommonITILActor::ASSIGN]) > 0;
+        $status = $hasTech ? Ticket::ASSIGNED : Ticket::INCOMING;
+        // O Self-Service nem sempre pode mudar o status: se o GLPI nao mudar, grava direto
+        $ticket->update(['id' => $ticketId, 'status' => $status, 'solvedate' => null, 'closedate' => null]);
+        $ticket->getFromDB($ticketId);
+        if ((int) $ticket->fields['status'] !== $status) {
+            $DB->update('glpi_tickets', ['status' => $status, 'solvedate' => null, 'closedate' => null, 'date_mod' => date('Y-m-d H:i:s')], ['id' => $ticketId]);
+        }
+        Statuses::clearCancelled($ticketId);
+        (new \ITILFollowup())->add([
+            'itemtype' => 'Ticket', 'items_id' => $ticketId, 'users_id' => $userId, 'is_private' => 0,
+            'content'  => 'Chamado reaberto: ' . $reason,
+        ]);
+        Statuses::logEvent($ticketId, 'Solicitante reabriu o chamado');
+        // Aviso no sino (e no Windows) para quem atende
+        foreach ($DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ticketId, 'type' => CommonITILActor::ASSIGN]]) as $r) {
+            NotificationsMenu::pushFeed((int) $r['users_id'], 'ticket', 'Chamado ' . TicketNumbers::label($ticketId) . ' ' . $ticket->fields['name'],
+                'Reaberto pelo solicitante: ' . mb_substr($reason, 0, 140), TicketView::url($ticketId));
+        }
+        Sla::sync($ticketId, true);
+        return 'Chamado reaberto. O T.I. já foi avisado.';
+    }
+
     private const RATING_TABLE = 'glpi_plugin_ativacentral_ticketratings';
 
     private static function ensureRatingTable(): bool
