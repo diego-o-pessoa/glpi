@@ -121,6 +121,42 @@ final class ImprovementLog
         } catch (\Throwable $e) {
             \Toolbox::logInFile('ativacentral', 'Log da melhoria: ' . $e->getMessage() . "\n");
         }
+        // Eventos do atendimento (status, quem assumiu, tipo) e aprovacoes do chamado
+        $id = (int) $ticket->getID();
+        try {
+            foreach (Statuses::events($id) as $e) {
+                $text = trim((string) $e['text']);
+                if ($text === '' || str_starts_with($text, 'Status removido')) {
+                    continue;
+                }
+                $field = 'Atendimento';
+                if (preg_match('/^Status definido como "(.+)"$/u', $text, $m)) {
+                    [$field, $text] = ['Status', 'Status definido como ' . $m[1]];
+                } elseif (preg_match('/(?:está atendendo o chamado|é o responsável pelo chamado)$/u', $text)) {
+                    $field = 'Responsável';
+                } elseif (str_starts_with($text, 'Tipo alterado')) {
+                    $field = 'Tipo';
+                } elseif (preg_match('/aprova|recusa|rejeita/iu', $text)) {
+                    $field = 'Aprovação';
+                }
+                $out[] = ['date' => (string) $e['date'], 'user' => (int) $e['users_id'] > 0 ? TaskApproval::userName((int) $e['users_id']) : 'Sistema',
+                    'field' => $field, 'change' => $text, 'old' => '', 'new' => '', 'source' => 'event'];
+            }
+            foreach ($DB->request(['FROM' => 'glpi_ticketvalidations', 'WHERE' => ['tickets_id' => $id]]) as $r) {
+                $target = (int) ($r['items_id_target'] ?: $r['users_id_validate']);
+                $who = $r['itemtype_target'] === 'Group' ? (string) \Dropdown::getDropdownName('glpi_groups', $target) : TaskApproval::userName($target);
+                $ask = trim(strip_tags((string) $r['comment_submission']));
+                $out[] = ['date' => (string) $r['submission_date'], 'user' => (int) $r['users_id'] > 0 ? TaskApproval::userName((int) $r['users_id']) : 'Sistema',
+                    'field' => 'Aprovação', 'change' => 'Pediu aprovação a ' . $who . ($ask !== '' ? ': ' . $ask : ''), 'old' => '', 'new' => '', 'source' => 'event'];
+                if ((int) $r['status'] !== \CommonITILValidation::WAITING && $r['validation_date']) {
+                    $ans = trim(strip_tags((string) $r['comment_validation']));
+                    $out[] = ['date' => (string) $r['validation_date'], 'user' => $who,
+                        'field' => 'Aprovação', 'change' => ((int) $r['status'] === \CommonITILValidation::ACCEPTED ? 'Aprovou' : 'Recusou') . ($ans !== '' ? ': ' . $ans : ''), 'old' => '', 'new' => '', 'source' => 'event'];
+                }
+            }
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativacentral', 'Log do chamado (eventos): ' . $e->getMessage() . "\n");
+        }
         // Melhoria importada da planilha: o que foi gravado na importacao aparece
         // como feito pelo responsavel (senao o solicitante), nao por quem importou.
         if (str_contains((string) $ticket->fields['content'], 'Importado da planilha')) {

@@ -26,13 +26,13 @@ final class TicketView
     /** Abas: chave => [titulo, icone, aba do GLPI ou null]. */
     public const TABS = [
         'chat'      => ['Conversa', 'ti-messages', null],
+        'log'       => ['Log de alterações', 'ti-history', null],
         'items'     => ['Itens', 'ti-package', 'Item_Ticket$1'],
         'costs'     => ['Custos', 'ti-currency-dollar', 'TicketCost$1'],
         'projects'  => ['Projetos', 'ti-briefcase', 'Itil_Project$1'],
         'problems'  => ['Problemas', 'ti-alert-triangle', 'Problem_Ticket$1'],
         'contracts' => ['Contratos', 'ti-file-certificate', 'Ticket_Contract$1'],
         'documents' => ['Documentos', 'ti-files', 'Document_Item$1'],
-        'log'       => ['Log de alterações', 'ti-history', null],
         'stats'     => ['Estatísticas', 'ti-chart-bar', 'Ticket$4'],
     ];
 
@@ -174,10 +174,6 @@ final class TicketView
             if ($improvement !== null && !in_array($key, ['chat', 'documents', 'log'], true)) {
                 continue;
             }
-            // Log de alteracoes: so nas melhorias
-            if ($improvement === null && $key === 'log') {
-                continue;
-            }
             $tabs[] = ['key' => $key, 'label' => $label, 'icon' => $icon, 'url' => self::url($id, $key), 'active' => $key === $tab];
         }
 
@@ -256,7 +252,7 @@ final class TicketView
             'kind_map'      => TicketCategories::kindMap(),
         ];
 
-        if ($tab === 'log' && $improvement !== null) {
+        if ($tab === 'log') {
             $data['changelog'] = ImprovementLog::entries($ticket);
             return $data;
         }
@@ -372,17 +368,8 @@ final class TicketView
         foreach ($DB->request(['FROM' => 'glpi_itilsolutions', 'WHERE' => ['itemtype' => 'Ticket', 'items_id' => $id]]) as $r) {
             $add('ITILSolution', (int) $r['id'], (string) $r['date_creation'], (int) $r['users_id'], (string) $r['content'], ['sol_status' => (int) $r['status']]);
         }
-        foreach ($DB->request(['FROM' => 'glpi_ticketvalidations', 'WHERE' => ['tickets_id' => $id]]) as $r) {
-            $target = (int) ($r['items_id_target'] ?: $r['users_id_validate']);
-            $who = $r['itemtype_target'] === 'Group' ? (string) \Dropdown::getDropdownName('glpi_groups', $target) : self::cleanName((string) getUserName($target));
-            $add('ValidationAsk', (int) $r['id'], (string) $r['submission_date'], (int) $r['users_id'], (string) $r['comment_submission'], ['who' => $who]);
-            if ((int) $r['status'] !== 2 && $r['validation_date']) {
-                $add('ValidationAnswer', (int) $r['id'], (string) $r['validation_date'], $target, (string) $r['comment_validation'], ['approved' => (int) $r['status'] === 3]);
-            }
-        }
-        foreach (Statuses::events($id) as $e) {
-            $add('Event', (int) $e['id'], (string) $e['date'], (int) $e['users_id'], (string) $e['text']);
-        }
+        // Eventos (status, assumiu, tipo) e aprovacoes ficam na aba Log de alteracoes,
+        // nao na conversa.
         usort($items, static fn (array $a, array $b): int => [strtotime($a['date_raw']), $a['type'] === 'Ticket' ? 0 : 1] <=> [strtotime($b['date_raw']), $b['type'] === 'Ticket' ? 0 : 1]);
 
         // Anexos de cada item
