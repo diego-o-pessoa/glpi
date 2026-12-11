@@ -486,6 +486,8 @@ final class Sla
         // Id reaproveitado de chamado excluido: tira o que ficou dele
         Desk::forget((int) $ticket->getID(), true);
         self::sync((int) $ticket->getID());
+        // E-mail para o T.I. inteiro (enviado no fim da requisicao)
+        NewTicketMail::onTicketAdd($ticket);
     }
 
     /** Resposta ou solucao no chamado: fecha a 1a resposta e comeca a execucao. */

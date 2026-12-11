@@ -180,6 +180,7 @@ final class OpenApproval
             self::setTicketStatus($ticket, Ticket::INCOMING);
             Statuses::logEvent($ticketId, 'Aprovado por ' . implode(', ', array_map([TaskApproval::class, 'userName'], array_unique($approvedBy))) . '; chamado liberado para o T.I.');
             Sla::sync($ticketId, true);
+            NewTicketMail::send($ticketId, true);
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Aprovacao antes do atendimento #' . $ticketId . ': ' . $e->getMessage() . "\n");
         }

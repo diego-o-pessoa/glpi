@@ -6387,11 +6387,15 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
 .ac-tv.is-imp .ac-tv-slatile small { padding-right: 0; font-size: 9.5px; }
 .ac-tv.is-imp .ac-tv-slatile b { font-size: 16px; margin: 2px 0 1px; }
 .ac-tv.is-imp .ac-tv-slachip { position: static; margin-top: 3px; font-size: 10px; padding: 1px 6px; }
-.ac-tv.is-imp .ac-ppl-role { grid-template-columns: 86px minmax(0, 1fr); }
+/* Pessoas: rotulo em cima (na coluna estreita a lateral nao cabia) */
+.ac-tv.is-imp .ac-ppl-role { display: flex; flex-direction: column; gap: 6px; }
+.ac-tv.is-imp .ac-ppl-role > * { min-width: 0; margin-top: 0 !important; }
+.ac-tv.is-imp .ac-ppl-role > .ac-ppl-lbl { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 8px; padding-top: 0; }
+.ac-tv.is-imp .ac-ppl-role select, .ac-tv.is-imp .ac-ppl-role .select2-container { max-width: 100%; }
+/* SLA: textos sem quebrar */
+.ac-tv.is-imp .ac-tv-slasub { font-size: 11px; line-height: 1.3; }
+.ac-tv.is-imp .ac-tv-slatile small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1280px) {
     .ac-tv.is-imp .ac-tv-grid { grid-template-columns: minmax(0, 1fr) 330px; }
-    .ac-tv.is-imp .ac-ppl-role { grid-template-columns: 86px minmax(0, 1fr); }
-    .ac-tv.is-imp .ac-ppl-role > * { grid-column: 2; }
-    .ac-tv.is-imp .ac-ppl-role > .ac-ppl-lbl { grid-column: 1; grid-row: 1 / span 6; }
 }
 @media (max-width: 980px) { .ac-tv.is-imp .ac-tv-grid { grid-template-columns: 1fr; height: auto; } }

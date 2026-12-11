@@ -20,6 +20,23 @@ final class TicketsList
         return Shell::url('/front/tickets.php');
     }
 
+    /**
+     * Carimbo dos chamados (quantos, ultima alteracao, ultima resposta e evento):
+     * a lista aberta no navegador consulta e recarrega quando muda.
+     */
+    public static function stamp(): string
+    {
+        global $DB;
+        $r = $DB->request(['SELECT' => ['COUNT' => 'id AS n', 'MAX' => 'date_mod AS m'], 'FROM' => 'glpi_tickets', 'WHERE' => ['is_deleted' => 0]])->current();
+        $parts = [(int) ($r['n'] ?? 0) . '@' . (string) ($r['m'] ?? '')];
+        foreach (['glpi_itilfollowups', 'glpi_plugin_ativacentral_ticketevents'] as $table) {
+            if ($DB->tableExists($table)) {
+                $parts[] = (string) ($DB->request(['SELECT' => ['MAX' => 'id AS m'], 'FROM' => $table])->current()['m'] ?? 0);
+            }
+        }
+        return md5(implode('|', $parts));
+    }
+
     /** @return array<string, mixed> */
     public static function data(): array
     {

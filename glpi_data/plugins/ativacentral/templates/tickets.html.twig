@@ -199,7 +199,38 @@
             title.addEventListener('click', flip);
             title.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
         });
+        // Volta do recarregamento automatico: mantem filtro, busca e rolagem
+        var keep = null;
+        try { keep = JSON.parse(sessionStorage.getItem('ac-tk-refresh') || 'null'); sessionStorage.removeItem('ac-tk-refresh'); } catch (e) {}
+        if (keep) {
+            filter = keep.f || 'all';
+            if (search && keep.q) { search.value = keep.q; }
+        }
         apply();
+        if (keep && keep.y) { window.scrollTo(0, keep.y); }
+        // Lista ao vivo: consulta o carimbo dos chamados a cada 15 s e recarrega
+        // quando chega chamado novo ou alguma mudanca (nao no meio de uma selecao).
+        var stampUrl = location.pathname.replace(/tickets\.php$/, 'tickets.stamp.php');
+        var last = null;
+        function check() {
+            if (document.hidden) { return; }
+            fetch(stampUrl, { credentials: 'same-origin', cache: 'no-store' })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (d) {
+                    if (!d || !d.stamp) { return; }
+                    if (last === null) { last = d.stamp; return; }
+                    if (d.stamp === last) { return; }
+                    if (document.querySelector('.ac-bulk-one:checked')) { return; }
+                    try { sessionStorage.setItem('ac-tk-refresh', JSON.stringify({ f: filter, q: search ? search.value : '', y: window.scrollY })); } catch (e) {}
+                    location.reload();
+                })
+                .catch(function () {});
+        }
+        if (/tickets\.php$/.test(location.pathname)) {
+            check();
+            setInterval(check, 15000);
+            document.addEventListener('visibilitychange', check);
+        }
     })();
 </script>
 {% if can_delete %}{% include '@ativacentral/_bulk_delete.html.twig' %}{% endif %}
