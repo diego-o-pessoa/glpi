@@ -95,7 +95,8 @@ if (!function_exists('painel_home_url')) {
     function painel_home_url(): string
     {
         global $CFG_GLPI;
-        return rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/') . '/';
+        // Lista de chamados (a raiz sozinha leva para a Visao Geral)
+        return rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/') . '/?chamados=1';
     }
 }
 
@@ -147,7 +148,7 @@ if (!function_exists('painel_render_topbar')) {
         </style>
         <div class="topbar">
             <div class="topbar-left">
-                <a href="<?= htmlspecialchars(painel_home_url()) ?>" class="logo">
+                <a href="<?= htmlspecialchars($root) ?>/plugins/painel/front/overview.php" class="logo">
                     <img src="<?= htmlspecialchars($root) ?>/plugins/painel/front/logo.php" alt="Ativa Locação" width="45" height="45" style="height: 45px; width: 45px;">
                 </a>
                 <nav class="nav-links">

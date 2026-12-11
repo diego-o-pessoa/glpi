@@ -37,7 +37,9 @@ function plugin_painel_post_init() {
             (strpos($uri, 'front/helpdesk.public.php') !== false && strpos($uri, 'create_ticket') === false && strpos($uri, 'show_form') === false && strpos($uri, 'custom_profile') === false && strpos($uri, 'projects') === false && strpos($uri, 'project_id') === false)) {
             
             if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-                header("Location: " . $CFG_GLPI['root_doc'] . "/");
+                // Lista nativa de chamados vai para a lista do portal; o resto, para a Visao Geral
+                $toList = strpos($uri, 'front/ticket.php') !== false;
+                header("Location: " . $CFG_GLPI['root_doc'] . ($toList ? "/?chamados=1" : "/"));
                 exit();
             }
         }
@@ -100,6 +102,11 @@ function plugin_painel_post_init() {
             $clean_uri === $CFG_GLPI['root_doc'] || 
             strpos($clean_uri, '/index.php') !== false) {
             
+            // Entrada do Self-Service = Visao Geral; a lista de chamados fica em /?chamados=1
+            if ($_SERVER['REQUEST_METHOD'] === 'GET' && $_GET === []) {
+                header('Location: ' . $CFG_GLPI['root_doc'] . '/plugins/painel/front/overview.php');
+                exit();
+            }
             // Renderiza o painel internamente mantendo a URL raiz bonita
             if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 include GLPI_ROOT . "/plugins/painel/front/painel.php";

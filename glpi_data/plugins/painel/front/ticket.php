@@ -717,7 +717,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
                 <h1 class="ticket-title"><?=htmlspecialchars($ticket_data['name'])?></h1>
             </div>
             <div class="head-actions">
-                <a class="btn-icon" href="<?= $imp_stages !== null ? $CFG_GLPI['root_doc'] . '/plugins/painel/front/improvements.php' : $CFG_GLPI['root_doc'] . '/' ?>" title="<?= $imp_stages !== null ? 'Voltar para as melhorias' : 'Voltar para os chamados' ?>"><i class="fa-solid fa-reply"></i></a>
+                <a class="btn-icon" href="<?= $imp_stages !== null ? $CFG_GLPI['root_doc'] . '/plugins/painel/front/improvements.php' : $CFG_GLPI['root_doc'] . '/?chamados=1' ?>" title="<?= $imp_stages !== null ? 'Voltar para as melhorias' : 'Voltar para os chamados' ?>"><i class="fa-solid fa-reply"></i></a>
                 <?php if ($imp_stages !== null): ?>
                     <?php if ($imp_can_cancel): ?>
                         <button type="button" class="btn-close-ticket is-cancel" onclick="openCancelModal()"><i class="fa-solid fa-ban"></i> Cancelar melhoria</button>

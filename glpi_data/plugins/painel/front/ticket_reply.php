@@ -84,6 +84,6 @@ if (isset($_POST['add_reply']) && isset($_POST['tickets_id']) && !empty($_POST['
     exit;
 } else {
     global $CFG_GLPI;
-    header("Location: " . $CFG_GLPI['root_doc'] . "/");
+    header("Location: " . $CFG_GLPI['root_doc'] . "/?chamados=1");
     exit;
 }
