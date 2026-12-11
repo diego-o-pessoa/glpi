@@ -93,7 +93,7 @@
                         <td class="nw">{{ c.date_txt }}</td>
                         <td class="nw">{{ c.user }}</td>
                         <td><b>{{ c.field }}</b>{% if c.source == 'imp' %} <span class="ac-implog-tag">Melhoria</span>{% endif %}</td>
-                        <td>{% if c.source == 'imp' %}<span class="ac-implog-old">{{ c.old }}</span> <i class="ti ti-arrow-right"></i> <span class="ac-implog-new">{{ c.new }}</span>{% else %}{{ c.change }}{% endif %}</td>
+                        <td>{% if c.source == 'imp' %}{% if c.old in ['', '—'] %}Definido como <span class="ac-implog-new">{{ c.new }}</span>{% elseif c.new in ['', '—'] %}Removido <span class="ac-implog-old">{{ c.old }}</span>{% else %}<span class="ac-implog-old">{{ c.old }}</span> <i class="ti ti-arrow-right"></i> <span class="ac-implog-new">{{ c.new }}</span>{% endif %}{% else %}{{ c.change }}{% endif %}</td>
                     </tr>
                 {% endfor %}
                 </tbody>

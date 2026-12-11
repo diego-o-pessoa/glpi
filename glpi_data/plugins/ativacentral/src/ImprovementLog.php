@@ -32,7 +32,7 @@ final class ImprovementLog
         'number'      => 'Número da melhoria',
     ];
 
-    private const STATUS = ['pending' => 'Aguardando aprovação', 'approved' => 'Aprovada', 'refused' => 'Reprovada', '' => '—'];
+    private const STATUS = ['pending' => 'Aguardando aprovação', 'approved' => 'Aprovada', 'refused' => 'Reprovada', 'converted' => 'Virou chamado', '' => '—'];
 
     /** Compara a linha antiga com o que vai ser gravado e registra o que mudou. */
     public static function diff(int $ticketId, array $old, array $new): void
@@ -97,8 +97,8 @@ final class ImprovementLog
                     'user'   => (int) $r['users_id'] > 0 ? TaskApproval::userName((int) $r['users_id']) : 'Sistema',
                     'field'  => (string) $r['field'],
                     'change' => '',
-                    'old'    => (string) $r['old_value'],
-                    'new'    => (string) $r['new_value'],
+                    'old'    => self::STATUS[(string) $r['old_value']] ?? (string) $r['old_value'],
+                    'new'    => self::STATUS[(string) $r['new_value']] ?? (string) $r['new_value'],
                     'source' => 'imp',
                 ];
             }
@@ -111,8 +111,9 @@ final class ImprovementLog
                 $out[] = [
                     'date'   => (string) $h['date_mod'],
                     'user'   => self::cleanUser((string) $h['user_name']),
-                    'field'  => strip_tags(html_entity_decode((string) $h['field'])),
-                    'change' => strip_tags(html_entity_decode((string) $h['change'])),
+                    'field'  => ($fld = trim(strip_tags(html_entity_decode((string) $h['field'])))) !== '' ? $fld
+                        : (preg_match('/aprova/iu', (string) $h['change']) ? 'Aprovação' : 'Chamado'),
+                    'change' => self::cleanUser2(strip_tags(html_entity_decode((string) $h['change']))),
                     'old'    => '',
                     'new'    => '',
                     'source' => 'glpi',
@@ -129,6 +130,8 @@ final class ImprovementLog
                 if ($text === '' || str_starts_with($text, 'Status removido')) {
                     continue;
                 }
+                // "... por Fulano": quem fez ja esta na coluna Quem
+                $text = (string) preg_replace('/\s+por\s+[^;]+$/u', '', $text);
                 $field = 'Atendimento';
                 if (preg_match('/^Status definido como "(.+)"$/u', $text, $m)) {
                     [$field, $text] = ['Status', 'Status definido como ' . $m[1]];
@@ -188,6 +191,12 @@ final class ImprovementLog
         }
         unset($o);
         return $out;
+    }
+
+    /** Tira o " - Ativa Locacao" dos nomes no meio do texto do historico. */
+    private static function cleanUser2(string $text): string
+    {
+        return trim((string) preg_replace('/\s*-\s*Ativa Loca[cç][aã]o(\s*\(\d+\))?/iu', '', $text));
     }
 
     /** "Fulano - Ativa Locacao (12)" -> "Fulano". */
