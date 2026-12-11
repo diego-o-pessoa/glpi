@@ -6435,3 +6435,13 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
 /* Finalizado: aviso no chat aguardando o aceite do solicitante */
 .ac-tv-delivered { display: flex; gap: 10px; align-items: flex-start; margin: 0 14px 8px; padding: 9px 12px; border-radius: 10px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; font-size: 13px; }
 .ac-tv-delivered > i { font-size: 18px; color: #2563eb; margin-top: 1px; }
+/* Lista de Chamados: colunas Situacao e SLA cabem o texto inteiro
+   ("Aguardando atendente", "Executar em 6h 27m") sem encostar na seguinte */
+.ac-tk-row { grid-template-columns: minmax(220px, 1fr) 140px 140px 165px 120px 150px 16px; gap: 14px; }
+.ac-tk-row.has-check { grid-template-columns: 22px minmax(220px, 1fr) 140px 140px 165px 120px 150px 16px; }
+.ac-tk-sitcol, .ac-tk-stcol { overflow: hidden; }
+.ac-tk-sitcol .ac-tk-sit, .ac-tk-stcol .ac-tk-sit, .ac-tk-sla { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 900px) {
+    .ac-tk-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .ac-tk-row.has-check { grid-template-columns: 22px minmax(0, 1fr) auto; }
+}
