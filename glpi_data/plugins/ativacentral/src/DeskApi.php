@@ -109,7 +109,9 @@ final class DeskApi
             'is_open'     => (bool) $v['is_open'],
             'is_solved'   => (bool) $v['is_solved'],
             'can_update'  => (bool) $v['can_update'],
-            'can_reply'   => (bool) $v['can_reply'],
+            // Com outro responsavel so ele ou o gestor do T.I. responde/assume
+            'can_reply'   => (bool) $v['can_reply'] && empty($v['reply_locked']),
+            'locked_by'   => (string) ($v['locked_by'] ?? ''),
             'category'    => (string) $v['category'],
             'module'      => (string) $v['module'],
             'priority'    => (int) $v['priority'],

@@ -232,6 +232,7 @@ namespace AtivaAtendimento
         public bool is_solved { get; set; }
         public bool can_update { get; set; }
         public bool can_reply { get; set; }
+        public string locked_by { get; set; }
         public string category { get; set; } = "";
         public string module { get; set; } = "";
         public int priority { get; set; }

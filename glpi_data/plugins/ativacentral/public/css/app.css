@@ -6353,3 +6353,18 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
 .ac-ptask-copy:hover { color: var(--ac-blue); border-color: var(--ac-blue); }
 .ac-ptask-copy:disabled { opacity: 0.5; cursor: wait; }
 @media (hover: none) { .ac-ptask-copy { opacity: 1; } }
+
+/* Chamado com outro responsavel: no lugar da caixa de resposta */
+.ac-tv-locked {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 12px 14px;
+    border: 1px dashed var(--ac-line);
+    border-radius: 10px;
+    background: rgba(var(--ac-blue-rgb), 0.04);
+    color: var(--ac-muted);
+    font-size: 13px;
+}
+.ac-tv-locked b { color: var(--ac-ink); }

@@ -239,6 +239,9 @@ final class TicketView
                 'Adicionar visualizador') : '',
             'groups'        => $groupsAssigned,
             'i_am_assigned' => in_array($me, $assignedIds, true),
+            // Com outro responsavel: sem assumir, trocar responsavel nem responder (so o gestor do T.I.)
+            'locked_by'     => $lockedBy = self::lockedBy($id, $me),
+            'reply_locked'  => $lockedBy !== '' && !self::isRequester($id, $me),
             'techs'         => array_diff_key($techs, array_flip($assignedIds)),
             'validators'    => $techs + self::managers(),
             'validations'   => $validations,
@@ -445,6 +448,33 @@ final class TicketView
     }
 
     /**
+     * Chamado ja com responsavel: so ele ou o gestor do T.I. assume, troca o
+     * responsavel ou responde. Devolve o nome do responsavel quando a pessoa
+     * esta travada; vazio = liberado.
+     */
+    public static function lockedBy(int $ticketId, int $userId = 0): string
+    {
+        $userId = $userId > 0 ? $userId : (int) Session::getLoginUserID();
+        if ($ticketId <= 0 || $userId <= 0) {
+            return '';
+        }
+        $techs = [];
+        foreach ((new Ticket_User())->find(['tickets_id' => $ticketId, 'type' => 2]) as $row) {
+            $techs[] = (int) $row['users_id'];
+        }
+        if ($techs === [] || in_array($userId, $techs, true) || in_array($userId, Managers::improvementApprovers(), true)) {
+            return '';
+        }
+        return self::cleanName((string) getUserName($techs[0]));
+    }
+
+    /** Quem abriu o chamado (solicitante) sempre pode responder. */
+    private static function isRequester(int $ticketId, int $userId): bool
+    {
+        return countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticketId, 'users_id' => $userId, 'type' => 1]) > 0;
+    }
+
+    /**
      * Acoes da tela (POST).
      *
      * @throws \InvalidArgumentException
@@ -454,6 +484,17 @@ final class TicketView
         $id = (int) $ticket->getID();
         $action = (string) ($post['ticket_action'] ?? '');
         $me = (int) Session::getLoginUserID();
+
+        // Chamado com outro responsavel: assumir, trocar o responsavel e responder so o gestor do T.I.
+        $owner = self::lockedBy($id, $me);
+        if ($owner !== '') {
+            $changesResponsible = $action === 'details' && isset($post['responsible_id'])
+                && !in_array((int) $post['responsible_id'], array_map(static fn ($r) => (int) $r['users_id'], iterator_to_array((new Ticket_User())->find(['tickets_id' => $id, 'type' => 2]), false)), true);
+            if (in_array($action, ['assign_me', 'assign', 'unassign'], true) || $changesResponsible
+                || ($action === 'reply' && !self::isRequester($id, $me))) {
+                throw new \InvalidArgumentException('Este chamado está com ' . $owner . '. Só o gestor do T.I. pode assumir, trocar o responsável ou responder.');
+            }
+        }
 
         switch ($action) {
             case 'reply':

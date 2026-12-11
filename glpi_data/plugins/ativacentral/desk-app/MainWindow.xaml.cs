@@ -1382,13 +1382,13 @@ namespace AtivaAtendimento
             Title = num + " · " + t.title + " – Ativa Atendimento";
             Crumb.Text = (t.improvement ? "Melhoria" : "Chamado") + " · " + t.situation;
             TkTitle.Text = num + " · " + t.title;
-            AssignBtn.Visibility = t.can_update && t.is_open && !t.i_am_assigned ? Visibility.Visible : Visibility.Collapsed;
+            AssignBtn.Visibility = t.can_update && t.is_open && !t.i_am_assigned && string.IsNullOrEmpty(t.locked_by) ? Visibility.Visible : Visibility.Collapsed;
             CancelBtn.Visibility = t.is_open && !t.is_solved && t.can_update ? Visibility.Visible : Visibility.Collapsed;
             SolveBtn.Visibility = t.is_open && !t.is_solved && t.can_update ? Visibility.Visible : Visibility.Collapsed;
             ReopenBtn.Visibility = !t.is_open && t.can_update ? Visibility.Visible : Visibility.Collapsed;
             TkDeleteBtn.Visibility = me.can_delete ? Visibility.Visible : Visibility.Collapsed;
             BoxBorder.IsEnabled = SendBtn.IsEnabled = t.can_reply;
-            Box.ToolTip = t.can_reply ? null : "Chamado encerrado: não aceita resposta.";
+            Box.ToolTip = t.can_reply ? null : (!string.IsNullOrEmpty(t.locked_by) && t.is_open ? "Chamado com " + t.locked_by + ": só o responsável ou o gestor do T.I. respondem." : "Chamado encerrado: não aceita resposta.");
 
             // Fases
             var phases = new List<UIElement>();

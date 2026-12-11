@@ -145,7 +145,9 @@
                 {% endfor %}
             </div>
 
-            {% if can_reply %}
+            {% if can_reply and reply_locked %}
+                <div class="ac-tv-locked"><i class="ti ti-lock"></i> Este chamado está com <b>{{ locked_by }}</b>. Só o responsável ou o gestor do T.I. podem responder.</div>
+            {% elseif can_reply %}
                 <form method="post" action="{{ action }}" class="ac-tv-composer" id="ac-tv-composer">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                     <input type="hidden" name="ticket_action" value="reply">
@@ -281,7 +283,7 @@
                 <script type="application/json" id="ac-tv-cattree">{{ category_tree|json_encode|raw }}</script>
                 <script type="application/json" id="ac-tv-catsel">{{ {id: categories_id, protheus: protheus}|json_encode|raw }}</script>
                 {{ status_block }}
-                {% if can_update and is_open and not i_am_assigned %}
+                {% if can_update and is_open and not i_am_assigned and not locked_by %}
                     <form method="post" action="{{ action }}" class="ac-tv-assume">
                         <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                         <button class="ac-btn is-primary ac-tv-full" name="ticket_action" value="assign_me"><i class="ti ti-user-check"></i> {{ responsible ? 'Assumir (passa a ser o responsável)' : 'Assumir atendimento' }}</button>
@@ -350,7 +352,7 @@
                     <div class="ac-ppl-lbl">Responsável pela execução <em>só 1</em></div>
                     {% if responsible %}
                         <div class="ac-tv-chip"><span class="ac-tv-avatar is-green">{{ responsible.name|slice(0, 1)|upper }}{% if responsible.avatar %}<img src="{{ responsible.avatar }}" alt="" onerror="this.remove()">{% endif %}</span><b>{{ responsible.name }}</b>
-                            {% if can_update and not improvement %}
+                            {% if can_update and not improvement and not locked_by %}
                                 <form method="post" action="{{ action }}">
                                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                                     <input type="hidden" name="link_id" value="{{ responsible.link_id }}">
@@ -377,7 +379,7 @@
                                 <button class="ac-btn" name="ticket_action" value="improvement_assign" title="Salvar"><i class="ti ti-check"></i></button>
                             </form>
                         {% endif %}
-                    {% elseif can_update and is_open and techs is not empty %}
+                    {% elseif can_update and is_open and techs is not empty and not locked_by %}
                         <form method="post" action="{{ action }}" class="ac-tv-inline">
                             <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                             <select name="users_id" class="ac-pnew-input" required>
