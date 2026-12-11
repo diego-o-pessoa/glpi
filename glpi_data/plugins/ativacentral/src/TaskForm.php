@@ -464,7 +464,7 @@ final class TaskForm
             if ($user->getFromDB($id)) {
                 $name = trim((string) $user->fields['firstname'] . ' ' . (string) $user->fields['realname']);
                 $name = $name !== '' ? $name : (string) $user->fields['name'];
-                $name = trim((string) preg_replace('/\s+-\s+.*$/u', '', $name)) ?: $name;
+                $name = trim((string) preg_replace('/\s+-\s+.*$|\s*[-\x{2013}\x{2014}]\s*Ativa\s+Loca\S*\s*$/iu', '', $name)) ?: $name;
             }
         } else {
             $name = (string) Group::getFriendlyNameById($id);

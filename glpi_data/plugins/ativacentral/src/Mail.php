@@ -265,7 +265,7 @@ final class Mail
         // Nomes dos usuarios sem o " - Ativa Locação" (ex.: "Diego Pessoa - Ativa Locação").
         foreach (['name', 'body_html', 'body_text', 'recipientname'] as $field) {
             if (isset($item->input[$field]) && is_string($item->input[$field])) {
-                $item->input[$field] = preg_replace('/\s+-\s+Ativa\s+Loca(ç|&ccedil;|&#231;)(ã|&atilde;|&#227;)o/iu', '', $item->input[$field]);
+                $item->input[$field] = preg_replace('/\s*[-\x{2013}\x{2014}]\s*Ativa\s+Loca(ç|&ccedil;|&#231;)(ã|&atilde;|&#227;)o/iu', '', $item->input[$field]);
             }
         }
         // Rodape fixo do GLPI ("Automaticamente gerado por GLPI"): remove.

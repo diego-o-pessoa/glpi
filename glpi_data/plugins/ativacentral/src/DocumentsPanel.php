@@ -327,6 +327,6 @@ final class DocumentsPanel
             return '';
         }
         $name = trim((string) $user->fields['firstname'] . ' ' . (string) $user->fields['realname']) ?: (string) $user->fields['name'];
-        return trim((string) preg_replace('/\s+-\s+.*$/u', '', $name)) ?: $name;
+        return trim((string) preg_replace('/\s+-\s+.*$|\s*[-\x{2013}\x{2014}]\s*Ativa\s+Loca\S*\s*$/iu', '', $name)) ?: $name;
     }
 }

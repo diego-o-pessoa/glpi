@@ -226,7 +226,7 @@ final class ProjectTasksView
     private static function cleanName(string $name): string
     {
         // Ex.: "Diego Pessoa - Ativa Locacao" -> "Diego Pessoa".
-        $clean = trim((string) preg_replace('/\s+-\s+.*$/u', '', $name));
+        $clean = trim((string) preg_replace('/\s+-\s+.*$|\s*[-\x{2013}\x{2014}]\s*Ativa\s+Loca\S*\s*$/iu', '', $name));
         return $clean !== '' ? $clean : trim($name);
     }
 

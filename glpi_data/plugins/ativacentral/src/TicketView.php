@@ -54,7 +54,7 @@ final class TicketView
 
     private static function cleanName(string $name): string
     {
-        return trim((string) preg_replace('/\s+-\s+Ativa\s+Loca\S*o\b/iu', '', $name));
+        return trim((string) preg_replace('/\s*[-\x{2013}\x{2014}]\s*Ativa\s+Loca\S*o\b/iu', '', $name));
     }
 
     /** Foto do usuario (miniatura do GLPI) ou vazio, para os avatares da tela. */

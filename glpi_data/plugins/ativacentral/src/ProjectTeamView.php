@@ -198,7 +198,7 @@ final class ProjectTeamView
             $name = trim((string) $user->fields['firstname'] . ' ' . (string) $user->fields['realname']);
             $name = $name !== '' ? $name : (string) $user->fields['name'];
             // "Diego Pessoa - Ativa Locacao" -> "Diego Pessoa"
-            return trim((string) preg_replace('/\s+-\s+.*$/u', '', $name)) ?: $name;
+            return trim((string) preg_replace('/\s+-\s+.*$|\s*[-\x{2013}\x{2014}]\s*Ativa\s+Loca\S*\s*$/iu', '', $name)) ?: $name;
         }
         return class_exists($type) ? (string) $type::getFriendlyNameById($id) : '';
     }
