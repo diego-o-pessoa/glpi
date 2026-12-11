@@ -148,6 +148,6 @@ final class DeskApi
 
     private static function clean(string $name): string
     {
-        return trim((string) preg_replace('/\s+-\s+Ativa\s+Loca\S*o$/iu', '', $name));
+        return trim((string) preg_replace('/\s*[-\x{2013}\x{2014}]\s*Ativa\s+Loca\S*\s*$/iu', '', $name));
     }
 }

@@ -104,7 +104,7 @@ final class TicketsList
         $names = [];
         $name = static function (int $id) use (&$names): string {
             if (!isset($names[$id])) {
-                $names[$id] = trim(preg_replace('/\s+-\s+Ativa\s+Loca\S*o$/iu', '', (string) getUserName($id)) ?? '');
+                $names[$id] = trim(preg_replace('/\s*[-\x{2013}\x{2014}]\s*Ativa\s+Loca\S*\s*$/iu', '', (string) getUserName($id)) ?? '');
             }
             return $names[$id];
         };
