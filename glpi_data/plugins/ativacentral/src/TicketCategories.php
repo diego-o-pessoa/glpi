@@ -140,7 +140,7 @@ final class TicketCategories
 
     public const MODULES = [
         '00-Outros', '01-Ativo Fixo', '02-Compras', '04-Estoque / Custos', '05-Faturamento', '06-Financeiro',
-        '07-Gestão de Pessoal', '09-Fiscal', '10-Plan. Contr. Produção', '13-Call Center',
+        '07-Gestão de Pessoal', '09-Fiscal', '10-Plan. Contr. Produção', '13-Call Center', '16-Ponto Eletrônico',
         '34-Contabilidade Gerencial', '57-PCO', '94-Rental', '95-Manutenção de Ativos',
     ];
 
