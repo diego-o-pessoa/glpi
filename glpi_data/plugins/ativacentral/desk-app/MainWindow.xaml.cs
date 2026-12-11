@@ -45,6 +45,10 @@ namespace AtivaAtendimento
         private readonly Dictionary<string, RadioButton> sideItems = new Dictionary<string, RadioButton>();
         private readonly DispatcherTimer listTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
         private readonly DispatcherTimer ticketTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        // Rascunho da resposta: grava pouco depois de parar de digitar
+        private readonly DispatcherTimer draftTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+        private int draftId;
+        private bool draftLoading;
         private readonly DispatcherTimer noticeTimer = new DispatcherTimer();
         // Atualizacao ao vivo: confere o carimbo do servidor a cada 5 s
         private readonly DispatcherTimer stampTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
@@ -73,6 +77,7 @@ namespace AtivaAtendimento
 
             listTimer.Tick += async (s, e) => await LoadList(true);
             ticketTimer.Tick += async (s, e) => { if (ticket != null && Box.Text.Trim() == "" && IsActive) await OpenTicket(ticket.id, true); };
+            draftTimer.Tick += (s, e) => FlushDraft();
             noticeTimer.Interval = TimeSpan.FromSeconds(Math.Max(10, settings.NotifySeconds));
             noticeTimer.Tick += async (s, e) => await CheckNotices();
             toastTimer.Tick += (s, e) => { toastTimer.Stop(); Anim.FadeOut(Toast); };
@@ -1336,14 +1341,22 @@ namespace AtivaAtendimento
                 bool same = ticket != null && ticket.id == id;
                 // Outro chamado: anexos que estavam esperando nao vao junto
                 if (!same && pending.Count > 0) { pending.Clear(); RenderPending(); }
+                if (!same) FlushDraft();
                 if (!quiet) slaShown = 0;
                 ticket = r.ticket;
                 RenderTicket(same && quiet);
                 if (!same)
                 {
-                    Box.Text = "";
                     TabReply.IsChecked = true;
                     After.SelectedIndex = 0;
+                    // Volta o que foi escrito e nao enviado neste chamado
+                    var draft = Drafts.Load(id);
+                    draftLoading = true;
+                    Box.Text = draft;
+                    Box.CaretIndex = Box.Text.Length;
+                    draftLoading = false;
+                    draftId = id;
+                    if (draft.Trim() != "") ShowToast("Rascunho recuperado: o que você escreveu antes foi mantido.");
                 }
                 if (TicketView.Visibility != Visibility.Visible)
                 {
@@ -1812,6 +1825,22 @@ namespace AtivaAtendimento
 
         private const string SolutionDefault = "Chamado finalizado.";
 
+        private void Box_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (draftLoading || draftId <= 0) return;
+            draftTimer.Stop();
+            draftTimer.Start();
+        }
+
+        /// <summary>Grava agora o rascunho do chamado aberto (texto padrao da solucao nao conta).</summary>
+        private void FlushDraft()
+        {
+            draftTimer.Stop();
+            if (draftId <= 0) return;
+            var t = Box.Text;
+            Drafts.Save(draftId, t.Trim() == SolutionDefault ? "" : t);
+        }
+
         private void ComposeTab_Changed(object sender, RoutedEventArgs e)
         {
             if (!IsLoaded) return;
@@ -2229,6 +2258,7 @@ namespace AtivaAtendimento
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
+            FlushDraft();
             // Fechar no X so esconde: os avisos continuam chegando pela bandeja.
             if (!exiting)
             {

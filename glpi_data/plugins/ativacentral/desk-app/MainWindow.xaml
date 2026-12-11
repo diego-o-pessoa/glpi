@@ -434,7 +434,7 @@
                                 <StackPanel>
                                     <WrapPanel x:Name="PendingBox" Margin="10,8,10,0" Visibility="Collapsed"/>
                                     <TextBox x:Name="Box" MinHeight="78" MaxHeight="220" AcceptsReturn="True" TextWrapping="Wrap" BorderThickness="0"
-                                             Padding="12,10" VerticalScrollBarVisibility="Auto" FontSize="13" PreviewKeyDown="Box_KeyDown" Background="Transparent"
+                                             Padding="12,10" VerticalScrollBarVisibility="Auto" FontSize="13" PreviewKeyDown="Box_KeyDown" TextChanged="Box_TextChanged" Background="Transparent"
                                              GotFocus="Box_Focus" LostFocus="Box_Focus"
                                              AllowDrop="True" PreviewDragOver="Box_DragOver" PreviewDrop="Box_Drop"/>
                                     <Border Background="#F8F9FD" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" CornerRadius="0,0,16,16" Padding="12,8">
