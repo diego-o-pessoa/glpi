@@ -51,13 +51,17 @@ final class Mail
     }
 
     /** E-mail do sistema (sem chamado/projeto): remetente padrao do GLPI. */
-    public static function queueSystemMail(string $email, string $subject, string $html, string $text, string $event): void
+    public static function queueSystemMail(string $email, string $subject, string $html, string $text, string $event, string $itemtype = 'Config', int $itemsId = 0, bool $attach = false): void
     {
         $sender = \Config::getEmailSender();
         $reply = \Config::getReplyToEmailSender();
+        // $attach: o GLPI anexa os documentos do item (ex.: prints do chamado) ao enviar
         (new QueuedNotification())->add([
-            'itemtype'                 => 'Config',
-            'items_id'                 => 0,
+            'itemtype'                 => $itemtype,
+            'items_id'                 => $itemsId,
+            'itemtype_trigger'         => $attach ? $itemtype : null,
+            'items_id_trigger'         => $attach ? $itemsId : 0,
+            'attach_documents'         => $attach ? \NotificationSetting::ATTACH_ALL_DOCUMENTS : \NotificationSetting::ATTACH_NO_DOCUMENT,
             'notificationtemplates_id' => 0,
             'entities_id'              => 0,
             'sender'                   => $sender['email'] ?? '',

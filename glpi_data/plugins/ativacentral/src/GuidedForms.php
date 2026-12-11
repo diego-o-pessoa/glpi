@@ -797,8 +797,11 @@ final class GuidedForms
                 continue;
             }
             $label = $f['msg'] ?? $f['label'];
+            // Anexos ja ficam no chamado: na mensagem so o aviso de "a anexar" (ex.: B.O.)
             if ($f['type'] === 'files') {
-                $lines[] = [$f['msg'] ?? 'Anexos', $fileNames !== [] ? implode(', ', $fileNames) : ($f['empty'] ?? 'Nenhum')];
+                if ($fileNames === [] && isset($f['empty'], $f['msg'])) {
+                    $lines[] = [$f['msg'], $f['empty']];
+                }
                 continue;
             }
             $d = self::display($f, $values[$key] ?? '');
