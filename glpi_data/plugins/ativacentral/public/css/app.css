@@ -6418,3 +6418,8 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
 .ac-tv.is-imp .ac-ppl-hover { position: static; }
 .ac-tv.is-imp .ac-ppl-pop { left: 0; right: 0; min-width: 0; max-width: none; }
 .ac-tv.is-imp .ac-tv-side { overflow-x: hidden; }
+/* Resposta: anexar e Enviar na mesma linha */
+.ac-tv-composer-foot.has-upload { margin-top: 6px; align-items: center; }
+.ac-tv-composer-foot.has-upload .fileupload { flex: 1; min-width: 0; margin-top: 0; }
+.ac-tv-composer-foot.has-upload #ac-tv-mode-hint { display: none; }
+.ac-tv-composer-foot.has-upload > .ac-btn { flex: none; align-self: stretch; }

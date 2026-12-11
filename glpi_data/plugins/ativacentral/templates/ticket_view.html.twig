@@ -156,9 +156,18 @@
                     <div class="ac-pnew-glpi ac-pnew-editor">{{ editor_html|raw }}</div>
                     <div class="ac-tv-composer-foot">
                         <small id="ac-tv-mode-hint">O usuário recebe esta resposta por e-mail e no portal.</small>
-                        <button type="submit" class="ac-btn is-primary"><i class="ti ti-send"></i> Enviar</button>
+                        <button type="submit" class="ac-btn is-primary" title="O usuário recebe esta resposta por e-mail e no portal."><i class="ti ti-send"></i> Enviar</button>
                     </div>
                 </form>
+                <script>
+                    // Anexar e Enviar na mesma linha: menos espaco, o botao fica sempre a vista
+                    (function () {
+                        var f = document.getElementById('ac-tv-composer');
+                        var up = f && f.querySelector('.fileupload');
+                        var foot = f && f.querySelector('.ac-tv-composer-foot');
+                        if (up && foot) { foot.insertBefore(up, foot.firstChild); foot.classList.add('has-upload'); }
+                    })();
+                </script>
             {% endif %}
         </section>
 
