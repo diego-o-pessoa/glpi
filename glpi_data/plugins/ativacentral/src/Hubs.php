@@ -232,6 +232,19 @@ final class Hubs
                 'cta'   => 'Abrir',
             ];
         }
+        if (RatingReport::canView()) {
+            $cards[] = [
+                'key'   => 'ratings',
+                'title' => 'Notas dos chamados',
+                'desc'  => 'Média das notas de 1 a 5 dadas na aprovação da entrega: por atendente, por categoria e os comentários.',
+                'icon'  => 'ti ti-star',
+                'url'   => RatingReport::url(),
+                'count' => null,
+                'unit'  => '',
+                'add'   => '',
+                'cta'   => 'Abrir',
+            ];
+        }
         if (AgentLoad::canView()) {
             $cards[] = [
                 'key'   => 'pending',

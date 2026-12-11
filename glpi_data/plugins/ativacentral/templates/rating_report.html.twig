@@ -1,0 +1,225 @@
+{# Relatorio de notas dos chamados: media das avaliacoes da entrega (mesmo visual do relatorio de SLA) #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{% macro avg(v) %}{{ v is null ? '—' : v|number_format(1, ',', '.') }}{% endmacro %}
+{% macro stars(v) %}{% for i in 1..5 %}<i class="ti {{ v is not null and v >= i - 0.25 ? 'ti-star-filled' : (v is not null and v >= i - 0.75 ? 'ti-star-half-filled' : 'ti-star') }}"></i>{% endfor %}{% endmacro %}
+{% import _self as m %}
+<style>
+.ac-rtr{--r-b:#1d4ed8;--r-line:#e8eaee;--r-mut:#6b7280;--r-star:#f59e0b;color:#1f2937;width:100%}
+.ac-rtr .r-hd{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:0 0 16px}
+.ac-rtr .r-eyebrow{font-size:13px;color:var(--r-mut);margin-bottom:4px}
+.ac-rtr .r-hd h1{font-size:28px;font-weight:700;margin:0;color:#111827}
+.ac-rtr .r-flt{display:flex;gap:10px;flex-wrap:wrap}
+.ac-rtr .r-flt label{display:flex;flex-direction:column;font-size:12px;color:var(--r-mut);gap:4px;margin:0}
+.ac-rtr .r-flt select{min-width:170px;height:40px;padding:0 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;font-size:14px;color:#111827;appearance:auto;-webkit-appearance:menulist}
+.ac-rtr .r-card{background:#fff;border:1px solid var(--r-line);border-radius:12px;padding:20px 22px;margin:0 0 16px}
+.ac-rtr .r-top{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:16px}
+.ac-rtr .r-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.ac-rtr .r-ct{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:15px;gap:10px;color:#111827;flex-wrap:wrap}
+.ac-rtr .r-hint{font-size:12px;color:var(--r-mut);font-weight:400}
+.ac-rtr .r-big{display:flex;align-items:baseline;gap:10px;margin:10px 0 6px;line-height:1}
+.ac-rtr .r-big b{font-size:46px;font-weight:700;letter-spacing:-1.5px;color:#111827}
+.ac-rtr .r-big span{font-size:14px;color:var(--r-mut)}
+.ac-rtr .r-kpi b{display:block;font-size:30px;font-weight:700;margin:10px 0 4px;color:#111827}
+.ac-rtr .r-kpi small{font-size:12.5px;color:var(--r-mut)}
+.ac-rtr .r-stars{color:var(--r-star);font-size:20px;display:inline-flex;gap:2px}
+.ac-rtr .r-stars.is-sm{font-size:14px}
+.ac-rtr .r-pill{font-size:11.5px;font-weight:600;border-radius:999px;padding:3px 10px;white-space:nowrap;display:inline-block;line-height:1.5}
+.ac-rtr .r-ok{background:#dcfce7;color:#166534}.ac-rtr .r-bad{background:#fde5d3;color:#9a3412}.ac-rtr .r-mut{background:#eef0f3;color:#4b5563}
+.ac-rtr .r-dist{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.ac-rtr .r-drow{display:grid;grid-template-columns:110px 1fr 70px;align-items:center;gap:12px;font-size:13px}
+.ac-rtr .r-bar{position:relative;height:10px;background:#eceef2;border-radius:6px;overflow:hidden}
+.ac-rtr .r-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.ac-rtr .r-drow em{font-style:normal;color:var(--r-mut);text-align:right}
+.ac-rtr .r-chart{position:relative;display:flex;align-items:flex-end;height:150px;border-bottom:1px solid var(--r-line);margin-top:22px}
+.ac-rtr .r-goal{position:absolute;left:0;right:0;border-top:1px dashed #b6bcc6}
+.ac-rtr .r-col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.ac-rtr .r-col span{width:26px;border-radius:4px 4px 0 0;background:var(--r-b)}
+.ac-rtr .r-col span.is-low{background:#ea8a3a}
+.ac-rtr .r-col small{font-size:11.5px;font-weight:600;margin-bottom:4px;color:#111827}
+.ac-rtr .r-xl{display:flex}.ac-rtr .r-xl div{flex:1;text-align:center;font-size:12px;color:var(--r-mut);padding-top:8px}
+.ac-rtr .r-foot{font-size:12px;color:var(--r-mut);margin-top:12px}
+.ac-rtr table.r-t{width:100%;border-collapse:collapse;font-size:13.5px;margin:0}
+.ac-rtr .r-t th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--r-mut);font-weight:600;text-align:left;padding:10px 8px;border-bottom:1px solid var(--r-line);white-space:nowrap;background:#fff}
+.ac-rtr .r-t td{padding:11px 8px;border-bottom:1px solid #f0f1f4;vertical-align:middle}
+.ac-rtr .r-t tr.is-on td{background:#f5f8ff}
+.ac-rtr .r-who a{color:var(--r-b);font-weight:600;text-decoration:none}
+.ac-rtr .r-mini{display:flex;height:8px;border-radius:5px;overflow:hidden;min-width:140px;background:#eceef2}
+.ac-rtr .r-mini i{display:block;height:100%}
+.ac-rtr .r-tabs{display:inline-flex;background:#f1f2f5;border-radius:9px;padding:3px;gap:2px}
+.ac-rtr .r-tabs button{border:0;background:none;padding:6px 12px;border-radius:7px;font-size:12.5px;color:#4b5563;cursor:pointer;font-weight:500}
+.ac-rtr .r-tabs button.is-on{background:#fff;color:#111827;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.ac-rtr .r-list{max-height:520px;overflow:auto;margin-top:12px}
+.ac-rtr .r-list thead th{position:sticky;top:0;z-index:1}
+.ac-rtr .r-list a{color:inherit;text-decoration:none}.ac-rtr .r-list a:hover{color:var(--r-b)}
+.ac-rtr .r-no{font-weight:600;margin-right:8px}
+.ac-rtr .r-note{display:inline-flex;align-items:center;gap:6px;font-weight:600;border-radius:999px;padding:2px 10px;font-size:12px;white-space:nowrap}
+.ac-rtr .r-com{color:#374151;font-size:12.5px;max-width:420px}
+.ac-rtr .r-lf{display:flex;justify-content:space-between;font-size:12px;color:var(--r-mut);margin-top:12px}
+.ac-rtr .r-lf a{color:var(--r-b);text-decoration:underline}
+.ac-rtr .r-cat tr.is-g td{background:#f6f7f9;font-weight:600}
+.ac-rtr .r-cat tr.is-s td:first-child{padding-left:22px;color:#374151}
+.ac-rtr .r-good{color:#15803d;font-weight:600}.ac-rtr .r-low{color:#b4471b;font-weight:600}
+.ac-rtr .r-empty{color:var(--r-mut);padding:18px 0;text-align:center}
+.ac-rtr .r-scroll{overflow-x:auto}
+@media (max-width:1100px){.ac-rtr .r-top{grid-template-columns:1fr 1fr}}
+@media (max-width:900px){.ac-rtr .r-two,.ac-rtr .r-top{grid-template-columns:1fr}}
+</style>
+{% set s = sum %}
+<div class="ac-app ac-pnew ac-rtr">
+    <form method="get" action="{{ action }}" class="r-hd">
+        <div>
+            <div class="r-eyebrow">Notas de 1 a 5 dadas pelo solicitante ao aprovar a entrega · pela data da avaliação · meta: média {{ goal|number_format(0) }} ou mais</div>
+            <h1>Notas dos chamados</h1>
+        </div>
+        <div class="r-flt">
+            <label>Período
+                <select name="month" onchange="this.form.submit()">
+                    {% for k, v in months %}<option value="{{ k }}" {{ month == k ? 'selected' }}>{{ v }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>Tipo
+                <select name="kind" onchange="this.form.submit()">
+                    {% for k, v in kinds %}<option value="{{ k }}" {{ kind == k ? 'selected' }}>{{ v }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>Atendente
+                <select name="agent" onchange="this.form.submit()">
+                    <option value="0">Toda a equipe</option>
+                    {% for id, n in agents %}<option value="{{ id }}" {{ agent == id ? 'selected' }}>{{ n }}</option>{% endfor %}
+                </select>
+            </label>
+        </div>
+    </form>
+
+    <div class="r-top">
+        <div class="r-card">
+            <div class="r-ct">Média das notas
+                <span class="r-pill {{ s.avg is null ? 'r-mut' : (s.avg >= goal ? 'r-ok' : 'r-bad') }}">{{ s.avg is null ? 'Sem avaliações' : (s.avg >= goal ? 'Dentro da meta' : 'Abaixo da meta') }}</span></div>
+            <div class="r-big"><b>{{ m.avg(s.avg) }}</b><span>de 5</span></div>
+            <span class="r-stars">{{ m.stars(s.avg) }}</span>
+        </div>
+        <div class="r-card r-kpi">
+            <div class="r-ct">Avaliações</div>
+            <b>{{ s.n }}</b>
+            <small>{% if s.rate is not null %}{{ s.rate }}% dos {{ s.finished }} finalizados no mês{% else %}nenhum finalizado no mês{% endif %}</small>
+        </div>
+        <div class="r-card r-kpi">
+            <div class="r-ct">Satisfeitos</div>
+            <b style="color:#15803d">{{ s.good_pct is null ? '—' : s.good_pct ~ '%' }}</b>
+            <small>{{ s.good }} com nota 4 ou 5</small>
+        </div>
+        <div class="r-card r-kpi">
+            <div class="r-ct">Notas baixas</div>
+            <b style="color:#b4471b">{{ s.low }}</b>
+            <small>nota 3 ou menos · {{ commented }} com comentário</small>
+        </div>
+    </div>
+
+    <div class="r-two">
+        <div class="r-card">
+            <div class="r-ct">Distribuição das notas</div>
+            <div class="r-dist">
+                {% for n in 5..1 %}
+                    <div class="r-drow">
+                        <span><b>{{ n }}</b> · {{ scale[n][0] }}</span>
+                        <div class="r-bar"><i style="width:{{ s.dist_pct[n] }}%;background:{{ scale[n][1] }}"></i></div>
+                        <em>{{ s.dist[n] }} · {{ s.dist_pct[n] }}%</em>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="r-card">
+            <div class="r-ct">Evolução da média <span class="r-hint">últimos 6 meses</span></div>
+            <div class="r-chart">
+                <div class="r-goal" style="bottom:{{ goal * 20 }}%" title="Meta {{ goal|number_format(0) }}"></div>
+                {% for c in chart %}
+                    <div class="r-col" title="{{ c.label }}: média {{ m.avg(c.avg) }} · {{ c.n }} avaliação(ões)">
+                        {% if c.avg is not null %}<small>{{ m.avg(c.avg) }}</small><span class="{{ c.avg < goal ? 'is-low' }}" style="height:{{ c.avg * 20 }}%"></span>{% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="r-xl">{% for c in chart %}<div>{{ c.label }}</div>{% endfor %}</div>
+            <div class="r-foot">Escala de 0 a 5 · linha tracejada = meta {{ goal|number_format(0) }}</div>
+        </div>
+    </div>
+
+    <div class="r-card">
+        <div class="r-ct">Por atendente <span class="r-hint">Clique em um atendente para filtrar a página</span></div>
+        {% if by_agent is empty %}<div class="r-empty">Nenhuma avaliação no período.</div>{% else %}
+        <div class="r-scroll"><table class="r-t">
+            <thead><tr><th>Atendente</th><th>Avaliações</th><th>Média</th><th>Distribuição</th><th>Satisfeitos</th><th>Notas baixas</th></tr></thead>
+            <tbody>
+            {% for a in by_agent %}
+                <tr class="{{ agent and agent == a.id ? 'is-on' }}">
+                    <td class="r-who">{% if a.id %}<a href="{{ action }}?month={{ month }}&kind={{ kind }}&agent={{ agent == a.id ? 0 : a.id }}">{{ a.name }}</a>{% else %}{{ a.name }}{% endif %}</td>
+                    <td>{{ a.n }}</td>
+                    <td><span class="{{ a.avg >= goal ? 'r-good' : 'r-low' }}">{{ m.avg(a.avg) }}</span> <span class="r-stars is-sm">{{ m.stars(a.avg) }}</span></td>
+                    <td><div class="r-mini" title="{% for n in 5..1 %}{{ n }}: {{ a.dist[n] }}  {% endfor %}">{% for n in 5..1 %}{% if a.dist[n] %}<i style="width:{{ a.dist_pct[n] }}%;background:{{ scale[n][1] }}"></i>{% endif %}{% endfor %}</div></td>
+                    <td>{{ a.good_pct }}%</td>
+                    <td>{{ a.low ?: '—' }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% endif %}
+    </div>
+
+    <div class="r-card" id="ac-rtr-list">
+        <div class="r-ct">Avaliações do período{{ agent_name ? ' · ' ~ agent_name }}
+            <div class="r-tabs">
+                <button type="button" class="is-on" data-f="">Todas · {{ rows|length }}</button>
+                <button type="button" data-f="low">Notas baixas · {{ low }}</button>
+                <button type="button" data-f="com">Com comentário · {{ commented }}</button>
+            </div>
+        </div>
+        {% if rows is empty %}<div class="r-empty">Nenhuma avaliação no período.</div>{% else %}
+        <div class="r-list"><table class="r-t">
+            <thead><tr><th>Chamado</th><th>Categoria</th><th>Atendente</th><th>Solicitante</th><th>Avaliado em</th><th>Nota</th><th>Comentário</th></tr></thead>
+            <tbody>
+            {% for r in rows %}
+                <tr data-low="{{ r.rating <= 3 ? 1 : 0 }}" data-com="{{ r.comment ? 1 : 0 }}">
+                    <td><a href="{{ r.url }}" title="{{ r.name }}"><span class="r-no">{{ r.number }}</span>{% if r.kind == 'imp' %}<span class="r-pill r-mut" style="margin-right:6px">Melhoria</span>{% endif %}{{ r.name|length > 44 ? r.name|slice(0, 42) ~ '…' : r.name }}</a></td>
+                    <td>{{ r.category ?: '—' }}</td>
+                    <td>{{ r.tech ?: '—' }}</td>
+                    <td>{{ r.requester ?: '—' }}</td>
+                    <td style="white-space:nowrap">{{ r.date_txt }}</td>
+                    <td><span class="r-note" style="background:{{ scale[r.rating][2] }};color:{{ scale[r.rating][1] }}"><i class="ti ti-star-filled"></i>{{ r.rating }} · {{ r.label }}</span></td>
+                    <td class="r-com">{{ r.comment ?: '—' }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% endif %}
+        <div class="r-lf"><span>{{ rows|length }} avaliação(ões) no período</span><a href="{{ export_url }}">Exportar CSV</a></div>
+    </div>
+
+    <div class="r-card r-cat">
+        <div class="r-ct">Média por categoria <span class="r-hint">{{ agent_name ?: 'Toda a equipe' }}</span></div>
+        {% if categories is empty %}<div class="r-empty">Nenhuma avaliação no período.</div>{% else %}
+        <div class="r-scroll"><table class="r-t">
+            <thead><tr><th>Categoria / subcategoria</th><th>Avaliações</th><th>Média</th><th>Satisfeitos</th><th>Notas baixas</th></tr></thead>
+            <tbody>
+            {% for g in categories %}
+                <tr class="is-g"><td>{{ g.name }}</td><td>{{ g.n }}</td><td class="{{ g.avg >= goal ? 'r-good' : 'r-low' }}">{{ m.avg(g.avg) }}</td><td>{{ g.good_pct }}%</td><td>{{ g.low ?: '—' }}</td></tr>
+                {% for sc in g.subs %}
+                    <tr class="is-s"><td>{{ sc.name }}</td><td>{{ sc.n }}</td><td class="{{ sc.avg >= goal ? 'r-good' : 'r-low' }}">{{ m.avg(sc.avg) }}</td><td>{{ sc.good_pct }}%</td><td>{{ sc.low ?: '—' }}</td></tr>
+                {% endfor %}
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% endif %}
+    </div>
+</div>
+<script>
+(function () {
+    var box = document.getElementById('ac-rtr-list');
+    if (!box) return;
+    box.querySelectorAll('.r-tabs button').forEach(function (b) {
+        b.addEventListener('click', function () {
+            box.querySelectorAll('.r-tabs button').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+            var f = b.dataset.f;
+            box.querySelectorAll('tbody tr').forEach(function (tr) { tr.style.display = !f || tr.dataset[f] === '1' ? '' : 'none'; });
+        });
+    });
+})();
+</script>
