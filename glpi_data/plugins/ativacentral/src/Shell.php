@@ -349,6 +349,7 @@ final class Shell
             if (!Session::getLoginUserID()) {
                 return;
             }
+            self::allEntitiesOnce();
             $url = self::nativeTicketUrl();
             if ($url !== '' && !headers_sent()) {
                 header('Location: ' . $url);
@@ -357,6 +358,25 @@ final class Shell
         } catch (\Throwable $e) {
             \Toolbox::logInFile('ativacentral', 'Desvio de chamados: ' . $e->getMessage() . "\n");
         }
+    }
+
+    /**
+     * Perfil central entra vendo todas as unidades dele, nao so a entidade
+     * padrao (quem tinha a Matriz como padrao nao via nem abria os itens das
+     * outras unidades). Uma vez por perfil na sessao: quem trocar a entidade
+     * depois pelo seletor do GLPI continua com a escolha.
+     */
+    private static function allEntitiesOnce(): void
+    {
+        if (Session::getCurrentInterface() !== 'central') {
+            return;
+        }
+        $profile = (int) ($_SESSION['glpiactiveprofile']['id'] ?? 0);
+        if ($profile <= 0 || (int) ($_SESSION['ac_all_entities'] ?? 0) === $profile) {
+            return;
+        }
+        $_SESSION['ac_all_entities'] = $profile;
+        Session::changeActiveEntities('all');
     }
 
     /** Chamados: sempre as telas novas, sem volta para a tela antiga do GLPI. */

@@ -19,7 +19,14 @@ if ($id <= 0 || !$pc->getFromDB($id)) {
     throw new NotFoundHttpException();
 }
 if (!$pc->can($id, READ)) {
-    throw new AccessDeniedHttpException();
+    // Computador de outra unidade: com o perfil vendo todas as unidades, abre
+    if (Session::haveAccessToEntity((int) $pc->fields['entities_id'], (bool) $pc->fields['is_recursive']) || !Session::haveRight('computer', READ)) {
+        throw new AccessDeniedHttpException();
+    }
+    Session::changeActiveEntities('all');
+    if (!$pc->can($id, READ)) {
+        throw new AccessDeniedHttpException();
+    }
 }
 $tab = (string) ($_GET['tab'] ?? $_POST['tab'] ?? 'main');
 
@@ -46,5 +53,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['pc_action'
 
 $GLOBALS['ATIVACENTRAL_SECTION'] = 'computers';
 Html::header('Computadores', '', 'assets', 'computer');
-TemplateRenderer::getInstance()->display('@ativacentral/computer_view.html.twig', ComputerPage::viewData($pc, $tab));
+// Erro ao montar a tela: mostra o motivo e grava no log (em vez do "erro inesperado")
+try {
+    echo TemplateRenderer::getInstance()->render('@ativacentral/computer_view.html.twig', ComputerPage::viewData($pc, $tab));
+} catch (Throwable $e) {
+    Toolbox::logInFile('ativacentral', sprintf(
+        "Tela do computador %d (usuario %d, perfil %d): %s em %s:%d\n%s\n",
+        $id,
+        (int) Session::getLoginUserID(),
+        (int) ($_SESSION['glpiactiveprofile']['id'] ?? 0),
+        $e->getMessage(),
+        $e->getFile(),
+        $e->getLine(),
+        $e->getTraceAsString()
+    ));
+    echo '<div class="alert alert-danger m-3"><b>Não foi possível abrir o computador.</b><br>'
+        . htmlescape($e->getMessage()) . '<br><small>' . htmlescape(basename($e->getFile()) . ':' . $e->getLine()) . '</small></div>';
+}
 Html::footer();
