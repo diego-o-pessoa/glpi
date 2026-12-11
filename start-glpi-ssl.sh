@@ -55,6 +55,10 @@ MaxKeepAliveRequests 100
     MaxConnectionsPerChild 2000
 </IfModule>
 CONF
+# A copy edited by hand inside conf-enabled (sed -i turns the symlink into a
+# real file) makes a2enconf fail and, with set -e, the container restarts in a
+# loop. Always recreate the link from conf-available.
+rm -f /etc/apache2/conf-enabled/ativa-workers.conf
 a2enconf ativa-workers
 
 # The GLPI tree is a bind mount. Files created by maintenance commands on the
