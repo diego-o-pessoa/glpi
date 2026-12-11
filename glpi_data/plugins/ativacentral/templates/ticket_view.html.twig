@@ -145,6 +145,9 @@
                 {% endfor %}
             </div>
 
+            {% if awaiting_delivery %}
+                <div class="ac-tv-delivered"><i class="ti ti-circle-check"></i><div><b>Chamado finalizado.</b> Aguardando o aceite de {{ (requesters|first).name|default('solicitante') }}, que aprova ou recusa a entrega. Sem resposta, fecha sozinho em 7 dias.</div></div>
+            {% endif %}
             {% if can_reply and reply_locked %}
                 <div class="ac-tv-locked"><i class="ti ti-lock"></i> Este chamado está com <b>{{ locked_by }}</b>. Só o responsável ou o gestor do T.I. podem responder.</div>
             {% elseif can_reply %}

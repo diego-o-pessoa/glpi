@@ -1230,3 +1230,40 @@
         start();
     }
 })();
+
+/*
+ * Trava de clique duplo: um formulario POST so envia uma vez. O segundo clique
+ * (ex.: Finalizar duas vezes) chegava com o token ja usado e o GLPI respondia
+ * que a requisicao era invalida. Formulario com data-ac-noguard fica de fora;
+ * libera de novo em 15 s (download que nao troca de pagina).
+ */
+(function () {
+    'use strict';
+    document.addEventListener('submit', function (e) {
+        var f = e.target;
+        if (!f || f.tagName !== 'FORM' || e.defaultPrevented) { return; }
+        if ((f.getAttribute('method') || 'get').toLowerCase() !== 'post' || f.hasAttribute('data-ac-noguard')) { return; }
+        var t = (f.getAttribute('target') || '').toLowerCase();
+        if (t && t !== '_self') { return; }
+        var now = Date.now();
+        var last = parseInt(f.getAttribute('data-ac-sent') || '0', 10);
+        if (last && now - last < 15000) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            return;
+        }
+        f.setAttribute('data-ac-sent', String(now));
+        // Depois do envio (o botao clicado ja foi junto): botoes apagados
+        setTimeout(function () {
+            if (e.defaultPrevented) { f.removeAttribute('data-ac-sent'); return; }
+            f.classList.add('ac-sending');
+        }, 0);
+        setTimeout(function () { f.removeAttribute('data-ac-sent'); f.classList.remove('ac-sending'); }, 15000);
+    });
+    // Voltar pelo navegador (pagina do cache): libera os formularios
+    window.addEventListener('pageshow', function (ev) {
+        if (ev.persisted) {
+            document.querySelectorAll('form[data-ac-sent]').forEach(function (f) { f.removeAttribute('data-ac-sent'); f.classList.remove('ac-sending'); });
+        }
+    });
+})();

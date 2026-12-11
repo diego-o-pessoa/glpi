@@ -103,6 +103,25 @@ final class Sla
                 $DB->update(self::STATE_TABLE, ['exec_start_at' => null, 'first_reply_at' => null], [new \Glpi\DBAL\QueryExpression('1=1')]);
                 $backfill = true;
             }
+            // Uma vez: execucao passou a comecar na abertura (junto com a 1a resposta);
+            // so os chamados ainda em aberto sao recalculados, os encerrados ficam como estao.
+            $cfg = \Config::getConfigurationValues('plugin:ativacentral', ['sla_exec_open_v3']);
+            if (empty($cfg['sla_exec_open_v3']) && !$backfill) {
+                \Config::setConfigurationValues('plugin:ativacentral', ['sla_exec_open_v3' => '1']);
+                $st = self::STATE_TABLE;
+                $open = $DB->doQuery("SELECT s.tickets_id FROM `$st` s JOIN `glpi_tickets` t ON t.id = s.tickets_id
+                    WHERE t.status NOT IN (5, 6) AND t.is_deleted = 0");
+                $ids = [];
+                foreach ($open as $r) {
+                    $ids[] = (int) $r['tickets_id'];
+                }
+                if ($ids !== []) {
+                    $DB->update($st, ['exec_start_at' => null, 'paused_at' => null, 'paused_secs' => 0], ['tickets_id' => $ids]);
+                    foreach ($ids as $tid) {
+                        self::sync($tid);
+                    }
+                }
+            }
             // Uma vez: SLA guardado de chamado excluido caiu num chamado novo com o
             // mesmo numero (resposta antes da abertura): apaga o que nao tem chamado
             // e recalcula os chamados com datas de antes da abertura.
@@ -373,8 +392,8 @@ final class Sla
 
             // 1a resposta (guardada; senao procura no chamado)
             $reply = (string) ($state['first_reply_at'] ?? '') ?: (string) self::firstReply($ticketId, date('Y-m-d H:i:s', $open));
-            // Execucao: comeca na 1a resposta (quando o SLA da 1a resposta para)
-            $exec = (string) ($state['exec_start_at'] ?? '') ?: $reply;
+            // Execucao: comeca junto com a 1a resposta, na abertura do chamado
+            $exec = (string) ($state['exec_start_at'] ?? '') ?: date('Y-m-d H:i:s', $open);
             $started = $exec !== '' && empty($state['exec_start_at']);
             $paused = (int) ($state['paused_secs'] ?? 0);
             $pausedAt = $state['paused_at'] ?? null;

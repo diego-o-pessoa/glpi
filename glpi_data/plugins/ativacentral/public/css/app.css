@@ -6426,3 +6426,12 @@ a.ac-us-link:hover b { color: var(--ac-blue); }
 /* Resposta do chamado: a caixa nunca passa de 240 px (print colado nao empurra o Enviar) */
 #ac-tv-composer .tox-tinymce { max-height: 240px !important; }
 #ac-tv-composer .tox-edit-area, #ac-tv-composer .tox-edit-area__iframe { min-height: 0 !important; }
+/* Formulario ja enviado (trava de clique duplo no shell.js) */
+form.ac-sending button[type="submit"], form.ac-sending button:not([type]), form.ac-sending input[type="submit"] { opacity: .6; cursor: progress; }
+/* Tela do chamado/melhoria: cabecalho sobe ate perto do topo e o chat ganha a altura */
+body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top: 0 !important; padding-top: 8px !important; }
+.ac-tv.is-imp { margin-top: 0; }
+.ac-tv.is-imp .ac-tv-grid { height: calc(100vh - 214px); }
+/* Finalizado: aviso no chat aguardando o aceite do solicitante */
+.ac-tv-delivered { display: flex; gap: 10px; align-items: flex-start; margin: 0 14px 8px; padding: 9px 12px; border-radius: 10px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; font-size: 13px; }
+.ac-tv-delivered > i { font-size: 18px; color: #2563eb; margin-top: 1px; }
