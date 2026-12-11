@@ -241,6 +241,21 @@
                                 <a class="ac-btn is-small ac-tv-impno" href="{{ imp.approve_url }}&refuse=1"><i class="ti ti-thumb-down"></i> Reprovar</a>
                             {% endif %}
                         </div>
+                        {% if imp.can_change_type %}
+                            {# Marcou Melhoria por engano: volta a ser chamado, sem e-mail #}
+                            <details class="ac-tv-impback"><summary><i class="ti ti-arrow-back-up"></i> Não é melhoria? Voltar a ser chamado</summary>
+                                <form method="post" action="{{ action }}">
+                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                    <input type="hidden" name="ticket_action" value="improvement_back">
+                                    <select name="itilcategories_id" required>
+                                        <option value="">Escolha a subcategoria…</option>
+                                        {% for dept, items in category_tree %}<optgroup label="{{ dept }}">{% for it in items %}{% if attribute(kind_map, it.id) is not defined or attribute(kind_map, it.id) != 'improvement' %}<option value="{{ it.id }}">{{ it.name }}</option>{% endif %}{% endfor %}</optgroup>{% endfor %}
+                                    </select>
+                                    <button class="ac-btn is-small is-primary"><i class="ti ti-check"></i> Voltar a ser chamado</button>
+                                </form>
+                                <small>O solicitante não recebe e-mail.</small>
+                            </details>
+                        {% endif %}
                     {% endif %}
                     {% if imp.cancelled %}
                         <div class="ac-tv-impcancel"><i class="ti ti-ban"></i> <div><b>Cancelada</b>{{ imp.cancelled.by ? ' por ' ~ imp.cancelled.by : '' }}{{ imp.cancelled.date ? ' em ' ~ imp.cancelled.date : '' }}{% if imp.cancelled.reason %}<span>{{ imp.cancelled.reason }}</span>{% endif %}</div></div>

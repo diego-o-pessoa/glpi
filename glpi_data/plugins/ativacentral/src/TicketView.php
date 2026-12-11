@@ -253,6 +253,7 @@ final class TicketView
             'phases'        => null,
             'can_validate'  => TicketValidation::canCreate(),
             'category_tree' => TicketForm::tree(),
+            'kind_map'      => TicketCategories::kindMap(),
         ];
 
         if ($tab === 'log' && $improvement !== null) {
@@ -688,6 +689,10 @@ final class TicketView
                 PendingReason_Item::deleteForItem($ticket);
                 $ticket->update(['id' => $id, 'status' => Ticket::CLOSED]);
                 return 'Chamado cancelado.';
+
+            case 'improvement_back':
+                Improvements::backToTicket($id, $me, (int) ($post['itilcategories_id'] ?? 0));
+                return 'Voltou a ser chamado.';
 
             case 'improvement_cancel':
                 Improvements::cancel($id, $me, (string) ($post['cancel_reason'] ?? ''));

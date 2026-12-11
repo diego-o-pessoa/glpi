@@ -312,6 +312,42 @@ final class Improvements
     }
 
     /**
+     * Melhoria marcada por engano (ainda aguardando o gestor) volta a ser chamado
+     * na subcategoria escolhida, sem e-mail para ninguem.
+     *
+     * @throws \InvalidArgumentException
+     */
+    public static function backToTicket(int $ticketId, int $userId, int $categoryId): void
+    {
+        global $CFG_GLPI;
+        if (!in_array(self::row($ticketId)['status'], ['pending', ''], true)) {
+            throw new \InvalidArgumentException('Só melhoria ainda aguardando aprovação volta a ser chamado por aqui.');
+        }
+        if ($categoryId <= 0) {
+            throw new \InvalidArgumentException('Escolha a subcategoria do chamado.');
+        }
+        $kind = TicketCategories::kindFor($categoryId) ?: 'service';
+        if ($kind === 'improvement') {
+            throw new \InvalidArgumentException('Escolha uma subcategoria que não seja de melhoria.');
+        }
+        $notif = $CFG_GLPI['use_notifications'] ?? 0;
+        $CFG_GLPI['use_notifications'] = 0;
+        try {
+            self::convertTo($ticketId, $userId, $kind);
+            $ticket = new Ticket();
+            if ($ticket->getFromDB($ticketId)) {
+                $ticket->update(['id' => $ticketId, 'itilcategories_id' => $categoryId, '_disablenotif' => true]);
+            }
+            // Fora do Protheus o modulo sai; no Protheus fica o que ja tinha
+            if (!TicketCategories::isProtheus($categoryId)) {
+                TicketCategories::saveModule($ticketId, $categoryId, '', false);
+            }
+        } finally {
+            $CFG_GLPI['use_notifications'] = $notif;
+        }
+    }
+
+    /**
      * Melhoria recusada vira chamado normal (Servico) e volta a ficar aberto
      * para o T.I. atender.
      *
