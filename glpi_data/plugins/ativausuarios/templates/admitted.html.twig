@@ -31,7 +31,7 @@
             </div>
             <div class="au-dm-filters">
                 <select id="au-days" title="Admitidos nos últimos">
-                    {% for d, label in periods %}<option value="{{ d }}" {{ d == days ? 'selected' : '' }}>Últimos {{ label }}</option>{% endfor %}
+                    {% for d, label in periods %}<option value="{{ d }}" {{ d == days ? 'selected' : '' }}>{{ d == 0 ? 'Todos os ativos' : 'Últimos ' ~ label }}</option>{% endfor %}
                 </select>
                 <button type="button" class="ac-btn au-xf-sm" id="au-clear" hidden><i class="ti ti-filter-off"></i> Limpar filtros</button>
                 <span class="au-count" id="au-total"></span>
@@ -72,7 +72,7 @@
                 {% endfor %}
                 </tbody>
             </table>
-            <div class="au-empty" id="au-none" {{ rows|length > 0 ? 'hidden' : '' }}>Nenhum admitido no período.</div>
+            <div class="au-empty" id="au-none" {{ rows|length > 0 ? 'hidden' : '' }}>Nenhum admitido encontrado.</div>
         </div>
         <div class="au-dm-pager" id="au-pager" hidden>
             <span id="au-pinfo"></span>

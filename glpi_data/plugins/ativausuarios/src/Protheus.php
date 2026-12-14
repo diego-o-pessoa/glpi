@@ -166,7 +166,7 @@ final class Protheus
     }
 
     /**
-     * Admitidos (ativos, RA_SITFOLH <> D) nos ultimos $days dias, do mais recente
+     * Admitidos (ativos, RA_SITFOLH <> D) nos ultimos $days dias (0 = todos os ativos), do mais recente
      * para o mais antigo, com cargo e setor. Cache de 10 min.
      *
      * @return list<array{registration: string, branch_code: string, name: string, cpf: string, admission: string, role: string, sector: string}>
@@ -174,7 +174,7 @@ final class Protheus
     public static function admitted(int $days = 365, bool $fresh = false): array
     {
         global $GLPI_CACHE;
-        $days = max(1, min(3650, $days));
+        $days = max(0, min(3650, $days));
         $key = 'ativausuarios_admitted_' . $days . '_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database());
         if (!$fresh) {
             try {
@@ -186,14 +186,14 @@ final class Protheus
                 // sem cache
             }
         }
-        $since = date('Ymd', strtotime('-' . $days . ' days'));
+        $since = $days > 0 ? " AND sra.RA_ADMISSA >= '" . date('Ymd', strtotime('-' . $days . ' days')) . "'" : '';
         $base = "SELECT sra.RA_MAT, sra.RA_FILIAL, sra.RA_NOMECMP, sra.RA_NOME, sra.RA_CIC, sra.RA_ADMISSA, srj.RJ_DESC%s
                    FROM SRA010 sra
               LEFT JOIN SRJ010 srj ON srj.RJ_FILIAL = SUBSTRING(sra.RA_FILIAL, 1, 3)
                                   AND srj.RJ_FUNCAO = sra.RA_CODFUNC
                                   AND srj.D_E_L_E_T_ <> '*'
                    %s
-                  WHERE sra.RA_SITFOLH <> 'D' AND sra.D_E_L_E_T_ <> '*' AND sra.RA_ADMISSA >= '" . $since . "'
+                  WHERE sra.RA_SITFOLH <> 'D' AND sra.D_E_L_E_T_ <> '*'" . $since . "
                ORDER BY sra.RA_ADMISSA DESC, sra.RA_NOME";
         $withCc = sprintf($base, ', cc.CTT_DESC01', "OUTER APPLY (SELECT TOP 1 c.CTT_DESC01 FROM CTT010 c WHERE c.CTT_CUSTO = sra.RA_CC AND c.D_E_L_E_T_ <> '*' ORDER BY c.CTT_FILIAL) cc");
         $plain = sprintf($base, '', '');
@@ -271,7 +271,7 @@ final class Protheus
         try {
             $GLPI_CACHE?->delete('ativausuarios_dismissed_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database()));
             $GLPI_CACHE?->delete('ativausuarios_active_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database()));
-            foreach ([30, 60, 90, 180, 365] as $d) {
+            foreach ([0, 30, 60, 90, 180, 365] as $d) {
                 $GLPI_CACHE?->delete('ativausuarios_admitted_' . $d . '_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database()));
             }
         } catch (Throwable) {

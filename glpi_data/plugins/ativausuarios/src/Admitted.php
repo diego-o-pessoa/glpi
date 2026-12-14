@@ -15,7 +15,7 @@ use Throwable;
 final class Admitted
 {
     /** periodos que a tela oferece (dias) */
-    public const PERIODS = [30 => '30 dias', 60 => '60 dias', 90 => '90 dias', 180 => '6 meses', 365 => '1 ano'];
+    public const PERIODS = [30 => '30 dias', 60 => '60 dias', 90 => '90 dias', 180 => '6 meses', 365 => '1 ano', 0 => 'Todos'];
 
     /** situacao => [rotulo, classe] */
     public const STATE = [
