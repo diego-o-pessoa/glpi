@@ -410,6 +410,18 @@ final class Graph
         return $out;
     }
 
+    /** Licencas gratuitas/avaliacao do tenant (nao ocupam licenca paga). @return array<string, bool> */
+    public static function skuFree(): array
+    {
+        $out = [];
+        foreach (self::licenses() as $l) {
+            if (!empty($l['free'])) {
+                $out[$l['sku_id']] = true;
+            }
+        }
+        return $out;
+    }
+
     /**
      * Tira todas as licencas atribuidas direto a conta (as herdadas de grupo
      * so saem tirando a pessoa do grupo). Devolve os nomes das licencas tiradas.

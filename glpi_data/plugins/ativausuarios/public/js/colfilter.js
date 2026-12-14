@@ -20,6 +20,19 @@ window.AuColFilter = function (opt) {
         var t = c.hasAttribute('data-f') ? c.getAttribute('data-f') : c.textContent.replace(/\s+/g, ' ').trim();
         return t === '' || t === '—' ? EMPTY : t;
     }
+    // Celula com varios valores (data-fm, um por linha): filtra se algum valor estiver marcado
+    function cellVals(r, col) {
+        var c = r.cells[colIdx[col]];
+        if (c && c.hasAttribute('data-fm')) {
+            var v = c.getAttribute('data-fm').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+            return v.length ? v : [EMPTY];
+        }
+        return [cellText(r, col)];
+    }
+    function hidden(r, col) {
+        var ex = state.ex[col];
+        return !!(ex && ex.length) && cellVals(r, col).every(function (v) { return ex.indexOf(v) !== -1; });
+    }
     function cellSort(r, col, type) {
         var c = r.cells[colIdx[col]];
         var v = c && c.getAttribute('data-v') !== null ? c.getAttribute('data-v') : cellText(r, col);
@@ -31,7 +44,7 @@ window.AuColFilter = function (opt) {
         rows.forEach(function (r) {
             var ok = !opt.pass || opt.pass(r);
             for (var col in state.ex) {
-                if (ok && state.ex[col] && state.ex[col].length && state.ex[col].indexOf(cellText(r, col)) !== -1) { ok = false; }
+                if (ok && colIdx[col] !== undefined && hidden(r, col)) { ok = false; }
             }
             if (ok) { shown.push(r); }
         });
@@ -72,10 +85,11 @@ window.AuColFilter = function (opt) {
             rows.forEach(function (r) {
                 var term = '';
                 if (opt.pass && !opt.pass(r)) { return; }
-                for (var c in state.ex) { if (c !== col && state.ex[c] && state.ex[c].indexOf(cellText(r, c)) !== -1) { return; } }
-                var t = cellText(r, col);
-                counts[t] = (counts[t] || 0) + 1;
-                sortKey[t] = cellSort(r, col, type);
+                for (var c in state.ex) { if (c !== col && hidden(r, c)) { return; } }
+                cellVals(r, col).forEach(function (t) {
+                    counts[t] = (counts[t] || 0) + 1;
+                    if (!(t in sortKey)) { sortKey[t] = r.cells[colIdx[col]].hasAttribute('data-fm') ? t : cellSort(r, col, type); }
+                });
             });
             (state.ex[col] || []).forEach(function (t) { if (!(t in counts)) { counts[t] = 0; sortKey[t] = t; } });
             var vals = Object.keys(counts).sort(function (a, b) {

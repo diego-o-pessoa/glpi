@@ -46,9 +46,11 @@ final class Dismissed
 
         $users = [];
         $skuNames = [];
+        $skuFree = [];
         try {
             $users = Graph::allUsers();
             $skuNames = Graph::skuNames();
+            $skuFree = Graph::skuFree();
         } catch (Throwable $e) {
             $res['graph_error'] = $e->getMessage();
         }
@@ -112,9 +114,15 @@ final class Dismissed
                 }
             }
 
-            $licenses = $match !== null ? array_map(static fn ($s) => $skuNames[$s] ?? $s, $match['skus']) : [];
-            $lic = !$graphOk ? 'unknown' : ($match === null ? 'none' : ($licenses !== [] ? 'licensed' : 'free'));
+            // Licencas gratuitas (Power Automate Free etc.) nao contam como "com licenca"
+            $skus = $match['skus'] ?? [];
+            $paid = array_values(array_filter($skus, static fn ($s) => !isset($skuFree[$s])));
+            $licenses = array_map(static fn ($s) => $skuNames[$s] ?? $s, $skus);
+            $lic = !$graphOk ? 'unknown' : ($match === null ? 'none' : ($paid !== [] ? 'licensed' : 'free'));
             [$licLabel, $licClass] = self::LICENSE[$lic];
+            if ($lic === 'free' && $skus !== []) {
+                $licLabel = 'Só gratuitas';
+            }
             $branch = UsersConfig::branchFromProtheus($p['branch_code']);
             $local = Signature::BRANCHES[$branch][0] ?? '';
             $res['rows'][] = $p + [
