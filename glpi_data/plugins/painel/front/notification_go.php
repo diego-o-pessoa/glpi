@@ -80,4 +80,23 @@ if ($id > 0 && $has) {
         }
     }
 }
+
+// Aviso do T.I. (tela do Super-Admin) aberto no Self-Service: a pagina nao existe
+// na interface helpdesk (dava erro 500). Quem tem perfil central troca para ele
+// e segue; quem nao tem vai para o chamado no portal.
+$tpath = (string) parse_url($target, PHP_URL_PATH);
+if (
+    Session::getCurrentInterface() === 'helpdesk'
+    && (str_contains($tpath, '/plugins/ativacentral/front/') || str_ends_with($tpath, '/front/ticket.form.php'))
+) {
+    parse_str((string) parse_url($target, PHP_URL_QUERY), $tq);
+    $tid = (int) ($tq['id'] ?? 0);
+    \GlpiPlugin\Ativacentral\Desk::useCentralProfile();
+    if (Session::getCurrentInterface() !== 'central') {
+        $isTicket = str_ends_with($tpath, '/ticket.view.php') || str_ends_with($tpath, '/ticket.form.php');
+        $target = $isTicket && $tid > 0
+            ? $root . '/plugins/painel/front/ticket.php?id=' . $tid
+            : $root . '/plugins/painel/front/overview.php';
+    }
+}
 Html::redirect($target);
