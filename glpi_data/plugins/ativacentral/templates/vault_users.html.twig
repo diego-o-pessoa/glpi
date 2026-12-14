@@ -1,0 +1,213 @@
+{# Cofre > Usuarios da Ativa: contas dos colaboradores. A lista nunca traz a senha; ela vem do vault.secret.php (registrado no historico). #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew ac-vault ac-vu">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Ativa Central · Acessos estratégicos</div>
+            <h1 class="ac-title">Cofre de acessos</h1>
+            <div class="ac-subtitle">Contas dos colaboradores da Ativa (Microsoft 365 e outras). Senhas e observações ficam criptografadas, e cada vez que alguém vê ou copia uma senha fica registrado.</div>
+        </div>
+        <div class="ac-actions">
+            <form method="post" action="{{ vault_url }}" class="ac-vault-lockf">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="lock_action" value="lock">
+                <button class="ac-btn" title="Fechar o cofre agora"><i class="ti ti-lock"></i> Bloquear</button>
+            </form>
+            <button type="button" class="ac-btn is-primary" id="ac-vu-new"><i class="ti ti-user-plus"></i> Novo usuário</button>
+        </div>
+    </div>
+
+    <nav class="ac-vault-tabs">
+        <a href="{{ vault_url }}"><i class="ti ti-server-2"></i> Acessos</a>
+        <a href="{{ action }}" class="is-on"><i class="ti ti-users"></i> Usuários da Ativa <b>{{ items|length }}</b></a>
+    </nav>
+
+    <section class="ac-panel">
+        <div class="ac-vu-tools">
+            <label class="ac-vu-search"><i class="ti ti-search"></i><input type="search" id="ac-vu-q" placeholder="Buscar por nome, e-mail, matrícula ou filial" autocomplete="off"></label>
+            <span class="ac-vu-count" id="ac-vu-count">{{ items|length }} usuário(s)</span>
+        </div>
+        {% if items is empty %}
+            <div class="ac-vu-empty"><i class="ti ti-users"></i> Nenhum usuário guardado ainda. As contas criadas pelo onboarding entram aqui sozinhas.</div>
+        {% else %}
+        <div class="ac-table-wrap">
+            <table class="ac-table">
+                <thead><tr><th>Pessoa</th><th>E-mail / login</th><th>Matrícula</th><th>Filial</th><th>Senha</th><th>Atualizado</th><th></th></tr></thead>
+                <tbody>
+                {% for it in items %}
+                    <tr data-q="{{ it.q }}">
+                        <td class="ac-vu-person"><b>{{ it.name }}</b>{% if it.category %}<small>{{ it.category }}</small>{% endif %}</td>
+                        <td>{{ it.username ?: '—' }}{% if it.url %}<br><a href="{{ it.url }}" target="_blank" rel="noopener"><small>{{ it.url }}</small></a>{% endif %}</td>
+                        <td class="ac-vu-ref">{{ it.ref ?: '—' }}</td>
+                        <td><span class="ac-vault-bchip" style="--bc: {{ it.branch_color }}"><i></i>{{ it.branch ?: 'Grupo Ativa' }}</span></td>
+                        <td>
+                            {% if it.has_password %}
+                                <code class="ac-vault-secret" data-id="{{ it.id }}">••••••••</code>
+                                <button type="button" class="ac-vault-mini" data-view="{{ it.id }}" title="Ver senha"><i class="ti ti-eye"></i></button>
+                                <button type="button" class="ac-vault-mini" data-copy="{{ it.id }}" title="Copiar senha"><i class="ti ti-copy"></i></button>
+                            {% else %}<small>sem senha</small>{% endif %}
+                            {% if it.has_notes %}<button type="button" class="ac-vault-mini" data-notes="{{ it.id }}" title="Observações"><i class="ti ti-notes"></i></button>{% endif %}
+                        </td>
+                        <td><small>{{ it.updated ?: it.created }}{% if it.updated_by %} · {{ it.updated_by }}{% endif %}</small></td>
+                        <td class="ac-vu-acts">
+                            <button type="button" class="ac-vault-mini" data-edit="{{ {id: it.id, name: it.name, username: it.username, ref: it.ref, branch: it.branch, category: it.category, has_notes: it.has_notes}|json_encode|e('html_attr') }}" title="Editar"><i class="ti ti-pencil"></i></button>
+                            {% if can_manage %}
+                            <form method="post" action="{{ action }}" onsubmit="return confirm('Excluir este usuário do cofre?');">
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                <input type="hidden" name="vault_action" value="delete">
+                                <input type="hidden" name="id" value="{{ it.id }}">
+                                <button class="ac-vault-mini" title="Excluir"><i class="ti ti-trash"></i></button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="ac-vu-empty" id="ac-vu-none" hidden>Nenhum usuário encontrado.</div>
+        {% endif %}
+    </section>
+
+    <dialog class="ac-imp-dialog ac-vault-dlg" id="ac-vu-edit">
+        <form method="post" action="{{ action }}" autocomplete="off">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="vault_action" value="save">
+            <input type="hidden" name="id" value="0">
+            <input type="hidden" name="notes_loaded" value="1">
+            <h3>Novo usuário</h3>
+            <div class="ac-vault-grid">
+                <label class="is-span2"><span>Nome da pessoa *</span><input type="text" name="name" required maxlength="255"></label>
+                <label><span>E-mail / login</span><input type="text" name="username" maxlength="255" placeholder="nome.sobrenome@ativalocacao.com.br"></label>
+                <label><span>Matrícula</span><input type="text" name="ref" maxlength="255"></label>
+                <label><span>Filial</span>
+                    <select name="branch">
+                        <option value="">Grupo Ativa</option>
+                        {% for b in branch_options %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label><span>Tipo de conta</span><input type="text" name="category" maxlength="100" placeholder="Ex.: Microsoft 365"></label>
+                <label class="is-span2"><span>Senha</span>
+                    <span class="ac-vault-pwdfield">
+                        <input type="password" name="password" autocomplete="new-password">
+                        <button type="button" class="ac-vault-mini" data-toggle-pwd title="Mostrar"><i class="ti ti-eye"></i></button>
+                        <button type="button" class="ac-vault-mini" data-gen-pwd title="Gerar senha forte"><i class="ti ti-wand"></i></button>
+                    </span>
+                    <small class="ac-vault-keep" hidden>Deixe vazio para manter a senha atual.</small>
+                </label>
+                <label class="is-span2"><span>Observações <small>(criptografadas)</small></span><textarea name="notes" rows="3"></textarea>
+                    <small class="ac-vault-keep" hidden>Vazio mantém as observações atuais.</small>
+                </label>
+            </div>
+            <div class="ac-imp-dialog-actions">
+                <button type="button" class="ac-btn" data-close>Voltar</button>
+                <button class="ac-btn is-primary"><i class="ti ti-device-floppy"></i> Salvar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog class="ac-imp-dialog ac-vault-dlg" id="ac-vu-info">
+        <h3>Observações</h3>
+        <div id="ac-vu-info-body" style="white-space: pre-wrap"></div>
+        <div class="ac-imp-dialog-actions"><button type="button" class="ac-btn" data-close>Fechar</button></div>
+    </dialog>
+</div>
+<script>
+(function () {
+    var root = document.querySelector('.ac-vu');
+    if (!root) { return; }
+    var secretUrl = {{ secret_url|json_encode|raw }};
+    var fetchSecret = function (id, what) {
+        return fetch(secretUrl + '?id=' + encodeURIComponent(id) + '&what=' + what, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (r) {
+                // Cofre fechou: recarrega para pedir a senha
+                if (r.status === 423) { location.reload(); throw new Error('locked'); }
+                return r.json();
+            });
+    };
+    var flash = function (btn, ok) {
+        var i = btn.querySelector('i'); var old = i.className;
+        i.className = 'ti ' + (ok ? 'ti-check' : 'ti-x');
+        setTimeout(function () { i.className = old; }, 1400);
+    };
+    var copy = function (text, btn) {
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(function () { flash(btn, true); }, function () { flash(btn, false); });
+            return;
+        }
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); flash(btn, true); } catch (e) { flash(btn, false); }
+        ta.remove();
+    };
+
+    // Busca
+    var q = document.getElementById('ac-vu-q');
+    var count = document.getElementById('ac-vu-count');
+    var none = document.getElementById('ac-vu-none');
+    var norm = function (s) { return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
+    if (q) {
+        q.addEventListener('input', function () {
+            var t = norm(q.value.trim()); var n = 0;
+            root.querySelectorAll('tbody tr').forEach(function (tr) {
+                var show = t === '' || norm(tr.getAttribute('data-q')).indexOf(t) !== -1;
+                tr.hidden = !show; if (show) { n++; }
+            });
+            count.textContent = n + ' usuário(s)';
+            if (none) { none.hidden = n > 0; }
+        });
+    }
+
+    var hideTimers = {};
+    root.addEventListener('click', function (ev) {
+        var b = ev.target.closest('button'); if (!b) { return; }
+        if (b.hasAttribute('data-view')) {
+            var id = b.getAttribute('data-view');
+            var span = root.querySelector('.ac-vault-secret[data-id="' + id + '"]');
+            fetchSecret(id, 'view').then(function (d) {
+                span.textContent = d.password || '';
+                clearTimeout(hideTimers[id]);
+                hideTimers[id] = setTimeout(function () { span.textContent = '••••••••'; }, 20000);
+            }).catch(function () {});
+        } else if (b.hasAttribute('data-copy')) {
+            fetchSecret(b.getAttribute('data-copy'), 'copy').then(function (d) { copy(d.password || '', b); }).catch(function () { flash(b, false); });
+        } else if (b.hasAttribute('data-notes')) {
+            fetchSecret(b.getAttribute('data-notes'), 'notes').then(function (d) {
+                document.getElementById('ac-vu-info-body').textContent = d.notes || '';
+                document.getElementById('ac-vu-info').showModal();
+            }).catch(function () {});
+        } else if (b.hasAttribute('data-edit')) {
+            open(JSON.parse(b.getAttribute('data-edit')));
+        } else if (b.hasAttribute('data-close')) {
+            b.closest('dialog').close();
+        } else if (b.hasAttribute('data-toggle-pwd')) {
+            var p = b.parentNode.querySelector('input'); p.type = p.type === 'password' ? 'text' : 'password';
+        } else if (b.hasAttribute('data-gen-pwd')) {
+            var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%*';
+            var arr = new Uint32Array(14); crypto.getRandomValues(arr);
+            var pw = ''; arr.forEach(function (x) { pw += chars[x % chars.length]; });
+            var inp = b.parentNode.querySelector('input'); inp.value = pw; inp.type = 'text';
+        }
+    });
+
+    var dlg = document.getElementById('ac-vu-edit');
+    var form = dlg.querySelector('form');
+    var open = function (item) {
+        form.reset();
+        form.elements.id.value = item ? item.id : 0;
+        ['name', 'username', 'ref', 'category'].forEach(function (k) { form.elements[k].value = item ? (item[k] || '') : ''; });
+        if (!item) { form.elements.category.value = 'Microsoft 365'; }
+        var sel = form.elements.branch; var b = item ? (item.branch || '') : '';
+        if (b && !Array.prototype.some.call(sel.options, function (o) { return o.value === b; })) { sel.add(new Option(b, b)); }
+        sel.value = b;
+        // Observacoes nao vem na lista: na edicao, vazio = manter as atuais
+        form.elements.notes_loaded.value = item && item.has_notes ? '0' : '1';
+        form.elements.password.type = 'password';
+        dlg.querySelector('h3').textContent = item ? 'Editar usuário' : 'Novo usuário';
+        dlg.querySelectorAll('.ac-vault-keep').forEach(function (s) { s.hidden = !item; });
+        dlg.showModal();
+    };
+    document.getElementById('ac-vu-new').addEventListener('click', function () { open(null); });
+})();
+</script>

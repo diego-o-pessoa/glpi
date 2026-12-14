@@ -105,6 +105,11 @@ final class Vault
                 // Validade da senha (dias) e ultima conferencia (troca ou "continua a mesma")
                 $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `pwd_days` smallint unsigned NULL DEFAULT NULL, ADD `pwd_checked` timestamp NULL DEFAULT NULL");
             }
+            if (!$DB->fieldExists(self::TABLE, 'kind')) {
+                // Tipo do registro: '' = acesso (equipamento/sistema), 'user' = conta de
+                // usuario da Ativa (aba propria). ref = matricula/filial, sem segredo, para busca
+                $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `kind` varchar(20) NOT NULL DEFAULT '', ADD `ref` varchar(255) NOT NULL DEFAULT '', ADD KEY `kind` (`kind`)");
+            }
             if (!$DB->fieldExists(self::TABLE, 'branch')) {
                 // Filial de cada acesso (criada na hora)
                 $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `branch` varchar(100) NOT NULL DEFAULT ''");
@@ -234,6 +239,12 @@ final class Vault
             'users_id_mod' => $me,
             'date_mod'     => $now,
         ];
+        if (array_key_exists('kind', $input)) {
+            $fields['kind'] = ($input['kind'] ?? '') === 'user' ? 'user' : '';
+        }
+        if (array_key_exists('ref', $input)) {
+            $fields['ref'] = $clean('ref', 255);
+        }
         if ($id > 0) {
             if (self::get($id) === null) {
                 throw new \InvalidArgumentException('Acesso não encontrado.');
@@ -480,6 +491,56 @@ final class Vault
     }
 
     /** @return array<string, mixed> dados da tela */
+    public static function usersUrl(): string
+    {
+        return Shell::url('/front/vault.users.php');
+    }
+
+    /**
+     * Aba Usuarios da Ativa: contas dos colaboradores (Microsoft 365 etc.).
+     * A lista nunca traz a senha.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function users(): array
+    {
+        global $DB;
+        $out = [];
+        if (!self::ensureTables()) {
+            return $out;
+        }
+        foreach ($DB->request(['FROM' => self::TABLE, 'WHERE' => ['kind' => 'user'], 'ORDER' => ['name']]) as $r) {
+            $out[] = [
+                'id'           => (int) $r['id'],
+                'name'         => (string) $r['name'],
+                'category'     => (string) $r['category'],
+                'username'     => (string) $r['username'],
+                'url'          => preg_match('#^https?://#i', (string) $r['url']) === 1 ? (string) $r['url'] : '',
+                'ref'          => (string) $r['ref'],
+                'branch'       => (string) $r['branch'],
+                'branch_color' => self::branchColor((string) $r['branch']),
+                'has_password' => !empty($r['password']),
+                'has_notes'    => !empty($r['notes']),
+                'created'      => !empty($r['date_creation']) ? date('d/m/Y', strtotime((string) $r['date_creation'])) : '',
+                'updated'      => !empty($r['date_mod']) ? date('d/m/Y', strtotime((string) $r['date_mod'])) : '',
+                'updated_by'   => (int) $r['users_id_mod'] > 0 ? TaskApproval::userName((int) $r['users_id_mod']) : '',
+                'q'            => mb_strtolower($r['name'] . ' ' . $r['username'] . ' ' . $r['ref'] . ' ' . $r['branch'] . ' ' . $r['category']),
+            ];
+        }
+        return $out;
+    }
+
+    /** Conta de usuario ja guardada pelo login (e-mail): id ou 0. */
+    public static function userByLogin(string $login): int
+    {
+        global $DB;
+        if (!self::ensureTables() || $login === '') {
+            return 0;
+        }
+        $r = $DB->request(['SELECT' => 'id', 'FROM' => self::TABLE, 'WHERE' => ['kind' => 'user', 'username' => $login], 'LIMIT' => 1])->current();
+        return (int) ($r['id'] ?? 0);
+    }
+
     public static function data(): array
     {
         global $DB;
@@ -488,7 +549,8 @@ final class Vault
         $cats = [];
         if (self::ensureTables()) {
             self::fillBranches();
-            foreach ($DB->request(['FROM' => self::TABLE, 'ORDER' => ['name']]) as $r) {
+            // Contas de usuario da Ativa ficam na aba propria (Vault::users)
+            foreach ($DB->request(['FROM' => self::TABLE, 'WHERE' => ['kind' => ''], 'ORDER' => ['name']]) as $r) {
                 $cat = (string) $r['category'];
                 $info = self::categoryInfo($cat);
                 $branch = (string) ($r['branch'] ?? '');
@@ -558,6 +620,7 @@ final class Vault
             'history'     => self::history(0, 60),
             'csrf'        => Session::getNewCSRFToken(),
             'action'      => self::url(),
+            'users_url'   => self::usersUrl(),
             'secret_url'  => self::secretUrl(),
             'css_url'     => Shell::assetUrl('css/app.css'),
         ];

@@ -6445,3 +6445,17 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
     .ac-tk-row { grid-template-columns: minmax(0, 1fr) auto; }
     .ac-tk-row.has-check { grid-template-columns: 22px minmax(0, 1fr) auto; }
 }
+
+/* Cofre: abas Acessos | Usuarios da Ativa */
+.ac-vault-tabs { display: inline-flex; gap: 2px; background: rgba(100, 116, 139, .1); border-radius: 10px; padding: 3px; margin: 0 0 14px; }
+.ac-vault-tabs a { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; color: var(--ac-muted); font-size: 13px; font-weight: 600; text-decoration: none; }
+.ac-vault-tabs a.is-on { background: var(--ac-surface); color: var(--ac-ink); box-shadow: 0 1px 2px rgba(16, 24, 40, .08); }
+.ac-vault-tabs a b { font-weight: 700; color: var(--ac-primary); }
+.ac-vu-tools { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--ac-line); }
+.ac-vu-search { flex: 1; display: flex; align-items: center; gap: 8px; border: 1px solid var(--ac-line); border-radius: 8px; padding: 0 10px; background: var(--ac-surface); }
+.ac-vu-search input { border: 0; outline: 0; background: none; padding: 8px 0; flex: 1; font-size: 13px; }
+.ac-vu-count { color: var(--ac-muted); font-size: 12.5px; white-space: nowrap; }
+.ac-vu-person b { display: block; }
+.ac-vu-person small, .ac-vu-ref small { color: var(--ac-muted); font-size: 12px; }
+.ac-vu-empty { padding: 28px; text-align: center; color: var(--ac-muted); }
+.ac-vu-acts { white-space: nowrap; } .ac-vu-acts form { display: inline; }

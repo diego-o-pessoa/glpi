@@ -19,6 +19,11 @@
         </div>
     </div>
 
+    <nav class="ac-vault-tabs">
+        <a href="{{ action }}" class="is-on"><i class="ti ti-server-2"></i> Acessos</a>
+        <a href="{{ users_url }}"><i class="ti ti-users"></i> Usuários da Ativa</a>
+    </nav>
+
     {% if import %}
         {# Conferencia da planilha: nada gravado ainda; senha so aparece como preenchida/vazia #}
         <section class="ac-panel ac-vault-imp">
