@@ -5,7 +5,7 @@
         <div>
             <div class="ac-eyebrow">Ativa Central · Acessos estratégicos</div>
             <h1 class="ac-title">Cofre de acessos</h1>
-            <div class="ac-subtitle">Contas dos colaboradores da Ativa (Microsoft 365 e outras). Senhas e observações ficam criptografadas, e cada vez que alguém vê ou copia uma senha fica registrado.</div>
+            <div class="ac-subtitle">Contas dos colaboradores da Ativa (Microsoft 365, VPN e Protheus). Senhas e observações ficam criptografadas, e cada vez que alguém vê ou copia uma senha fica registrado.</div>
         </div>
         <div class="ac-actions">
             <form method="post" action="{{ vault_url }}" class="ac-vault-lockf">
@@ -13,6 +13,7 @@
                 <input type="hidden" name="lock_action" value="lock">
                 <button class="ac-btn" title="Fechar o cofre agora"><i class="ti ti-lock"></i> Bloquear</button>
             </form>
+            <button type="button" class="ac-btn" id="ac-vu-imp"><i class="ti ti-file-import"></i> Importar planilha</button>
             <button type="button" class="ac-btn is-primary" id="ac-vu-new"><i class="ti ti-user-plus"></i> Novo usuário</button>
         </div>
     </div>
@@ -22,35 +23,99 @@
         <a href="{{ action }}" class="is-on"><i class="ti ti-users"></i> Usuários da Ativa <b>{{ items|length }}</b></a>
     </nav>
 
+    {% if import %}
+        {# Conferencia da planilha: nada gravado ainda; senha so aparece como preenchida/vazia #}
+        <section class="ac-panel ac-vault-imp">
+            <div class="ac-vault-imp-head">
+                <span class="ac-vault-ic"><i class="ti ti-file-spreadsheet"></i></span>
+                <div>
+                    <b>Conferir importação · {{ import.file }}</b>
+                    <small>Nada foi gravado ainda. Ao importar, as senhas da VPN e do MS 365 entram criptografadas. Abas: {% for sh, n in import.sheets %}{{ sh }} ({{ n }}){{ not loop.last ? ', ' }}{% endfor %}.</small>
+                </div>
+                <div class="ac-vault-imp-counts">
+                    <span class="is-new">{{ import.counts.new }} novo(s)</span>
+                    {% if import.counts.update %}<span class="is-update">{{ import.counts.update }} atualiza(m)</span>{% endif %}
+                    {% if import.counts.skip %}<span class="is-skip">{{ import.counts.skip }} ignorado(s)</span>{% endif %}
+                </div>
+            </div>
+            <div class="ac-vault-imp-scroll">
+                <table class="ac-vault-table is-log">
+                    <thead><tr><th>Aba</th><th>Linha</th><th>Nome</th><th>Matrícula</th><th>Filial</th><th>Admissão</th><th>Demissão</th><th>Protheus</th><th>VPN</th><th>MS 365</th><th>Resultado</th></tr></thead>
+                    <tbody>
+                        {% for r in import.rows %}
+                            <tr class="is-{{ r.action }}">
+                                <td><span class="ac-vu-sheet">{{ r.sheet }}</span></td>
+                                <td class="ac-vault-dim">{{ r.line }}</td>
+                                <td><b>{{ r.name }}</b></td>
+                                <td>{{ r.ref ?: '—' }}</td>
+                                <td>{{ r.branch ?: '—' }}</td>
+                                <td>{{ r.admission ?: '—' }}</td>
+                                <td>{{ r.dismissal ?: '—' }}{% if r.from_protheus %}<small class="ac-vu-src">Protheus</small>{% endif %}</td>
+                                <td>{{ r.protheus_user ?: '—' }}</td>
+                                <td>{{ r.vpn_user ?: '—' }}<small class="ac-vu-src">{{ r.has_vpn ? 'senha preenchida' : 'sem senha' }}</small></td>
+                                <td>{{ r.username ?: '—' }}<small class="ac-vu-src">{{ r.has_password ? 'senha preenchida' : 'sem senha' }}</small></td>
+                                <td>
+                                    <span class="ac-vault-res is-{{ r.action }}">{{ r.action == 'new' ? 'Novo' : (r.action == 'update' ? 'Atualiza' : 'Ignorado') }}</span>
+                                    {% if r.why %}<small>{{ r.why }}</small>{% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="ac-vault-imp-foot">
+                <form method="post" action="{{ action }}">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <input type="hidden" name="vault_action" value="import_cancel">
+                    <button class="ac-btn">Cancelar</button>
+                </form>
+                <form method="post" action="{{ action }}">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <input type="hidden" name="vault_action" value="import_run">
+                    <button class="ac-btn is-primary" {{ import.counts.new + import.counts.update == 0 ? 'disabled' : '' }}><i class="ti ti-file-import"></i> Importar {{ import.counts.new + import.counts.update }} usuário(s)</button>
+                </form>
+            </div>
+        </section>
+    {% endif %}
+
     <section class="ac-panel">
         <div class="ac-vu-tools">
-            <label class="ac-vu-search"><i class="ti ti-search"></i><input type="search" id="ac-vu-q" placeholder="Buscar por nome, e-mail, matrícula ou filial" autocomplete="off"></label>
+            <label class="ac-vu-search"><i class="ti ti-search"></i><input type="search" id="ac-vu-q" placeholder="Buscar por nome, e-mail, matrícula, filial, VPN ou Protheus" autocomplete="off"></label>
+            <button type="button" class="ac-btn" id="ac-vu-clear" hidden><i class="ti ti-filter-off"></i> Limpar filtros</button>
             <span class="ac-vu-count" id="ac-vu-count">{{ items|length }} usuário(s)</span>
         </div>
         {% if items is empty %}
-            <div class="ac-vu-empty"><i class="ti ti-users"></i> Nenhum usuário guardado ainda. As contas criadas pelo onboarding entram aqui sozinhas.</div>
+            <div class="ac-vu-empty"><i class="ti ti-users"></i> Nenhum usuário guardado ainda. As contas criadas pelo onboarding entram aqui sozinhas, ou use Importar planilha.</div>
         {% else %}
         <div class="ac-vu-wrap">
-            <table class="ac-vault-table">
-                <thead><tr><th>Pessoa</th><th>E-mail / login</th><th>Matrícula</th><th>Filial</th><th>Senha</th><th>Atualizado</th><th></th></tr></thead>
+            <table class="ac-vault-table ac-vu-table">
+                <thead><tr><th class="ac-xf" data-col="name" data-type="text"><button type="button" class="ac-xf-btn">Pessoa <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="sheet" data-type="text"><button type="button" class="ac-xf-btn">Aba <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="ref" data-type="text"><button type="button" class="ac-xf-btn">Matrícula <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="branch" data-type="text"><button type="button" class="ac-xf-btn">Filial <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="adm" data-type="date"><button type="button" class="ac-xf-btn">Admissão <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="dem" data-type="date"><button type="button" class="ac-xf-btn">Demissão <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="prot" data-type="text"><button type="button" class="ac-xf-btn">Protheus <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="vpn" data-type="text"><button type="button" class="ac-xf-btn">VPN <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="ms" data-type="text"><button type="button" class="ac-xf-btn">MS 365 <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="upd" data-type="date"><button type="button" class="ac-xf-btn">Atualizado <i class="ti ti-chevron-down"></i></button></th><th></th></tr></thead>
                 <tbody>
                 {% for it in items %}
                     <tr data-q="{{ it.q }}">
-                        <td class="ac-vu-person"><b>{{ it.name }}</b>{% if it.category %}<small>{{ it.category }}</small>{% endif %}</td>
-                        <td>{{ it.username ?: '—' }}{% if it.url %}<br><a href="{{ it.url }}" target="_blank" rel="noopener"><small>{{ it.url }}</small></a>{% endif %}</td>
+                        <td class="ac-vu-person" data-f="{{ it.name }}"><b>{{ it.name }}</b>{% if it.category %}<small>{{ it.category }}</small>{% endif %}</td>
+                        <td data-f="{{ it.sheet }}">{% if it.sheet %}<span class="ac-vu-sheet">{{ it.sheet }}</span>{% else %}—{% endif %}</td>
                         <td class="ac-vu-ref">{{ it.ref ?: '—' }}</td>
-                        <td><span class="ac-vault-bchip" style="--bc: {{ it.branch_color }}"><i></i>{{ it.branch ?: 'Grupo Ativa' }}</span></td>
-                        <td>
-                            {% if it.has_password %}
-                                <code class="ac-vault-secret" data-id="{{ it.id }}">••••••••</code>
-                                <button type="button" class="ac-vault-mini" data-view="{{ it.id }}" title="Ver senha"><i class="ti ti-eye"></i></button>
-                                <button type="button" class="ac-vault-mini" data-copy="{{ it.id }}" title="Copiar senha"><i class="ti ti-copy"></i></button>
-                            {% else %}<small>sem senha</small>{% endif %}
-                            {% if it.has_notes %}<button type="button" class="ac-vault-mini" data-notes="{{ it.id }}" title="Observações"><i class="ti ti-notes"></i></button>{% endif %}
+                        <td data-f="{{ it.branch ?: 'Grupo Ativa' }}"><span class="ac-vault-bchip" style="--bc: {{ it.branch_color }}"><i></i>{{ it.branch ?: 'Grupo Ativa' }}</span></td>
+                        <td data-v="{{ it.admission }}">{{ it.admission_br ?: '—' }}</td>
+                        <td data-v="{{ it.dismissal }}">{% if it.dismissal_br %}<b class="ac-vu-dem">{{ it.dismissal_br }}</b>{% else %}—{% endif %}</td>
+                        <td>{{ it.protheus_user ?: '—' }}</td>
+                        <td data-f="{{ it.vpn_user }}">
+                            {{ it.vpn_user ?: '—' }}
+                            {% if it.has_vpn_password %}
+                                <span class="ac-vu-pw"><code class="ac-vault-secret" data-id="{{ it.id }}" data-k="vpn">••••••••</code><button type="button" class="ac-vault-mini" data-view="{{ it.id }}" data-k="vpn" title="Ver senha da VPN"><i class="ti ti-eye"></i></button><button type="button" class="ac-vault-mini" data-copy="{{ it.id }}" data-k="vpn" title="Copiar senha da VPN"><i class="ti ti-copy"></i></button></span>
+                            {% endif %}
                         </td>
-                        <td><small>{{ it.updated ?: it.created }}{% if it.updated_by %} · {{ it.updated_by }}{% endif %}</small></td>
+                        <td data-f="{{ it.username }}">
+                            {{ it.username ?: '—' }}{% if it.url %}<br><a href="{{ it.url }}" target="_blank" rel="noopener"><small>{{ it.url }}</small></a>{% endif %}
+                            {% if it.has_password %}
+                                <span class="ac-vu-pw"><code class="ac-vault-secret" data-id="{{ it.id }}" data-k="ms">••••••••</code><button type="button" class="ac-vault-mini" data-view="{{ it.id }}" data-k="ms" title="Ver senha"><i class="ti ti-eye"></i></button><button type="button" class="ac-vault-mini" data-copy="{{ it.id }}" data-k="ms" title="Copiar senha"><i class="ti ti-copy"></i></button></span>
+                            {% endif %}
+                        </td>
+                        <td data-v="{{ it.date_mod|slice(0, 10) }}" data-f="{{ it.updated ?: it.created }}"><small>{{ it.updated ?: it.created }}{% if it.updated_by %} · {{ it.updated_by }}{% endif %}</small></td>
                         <td class="ac-vu-acts">
-                            <button type="button" class="ac-vault-mini" data-edit="{{ {id: it.id, name: it.name, username: it.username, ref: it.ref, branch: it.branch, category: it.category, has_notes: it.has_notes}|json_encode|e('html_attr') }}" title="Editar"><i class="ti ti-pencil"></i></button>
+                            {% if it.has_notes %}<button type="button" class="ac-vault-mini" data-notes="{{ it.id }}" title="Observações"><i class="ti ti-notes"></i></button>{% endif %}
+                            <button type="button" class="ac-vault-mini" data-edit="{{ {id: it.id, name: it.name, username: it.username, ref: it.ref, branch: it.branch, category: it.category, sheet: it.sheet, admission: it.admission, dismissal: it.dismissal, protheus_user: it.protheus_user, vpn_user: it.vpn_user, has_notes: it.has_notes}|json_encode|e('html_attr') }}" title="Editar"><i class="ti ti-pencil"></i></button>
                             {% if can_manage %}
                             <form method="post" action="{{ action }}" onsubmit="return confirm('Excluir este usuário do cofre?');">
                                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
@@ -69,6 +134,27 @@
         {% endif %}
     </section>
 
+    {# Importar planilha (abas todos e Usuarios) #}
+    <dialog class="ac-imp-dialog ac-vault-dlg" id="ac-vu-import">
+        <form method="post" action="{{ action }}" enctype="multipart/form-data">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="vault_action" value="import_upload">
+            <h3><i class="ti ti-file-import"></i> Importar planilha de usuários</h3>
+            <p class="ac-vault-help">Lê as abas <b>todos</b> (Nome, Protheus, VPN, Senha VPN, MS 365, Senha MS365) e <b>Usuários</b> (Admissão, Demissão, Matrícula, Filial, Nome, Protheus, VPN, Senha VPN, MS365, Senha MS365). Matrícula da aba todos, Google, Skype e IP da VPN ficam de fora. A demissão vem do Protheus quando a matrícula é achada lá. Você confere antes de gravar; quem já está no cofre (mesma aba e mesmo e-mail ou matrícula) é atualizado só com o que veio preenchido.</p>
+            <label class="ac-vault-drop" id="ac-vu-drop">
+                <input type="file" name="file" accept=".xlsx,.xls,.csv" required>
+                <i class="ti ti-cloud-upload"></i>
+                <b>Arraste a planilha aqui</b>
+                <span>ou clique para escolher (.xlsx, .xls ou .csv)</span>
+                <em class="ac-vault-drop-name"></em>
+            </label>
+            <div class="ac-imp-dialog-actions">
+                <button type="button" class="ac-btn" data-close>Voltar</button>
+                <button class="ac-btn is-primary"><i class="ti ti-eye-check"></i> Conferir</button>
+            </div>
+        </form>
+    </dialog>
+
     <dialog class="ac-imp-dialog ac-vault-dlg" id="ac-vu-edit">
         <form method="post" action="{{ action }}" autocomplete="off">
             <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
@@ -78,8 +164,20 @@
             <h3>Novo usuário</h3>
             <div class="ac-vault-grid">
                 <label class="is-span2"><span>Nome da pessoa *</span><input type="text" name="name" required maxlength="255"></label>
-                <label><span>E-mail / login</span><input type="text" name="username" maxlength="255" placeholder="nome.sobrenome@ativalocacao.com.br"></label>
+                <label><span>Aba</span><input type="text" name="sheet" maxlength="60" list="ac-vu-sheets" placeholder="todos ou Usuários"></label>
                 <label><span>Matrícula</span><input type="text" name="ref" maxlength="255"></label>
+                <label><span>Admissão</span><input type="date" name="admission"></label>
+                <label><span>Demissão</span><input type="date" name="dismissal"></label>
+                <label><span>Usuário do Protheus</span><input type="text" name="protheus_user" maxlength="255"></label>
+                <label><span>Usuário da VPN</span><input type="text" name="vpn_user" maxlength="255"></label>
+                <label class="is-span2"><span>Senha da VPN</span>
+                    <span class="ac-vault-pwdfield">
+                        <input type="password" name="vpn_password" autocomplete="new-password">
+                        <button type="button" class="ac-vault-mini" data-toggle-pwd title="Mostrar"><i class="ti ti-eye"></i></button>
+                    </span>
+                    <small class="ac-vault-keep" hidden>Deixe vazio para manter a senha atual.</small>
+                </label>
+                <label><span>MS 365 (e-mail)</span><input type="text" name="username" maxlength="255" placeholder="nome.sobrenome@ativalocacao.com.br"></label>
                 <label><span>Filial</span>
                     <select name="branch">
                         <option value="">Grupo Ativa</option>
@@ -87,7 +185,7 @@
                     </select>
                 </label>
                 <label><span>Tipo de conta</span><input type="text" name="category" maxlength="100" placeholder="Ex.: Microsoft 365"></label>
-                <label class="is-span2"><span>Senha</span>
+                <label class="is-span2"><span>Senha do MS 365</span>
                     <span class="ac-vault-pwdfield">
                         <input type="password" name="password" autocomplete="new-password">
                         <button type="button" class="ac-vault-mini" data-toggle-pwd title="Mostrar"><i class="ti ti-eye"></i></button>
@@ -99,6 +197,7 @@
                     <small class="ac-vault-keep" hidden>Vazio mantém as observações atuais.</small>
                 </label>
             </div>
+            <datalist id="ac-vu-sheets"><option value="todos"><option value="Usuários"></datalist>
             <div class="ac-imp-dialog-actions">
                 <button type="button" class="ac-btn" data-close>Voltar</button>
                 <button class="ac-btn is-primary"><i class="ti ti-device-floppy"></i> Salvar</button>
@@ -112,6 +211,7 @@
         <div class="ac-imp-dialog-actions"><button type="button" class="ac-btn" data-close>Fechar</button></div>
     </dialog>
 </div>
+<script src="{{ js_url }}"></script>
 <script>
 (function () {
     var root = document.querySelector('.ac-vu');
@@ -142,36 +242,44 @@
         ta.remove();
     };
 
-    // Busca
+    // Busca + filtro por coluna como no Excel (guardado no navegador)
     var q = document.getElementById('ac-vu-q');
     var count = document.getElementById('ac-vu-count');
     var none = document.getElementById('ac-vu-none');
-    var norm = function (s) { return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
-    if (q) {
-        q.addEventListener('input', function () {
-            var t = norm(q.value.trim()); var n = 0;
-            root.querySelectorAll('tbody tr').forEach(function (tr) {
-                var show = t === '' || norm(tr.getAttribute('data-q')).indexOf(t) !== -1;
-                tr.hidden = !show; if (show) { n++; }
-            });
-            count.textContent = n + ' usuário(s)';
-            if (none) { none.hidden = n > 0; }
+    var clearBtn = document.getElementById('ac-vu-clear');
+    var norm = function (s) { return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+    var table = root.querySelector('.ac-vu-table');
+    if (table && window.AcColFilter) {
+        var xf = AcColFilter({
+            table: table,
+            key: 'ac-vu-cols',
+            pass: function (tr) { var t = norm(q.value.trim()); return t === '' || norm(tr.getAttribute('data-q')).indexOf(t) !== -1; },
+            onApply: function (shown, all, any) {
+                all.forEach(function (tr) { tr.hidden = shown.indexOf(tr) === -1; });
+                count.textContent = shown.length === all.length ? all.length + ' usuário(s)' : shown.length + ' de ' + all.length + ' usuário(s)';
+                if (none) { none.hidden = shown.length > 0; }
+                clearBtn.hidden = !any && q.value.trim() === '';
+            }
         });
+        q.addEventListener('input', function () { xf.apply(); });
+        clearBtn.addEventListener('click', function () { q.value = ''; xf.clear(); });
     }
 
     var hideTimers = {};
     root.addEventListener('click', function (ev) {
         var b = ev.target.closest('button'); if (!b) { return; }
+        // data-k: ms = senha do MS 365, vpn = senha da VPN (cada uma registrada no historico)
+        var pre = b.getAttribute('data-k') === 'vpn' ? 'vpn_' : '';
         if (b.hasAttribute('data-view')) {
-            var id = b.getAttribute('data-view');
-            var span = root.querySelector('.ac-vault-secret[data-id="' + id + '"]');
-            fetchSecret(id, 'view').then(function (d) {
+            var id = b.getAttribute('data-view'), k = b.getAttribute('data-k') || 'ms';
+            var span = root.querySelector('.ac-vault-secret[data-id="' + id + '"][data-k="' + k + '"]');
+            fetchSecret(id, pre + 'view').then(function (d) {
                 span.textContent = d.password || '';
-                clearTimeout(hideTimers[id]);
-                hideTimers[id] = setTimeout(function () { span.textContent = '••••••••'; }, 20000);
+                clearTimeout(hideTimers[id + k]);
+                hideTimers[id + k] = setTimeout(function () { span.textContent = '••••••••'; }, 20000);
             }).catch(function () {});
         } else if (b.hasAttribute('data-copy')) {
-            fetchSecret(b.getAttribute('data-copy'), 'copy').then(function (d) { copy(d.password || '', b); }).catch(function () { flash(b, false); });
+            fetchSecret(b.getAttribute('data-copy'), pre + 'copy').then(function (d) { copy(d.password || '', b); }).catch(function () { flash(b, false); });
         } else if (b.hasAttribute('data-notes')) {
             fetchSecret(b.getAttribute('data-notes'), 'notes').then(function (d) {
                 document.getElementById('ac-vu-info-body').textContent = d.notes || '';
@@ -196,7 +304,7 @@
     var open = function (item) {
         form.reset();
         form.elements.id.value = item ? item.id : 0;
-        ['name', 'username', 'ref', 'category'].forEach(function (k) { form.elements[k].value = item ? (item[k] || '') : ''; });
+        ['name', 'username', 'ref', 'category', 'sheet', 'admission', 'dismissal', 'protheus_user', 'vpn_user'].forEach(function (k) { form.elements[k].value = item ? (item[k] || '') : ''; });
         if (!item) { form.elements.category.value = 'Microsoft 365'; }
         var sel = form.elements.branch; var b = item ? (item.branch || '') : '';
         if (b && !Array.prototype.some.call(sel.options, function (o) { return o.value === b; })) { sel.add(new Option(b, b)); }
@@ -204,10 +312,21 @@
         // Observacoes nao vem na lista: na edicao, vazio = manter as atuais
         form.elements.notes_loaded.value = item && item.has_notes ? '0' : '1';
         form.elements.password.type = 'password';
+        form.elements.vpn_password.type = 'password';
         dlg.querySelector('h3').textContent = item ? 'Editar usuário' : 'Novo usuário';
         dlg.querySelectorAll('.ac-vault-keep').forEach(function (s) { s.hidden = !item; });
         dlg.showModal();
     };
     document.getElementById('ac-vu-new').addEventListener('click', function () { open(null); });
+
+    // Importar planilha: arrastar e soltar ou clicar
+    document.getElementById('ac-vu-imp').addEventListener('click', function () { document.getElementById('ac-vu-import').showModal(); });
+    var drop = document.getElementById('ac-vu-drop');
+    var input = drop.querySelector('input[type=file]');
+    var show = function () { drop.querySelector('.ac-vault-drop-name').textContent = input.files.length ? input.files[0].name : ''; drop.classList.toggle('has-file', input.files.length > 0); };
+    input.addEventListener('change', show);
+    ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('is-over'); }); });
+    ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('is-over'); }); });
+    drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files.length) { input.files = e.dataTransfer.files; show(); } });
 })();
 </script>

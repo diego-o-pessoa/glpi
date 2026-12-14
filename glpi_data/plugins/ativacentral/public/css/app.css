@@ -6460,3 +6460,12 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
 .ac-vu-empty { padding: 28px; text-align: center; color: var(--ac-muted); }
 .ac-vu-acts { white-space: nowrap; } .ac-vu-acts form { display: inline; }
 .ac-vu-wrap { overflow-x: auto; } .ac-vu .ac-vault-table th, .ac-vu .ac-vault-table td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--ac-line, #eaecf0); vertical-align: middle; } .ac-vu .ac-vault-table th { font-size: 12px; font-weight: 600; color: var(--ac-muted, #667085); background: #f9fafb; }
+/* Cofre > Usuarios da Ativa: colunas da planilha (aba, VPN, Protheus) e filtro como no Excel */
+.ac-vu .ac-vu-table th.ac-xf { padding: 0 6px; }
+.ac-vu .ac-vu-table td { padding: 9px 10px; font-size: 13px; }
+.ac-vu-sheet { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.ac-vu-src { display: block; color: var(--ac-muted, #667085); font-size: 11px; }
+.ac-vu-pw { display: flex; align-items: center; gap: 2px; margin-top: 2px; white-space: nowrap; }
+.ac-vu-dem { color: #b42318; font-weight: 600; }
+.ac-vu-tools .ac-btn[hidden] { display: none; }
+.ac-vu .ac-vault-bchip { display: inline-flex; margin-left: 0; white-space: nowrap; }

@@ -6,6 +6,7 @@ use Glpi\Application\View\TemplateRenderer;
 use GlpiPlugin\Ativacentral\Shell;
 use GlpiPlugin\Ativacentral\Vault;
 use GlpiPlugin\Ativacentral\VaultLock;
+use GlpiPlugin\Ativacentral\VaultUserImport;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 include '../../../inc/includes.php';
@@ -32,6 +33,23 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 Vault::delete((int) ($_POST['id'] ?? 0));
                 Session::addMessageAfterRedirect('Usuário excluído do cofre.');
                 break;
+            case 'import_upload':
+                // Planilha (abas todos e Usuarios): le e guarda criptografado para conferir
+                VaultUserImport::upload((array) ($_FILES['file'] ?? []));
+                Html::redirect(Vault::usersUrl() . '?import=1');
+                break;
+            case 'import_run':
+                $r = VaultUserImport::run();
+                Session::addMessageAfterRedirect(sprintf(
+                    'Importação concluída: %d novo(s), %d atualizado(s)%s.',
+                    $r['new'],
+                    $r['update'],
+                    $r['skip'] > 0 ? ', ' . $r['skip'] . ' repetido(s) ignorado(s)' : ''
+                ));
+                break;
+            case 'import_cancel':
+                VaultUserImport::clear();
+                break;
         }
     } catch (InvalidArgumentException $exception) {
         Session::addMessageAfterRedirect($exception->getMessage(), false, ERROR);
@@ -43,6 +61,8 @@ $GLOBALS['ATIVACENTRAL_SECTION'] = 'vault';
 Html::header('Cofre de acessos', '', 'ac_vault');
 TemplateRenderer::getInstance()->display('@ativacentral/vault_users.html.twig', [
     'items'          => Vault::users(),
+    'import'         => isset($_GET['import']) ? VaultUserImport::preview() : null,
+    'js_url'         => Shell::assetUrl('js/colfilter.js'),
     'branch_options' => Vault::branchOptions(),
     'can_manage'     => Vault::canManage(),
     'csrf'           => Session::getNewCSRFToken(),

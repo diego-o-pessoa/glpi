@@ -34,6 +34,8 @@ final class Vault
         'notes'  => 'Viu as observações',
         'delete' => 'Excluiu',
         'confirm' => 'Confirmou que a senha continua',
+        'vpn_view' => 'Viu a senha da VPN',
+        'vpn_copy' => 'Copiou a senha da VPN',
         'unlock'  => 'Abriu o cofre com a senha',
         'lock_fail' => 'Errou a senha do cofre',
         'lock_set' => 'Definiu a senha do cofre',
@@ -113,6 +115,11 @@ final class Vault
             if (!$DB->fieldExists(self::TABLE, 'branch')) {
                 // Filial de cada acesso (criada na hora)
                 $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `branch` varchar(100) NOT NULL DEFAULT ''");
+            }
+            if (!$DB->fieldExists(self::TABLE, 'sheet')) {
+                // Usuarios da Ativa: aba da planilha de origem (todos/Usuarios), datas,
+                // login do Protheus e VPN (senha da VPN criptografada como a outra)
+                $DB->doQuery("ALTER TABLE `" . self::TABLE . "` ADD `sheet` varchar(60) NOT NULL DEFAULT '', ADD `admission` date NULL DEFAULT NULL, ADD `dismissal` date NULL DEFAULT NULL, ADD `protheus_user` varchar(255) NOT NULL DEFAULT '', ADD `vpn_user` varchar(255) NOT NULL DEFAULT '', ADD `vpn_password` text NULL");
             }
             if (!$DB->tableExists(self::LOG_TABLE)) {
                 $DB->doQuery("CREATE TABLE IF NOT EXISTS `" . self::LOG_TABLE . "` (
@@ -194,8 +201,11 @@ final class Vault
         if ($row === null) {
             throw new \InvalidArgumentException('Acesso não encontrado.');
         }
-        $action = in_array($action, ['view', 'copy', 'notes'], true) ? $action : 'view';
+        $action = in_array($action, ['view', 'copy', 'notes', 'vpn_view', 'vpn_copy'], true) ? $action : 'view';
         self::log($id, $action, (string) $row['name']);
+        if (str_starts_with($action, 'vpn_')) {
+            return ['password' => self::decrypt($row['vpn_password'] ?? null), 'username' => (string) ($row['vpn_user'] ?? ''), 'notes' => ''];
+        }
         return [
             'password' => $action === 'notes' ? '' : self::decrypt($row['password']),
             'username' => (string) $row['username'],
@@ -245,7 +255,23 @@ final class Vault
         if (array_key_exists('ref', $input)) {
             $fields['ref'] = $clean('ref', 255);
         }
+        // Campos dos Usuarios da Ativa (so quando vierem no envio)
+        foreach (['sheet' => 60, 'protheus_user' => 255, 'vpn_user' => 255] as $k => $max) {
+            if (array_key_exists($k, $input)) {
+                $fields[$k] = $clean($k, $max);
+            }
+        }
+        foreach (['admission', 'dismissal'] as $k) {
+            if (array_key_exists($k, $input)) {
+                $d = trim((string) $input[$k]);
+                $fields[$k] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) === 1 ? $d : null;
+            }
+        }
+        $vpnPassword = (string) ($input['vpn_password'] ?? '');
         if ($id > 0) {
+            if ($vpnPassword !== '') {
+                $fields['vpn_password'] = self::encrypt($vpnPassword);
+            }
             if (self::get($id) === null) {
                 throw new \InvalidArgumentException('Acesso não encontrado.');
             }
@@ -267,6 +293,7 @@ final class Vault
             return $id;
         }
         $fields += [
+            'vpn_password'      => self::encrypt($vpnPassword),
             'password'          => self::encrypt($password),
             'date_password'     => $password !== '' ? $now : null,
             'pwd_checked'       => $password !== '' ? $now : null,
@@ -519,12 +546,21 @@ final class Vault
                 'ref'          => (string) $r['ref'],
                 'branch'       => (string) $r['branch'],
                 'branch_color' => self::branchColor((string) $r['branch']),
+                'sheet'        => (string) ($r['sheet'] ?? ''),
+                'admission'    => (string) ($r['admission'] ?? ''),
+                'admission_br' => !empty($r['admission']) ? date('d/m/Y', strtotime((string) $r['admission'])) : '',
+                'dismissal'    => (string) ($r['dismissal'] ?? ''),
+                'dismissal_br' => !empty($r['dismissal']) ? date('d/m/Y', strtotime((string) $r['dismissal'])) : '',
+                'protheus_user' => (string) ($r['protheus_user'] ?? ''),
+                'vpn_user'     => (string) ($r['vpn_user'] ?? ''),
+                'has_vpn_password' => !empty($r['vpn_password']),
+                'date_mod'     => (string) ($r['date_mod'] ?? $r['date_creation'] ?? ''),
                 'has_password' => !empty($r['password']),
                 'has_notes'    => !empty($r['notes']),
                 'created'      => !empty($r['date_creation']) ? date('d/m/Y', strtotime((string) $r['date_creation'])) : '',
                 'updated'      => !empty($r['date_mod']) ? date('d/m/Y', strtotime((string) $r['date_mod'])) : '',
                 'updated_by'   => (int) $r['users_id_mod'] > 0 ? TaskApproval::userName((int) $r['users_id_mod']) : '',
-                'q'            => mb_strtolower($r['name'] . ' ' . $r['username'] . ' ' . $r['ref'] . ' ' . $r['branch'] . ' ' . $r['category']),
+                'q'            => mb_strtolower($r['name'] . ' ' . $r['username'] . ' ' . $r['ref'] . ' ' . $r['branch'] . ' ' . $r['category'] . ' ' . ($r['sheet'] ?? '') . ' ' . ($r['protheus_user'] ?? '') . ' ' . ($r['vpn_user'] ?? '')),
             ];
         }
         return $out;
