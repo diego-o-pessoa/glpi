@@ -185,14 +185,17 @@ final class Onboarding
         if (!$hasPc && $stock[$pcType] <= 0) {
             $buy[] = $pcType === 'desktop' ? 'Desktop' : 'Notebook';
         }
-        $periph = array_values(array_intersect(self::PERIPHERALS, (array) ($p['peripherals'] ?? [])));
+        // Ja tem computador: os perifericos vem com ele (bloqueados no formulario)
+        $periph = $hasPc ? [] : array_values(array_intersect(self::PERIPHERALS, (array) ($p['peripherals'] ?? [])));
         $equip = [
             'Já tem computador disponível?' => $hasPc ? 'Sim' : 'Não, precisa de um',
         ];
         if (!$hasPc) {
             $equip['Tipo de computador'] = ($pcType === 'desktop' ? 'Desktop' : 'Notebook') . ($stock[$pcType] > 0 ? ' (há ' . $stock[$pcType] . ' em estoque)' : ' (sem estoque)');
         }
-        $equip['Periféricos'] = $periph !== [] ? implode(', ', $periph) : 'Nenhum';
+        if (!$hasPc) {
+            $equip['Periféricos'] = $periph !== [] ? implode(', ', $periph) : 'Nenhum';
+        }
         $equip['Celular corporativo'] = self::PHONE[(string) ($p['phone'] ?? 'no')] ?? 'Não';
         if ($t('printer') !== '') {
             $equip['Impressora a configurar'] = $t('printer');

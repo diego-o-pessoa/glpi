@@ -181,7 +181,7 @@ $yn = ['yes' => 'Sim', 'no' => 'Não'];
                 <div class="q">Já tem computador disponível?<?= $seg('has_pc', ['yes' => 'Sim', 'no' => 'Não, precisa de um'], $v('has_pc', 'yes')) ?>
                     <div class="note" id="pc-note" hidden></div></div>
                 <div class="q" id="pc-type">Tipo de computador<?= $seg('pc_type', ['notebook' => 'Notebook', 'desktop' => 'Desktop'], $v('pc_type', 'notebook')) ?></div>
-                <div class="q">Periféricos
+                <div class="q" id="periph">Periféricos
                     <div class="chips">
                         <?php $per = (array) ($old['peripherals'] ?? []); foreach (Onboarding::PERIPHERALS as $p): ?>
                             <label><input type="checkbox" name="peripherals[]" value="<?= $h($p) ?>" <?= in_array($p, $per, true) ? 'checked' : '' ?>><span><?= $h($p) ?></span></label>
@@ -231,9 +231,10 @@ $yn = ['yes' => 'Sim', 'no' => 'Não'];
             var n = date ? bizDays(date) : null;
             hint.hidden = !(n !== null && n < MIN);
             if (!hint.hidden) { hint.innerHTML = '<i class="fa-solid fa-circle-exclamation"></i> Faltam ' + n + ' dia' + (n === 1 ? '' : 's') + ' úte' + (n === 1 ? 'il' : 'is') + ': fora do prazo de ' + MIN + ' dias úteis.'; }
-            // Computador: com um disponivel, tipo fica bloqueado
+            // Computador: com um disponivel, tipo e perifericos ficam bloqueados
             var needPc = val('has_pc') === 'no';
             document.getElementById('pc-type').classList.toggle('locked', !needPc);
+            document.getElementById('periph').classList.toggle('locked', !needPc);
             var type = val('pc_type') || 'notebook', pcNote = document.getElementById('pc-note');
             pcNote.hidden = !needPc;
             if (needPc) {
