@@ -24,8 +24,8 @@ final class UsersConfig
     public const DEFAULTS = [
         'domain'        => 'ativalocacao.com.br',
         'company'       => 'Ativa Locação',
-        // Business Basic (nomes que a Microsoft ja usou para a mesma licenca)
-        'skus'          => 'O365_BUSINESS_ESSENTIALS,SPB,M365_BUSINESS_BASIC',
+        // Business Basic (a Microsoft devolve O365_BUSINESS_ESSENTIALS; os dois nomes valem)
+        'skus'          => 'M365_BUSINESS_BASIC',
         // App proprio do Microsoft Graph (Entra); vazio = usa o do Ativa Workspace
         'tenant_id'     => '',
         'client_id'     => '',

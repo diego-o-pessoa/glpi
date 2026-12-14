@@ -7,43 +7,86 @@
     {% endset %}
     {% include '@ativausuarios/_head.html.twig' %}
 
-    <section class="au-lic">
-        {% if lic_error %}
-            <div class="au-alert is-bad"><i class="ti ti-alert-triangle"></i> {{ lic_error }}</div>
-        {% endif %}
+    {% set n_wait = rows|filter(r => r.status in ['pending', 'failed'])|length %}
+    {% set n_created = rows|filter(r => r.status == 'created')|length %}
+    {% set n_refused = rows|filter(r => r.status == 'refused')|length %}
+    {% set others = licenses|filter(l => not l.main and not (l.free ?? false)) %}
+    {% set freebies = licenses|filter(l => not l.main and (l.free ?? false)) %}
+
+    {% if lic_error %}
+        <div class="au-alert is-bad"><i class="ti ti-alert-triangle"></i> {{ lic_error }}</div>
+    {% endif %}
+
+    <div class="au-top">
+        {# Licenca usada nas contas novas #}
         {% if main and main.ok %}
-            <div class="au-lic-main {{ main.available > 0 ? 'is-ok' : 'is-bad' }}">
-                <span class="au-lic-ic"><i class="ti ti-license"></i></span>
-                <div>
-                    <b>{{ main.available }}</b>
-                    <span>{{ main.available == 1 ? 'licença disponível' : 'licenças disponíveis' }} · {{ main.part }}</span>
-                    <small>{{ main.total - main.available }} de {{ main.total }} em uso{% if main.available <= 0 %} · sem licença a conta não é criada{% endif %}</small>
+            {% set pct = main.total > 0 ? (main.used * 100 / main.total)|round : 0 %}
+            <section class="au-hero {{ main.available > 0 ? 'is-ok' : 'is-bad' }}">
+                <div class="au-hero-head">
+                    <span class="au-hero-ic"><i class="ti ti-brand-office"></i></span>
+                    <div>
+                        <small>Licença das contas novas</small>
+                        <b>{{ main.name }}</b>
+                        <em>{{ main.part }}</em>
+                    </div>
+                    <span class="au-pill">{{ main.available > 0 ? (main.available ~ (main.available == 1 ? ' disponível' : ' disponíveis')) : 'Sem licença livre' }}</span>
                 </div>
-            </div>
+                <div class="au-hero-nums">
+                    <div><b>{{ main.available }}</b><span>disponíveis</span></div>
+                    <div><b>{{ main.used }}</b><span>em uso</span></div>
+                    <div><b>{{ main.total }}</b><span>compradas</span></div>
+                </div>
+                <div class="au-bar"><i style="width: {{ pct }}%"></i></div>
+                <p>{{ pct }}% em uso{% if main.available <= 0 %} · sem licença livre a conta não é criada: libere a licença de quem saiu ou compre mais{% endif %}</p>
+            </section>
+        {% elseif main %}
+            <section class="au-hero is-bad">
+                <div class="au-hero-head">
+                    <span class="au-hero-ic"><i class="ti ti-license-off"></i></span>
+                    <div><small>Licença das contas novas</small><b>Não encontrada</b><em>{{ main.error }}</em></div>
+                </div>
+            </section>
         {% endif %}
-        {% for l in licenses|filter(l => not l.main) %}
-            <div class="au-lic-item"><b>{{ l.available }}</b><span>{{ l.part }}</span><small>{{ l.used }}/{{ l.total }}</small></div>
-        {% endfor %}
-    </section>
+
+        <div class="au-kpis">
+            <button type="button" class="au-kpi is-wait" data-go="open"><span><i class="ti ti-hourglass"></i></span><b>{{ n_wait }}</b><small>Aguardando o T.I.</small></button>
+            <button type="button" class="au-kpi is-ok" data-go="created"><span><i class="ti ti-circle-check"></i></span><b>{{ n_created }}</b><small>Contas criadas</small></button>
+            <button type="button" class="au-kpi is-off" data-go="refused"><span><i class="ti ti-circle-x"></i></span><b>{{ n_refused }}</b><small>Recusadas</small></button>
+        </div>
+    </div>
+
+    {% if others or freebies %}
+    <details class="au-others">
+        <summary><i class="ti ti-chevron-right"></i> Outras licenças do tenant <small>{{ others|length }} pagas{% if freebies %} · {{ freebies|length }} gratuitas/avaliação{% endif %}</small></summary>
+        <div class="au-others-grid">
+            {% for l in others|merge(freebies) %}
+                <div class="au-lic-item {{ (l.free ?? false) ? 'is-free' : '' }}">
+                    <b>{{ l.name ?? l.part }}</b>
+                    <small>{{ l.part }}</small>
+                    <span>{% if (l.free ?? false) %}{{ l.used }} em uso{% else %}{{ l.available }} livre(s) · {{ l.used }}/{{ l.total }}{% endif %}</span>
+                </div>
+            {% endfor %}
+        </div>
+    </details>
+    {% endif %}
 
     <section class="ac-panel">
         <div class="au-tools">
             <div class="au-seg" id="au-seg">
-                {% set waiting = rows|filter(r => r.status in ['pending', 'failed'])|length %}
-                <button type="button" data-f="open" class="is-on">Aguardando <b>{{ waiting }}</b></button>
-                <button type="button" data-f="created">Criadas <b>{{ rows|filter(r => r.status == 'created')|length }}</b></button>
-                <button type="button" data-f="refused">Recusadas <b>{{ rows|filter(r => r.status == 'refused')|length }}</b></button>
+                <button type="button" data-f="open" class="is-on">Aguardando <b>{{ n_wait }}</b></button>
+                <button type="button" data-f="created">Criadas <b>{{ n_created }}</b></button>
+                <button type="button" data-f="refused">Recusadas <b>{{ n_refused }}</b></button>
                 <button type="button" data-f="all">Todas <b>{{ rows|length }}</b></button>
             </div>
             <label class="au-search"><i class="ti ti-search"></i><input type="search" id="au-q" placeholder="Buscar nome, e-mail, matrícula, setor"></label>
         </div>
-        <div class="ac-table-wrap">
-            <table class="ac-table au-table">
+        <div class="au-table-wrap">
+            <table class="au-table">
                 <thead><tr><th>Colaborador</th><th>E-mail</th><th>Matrícula</th><th>Setor / unidade</th><th>Início</th><th>Situação</th><th>Pedido</th></tr></thead>
                 <tbody>
                 {% for r in rows %}
                     <tr data-st="{{ r.status }}" data-q="{{ r.q }}" data-href="{{ account_url }}?id={{ r.id }}">
-                        <td><a href="{{ account_url }}?id={{ r.id }}"><b>{{ r.name }}</b></a><small>{{ r.role ?: '—' }}</small></td>
+                        <td><div class="au-person"><span class="au-av">{{ (r.name|split(' ')|first|first ~ r.name|split(' ')|last|first)|upper }}</span><div><a href="{{ account_url }}?id={{ r.id }}"><b>{{ r.name }}</b></a><small>{{ r.role ?: '—' }}</small></div></div></td>
                         <td>{{ r.upn }}</td>
                         <td>{{ r.registration ?: '—' }}</td>
                         <td>{{ r.sector ?: '—' }}<small>{{ r.unit ?: r.local }}</small></td>
@@ -54,7 +97,7 @@
                 {% endfor %}
                 </tbody>
             </table>
-            <div class="au-empty" id="au-none" hidden>Nenhum pedido aqui.</div>
+            <div class="au-empty" id="au-none" hidden><i class="ti ti-inbox"></i><b>Nenhum pedido aqui</b><small>Os pedidos chegam pelo Onboarding de Colaborador ou pelo botão Nova conta.</small></div>
         </div>
     </section>
 
@@ -109,6 +152,12 @@
         apply();
     });
     q.addEventListener('input', apply);
+    root.querySelectorAll('[data-go]').forEach(function (k) {
+        k.addEventListener('click', function () {
+            var b = document.querySelector('#au-seg [data-f="' + k.getAttribute('data-go') + '"]');
+            if (b) { b.click(); document.getElementById('au-seg').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        });
+    });
     apply();
     root.querySelectorAll('.au-table tbody tr').forEach(function (tr) {
         tr.addEventListener('click', function (e) { if (!e.target.closest('a')) { location.href = tr.getAttribute('data-href'); } });

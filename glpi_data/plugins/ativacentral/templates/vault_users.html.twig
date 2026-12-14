@@ -30,8 +30,8 @@
         {% if items is empty %}
             <div class="ac-vu-empty"><i class="ti ti-users"></i> Nenhum usuário guardado ainda. As contas criadas pelo onboarding entram aqui sozinhas.</div>
         {% else %}
-        <div class="ac-table-wrap">
-            <table class="ac-table">
+        <div class="ac-vu-wrap">
+            <table class="ac-vault-table">
                 <thead><tr><th>Pessoa</th><th>E-mail / login</th><th>Matrícula</th><th>Filial</th><th>Senha</th><th>Atualizado</th><th></th></tr></thead>
                 <tbody>
                 {% for it in items %}

@@ -22,7 +22,7 @@
             <div class="au-grid">
                 <label><span>Domínio dos e-mails</span><input type="text" name="domain" value="{{ v.domain }}"></label>
                 <label><span>Empresa (no nome de exibição)</span><input type="text" name="company" value="{{ v.company }}"></label>
-                <label class="is-span2"><span>Licenças usadas (skuPartNumber, separados por vírgula)</span><input type="text" name="skus" value="{{ v.skus }}"><small>Business Basic: O365_BUSINESS_ESSENTIALS. A primeira com vaga é a usada.</small></label>
+                <label class="is-span2"><span>Licenças usadas (skuPartNumber, separados por vírgula)</span><input type="text" name="skus" value="{{ v.skus }}"><small>Padrão: M365_BUSINESS_BASIC (a Microsoft também chama de O365_BUSINESS_ESSENTIALS; os dois valem). A primeira com vaga é a usada.</small></label>
                 <label class="is-span2 au-check"><input type="hidden" name="force_change" value="0"><input type="checkbox" name="force_change" value="1" {{ v.force_change == '1' ? 'checked' : '' }}> Pedir para trocar a senha no primeiro acesso</label>
             </div>
         </section>

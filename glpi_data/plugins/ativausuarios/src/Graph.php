@@ -22,6 +22,49 @@ final class Graph
 
     private static ?string $token = null;
 
+    /** Nomes comerciais das licencas mais comuns (skuPartNumber). */
+    public const NAMES = [
+        'O365_BUSINESS_ESSENTIALS' => 'Microsoft 365 Business Basic',
+        'M365_BUSINESS_BASIC'      => 'Microsoft 365 Business Basic',
+        'O365_BUSINESS_PREMIUM'    => 'Microsoft 365 Business Standard',
+        'SPB'                      => 'Microsoft 365 Business Premium',
+        'O365_BUSINESS'            => 'Microsoft 365 Apps for Business',
+        'SPE_E3'                   => 'Microsoft 365 E3',
+        'ENTERPRISEPACK'           => 'Office 365 E3',
+        'EXCHANGESTANDARD'         => 'Exchange Online (Plano 1)',
+        'POWER_BI_PRO'             => 'Power BI Pro',
+        'POWER_BI_STANDARD'        => 'Power BI (gratuito)',
+        'FLOW_FREE'                => 'Power Automate (gratuito)',
+        'POWERAPPS_DEV'            => 'Power Apps (desenvolvedor)',
+        'CCIBOTS_PRIVPREV_VIRAL'   => 'Copilot Studio (avaliação)',
+        'WACONEDRIVEENTERPRISE'    => 'OneDrive for Business (Plano 2)',
+        'WINDOWS_STORE'            => 'Microsoft Store for Business',
+        'TEAMS_EXPLORATORY'        => 'Teams Exploratory',
+        'Microsoft_Teams_Exploratory_Dept' => 'Teams Exploratory',
+    ];
+
+    /** Mesma licenca com nomes diferentes: o Business Basic aparece como O365_BUSINESS_ESSENTIALS. */
+    private const ALIASES = [
+        ['O365_BUSINESS_ESSENTIALS', 'M365_BUSINESS_BASIC'],
+    ];
+
+    /** @return list<string> SKUs principais (configurados) com os nomes equivalentes */
+    private static function mainSkus(): array
+    {
+        $main = self::mainSkus();
+        foreach (self::ALIASES as $group) {
+            if (array_intersect($group, $main) !== []) {
+                $main = array_merge($main, $group);
+            }
+        }
+        return array_values(array_unique($main));
+    }
+
+    public static function skuName(string $part): string
+    {
+        return self::NAMES[$part] ?? self::NAMES[strtoupper($part)] ?? str_replace('_', ' ', $part);
+    }
+
     public static function configured(): bool
     {
         return UsersConfig::graphApp()[3] !== '';
@@ -130,7 +173,7 @@ final class Graph
         if ($status !== 200) {
             throw self::fail('Licenças', $status, $body);
         }
-        $main = UsersConfig::skus();
+        $main = self::mainSkus();
         $out = [];
         foreach ((array) ($body['value'] ?? []) as $sku) {
             $total = (int) ($sku['prepaidUnits']['enabled'] ?? 0);
@@ -146,6 +189,9 @@ final class Graph
                 'used'      => $used,
                 'available' => max(0, $total - $used),
                 'main'      => in_array(strtoupper($part), $main, true),
+                'name'      => self::skuName($part),
+                // Gratuitas/avaliacao (milhares de unidades): so poluem a tela
+                'free'      => $total >= 10000 || preg_match('/FREE|VIRAL|TRIAL|_DEV$|STORE|EXPLORATORY|STANDARD$/', strtoupper($part)) === 1 && $part !== 'EXCHANGESTANDARD',
             ];
         }
         usort($out, static fn ($a, $b) => [$b['main'], $a['part']] <=> [$a['main'], $b['part']]);
@@ -177,7 +223,7 @@ final class Graph
      */
     public static function mainLicense(): array
     {
-        $res = ['ok' => false, 'available' => 0, 'total' => 0, 'sku_id' => '', 'part' => '', 'error' => ''];
+        $res = ['ok' => false, 'available' => 0, 'total' => 0, 'used' => 0, 'sku_id' => '', 'part' => '', 'name' => '', 'error' => ''];
         try {
             foreach (self::licenses() as $l) {
                 if (!$l['main']) {
@@ -186,13 +232,15 @@ final class Graph
                 if ($res['sku_id'] === '' || ($res['available'] <= 0 && $l['available'] > 0)) {
                     $res['sku_id'] = $l['sku_id'];
                     $res['part'] = $l['part'];
+                    $res['name'] = $l['name'];
                 }
+                $res['used'] += $l['used'];
                 $res['available'] += $l['available'];
                 $res['total'] += $l['total'];
             }
             $res['ok'] = $res['sku_id'] !== '';
             if (!$res['ok']) {
-                $res['error'] = 'Licença ' . implode('/', UsersConfig::skus()) . ' não encontrada no tenant.';
+                $res['error'] = 'Licença ' . implode(' / ', UsersConfig::skus()) . ' não encontrada no tenant (confira em Configurações › Licenças usadas).';
             }
         } catch (Throwable $e) {
             $res['error'] = $e->getMessage();
