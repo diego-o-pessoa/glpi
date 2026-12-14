@@ -114,7 +114,7 @@ final class UsersConfig
     /** T.I. (setor das melhorias e gestores) ou quem configura o GLPI. */
     public static function canUse(): bool
     {
-        if (Session::haveRight('config', UPDATE)) {
+        if ((bool) Session::haveRight('config', UPDATE)) {
             return true;
         }
         return class_exists(\GlpiPlugin\Ativacentral\Vault::class) && \GlpiPlugin\Ativacentral\Vault::isTI();
@@ -122,7 +122,7 @@ final class UsersConfig
 
     public static function canConfigure(): bool
     {
-        return Session::haveRight('config', UPDATE);
+        return (bool) Session::haveRight('config', UPDATE);
     }
 
     public static function url(string $page): string
