@@ -1,6 +1,6 @@
 {# Configuracoes do Ativa Usuarios #}
 <div class="ac-app ac-pnew au">
-    {% set subtitle = 'Banco do Protheus, planilha do SharePoint e regras das contas. O app da Microsoft (Graph) é o mesmo do Ativa Workspace.' %}
+    {% set subtitle = 'App da Microsoft (Graph), banco do Protheus e planilha do SharePoint.' %}
     {% include '@ativausuarios/_head.html.twig' %}
 
     <form method="post" action="{{ action }}" autocomplete="off" class="au-config">
@@ -9,9 +9,16 @@
         <section class="ac-panel au-card">
             <h3><i class="ti ti-brand-windows"></i> Microsoft 365</h3>
             <p class="au-note {{ graph ? 'is-ok' : 'is-bad' }}">
-                {% if graph %}<i class="ti ti-check"></i> App do Microsoft Graph configurado no Ativa Workspace.{% else %}<i class="ti ti-alert-triangle"></i> Configure Tenant ID, Client ID e Client Secret em <a href="{{ workspace_url }}">Ativa Workspace > Configurações</a>.{% endif %}
+                {% if graph_from == 'own' %}<i class="ti ti-check"></i> Usando o app próprio do Ativa Usuários.
+                {% elseif graph_from == 'workspace' %}<i class="ti ti-info-circle"></i> Sem app próprio: usando o app do <a href="{{ workspace_url }}">Ativa Workspace</a>. Preencha os 3 campos abaixo para usar um app só do Ativa Usuários.
+                {% else %}<i class="ti ti-alert-triangle"></i> Preencha Tenant ID, Client ID e Client Secret do app registrado no Entra.{% endif %}
             </p>
             <p class="au-note">No portal do Entra, o app precisa das permissões de <b>aplicativo</b> (com "Conceder consentimento do administrador"): <b>User.ReadWrite.All</b> (criar a conta e dar a licença), <b>Organization.Read.All</b> (ver as licenças) e <b>Sites.ReadWrite.All</b> (escrever na planilha).</p>
+            <div class="au-grid">
+                <label class="is-span2"><span>Tenant ID</span><input type="text" name="tenant_id" value="{{ v.tenant_id }}" placeholder="00000000-0000-0000-0000-000000000000"></label>
+                <label><span>Client ID</span><input type="text" name="client_id" value="{{ v.client_id }}"></label>
+                <label><span>Client Secret</span><input type="password" name="client_secret" autocomplete="new-password" placeholder="{{ has_secret ? 'guardado (vazio = manter)' : '' }}"></label>
+            </div>
             <div class="au-grid">
                 <label><span>Domínio dos e-mails</span><input type="text" name="domain" value="{{ v.domain }}"></label>
                 <label><span>Empresa (no nome de exibição)</span><input type="text" name="company" value="{{ v.company }}"></label>
@@ -38,11 +45,18 @@
                 {% if driver %}<i class="ti ti-check"></i> Driver pdo_sqlsrv instalado.{% else %}<i class="ti ti-alert-triangle"></i> Driver pdo_sqlsrv não instalado no container do GLPI. No servidor: <code>docker exec glpi_web bash /opt/glpi-start-ssl.sh --sqlsrv-only</code>{% endif %}
             </p>
             <div class="au-grid">
-                <label><span>Servidor</span><input type="text" name="sql_host" value="{{ v.sql_host }}" placeholder="10.0.0.10"></label>
-                <label><span>Porta</span><input type="text" name="sql_port" value="{{ v.sql_port }}"></label>
-                <label><span>Banco</span><input type="text" name="sql_db" value="{{ v.sql_db }}"></label>
-                <label><span>Usuário (só leitura)</span><input type="text" name="sql_user" value="{{ v.sql_user }}"></label>
-                <label class="is-span2"><span>Senha</span><input type="password" name="sql_password" autocomplete="new-password" placeholder="{{ has_password ? 'guardada (vazio = manter)' : '' }}"></label>
+                <label class="is-span2"><span>DB_SERVER</span><input type="text" name="sql_server" value="{{ v.sql_server }}" placeholder="IP,PORTA\PROTHEUS"><small>Ex.: 10.0.0.10,1433\PROTHEUS (também aceita IP\INSTÂNCIA,PORTA ou só IP,PORTA).</small></label>
+                <label><span>DB_USER</span><input type="text" name="sql_user" value="{{ v.sql_user }}"></label>
+                <label><span>DB_PASSWORD</span><input type="password" name="sql_password" autocomplete="new-password" placeholder="{{ has_password ? 'guardada (vazio = manter)' : '' }}"></label>
+                <label><span>DB_NAME</span><input type="text" name="sql_db" value="{{ v.sql_db }}"></label>
+                <label><span>DB_NAME_HML</span><input type="text" name="sql_db_hml" value="{{ v.sql_db_hml }}"></label>
+                <label class="is-span2"><span>Banco usado nas consultas</span>
+                    <select name="sql_env">
+                        <option value="prod" {{ v.sql_env != 'hml' ? 'selected' : '' }}>Produção (DB_NAME)</option>
+                        <option value="hml" {{ v.sql_env == 'hml' ? 'selected' : '' }}>Homologação (DB_NAME_HML)</option>
+                    </select>
+                </label>
+                <label class="is-span2"><span>Ou cole as linhas do .env</span><textarea name="env_paste" rows="5" placeholder="DB_SERVER=IP,PORTA\PROTHEUS&#10;DB_USER=&#10;DB_PASSWORD=&#10;DB_NAME=&#10;DB_NAME_HML="></textarea><small>Ao salvar, preenche os campos acima (também entende TENANT_ID, CLIENT_ID, CLIENT_SECRET e SP_*). Não fica guardado como texto.</small></label>
                 <label class="is-span2"><span>Filial do Protheus → filial da assinatura</span><textarea name="branch_map" rows="4" placeholder="0101=1&#10;0201=2">{{ v.branch_map }}</textarea><small>Uma por linha: começo do RA_FILIAL = número da filial (1 Matriz, 2 Cuiabá, 3 Uberlândia, 4 Limeira, 5 Campo Grande, 6 Araçatuba, 7 Londrina, 8 Ribeirão Preto).</small></label>
             </div>
             <div class="au-actions"><button class="ac-btn" name="test" value="protheus" {{ driver ? '' : 'disabled' }}><i class="ti ti-plug-connected"></i> Salvar e testar Protheus</button></div>

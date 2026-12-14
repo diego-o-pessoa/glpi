@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace GlpiPlugin\Ativausuarios;
 
-use GlpiPlugin\Ativaworkspace\WorkspaceConfig;
 use RuntimeException;
 use Throwable;
 
 /**
- * Microsoft Graph (app-only, client credentials) com o app do Ativa Workspace.
+ * Microsoft Graph (app-only, client credentials) com o app proprio do Ativa
+ * Usuarios (Configuracoes) ou, sem ele, o do Ativa Workspace.
  * Permissoes de aplicativo necessarias no Entra (com consentimento do admin):
  * User.ReadWrite.All (criar conta e licenca), Organization.Read.All (licencas)
  * e Sites.ReadWrite.All ou Files.ReadWrite.All (planilha do SharePoint).
@@ -24,7 +24,7 @@ final class Graph
 
     public static function configured(): bool
     {
-        return class_exists(WorkspaceConfig::class) && WorkspaceConfig::graphConfigured();
+        return UsersConfig::graphApp()[3] !== '';
     }
 
     private static function token(): string
@@ -33,14 +33,15 @@ final class Graph
             return self::$token;
         }
         if (!self::configured()) {
-            throw new RuntimeException('Microsoft Graph não configurado (Ativa Workspace > Configurações).');
+            throw new RuntimeException('Microsoft Graph não configurado (Contas Microsoft > Configurações).');
         }
-        $ch = curl_init(self::LOGIN . '/' . rawurlencode(WorkspaceConfig::entraTenantId()) . '/oauth2/v2.0/token');
+        [$tenant, $clientId, $secret] = UsersConfig::graphApp();
+        $ch = curl_init(self::LOGIN . '/' . rawurlencode($tenant) . '/oauth2/v2.0/token');
         curl_setopt_array($ch, [
             CURLOPT_POST           => true,
             CURLOPT_POSTFIELDS     => http_build_query([
-                'client_id'     => WorkspaceConfig::graphClientId(),
-                'client_secret' => WorkspaceConfig::graphClientSecret(),
+                'client_id'     => $clientId,
+                'client_secret' => $secret,
                 'scope'         => 'https://graph.microsoft.com/.default',
                 'grant_type'    => 'client_credentials',
             ]),

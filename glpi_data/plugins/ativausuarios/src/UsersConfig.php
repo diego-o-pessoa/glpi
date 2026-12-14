@@ -18,16 +18,26 @@ final class UsersConfig
 {
     public const CONTEXT = 'plugin:ativausuarios';
 
+    /** Guardados criptografados pelo GLPI (secure config). */
+    public const SECRETS = ['sql_password', 'client_secret'];
+
     public const DEFAULTS = [
         'domain'        => 'ativalocacao.com.br',
         'company'       => 'Ativa Locação',
         // Business Basic (nomes que a Microsoft ja usou para a mesma licenca)
         'skus'          => 'O365_BUSINESS_ESSENTIALS,SPB,M365_BUSINESS_BASIC',
-        'sql_host'      => '',
-        'sql_port'      => '1433',
-        'sql_db'        => '',
+        // App proprio do Microsoft Graph (Entra); vazio = usa o do Ativa Workspace
+        'tenant_id'     => '',
+        'client_id'     => '',
+        'client_secret' => '',
+        // Banco do Protheus, como no .env do AutomateRegisterMS
+        'sql_server'    => '',
         'sql_user'      => '',
         'sql_password'  => '',
+        'sql_db'        => '',
+        'sql_db_hml'    => '',
+        // prod = DB_NAME, hml = DB_NAME_HML
+        'sql_env'       => 'prod',
         'sp_site_id'    => '',
         'sp_drive_id'   => '',
         'sp_item_id'    => '',
@@ -44,7 +54,7 @@ final class UsersConfig
         if ($value === null || $value === '') {
             return (string) (self::DEFAULTS[$key] ?? '');
         }
-        if ($key === 'sql_password') {
+        if (in_array($key, self::SECRETS, true)) {
             try {
                 return (string) (new GLPIKey())->decrypt((string) $value);
             } catch (Throwable) {
@@ -63,9 +73,11 @@ final class UsersConfig
                 $out[$k] = trim((string) $v);
             }
         }
-        // Senha vazia no formulario = manter a atual
-        if (($out['sql_password'] ?? '') === '') {
-            unset($out['sql_password']);
+        // Senha/segredo vazio no formulario = manter o atual
+        foreach (self::SECRETS as $k) {
+            if (($out[$k] ?? '') === '') {
+                unset($out[$k]);
+            }
         }
         if ($out !== []) {
             Config::setConfigurationValues(self::CONTEXT, $out);
@@ -85,7 +97,60 @@ final class UsersConfig
 
     public static function protheusConfigured(): bool
     {
-        return self::get('sql_host') !== '' && self::get('sql_db') !== '' && self::get('sql_user') !== '';
+        return self::get('sql_server') !== '' && self::database() !== '' && self::get('sql_user') !== '';
+    }
+
+    /** Banco em uso: DB_NAME (producao) ou DB_NAME_HML (homologacao). */
+    public static function database(): string
+    {
+        return self::get('sql_env') === 'hml' ? self::get('sql_db_hml') : self::get('sql_db');
+    }
+
+    /**
+     * DB_SERVER no formato do .env ("IP,PORTA\INSTANCIA", "IP\INSTANCIA,PORTA",
+     * "IP,PORTA" ou "IP") para o Server= do driver: host\instancia,porta.
+     */
+    public static function sqlServer(): string
+    {
+        $raw = trim(self::get('sql_server'));
+        if (preg_match('/^([^,\\\\]+)(?:,(\d+))?(?:\\\\([^,]+))?(?:,(\d+))?$/', $raw, $m)) {
+            $port = ($m[2] ?? '') !== '' ? $m[2] : ($m[4] ?? '');
+            $inst = $m[3] ?? '';
+            return trim($m[1]) . ($inst !== '' ? '\\' . trim($inst) : '') . ($port !== '' ? ',' . $port : '');
+        }
+        return $raw;
+    }
+
+    /**
+     * Linhas DB_SERVER=..., DB_USER=... coladas do .env viram os campos.
+     *
+     * @return array<string, string>
+     */
+    public static function parseEnv(string $text): array
+    {
+        $map = ['DB_SERVER' => 'sql_server', 'DB_USER' => 'sql_user', 'DB_PASSWORD' => 'sql_password', 'DB_NAME' => 'sql_db', 'DB_NAME_HML' => 'sql_db_hml',
+            'TENANT_ID' => 'tenant_id', 'CLIENT_ID' => 'client_id', 'CLIENT_SECRET' => 'client_secret',
+            'SP_SITE_ID' => 'sp_site_id', 'SP_DRIVE_ID' => 'sp_drive_id', 'SP_ITEM_ID' => 'sp_item_id', 'SP_SHEET_NAME' => 'sp_sheet'];
+        $out = [];
+        foreach (preg_split('/\R/', $text) ?: [] as $line) {
+            if (preg_match('/^\s*(?:export\s+)?([A-Z_]+)\s*=\s*(.*?)\s*$/', $line, $m) && isset($map[$m[1]])) {
+                $out[$map[$m[1]]] = trim($m[2], "\"'");
+            }
+        }
+        return $out;
+    }
+
+    /** App do Graph: o proprio (se preenchido) senao o do Ativa Workspace. @return array{0: string, 1: string, 2: string, 3: string} tenant, client, segredo, origem */
+    public static function graphApp(): array
+    {
+        if (self::get('tenant_id') !== '' && self::get('client_id') !== '' && self::get('client_secret') !== '') {
+            return [self::get('tenant_id'), self::get('client_id'), self::get('client_secret'), 'own'];
+        }
+        $ws = \GlpiPlugin\Ativaworkspace\WorkspaceConfig::class;
+        if (class_exists($ws) && $ws::graphConfigured()) {
+            return [$ws::entraTenantId(), $ws::graphClientId(), $ws::graphClientSecret(), 'workspace'];
+        }
+        return ['', '', '', ''];
     }
 
     public static function sheetConfigured(): bool

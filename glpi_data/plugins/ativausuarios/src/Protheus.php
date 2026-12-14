@@ -27,9 +27,8 @@ final class Protheus
         if (!UsersConfig::protheusConfigured()) {
             throw new RuntimeException('Banco do Protheus não configurado.');
         }
-        $port = UsersConfig::get('sql_port');
-        $dsn = 'sqlsrv:Server=' . UsersConfig::get('sql_host') . ($port !== '' ? ',' . $port : '')
-            . ';Database=' . UsersConfig::get('sql_db') . ';LoginTimeout=8;TrustServerCertificate=1';
+        $dsn = 'sqlsrv:Server=' . UsersConfig::sqlServer()
+            . ';Database=' . UsersConfig::database() . ';LoginTimeout=8;TrustServerCertificate=1';
         try {
             return new PDO($dsn, UsersConfig::get('sql_user'), UsersConfig::get('sql_password'), [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
@@ -92,6 +91,6 @@ final class Protheus
     public static function test(): string
     {
         $n = (int) self::pdo()->query("SELECT COUNT(*) FROM SRA010 WHERE D_E_L_E_T_ <> '*'")->fetchColumn();
-        return 'Conectado: ' . $n . ' funcionário(s) na SRA010.';
+        return 'Conectado em ' . UsersConfig::database() . ' (' . (UsersConfig::get('sql_env') === 'hml' ? 'homologação' : 'produção') . '): ' . $n . ' funcionário(s) na SRA010.';
     }
 }

@@ -16,7 +16,9 @@ if (!UsersConfig::canConfigure()) {
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     try {
-        UsersConfig::set($_POST);
+        // Bloco colado do .env (DB_SERVER=..., DB_USER=...) preenche os campos
+        $env = UsersConfig::parseEnv((string) ($_POST['env_paste'] ?? ''));
+        UsersConfig::set($env + $_POST);
         $test = (string) ($_POST['test'] ?? '');
         if ($test === 'protheus') {
             ativausuarios_back('config.php', 'Protheus: ' . Protheus::test());
@@ -34,12 +36,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
 $values = [];
 foreach (array_keys(UsersConfig::DEFAULTS) as $k) {
-    $values[$k] = $k === 'sql_password' ? '' : UsersConfig::get($k);
+    $values[$k] = in_array($k, UsersConfig::SECRETS, true) ? '' : UsersConfig::get($k);
 }
 global $CFG_GLPI;
 ativausuarios_render('Configurações', 'config', 'config.html.twig', [
     'v'              => $values,
     'has_password'   => UsersConfig::get('sql_password') !== '',
+    'has_secret'     => UsersConfig::get('client_secret') !== '',
+    'graph_from'     => UsersConfig::graphApp()[3],
     'driver'         => Protheus::driverReady(),
     'graph'          => Graph::configured(),
     'workspace_url'  => rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/') . '/plugins/ativaworkspace/front/settings.php',

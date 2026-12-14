@@ -18,7 +18,7 @@ define('PLUGIN_ATIVAUSUARIOS_DIR', __DIR__);
  */
 function plugin_ativausuarios_register_secure_configs(): void
 {
-    (new HookManager('ativausuarios'))->registerSecureConfigs(['sql_password']);
+    (new HookManager('ativausuarios'))->registerSecureConfigs(['sql_password', 'client_secret']);
 }
 
 function plugin_init_ativausuarios(): void
