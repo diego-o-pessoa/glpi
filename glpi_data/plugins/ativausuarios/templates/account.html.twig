@@ -2,7 +2,7 @@
 <div class="ac-app ac-pnew au">
     {% set heading = r.name %}
     {% set subtitle = (r.tickets_id ? 'Pedido do onboarding #' ~ r.tickets_id : 'Pedido manual') ~ ' · aberto em ' ~ r.created ~ (r.by ? ' por ' ~ r.by : '') %}
-    {% set head_actions %}<a class="ac-btn" href="{{ back_url }}"><i class="ti ti-arrow-left"></i> Contas</a>{% if r.ticket_url %}<a class="ac-btn" href="{{ r.ticket_url }}"><i class="ti ti-ticket"></i> Chamado</a>{% endif %}{% endset %}
+    {% set head_actions %}<a class="ac-btn" href="{{ back_url }}"><i class="ti ti-arrow-left"></i> Contas</a>{% if r.ticket_url %}<a class="ac-btn" href="{{ r.ticket_url }}"><i class="ti ti-ticket"></i> Chamado</a>{% endif %}<form method="post" action="{{ action }}" class="au-headform" onsubmit="return confirm('Excluir este pedido da lista?{{ r.status == 'created' ? ' A conta na Microsoft, a senha no Cofre e a assinatura continuam.' : '' }}');"><input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="id" value="{{ r.id }}"><button class="ac-btn au-out-danger" name="acc_action" value="delete"><i class="ti ti-trash"></i> Excluir</button></form>{% endset %}
     {% include '@ativausuarios/_head.html.twig' %}
     {% set editable = r.status != 'created' %}
 
@@ -42,7 +42,7 @@
                     {% set canCreate = main and main.ok and main.available > 0 %}
                     <button class="ac-btn is-primary" name="acc_action" value="save_create" {{ canCreate ? '' : 'disabled' }}
                             onclick="return confirm('Criar a conta na Microsoft com licença?');"><i class="ti ti-check"></i> Aprovar e criar</button>
-                    {% if r.status != 'refused' %}<button type="button" class="ac-btn is-danger" id="au-refuse-btn"><i class="ti ti-x"></i> Recusar</button>{% endif %}
+                    {% if r.status != 'refused' %}<button type="button" class="ac-btn au-out-danger" id="au-refuse-btn"><i class="ti ti-x"></i> Recusar</button>{% endif %}
                 </div>
                 {% endif %}
             </form>

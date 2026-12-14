@@ -77,7 +77,9 @@
 .au-steps li.is-bad > i { color: #b42318; }
 .au-sig-thumb { display: block; margin-top: 12px; border: 1px solid var(--ac-line, #e5e7eb); border-radius: 8px; overflow: hidden; }
 .au-sig-thumb img { display: block; width: 100%; height: auto; }
-.ac-btn.is-danger { color: #b42318; border-color: #f3c4c0; }
+.au .ac-btn.au-out-danger { background: #fff; color: #b42318; border-color: #f3c4c0; }
+.au .ac-btn.au-out-danger:hover { background: #fef3f2; }
+.au-headform { display: inline; }
 
 .au-sig { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 1.3fr); gap: 20px; padding: 18px; margin-bottom: 16px; }
 .au-sig-prev { display: flex; flex-direction: column; gap: 6px; }

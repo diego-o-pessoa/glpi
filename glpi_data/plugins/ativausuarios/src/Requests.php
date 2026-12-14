@@ -298,6 +298,19 @@ final class Requests
         $DB->update(self::TABLE, self::fields($in, $id) + ($r['status'] === 'refused' ? ['status' => 'pending'] : []), ['id' => $id]);
     }
 
+    /**
+     * Tira o pedido da lista. Conta ja criada nao e mexida (continua na Microsoft,
+     * no Cofre e nas assinaturas): so o registro do pedido sai.
+     */
+    public static function delete(int $id): void
+    {
+        global $DB;
+        if (self::get($id) === null) {
+            throw new RuntimeException('Pedido não encontrado.');
+        }
+        $DB->delete(self::TABLE, ['id' => $id]);
+    }
+
     public static function refuse(int $id, string $reason): void
     {
         global $DB;

@@ -31,6 +31,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $r = Requests::approveAndCreate($id);
                 ativausuarios_back('account.php?id=' . $id, 'Conta ' . $r['upn'] . ' criada.' . ($r['warnings'] !== [] ? ' Com avisos: ' . implode(' | ', $r['warnings']) : ''), $r['warnings'] !== []);
                 break;
+            case 'delete':
+                Requests::delete($id);
+                ativausuarios_back('accounts.php', 'Pedido excluído.');
+                break;
             case 'refuse':
                 Requests::refuse($id, (string) ($_POST['reason'] ?? ''));
                 ativausuarios_back('account.php?id=' . $id, 'Pedido recusado.');
