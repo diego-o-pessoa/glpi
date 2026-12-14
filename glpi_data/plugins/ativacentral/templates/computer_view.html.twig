@@ -200,6 +200,13 @@
             </div>
 
             {# Softwares #}
+            <div class="ac-pc-pane ac-ph" data-pane="users" hidden>
+                {% include '@ativacentral/_use_terms.html.twig' with {
+                    what: 'computador', term_tab: 'users', history: uses.history, term_missing: uses.missing,
+                    can_update: can_update, people: options.people ?? [], current_user: fields.users_id > 0 ? fields.users_id : person.glpi_user_id, vpn_hint: person.glpi_user_vpn ? person.glpi_user : '',
+                    give_fields: '<input type="hidden" name="pc_action" value="give"><input type="hidden" name="tab" value="users">'
+                } %}
+            </div>
             <div class="ac-pc-pane" data-pane="software" hidden>
                 <div class="ac-pc-tool">
                     <label class="ac-pc-search"><i class="ti ti-search"></i><input type="search" placeholder="Buscar programa ou fabricante…" data-soft-q></label>

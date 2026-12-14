@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Glpi\Application\View\TemplateRenderer;
 use GlpiPlugin\Ativacentral\ComputerPage;
+use GlpiPlugin\Ativacentral\UseTerms;
 use GlpiPlugin\Ativacentral\ComputersList;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -30,8 +31,27 @@ if (!$pc->can($id, READ)) {
 }
 $tab = (string) ($_GET['tab'] ?? $_POST['tab'] ?? 'main');
 
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['term_action'])) {
+    // Termo de responsabilidade de quem usa o computador
+    if (!$pc->can($id, UPDATE)) {
+        throw new AccessDeniedHttpException();
+    }
+    try {
+        Session::addMessageAfterRedirect(htmlescape(UseTerms::handle($pc, $_POST, (array) ($_FILES['file'] ?? []))));
+    } catch (InvalidArgumentException $exception) {
+        Session::addMessageAfterRedirect(htmlescape($exception->getMessage()), false, ERROR);
+    }
+    Html::redirect(ComputerPage::url($id, 'users'));
+}
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['pc_action'])) {
     $action = (string) $_POST['pc_action'];
+    if ($action === 'give') {
+        if (!$pc->can($id, UPDATE)) {
+            throw new AccessDeniedHttpException();
+        }
+        Session::addMessageAfterRedirect(htmlescape(ComputerPage::give($pc, $_POST)));
+        Html::redirect(ComputerPage::url($id, 'users'));
+    }
     if ($action === 'delete') {
         if (!$pc->can($id, DELETE)) {
             throw new AccessDeniedHttpException();

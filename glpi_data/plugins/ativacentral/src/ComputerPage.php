@@ -18,6 +18,7 @@ final class ComputerPage
     /** Abas: chave => [titulo, icone, abas nativas carregadas por dentro]. */
     public const TABS = [
         'main'      => ['Visão geral', 'ti-info-circle', []],
+        'users'     => ['Usuários', 'ti-users', []],
         'software'  => ['Softwares', 'ti-apps', []],
         'hardware'  => ['Hardware', 'ti-cpu', []],
         'network'   => ['Rede', 'ti-network', []],
@@ -206,7 +207,9 @@ final class ComputerPage
         $tickets = self::tickets($id);
         $warranty = self::warranty($id);
 
+        $uses = UseTerms::view($pc);
         $counts = [
+            'users'     => count(array_filter($uses['history'], static fn ($h) => $h['users_id'] > 0)),
             'software'  => count($programs),
             'tickets'   => count(array_filter($tickets, static fn ($t) => $t['open'])),
             'certs'     => countElementsInTable('glpi_certificates_items', ['itemtype' => 'Computer', 'items_id' => $id]),
@@ -238,6 +241,7 @@ final class ComputerPage
             'id'          => $id,
             'tab'         => isset(self::TABS[$tab]) ? $tab : 'main',
             'tabs'        => $tabs,
+            'uses'        => $uses,
             'pc'          => [
                 'name'      => (string) $f['name'],
                 'type'      => $name('glpi_computertypes', (int) $f['computertypes_id']),
@@ -631,5 +635,21 @@ final class ComputerPage
         $first = mb_substr($w[0], 0, 1);
         $last = count($w) > 1 ? mb_substr($w[count($w) - 1], 0, 1) : '';
         return mb_strtoupper($first . $last);
+    }
+
+    /**
+     * Entregar o computador para outra pessoa (ou devolver ao estoque): muda o
+     * usuario e o status Em uso / Em estoque, como no celular.
+     */
+    public static function give(Computer $pc, array $post): string
+    {
+        $user = max(0, (int) ($post['users_id'] ?? 0));
+        $input = ['id' => (int) $pc->getID(), 'users_id' => $user];
+        $state = $user > 0 ? UseTerms::stateByName(['Em uso', 'Ativo']) : UseTerms::stateByName(['Em estoque', 'Estoque']);
+        if ($state > 0) {
+            $input['states_id'] = $state;
+        }
+        $pc->update($input);
+        return $user > 0 ? 'Computador entregue para ' . UserNames::clean((string) getUserName($user)) . '.' : 'Computador devolvido ao estoque.';
     }
 }

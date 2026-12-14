@@ -69,7 +69,8 @@ final class PhonePage
             $manufacturer = (string) \Dropdown::getDropdownName('glpi_manufacturers', (int) $phone->fields['manufacturers_id']);
         }
 
-        $history = self::history($phone, $list['people']);
+        $uses = UseTerms::view($phone, $list['people']);
+        $history = $uses['history'];
         $counts = [
             'chip'      => count($mine) + count($myLines),
             'users'     => count(array_filter($history, static fn ($h) => $h['users_id'] > 0)),
@@ -100,6 +101,7 @@ final class PhonePage
             'free_chips'   => $freeChips,
             'free_lines'   => $freeLines,
             'history'      => $history,
+            'term_missing' => $uses['missing'],
             'people'       => $list['people'],
             'phone_states' => $list['phone_states'],
             'locations'    => $list['locations'],
@@ -196,43 +198,5 @@ final class PhonePage
             }
         }
         return ['contracts' => $linked, 'contract_options' => $available, 'new_contract_url' => ContractPage::newUrl()];
-    }
-
-    /**
-     * Quem usou o celular (do atual para o mais antigo), pelo historico do
-     * GLPI (campo Usuario, opcao 70).
-     *
-     * @param array<int, string> $people
-     * @return list<array{users_id: int, name: string, from: string, to: string, current: bool}>
-     */
-    private static function history(Phone $phone, array $people): array
-    {
-        global $DB;
-        $id = (int) $phone->getID();
-        $name = static function (int $uid) use ($people): string {
-            return $uid > 0 ? ($people[$uid] ?? UserNames::clean((string) getUserName($uid))) : 'Em estoque';
-        };
-        $start = (string) ($phone->fields['date_creation'] ?? '');
-        $out = [];
-        try {
-            $logs = $DB->request([
-                'SELECT' => ['old_value', 'new_value', 'date_mod'],
-                'FROM'   => 'glpi_logs',
-                'WHERE'  => ['itemtype' => 'Phone', 'items_id' => $id, 'id_search_option' => 70],
-                'ORDER'  => ['date_mod ASC', 'id ASC'],
-            ]);
-            foreach ($logs as $log) {
-                $old = preg_match('/\((\d+)\)\s*$/', (string) $log['old_value'], $m) ? (int) $m[1] : 0;
-                $out[] = ['users_id' => $old, 'name' => $name($old), 'from' => $start, 'to' => (string) $log['date_mod'], 'current' => false];
-                $start = (string) $log['date_mod'];
-            }
-        } catch (\Throwable $e) {
-            $out = [];
-        }
-        $cur = (int) ($phone->fields['users_id'] ?? 0);
-        $out[] = ['users_id' => $cur, 'name' => $name($cur), 'from' => $start, 'to' => '', 'current' => true];
-        // Periodos vazios (mesma data) nao ajudam
-        $out = array_values(array_filter($out, static fn ($h) => $h['current'] || $h['from'] === '' || substr($h['from'], 0, 16) !== substr($h['to'], 0, 16)));
-        return array_reverse($out);
     }
 }

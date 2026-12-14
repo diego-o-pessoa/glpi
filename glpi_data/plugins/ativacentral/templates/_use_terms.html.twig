@@ -1,0 +1,92 @@
+{# Quem usa o equipamento + termo de responsabilidade de cada pessoa (celular e computador).
+   Variaveis: history, term_missing, can_update, csrf, people, current_user, what ("celular"/"computador"),
+   give_fields (inputs escondidos do "Entregar para outra pessoa"), term_tab (aba para voltar). #}
+<section class="ac-panel ac-crf-card ac-ut">
+    <h2 class="ac-crf-title"><i class="ti ti-users"></i> Quem usa este {{ what }}</h2>
+
+    {% if vpn_hint is defined and vpn_hint %}
+        <div class="ac-ut-alert is-info"><i class="ti ti-info-circle"></i> <span>Pela VPN quem usa é <b>{{ vpn_hint }}</b>, mas o {{ what }} está sem usuário no GLPI.{% if can_update %} Use <b>Entregar para outra pessoa</b> para registrar e depois anexe o termo.{% endif %}</span></div>
+    {% endif %}
+    {% if term_missing %}
+        <div class="ac-ut-alert"><i class="ti ti-alert-triangle"></i> <span><b>{{ term_missing }}</b> está com o {{ what }} sem o termo de responsabilidade assinado.</span></div>
+    {% endif %}
+
+    <ul class="ac-ut-list">
+        {% for h in history %}
+            {% set t = h.terms|first %}
+            <li class="{{ h.current ? 'is-current' }}">
+                <div class="ac-ut-who">
+                    {% if h.users_id %}
+                        <span class="ac-tel-av">{{ h.name|split(' ')|first|first }}{{ h.name|split(' ')|length > 1 ? h.name|split(' ')|last|first }}</span>
+                    {% else %}
+                        <span class="ac-tel-av is-none"><i class="ti ti-package"></i></span>
+                    {% endif %}
+                    <div><b>{{ h.name }}</b>
+                        <small>{% if h.current %}{{ h.from ? 'desde ' ~ h.from|date('d/m/Y') : 'atual' }}{% else %}{{ h.from ? h.from|date('d/m/Y') : '—' }} → {{ h.to|date('d/m/Y') }}{% endif %}</small>
+                    </div>
+                    {% if h.current %}<span class="ac-pview-tag is-green">Atual</span>{% endif %}
+                </div>
+                {% if h.users_id %}
+                    <div class="ac-ut-term {{ t ? 'is-ok' : (h.current ? 'is-miss' : 'is-old') }}">
+                        <span class="ac-ut-ic"><i class="ti {{ t ? 'ti-file-check' : 'ti-file-alert' }}"></i></span>
+                        <div class="ac-ut-txt">
+                            <b>Termo de responsabilidade</b>
+                            <small>{% if t %}Anexado em {{ t.date }}{% if t.by %} por {{ t.by }}{% endif %}{% if h.terms|length > 1 %} · {{ h.terms|length }} versões{% endif %}{% else %}Não anexado{% endif %}</small>
+                        </div>
+                        <div class="ac-ut-acts">
+                            {% if t %}<a class="ac-btn" href="{{ t.url }}" target="_blank" rel="noopener" title="{{ t.name }}"><i class="ti ti-eye"></i> Ver termo</a>{% endif %}
+                            {% if can_update %}
+                                <form method="post" enctype="multipart/form-data" class="ac-ut-up">
+                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                    <input type="hidden" name="term_action" value="upload">
+                                    <input type="hidden" name="users_id" value="{{ h.users_id }}">
+                                    <input type="hidden" name="tab" value="{{ term_tab }}">
+                                    <label class="ac-btn {{ t ? '' : 'is-primary' }}"><i class="ti {{ t ? 'ti-replace' : 'ti-upload' }}"></i> {{ t ? 'Trocar' : 'Anexar termo' }}
+                                        <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.heic,.doc,.docx" hidden data-ut-file>
+                                    </label>
+                                </form>
+                                {% if t %}
+                                    <form method="post" class="ac-ut-up" onsubmit="return confirm('Tirar este termo da pessoa? O arquivo continua em Documentos.');">
+                                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                        <input type="hidden" name="term_action" value="remove">
+                                        <input type="hidden" name="term_id" value="{{ t.id }}">
+                                        <input type="hidden" name="tab" value="{{ term_tab }}">
+                                        <button class="ac-btn ac-ut-x" title="Tirar o termo"><i class="ti ti-x"></i></button>
+                                    </form>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+
+    {% if can_update %}
+        <button type="button" class="ac-btn is-primary ac-ph-give" data-ut-give><i class="ti ti-arrows-exchange"></i> Entregar para outra pessoa</button>
+        <div class="ac-ph-pop" data-ut-pop hidden>
+            <form method="post" class="ac-ph-form">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                {{ give_fields|raw }}
+                <label><span>Entregar para</span>
+                    <select class="ac-pnew-input" name="users_id">
+                        <option value="0">Ninguém — devolver ao estoque</option>
+                        {% for k, v in people %}<option value="{{ k }}" {{ k == current_user ? 'selected' }}>{{ v }}</option>{% endfor %}
+                    </select>
+                </label>
+                <div class="ac-ph-formbar"><button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> Confirmar</button></div>
+            </form>
+        </div>
+        <p class="ac-ut-hint">Depois de entregar, anexe aqui o termo assinado pela pessoa. O arquivo também fica na aba Documentos.</p>
+    {% endif %}
+</section>
+<script>
+(function () {
+    document.querySelectorAll('[data-ut-file]').forEach(function (inp) {
+        inp.addEventListener('change', function () { if (inp.files.length) { inp.closest('form').submit(); } });
+    });
+    document.querySelectorAll('[data-ut-give]').forEach(function (b) {
+        b.addEventListener('click', function () { var p = b.parentNode.querySelector('[data-ut-pop]'); p.hidden = !p.hidden; });
+    });
+})();
+</script>

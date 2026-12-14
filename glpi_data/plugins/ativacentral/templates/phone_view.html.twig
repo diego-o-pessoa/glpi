@@ -302,41 +302,10 @@
                 </section>
 
             {% elseif tab == 'users' %}
-                <section class="ac-panel ac-crf-card">
-                    <h2 class="ac-crf-title"><i class="ti ti-users"></i> Quem já usou este celular</h2>
-                    <ul class="ac-ph-users">
-                        {% for h in history %}
-                            <li>
-                                {% if h.users_id %}
-                                    <span class="ac-tel-av">{{ h.name|split(' ')|first|first }}{{ h.name|split(' ')|length > 1 ? h.name|split(' ')|last|first }}</span>
-                                {% else %}
-                                    <span class="ac-tel-av is-none"><i class="ti ti-package"></i></span>
-                                {% endif %}
-                                <div><b>{{ h.name }}</b>
-                                    <small>{% if h.current %}{{ h.from ? 'desde ' ~ h.from|date('d/m/Y') : 'atual' }}{% else %}{{ h.from ? h.from|date('d/m/Y') : '—' }} → {{ h.to|date('d/m/Y') }}{% endif %}</small>
-                                </div>
-                                {% if h.current %}<span class="ac-pview-tag is-green">Atual</span>{% endif %}
-                                {% if h.users_id %}<a class="ac-btn" href="{{ docs_url }}" title="Termo de responsabilidade em Documentos"><i class="ti ti-file-text"></i> Termo</a>{% endif %}
-                            </li>
-                        {% endfor %}
-                    </ul>
-                    {% if can_update %}
-                        <button type="button" class="ac-btn is-primary ac-ph-give" data-ph-toggle="give"><i class="ti ti-arrows-exchange"></i> Entregar para outra pessoa</button>
-                        <div class="ac-ph-pop" id="ac-ph-give" hidden>
-                            <form method="post" class="ac-ph-form">
-                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                                <input type="hidden" name="tel_action" value="phone_user"><input type="hidden" name="tab" value="users">
-                                <label><span>Entregar para</span>
-                                    <select class="ac-pnew-input" name="users_id">
-                                        <option value="0">Ninguém — devolver ao estoque</option>
-                                        {{ m.opts(people, p.users_id) }}
-                                    </select>
-                                </label>
-                                <div class="ac-ph-formbar"><button type="submit" class="ac-btn is-primary"><i class="ti ti-check"></i> Confirmar</button></div>
-                            </form>
-                        </div>
-                    {% endif %}
-                </section>
+                {% include '@ativacentral/_use_terms.html.twig' with {
+                    what: 'celular', term_tab: 'users', current_user: p.users_id,
+                    give_fields: '<input type="hidden" name="tel_action" value="phone_user"><input type="hidden" name="tab" value="users">'
+                } %}
 
             {% else %}
                 {% set ro = not can_update %}

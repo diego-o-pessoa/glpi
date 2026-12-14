@@ -6478,3 +6478,26 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
 .ac-vu-dupbar b { display: block; font-size: 14px; color: #1a2340; }
 .ac-vu-dupbar small { color: #5b6582; font-size: 12px; }
 .ac-vu-dupbar form { margin: 0 0 0 auto; }
+/* Termo de responsabilidade de quem usa o equipamento (celular, computador) */
+.ac-ut-alert { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; margin-bottom: 10px; border-radius: 10px; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; font-size: 13px; }
+.ac-ut-alert.is-info { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
+.ac-ut-alert i { font-size: 17px; margin-top: 1px; }
+.ac-ut-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.ac-ut-list li { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--ac-line); }
+.ac-ut-who { display: flex; align-items: center; gap: 12px; flex: 1 1 260px; min-width: 0; }
+.ac-ut-who b { display: block; }
+.ac-ut-who small { color: var(--ac-muted); font-size: 12px; }
+.ac-ut-term { display: flex; align-items: center; gap: 10px; flex: 1 1 420px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--ac-line); background: #fafbfd; }
+.ac-ut-term.is-ok { border-color: #bbf7d0; background: #f0fdf4; }
+.ac-ut-term.is-miss { border-color: #fed7aa; background: #fff7ed; }
+.ac-ut-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; font-size: 18px; background: #fff; color: var(--ac-muted); flex: none; }
+.ac-ut-term.is-ok .ac-ut-ic { color: #15803d; }
+.ac-ut-term.is-miss .ac-ut-ic { color: #c2410c; }
+.ac-ut-txt { flex: 1; min-width: 0; }
+.ac-ut-txt b { display: block; font-size: 13px; }
+.ac-ut-txt small { color: var(--ac-muted); font-size: 12px; }
+.ac-ut-acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ac-ut-up { margin: 0; display: inline; }
+.ac-ut-up label.ac-btn { cursor: pointer; margin: 0; }
+.ac-ut-x { padding-left: 9px; padding-right: 9px; }
+.ac-ut-hint { margin: 8px 0 0; color: var(--ac-muted); font-size: 12px; }

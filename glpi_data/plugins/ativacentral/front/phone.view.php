@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Glpi\Application\View\TemplateRenderer;
 use GlpiPlugin\Ativacentral\PhonePage;
+use GlpiPlugin\Ativacentral\UseTerms;
 use GlpiPlugin\Ativacentral\PhoneTabs;
 use GlpiPlugin\Ativacentral\Telephony;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -27,6 +28,18 @@ if (!isset(PhonePage::TABS[$tab])) {
     $tab = 'main';
 }
 
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['term_action'])) {
+    // Termo de responsabilidade de quem usa o celular
+    if (!$phone->can($id, UPDATE)) {
+        throw new AccessDeniedHttpException();
+    }
+    try {
+        Session::addMessageAfterRedirect(htmlescape(UseTerms::handle($phone, $_POST, (array) ($_FILES['file'] ?? []))));
+    } catch (InvalidArgumentException $exception) {
+        Session::addMessageAfterRedirect(htmlescape($exception->getMessage()), false, ERROR);
+    }
+    Html::redirect(PhonePage::url($id, 'users'));
+}
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['tab_action'])) {
     // Chip e linha, Compra e garantia, Contratos
     if (!$phone->can($id, UPDATE)) {
