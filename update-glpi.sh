@@ -15,6 +15,12 @@ echo "Atualizando o repositorio..."
 git pull --ff-only
 docker compose config --quiet
 
+# Driver do SQL Server (Ativa Usuarios -> Protheus) no container em execucao,
+# sem reiniciar: so instala se faltar; falha aqui nao cancela a atualizacao.
+echo "Conferindo o driver do SQL Server (pdo_sqlsrv)..."
+docker exec -i glpi_web bash -s -- --sqlsrv-only < "$project_dir/start-glpi-ssl.sh" \
+    || echo "AVISO: pdo_sqlsrv nao instalado (veja /var/log/ativa-sqlsrv.log no container)." >&2
+
 echo "Configurando o limite para pacotes de atualizacao..."
 docker exec glpi_web sh -c 'for php_conf_dir in /etc/php/*/apache2/conf.d; do [ -d "$php_conf_dir" ] || continue; printf "%s\n" "upload_max_filesize=512M" "post_max_size=520M" "memory_limit=512M" "max_execution_time=300" "max_input_time=300" > "$php_conf_dir/99-ativa-uploads.ini"; done; apache2ctl graceful'
 
