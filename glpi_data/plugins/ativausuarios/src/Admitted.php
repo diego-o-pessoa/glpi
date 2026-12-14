@@ -38,7 +38,7 @@ final class Admitted
     /**
      * @return array{rows: list<array<string, mixed>>, protheus_error: string, graph_error: string}
      */
-    public static function data(int $days = 90): array
+    public static function data(int $days = 0): array
     {
         $res = ['rows' => [], 'protheus_error' => '', 'graph_error' => ''];
         try {

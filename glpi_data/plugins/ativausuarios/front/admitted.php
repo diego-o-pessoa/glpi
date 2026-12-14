@@ -12,9 +12,9 @@ include '../../../inc/includes.php';
 require __DIR__ . '/_page.php';
 
 // Admitidos do Protheus x contas Microsoft: quem ainda precisa de conta
-$days = (int) ($_GET['days'] ?? 90);
+$days = (int) ($_GET['days'] ?? 0);
 if (!isset(Admitted::PERIODS[$days])) {
-    $days = 90;
+    $days = 0;
 }
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     try {
