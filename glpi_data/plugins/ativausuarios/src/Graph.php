@@ -18,7 +18,7 @@ final class Graph
 {
     private const LOGIN = 'https://login.microsoftonline.com';
     private const API = 'https://graph.microsoft.com/v1.0';
-    private const CACHE_KEY = 'ativausuarios_licenses';
+    private const CACHE_KEY = 'ativausuarios_licenses_v2';
 
     private static ?string $token = null;
 
@@ -232,7 +232,7 @@ final class Graph
                 if ($res['sku_id'] === '' || ($res['available'] <= 0 && $l['available'] > 0)) {
                     $res['sku_id'] = $l['sku_id'];
                     $res['part'] = $l['part'];
-                    $res['name'] = $l['name'];
+                    $res['name'] = $l['name'] ?? self::skuName($l['part']);
                 }
                 $res['used'] += $l['used'];
                 $res['available'] += $l['available'];
