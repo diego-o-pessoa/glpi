@@ -29,29 +29,25 @@
                 <button type="button" data-f="back">Voltaram <b>{{ n_back }}</b></button>
             </div>
             <div class="au-dm-filters">
-                <select id="au-branch" title="Filial"><option value="">Todas as filiais</option>{% for b in branches %}<option value="{{ b }}">{{ b }}</option>{% endfor %}</select>
-                <select id="au-period" title="Desligamento">
-                    <option value="">Qualquer data</option>
-                    <option value="d30">Últimos 30 dias</option>
-                    <option value="d90">Últimos 90 dias</option>
-                    <option value="d365">Últimos 12 meses</option>
-                    {% for y in years %}<option value="y{{ y }}">{{ y }}</option>{% endfor %}
-                </select>
+                <button type="button" class="ac-btn au-xf-sm" id="au-clear" hidden><i class="ti ti-filter-off"></i> Limpar filtros</button>
+                <span class="au-count" id="au-total"></span>
                 <label class="au-search"><i class="ti ti-search"></i><input type="search" id="au-q" placeholder="Nome, matrícula, e-mail, cargo"></label>
             </div>
         </div>
         <div class="au-table-wrap">
             <table class="au-table au-dm-table">
-                <thead><tr><th>Colaborador</th><th>Filial e setor</th><th>Admissão</th><th>Desligamento</th><th>Conta Microsoft</th><th>Licença</th><th></th></tr></thead>
+                <thead><tr><th class="ac-xf" data-col="name" data-type="text"><button type="button" class="ac-xf-btn">Colaborador <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="role" data-type="text"><button type="button" class="ac-xf-btn">Cargo <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="branch" data-type="text"><button type="button" class="ac-xf-btn">Filial <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="sector" data-type="text"><button type="button" class="ac-xf-btn">Setor <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="adm" data-type="date"><button type="button" class="ac-xf-btn">Admissão <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="dem" data-type="date"><button type="button" class="ac-xf-btn">Desligamento <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="upn" data-type="text"><button type="button" class="ac-xf-btn">Conta Microsoft <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="lic" data-type="text"><button type="button" class="ac-xf-btn">Licença <i class="ti ti-chevron-down"></i></button></th><th></th></tr></thead>
                 <tbody>
                 {% for r in rows %}
-                    <tr data-q="{{ r.q }}" data-lic="{{ r.lic }}" data-back="{{ r.active_elsewhere ? 1 : 0 }}" data-branch="{{ r.branch_label }}" data-year="{{ r.year }}" data-days="{{ r.days ?? '' }}">
-                        <td><b>{{ r.name }}</b><small>Matrícula {{ r.registration }}{{ r.role ? ' · ' ~ r.role : '' }}</small>
+                    <tr data-q="{{ r.q }}" data-lic="{{ r.lic }}" data-back="{{ r.active_elsewhere ? 1 : 0 }}">
+                        <td data-f="{{ r.name }}"><b>{{ r.name }}</b><small>Matrícula {{ r.registration }}</small>
                             {% if r.active_elsewhere %}<span class="au-tag is-wait" title="Tem outro registro ativo no Protheus com o mesmo CPF (readmitido ou transferido)">Ativo em outro registro</span>{% endif %}</td>
-                        <td>{{ r.branch_label }}<small>{{ r.sector ?: r.branch_code }}</small></td>
-                        <td>{{ r.admission_br ?: '—' }}</td>
-                        <td><b>{{ r.dismissal_br ?: '—' }}</b>{% if r.days is not null %}<small>{{ r.days == 0 ? 'hoje' : 'há ' ~ r.days ~ ' dia' ~ (r.days == 1 ? '' : 's') }}</small>{% endif %}</td>
-                        <td>
+                        <td>{{ r.role ?: '—' }}</td>
+                        <td>{{ r.branch_label ?: '—' }}</td>
+                        <td>{{ r.sector ?: '—' }}</td>
+                        <td data-v="{{ r.admission }}">{{ r.admission_br ?: '—' }}</td>
+                        <td data-v="{{ r.dismissal }}" data-f="{{ r.dismissal_br }}"><b>{{ r.dismissal_br ?: '—' }}</b>{% if r.days is not null %}<small>{{ r.days == 0 ? 'hoje' : 'há ' ~ r.days ~ ' dia' ~ (r.days == 1 ? '' : 's') }}</small>{% endif %}</td>
+                        <td data-f="{{ r.upn ?: (r.ambiguous ? 'Mais de uma conta' : '') }}">
                             {% if r.upn %}
                                 {{ r.upn }}
                                 <small>{{ r.enabled ? 'Conta ativa' : 'Conta bloqueada' }} · achada {{ r.how }}</small>
@@ -62,7 +58,7 @@
                                 <span class="au-muted">—</span>
                             {% endif %}
                         </td>
-                        <td><span class="au-st {{ r.lic_class }}">{{ r.lic_label }}</span>{% if r.licenses %}<small>{{ r.licenses|join(', ') }}</small>{% endif %}</td>
+                        <td data-f="{{ r.lic_label }}"><span class="au-st {{ r.lic_class }}">{{ r.lic_label }}</span>{% if r.licenses %}<small>{{ r.licenses|join(', ') }}</small>{% endif %}</td>
                         <td class="au-acts">
                             {% if r.upn %}
                                 <a class="ac-vault-mini" href="{{ backup_url }}?source={{ r.upn|url_encode }}" title="Backup do OneDrive"><i class="ti ti-cloud-upload"></i></a>
@@ -90,63 +86,58 @@
     </section>
     {% endif %}
 </div>
+<script src="{{ js_url }}"></script>
 <script>
 (function () {
     var root = document.querySelector('.au-dm');
     var seg = document.getElementById('au-seg'); if (!seg) { return; }
-    var PAGE = 50, page = 0, f = 'all';
-    var q = document.getElementById('au-q'), br = document.getElementById('au-branch'), per = document.getElementById('au-period');
-    var rows = Array.prototype.slice.call(root.querySelectorAll('.au-dm-table tbody tr'));
-    var norm = function (s) { return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
-    var save = function () { try { localStorage.setItem('au-dm-view', JSON.stringify({f: f, b: br.value, p: per.value})); } catch (e) {} };
-    var apply = function (keepPage) {
-        var t = norm(q.value.trim()), b = br.value, p = per.value, shown = [];
-        rows.forEach(function (tr) {
-            var lic = tr.getAttribute('data-lic'), back = tr.getAttribute('data-back') === '1';
-            var ok = f === 'all' || (f === 'back' ? back : (lic === f && !back));
-            if (ok && b !== '' && tr.getAttribute('data-branch') !== b) { ok = false; }
-            if (ok && p !== '') {
-                if (p.charAt(0) === 'y') { ok = tr.getAttribute('data-year') === p.slice(1); }
-                else { var d = tr.getAttribute('data-days'); ok = d !== '' && parseInt(d, 10) <= parseInt(p.slice(1), 10); }
-            }
-            if (ok && t !== '' && tr.getAttribute('data-q').indexOf(t) === -1) { ok = false; }
-            tr.hidden = true;
-            if (ok) { shown.push(tr); }
-        });
-        var pages = Math.max(1, Math.ceil(shown.length / PAGE));
-        if (!keepPage) { page = 0; }
+    var PAGE = 50, page = 0, f = 'all', shownRows = [];
+    var q = document.getElementById('au-q'), clearBtn = document.getElementById('au-clear');
+    var norm = function (s) { return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+    try { var v = JSON.parse(localStorage.getItem('au-dm-seg') || 'null'); if (v && v.f) { f = v.f; } } catch (e) {}
+    var pass = function (tr) {
+        var lic = tr.getAttribute('data-lic'), back = tr.getAttribute('data-back') === '1';
+        if (!(f === 'all' || (f === 'back' ? back : (lic === f && !back)))) { return false; }
+        var t = norm(q.value.trim());
+        return t === '' || tr.getAttribute('data-q').indexOf(t) !== -1;
+    };
+    var paint = function () {
+        var pages = Math.max(1, Math.ceil(shownRows.length / PAGE));
         page = Math.min(page, pages - 1);
-        shown.slice(page * PAGE, page * PAGE + PAGE).forEach(function (tr) { tr.hidden = false; });
-        document.getElementById('au-none').hidden = shown.length > 0;
-        var pager = document.getElementById('au-pager');
-        pager.hidden = shown.length <= PAGE;
-        document.getElementById('au-pinfo').textContent = (page * PAGE + 1) + '–' + Math.min(shown.length, page * PAGE + PAGE) + ' de ' + shown.length;
+        root.querySelectorAll('.au-dm-table tbody tr').forEach(function (tr) { tr.hidden = true; });
+        shownRows.slice(page * PAGE, page * PAGE + PAGE).forEach(function (tr) { tr.hidden = false; });
+        document.getElementById('au-none').hidden = shownRows.length > 0;
+        document.getElementById('au-pager').hidden = shownRows.length <= PAGE;
+        document.getElementById('au-pinfo').textContent = (page * PAGE + 1) + '–' + Math.min(shownRows.length, page * PAGE + PAGE) + ' de ' + shownRows.length;
         document.getElementById('au-prev').disabled = page === 0;
         document.getElementById('au-next').disabled = page >= pages - 1;
-        save();
     };
+    var xf = AuColFilter({
+        table: root.querySelector('.au-dm-table'),
+        key: 'au-dm-cols',
+        pass: pass,
+        onApply: function (shown, all, any) {
+            shownRows = shown; page = 0;
+            document.getElementById('au-total').textContent = shown.length + ' de ' + all.length;
+            clearBtn.hidden = !any && q.value.trim() === '' && f === 'all';
+            paint();
+        }
+    });
     var setF = function (v) {
         f = v;
         seg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('is-on', x.getAttribute('data-f') === v); });
+        try { localStorage.setItem('au-dm-seg', JSON.stringify({f: f})); } catch (e) {}
     };
-    seg.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { setF(b.getAttribute('data-f')); apply(); } });
-    root.querySelectorAll('[data-go]').forEach(function (k) { k.addEventListener('click', function () { setF(k.getAttribute('data-go')); apply(); }); });
-    q.addEventListener('input', function () { apply(); });
-    br.addEventListener('change', function () { apply(); });
-    per.addEventListener('change', function () { apply(); });
-    document.getElementById('au-prev').addEventListener('click', function () { page--; apply(true); root.scrollIntoView({block: 'start'}); });
-    document.getElementById('au-next').addEventListener('click', function () { page++; apply(true); root.scrollIntoView({block: 'start'}); });
+    setF(f);
+    seg.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { setF(b.getAttribute('data-f')); xf.apply(); } });
+    root.querySelectorAll('[data-go]').forEach(function (k) { k.addEventListener('click', function () { setF(k.getAttribute('data-go')); xf.apply(); }); });
+    q.addEventListener('input', function () { xf.apply(); });
+    clearBtn.addEventListener('click', function () { q.value = ''; setF('all'); xf.clear(); });
+    document.getElementById('au-prev').addEventListener('click', function () { page--; paint(); root.scrollIntoView({block: 'start'}); });
+    document.getElementById('au-next').addEventListener('click', function () { page++; paint(); root.scrollIntoView({block: 'start'}); });
     root.querySelectorAll('form[data-confirm]').forEach(function (fm) {
         fm.addEventListener('submit', function (e) { if (!confirm(fm.getAttribute('data-confirm'))) { e.preventDefault(); } });
     });
-    try {
-        var v = JSON.parse(localStorage.getItem('au-dm-view') || 'null');
-        if (v) {
-            if (v.f) { setF(v.f); }
-            if (v.b && br.querySelector('option[value="' + v.b.replace(/"/g, '') + '"]')) { br.value = v.b; }
-            if (v.p && per.querySelector('option[value="' + v.p + '"]')) { per.value = v.p; }
-        }
-    } catch (e) {}
-    apply();
+    xf.apply();
 })();
 </script>

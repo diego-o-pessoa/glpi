@@ -38,13 +38,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     ativausuarios_back('dismissed.php');
 }
 
+global $CFG_GLPI;
 $data = Dismissed::data();
 $rows = $data['rows'];
 $count = static fn (string $lic) => count(array_filter($rows, static fn ($r) => $r['lic'] === $lic && !$r['active_elsewhere']));
-$branches = array_values(array_unique(array_map(static fn ($r) => $r['branch_label'], $rows)));
-sort($branches);
-$years = array_values(array_unique(array_filter(array_map(static fn ($r) => $r['year'], $rows))));
-rsort($years);
 ativausuarios_render('Desligados', 'dismissed', 'dismissed.html.twig', [
     'rows'           => $rows,
     'protheus_error' => $data['protheus_error'],
@@ -54,8 +51,7 @@ ativausuarios_render('Desligados', 'dismissed', 'dismissed.html.twig', [
     'n_free'         => $count('free'),
     'n_none'         => $count('none'),
     'n_back'         => count(array_filter($rows, static fn ($r) => $r['active_elsewhere'])),
-    'branches'       => $branches,
-    'years'          => $years,
+    'js_url'         => $CFG_GLPI['root_doc'] . '/plugins/ativausuarios/js/colfilter.js?m=' . (int) @filemtime(PLUGIN_ATIVAUSUARIOS_DIR . '/public/js/colfilter.js'),
     'action'         => UsersConfig::url('dismissed.php'),
     'backup_url'     => UsersConfig::url('backups.php'),
 ]);
