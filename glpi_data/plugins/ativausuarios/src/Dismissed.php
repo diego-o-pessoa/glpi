@@ -195,7 +195,7 @@ final class Dismissed
     }
 
     /** Nome sem acento, minusculo, sem " - Ativa Locacao" e sem preposicoes. */
-    private static function key(string $name): string
+    public static function key(string $name): string
     {
         $name = (string) preg_replace('/\s+-\s+.*$/u', '', $name);
         $words = preg_split('/\s+/', strtolower(Names::ascii(trim($name)))) ?: [];
@@ -203,14 +203,14 @@ final class Dismissed
         return implode(' ', array_map(static fn ($w) => (string) preg_replace('/[^a-z0-9]/', '', $w), $words));
     }
 
-    private static function shortKey(string $name): string
+    public static function shortKey(string $name): string
     {
         $w = explode(' ', self::key($name));
         return count($w) > 1 ? $w[0] . ' ' . $w[count($w) - 1] : ($w[0] ?? '');
     }
 
     /** Contas criadas pelos pedidos: "filial/matricula" => e-mail. @return array<string, string> */
-    private static function requestUpns(): array
+    public static function requestUpns(): array
     {
         global $DB;
         $out = [];
@@ -227,7 +227,7 @@ final class Dismissed
      * Cofre > Usuarios da Ativa: matricula (sem zeros a esquerda) => contas com filial e nome.
      * @return array<string, list<array{login: string, branch: string, name: string}>>
      */
-    private static function vaultLogins(): array
+    public static function vaultLogins(): array
     {
         global $DB;
         $out = [];
@@ -259,7 +259,7 @@ final class Dismissed
      * @param array<string, list<array{login: string, branch: string, name: string}>> $vault
      * @param array<string, mixed> $p
      */
-    private static function vaultFor(array $vault, array $p): string
+    public static function vaultFor(array $vault, array $p): string
     {
         $list = $vault[ltrim(trim((string) $p['registration']), '0')] ?? [];
         $fil = (string) preg_replace('/\D/', '', (string) $p['branch_code']);
@@ -281,7 +281,7 @@ final class Dismissed
         return count($found) === 1 ? (string) reset($found) : '';
     }
 
-    private static function br(string $date): string
+    public static function br(string $date): string
     {
         return $date !== '' ? date('d/m/Y', strtotime($date)) : '';
     }

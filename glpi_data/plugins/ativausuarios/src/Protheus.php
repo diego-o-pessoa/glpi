@@ -165,6 +165,73 @@ final class Protheus
         return $out;
     }
 
+    /**
+     * Admitidos (ativos, RA_SITFOLH <> D) nos ultimos $days dias, do mais recente
+     * para o mais antigo, com cargo e setor. Cache de 10 min.
+     *
+     * @return list<array{registration: string, branch_code: string, name: string, cpf: string, admission: string, role: string, sector: string}>
+     */
+    public static function admitted(int $days = 365, bool $fresh = false): array
+    {
+        global $GLPI_CACHE;
+        $days = max(1, min(3650, $days));
+        $key = 'ativausuarios_admitted_' . $days . '_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database());
+        if (!$fresh) {
+            try {
+                $cached = $GLPI_CACHE?->get($key);
+                if (is_array($cached)) {
+                    return $cached;
+                }
+            } catch (Throwable) {
+                // sem cache
+            }
+        }
+        $since = date('Ymd', strtotime('-' . $days . ' days'));
+        $base = "SELECT sra.RA_MAT, sra.RA_FILIAL, sra.RA_NOMECMP, sra.RA_NOME, sra.RA_CIC, sra.RA_ADMISSA, srj.RJ_DESC%s
+                   FROM SRA010 sra
+              LEFT JOIN SRJ010 srj ON srj.RJ_FILIAL = SUBSTRING(sra.RA_FILIAL, 1, 3)
+                                  AND srj.RJ_FUNCAO = sra.RA_CODFUNC
+                                  AND srj.D_E_L_E_T_ <> '*'
+                   %s
+                  WHERE sra.RA_SITFOLH <> 'D' AND sra.D_E_L_E_T_ <> '*' AND sra.RA_ADMISSA >= '" . $since . "'
+               ORDER BY sra.RA_ADMISSA DESC, sra.RA_NOME";
+        $withCc = sprintf($base, ', cc.CTT_DESC01', "OUTER APPLY (SELECT TOP 1 c.CTT_DESC01 FROM CTT010 c WHERE c.CTT_CUSTO = sra.RA_CC AND c.D_E_L_E_T_ <> '*' ORDER BY c.CTT_FILIAL) cc");
+        $plain = sprintf($base, '', '');
+        $pdo = self::pdo();
+        try {
+            $rows = $pdo->query($withCc)->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable) {
+            try {
+                $rows = $pdo->query($plain)->fetchAll(PDO::FETCH_ASSOC);
+            } catch (Throwable $e) {
+                throw new RuntimeException('Erro na consulta ao Protheus: ' . mb_substr($e->getMessage(), 0, 200));
+            }
+        }
+        $out = [];
+        foreach ($rows as $r) {
+            $name = trim((string) ($r['RA_NOMECMP'] ?? ''));
+            if ($name === '') {
+                $name = trim((string) ($r['RA_NOME'] ?? ''));
+            }
+            $adm = trim((string) ($r['RA_ADMISSA'] ?? ''));
+            $out[] = [
+                'registration' => trim((string) $r['RA_MAT']),
+                'branch_code'  => trim((string) $r['RA_FILIAL']),
+                'name'         => Names::title($name),
+                'cpf'          => trim((string) ($r['RA_CIC'] ?? '')),
+                'admission'    => preg_match('/^\d{8}$/', $adm) ? substr($adm, 0, 4) . '-' . substr($adm, 4, 2) . '-' . substr($adm, 6, 2) : '',
+                'role'         => Names::title(trim((string) ($r['RJ_DESC'] ?? ''))),
+                'sector'       => Names::title(trim((string) ($r['CTT_DESC01'] ?? ''))),
+            ];
+        }
+        try {
+            $GLPI_CACHE?->set($key, $out, 600);
+        } catch (Throwable) {
+            // sem cache
+        }
+        return $out;
+    }
+
     /** Nomes dos colaboradores ativos (RA_SITFOLH <> D), cache de 10 min. @return list<string> */
     public static function activeNames(): array
     {
@@ -204,6 +271,9 @@ final class Protheus
         try {
             $GLPI_CACHE?->delete('ativausuarios_dismissed_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database()));
             $GLPI_CACHE?->delete('ativausuarios_active_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database()));
+            foreach ([30, 60, 90, 180, 365] as $d) {
+                $GLPI_CACHE?->delete('ativausuarios_admitted_' . $d . '_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database()));
+            }
         } catch (Throwable) {
             // sem cache
         }

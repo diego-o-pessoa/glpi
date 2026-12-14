@@ -236,6 +236,15 @@
             .catch(function () { find.disabled = false; box.className = 'au-found is-bad'; box.textContent = 'Erro na consulta ao Protheus.'; });
     };
     find.addEventListener('click', search);
+    // Vindo de Admitidos (?new_mat=&new_fil=): abre a nova conta ja buscando no Protheus
+    var qs = new URLSearchParams(location.search);
+    if (qs.get('new_mat')) {
+        form.reset(); box.hidden = true; who.hidden = true; step(1); dlg.showModal();
+        form.elements.registration.value = qs.get('new_mat');
+        form.elements.branch_code.value = qs.get('new_fil') || '';
+        if (!find.disabled && form.elements.branch_code.value) { search(); }
+        history.replaceState(null, '', location.pathname);
+    }
     // Enter no passo 1 busca (em vez de enviar o formulario)
     dlg.querySelector('.au-step[data-step="1"]').addEventListener('keydown', function (e) {
         if (e.key === 'Enter') { e.preventDefault(); if (!find.disabled) { search(); } }

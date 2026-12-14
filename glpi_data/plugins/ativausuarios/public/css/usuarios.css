@@ -245,3 +245,8 @@
 .au-dm-table td { padding: 9px 8px; font-size: 13px; }
 .au-dm-table th.ac-xf { padding: 0 2px; }
 .au-dm-table td:first-child { padding-left: 14px; }
+/* Admitidos: mesma tabela dos Desligados, 4 indicadores */
+.au-ad .au-dm-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.au-ad .au-ad-new { color: #1d4ed8; border-color: #c7d7fe; }
+.au-ad .au-ad-new:hover { background: #eef4ff; }
+@media (max-width: 900px) { .au-ad .au-dm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
