@@ -51,7 +51,7 @@ final class Graph
     /** @return list<string> SKUs principais (configurados) com os nomes equivalentes */
     private static function mainSkus(): array
     {
-        $main = self::mainSkus();
+        $main = UsersConfig::skus();
         foreach (self::ALIASES as $group) {
             if (array_intersect($group, $main) !== []) {
                 $main = array_merge($main, $group);
