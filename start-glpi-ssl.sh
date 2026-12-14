@@ -7,15 +7,30 @@ set -e
 # or breaks GLPI; log in /var/log/ativa-sqlsrv.log). Run it now without
 # restarting: docker exec glpi_web bash /opt/glpi-start-ssl.sh --sqlsrv-only
 install_sqlsrv() {
+    set +e
+    # Only one install at a time (the background one at start and a manual run)
+    exec 9>/var/lock/ativa-sqlsrv.lock
+    if ! flock -w 900 9; then
+        echo "outra instalacao do pdo_sqlsrv ainda esta rodando"
+        return 0
+    fi
+    phpv=$(php -n -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')
+    extdir=$(php -n -r 'echo ini_get("extension_dir");')
+    # A failed earlier run may have enabled the module without the .so: every
+    # php call then prints a startup warning. Disable it until the build works.
+    if [ ! -f "${extdir}/pdo_sqlsrv.so" ] && [ -f "/etc/php/${phpv}/mods-available/pdo_sqlsrv.ini" ]; then
+        phpdismod -v "${phpv}" pdo_sqlsrv 2>/dev/null
+        rm -f "/etc/php/${phpv}/mods-available/pdo_sqlsrv.ini"
+    fi
     if php -m 2>/dev/null | grep -qi '^pdo_sqlsrv$'; then
         echo "pdo_sqlsrv ja instalado"
         return 0
     fi
-    set +e
     . /etc/os-release
-    phpv=$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')
     echo "== $(date) instalando pdo_sqlsrv para PHP ${phpv} (${ID} ${VERSION_ID})"
     export DEBIAN_FRONTEND=noninteractive
+    # Wait for another apt/dpkg instead of failing on the lock
+    apt_get() { apt-get -o DPkg::Lock::Timeout=600 "$@"; }
     # The image ships the packages.sury.org (PHP) key, which expires: apt then
     # refuses that repository and php-dev/pecl cannot be installed. Refresh
     # the key in the classic location and in any signed-by file of the list.
@@ -32,15 +47,19 @@ install_sqlsrv() {
         fi
         rm -f "$sury_key"
     fi
-    apt-get update
-    apt-get install -y curl gnupg ca-certificates
+    apt_get update
+    apt_get install -y curl gnupg ca-certificates
     curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor --yes -o /usr/share/keyrings/microsoft-prod.gpg
     echo "deb [signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/${ID}/${VERSION_ID%%.*}/prod ${VERSION_CODENAME} main" > /etc/apt/sources.list.d/mssql-release.list
-    apt-get update
-    ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
-    apt-get install -y "php${phpv}-dev" php-pear build-essential
+    apt_get update
+    ACCEPT_EULA=Y apt_get install -y msodbcsql18 unixodbc-dev
+    apt_get install -y "php${phpv}-dev" php-pear build-essential
     pecl channel-update pecl.php.net
     printf '\n' | pecl install -f pdo_sqlsrv
+    if [ ! -f "${extdir}/pdo_sqlsrv.so" ]; then
+        echo "== FALHOU: o pecl nao gerou ${extdir}/pdo_sqlsrv.so"
+        return 0
+    fi
     echo 'extension=pdo_sqlsrv.so' > "/etc/php/${phpv}/mods-available/pdo_sqlsrv.ini"
     phpenmod -v "${phpv}" pdo_sqlsrv
     if php -m 2>/dev/null | grep -qi '^pdo_sqlsrv$'; then
