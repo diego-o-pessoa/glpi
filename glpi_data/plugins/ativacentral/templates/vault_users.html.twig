@@ -36,23 +36,48 @@
                     <span class="is-new">{{ import.counts.new }} novo(s)</span>
                     {% if import.counts.update %}<span class="is-update">{{ import.counts.update }} atualiza(m)</span>{% endif %}
                     {% if import.counts.skip %}<span class="is-skip">{{ import.counts.skip }} ignorado(s)</span>{% endif %}
+                    {% if import.dups %}<span class="is-skip">{{ import.dups|length }} repetido(s) fora</span>{% endif %}
+                    {% if import.recovered %}<span class="is-update">{{ import.rec_ok }} de {{ import.recovered|length }} VPN(s) recuperada(s)</span>{% endif %}
+                    {% if import.counts.remove %}<span class="is-skip">{{ import.counts.remove }} cópia(s) repetida(s) saem do cofre</span>{% endif %}
                 </div>
             </div>
+            {% if import.dups or import.recovered %}
+            <div class="ac-vu-impx">
+                {% if import.recovered %}
+                <details>
+                    <summary><i class="ti ti-key"></i> Aba Recuperados: {{ import.rec_ok }} de {{ import.recovered|length }} VPN(s) foram para alguém sem VPN</summary>
+                    <table class="ac-vault-table is-log">
+                        <thead><tr><th>Linha</th><th>Nome</th><th>Usuário da VPN</th><th>Vai para</th><th></th></tr></thead>
+                        <tbody>{% for r in import.recovered %}<tr class="{{ r.to ? '' : 'is-skip' }}"><td class="ac-vault-dim">{{ r.line }}</td><td>{{ r.name ?: '—' }}</td><td>{{ r.vpn_user }}</td><td>{% if r.to %}<b>{{ r.to }}</b>{% else %}<span class="ac-vault-res is-skip">Sem destino</span>{% endif %}</td><td><small>{{ r.why }}</small></td></tr>{% endfor %}</tbody>
+                    </table>
+                </details>
+                {% endif %}
+                {% if import.dups %}
+                <details>
+                    <summary><i class="ti ti-copy-off"></i> {{ import.dups|length }} linha(s) repetida(s) ficaram de fora (vale a mais recente da pessoa)</summary>
+                    <table class="ac-vault-table is-log">
+                        <thead><tr><th>Aba</th><th>Linha</th><th>Nome</th><th>Ficou</th></tr></thead>
+                        <tbody>{% for d in import.dups %}<tr><td><span class="ac-vu-sheet">{{ d.sheet }}</span></td><td class="ac-vault-dim">{{ d.line }}</td><td>{{ d.name }}</td><td><small>{{ d.kept }}</small></td></tr>{% endfor %}</tbody>
+                    </table>
+                </details>
+                {% endif %}
+            </div>
+            {% endif %}
             <div class="ac-vault-imp-scroll">
                 <table class="ac-vault-table is-log">
                     <thead><tr><th>Aba</th><th>Linha</th><th>Nome</th><th>Matrícula</th><th>Filial</th><th>Admissão</th><th>Demissão</th><th>Protheus</th><th>VPN</th><th>MS 365</th><th>Resultado</th></tr></thead>
                     <tbody>
                         {% for r in import.rows %}
                             <tr class="is-{{ r.action }}">
-                                <td><span class="ac-vu-sheet">{{ r.sheet }}</span></td>
-                                <td class="ac-vault-dim">{{ r.line }}</td>
+                                <td>{% if r.sheet %}<span class="ac-vu-sheet">{{ r.sheet }}</span>{% else %}—{% endif %}</td>
+                                <td class="ac-vault-dim">{{ r.only_vpn ? 'cofre' : r.line }}</td>
                                 <td><b>{{ r.name }}</b></td>
                                 <td>{{ r.ref ?: '—' }}</td>
                                 <td>{{ r.branch ?: '—' }}</td>
                                 <td>{{ r.admission ?: '—' }}</td>
                                 <td>{{ r.dismissal ?: '—' }}{% if r.from_protheus %}<small class="ac-vu-src">Protheus</small>{% endif %}</td>
                                 <td>{{ r.protheus_user ?: '—' }}</td>
-                                <td>{{ r.vpn_user ?: '—' }}<small class="ac-vu-src">{{ r.has_vpn ? 'senha preenchida' : 'sem senha' }}</small></td>
+                                <td>{{ r.vpn_user ?: '—' }}<small class="ac-vu-src">{{ r.has_vpn ? 'senha preenchida' : 'sem senha' }}{% if r.vpn_from %} · {{ r.vpn_from }}{% endif %}</small></td>
                                 <td>{{ r.username ?: '—' }}<small class="ac-vu-src">{{ r.has_password ? 'senha preenchida' : 'sem senha' }}</small></td>
                                 <td>
                                     <span class="ac-vault-res is-{{ r.action }}">{{ r.action == 'new' ? 'Novo' : (r.action == 'update' ? 'Atualiza' : 'Ignorado') }}</span>
@@ -140,7 +165,7 @@
             <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
             <input type="hidden" name="vault_action" value="import_upload">
             <h3><i class="ti ti-file-import"></i> Importar planilha de usuários</h3>
-            <p class="ac-vault-help">Lê as abas <b>todos</b> (Nome, Protheus, VPN, Senha VPN, MS 365, Senha MS365) e <b>Usuários</b> (Admissão, Demissão, Matrícula, Filial, Nome, Protheus, VPN, Senha VPN, MS365, Senha MS365). Matrícula da aba todos, Google, Skype e IP da VPN ficam de fora. A demissão vem do Protheus quando a matrícula é achada lá. Você confere antes de gravar; quem já está no cofre (mesma aba e mesmo e-mail ou matrícula) é atualizado só com o que veio preenchido.</p>
+            <p class="ac-vault-help">Lê as abas <b>todos</b> (Nome, Protheus, VPN, Senha VPN, MS 365, Senha MS365) e <b>Usuários</b> (Admissão, Demissão, Matrícula, Filial, Nome, Protheus, VPN, Senha VPN, MS365, Senha MS365). Matrícula da aba todos, Google, Skype e IP da VPN ficam de fora. A aba <b>Recuperados</b> (nome, usuário da VPN atv.… e senha) completa a VPN de quem está sem, pelo e-mail ou pelo nome. Pessoa repetida (em qualquer aba) entra uma vez só, com a linha mais recente. A demissão vem do Protheus quando a matrícula é achada lá. Você confere antes de gravar; quem já está no cofre (mesma aba e mesmo e-mail ou matrícula) é atualizado só com o que veio preenchido.</p>
             <label class="ac-vault-drop" id="ac-vu-drop">
                 <input type="file" name="file" accept=".xlsx,.xls,.csv" required>
                 <i class="ti ti-cloud-upload"></i>

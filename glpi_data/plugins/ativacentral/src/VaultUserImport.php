@@ -97,15 +97,20 @@ final class VaultUserImport
         }
         $path = (string) $file['tmp_name'];
         try {
-            $items = self::readItems($path, $ext, pathinfo($name, PATHINFO_FILENAME));
+            [$items, $recovered] = self::readItems($path, $ext, pathinfo($name, PATHINFO_FILENAME));
         } finally {
             @unlink($path);
         }
-        $_SESSION[self::SESSION_KEY] = (string) (new GLPIKey())->encrypt((string) json_encode(['file' => $name, 'items' => $items]));
+        [$items, $dups] = self::dedupe($items);
+        $items = self::withProtheusDismissal($items);
+        [$items, $recReport] = self::distributeRecovered($items, $recovered);
+        $_SESSION[self::SESSION_KEY] = (string) (new GLPIKey())->encrypt((string) json_encode([
+            'file' => $name, 'items' => $items, 'dups' => $dups, 'recovered' => $recReport,
+        ]));
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>} usuarios e linhas da aba Recuperados
      * @throws \InvalidArgumentException
      */
     private static function readItems(string $path, string $ext, string $fileName): array
@@ -127,11 +132,16 @@ final class VaultUserImport
         }
 
         $items = [];
+        $recovered = [];
         foreach ($book->getAllSheets() as $sheet) {
             // CSV nao tem abas: usa o nome do arquivo
             $tab = $ext === 'csv' ? $fileName : trim($sheet->getTitle());
             $isTodos = self::norm($tab) === 'todos';
             $data = $sheet->toArray(null, true, false, false);
+            if (str_starts_with(self::norm($tab), 'recuperad')) {
+                $recovered = array_merge($recovered, self::readRecovered($data, $tab));
+                continue;
+            }
             $best = -1;
             $map = [];
             foreach (array_slice($data, 0, 20, true) as $i => $row) {
@@ -182,7 +192,236 @@ final class VaultUserImport
         if ($items === []) {
             throw new \InvalidArgumentException('Não achei nenhuma aba com a coluna Nome e as colunas dos usuários (Protheus, VPN, MS365...).');
         }
-        return self::withProtheusDismissal($items);
+        return [$items, $recovered];
+    }
+
+    /**
+     * Aba Recuperados: nome, usuario da VPN (atv....) e senha. Cabecalho pelo
+     * nome: "senha" = senha, "usuario"/"vpn"/"login" = usuario, "nome" = nome;
+     * sem cabecalho, colunas na ordem nome, usuario, senha.
+     *
+     * @param array<int, array<int|string, mixed>> $data
+     * @return list<array{line: int, name: string, vpn_user: string, vpn_password: string}>
+     */
+    private static function readRecovered(array $data, string $tab): array
+    {
+        $map = [];
+        $start = 0;
+        foreach (array_slice($data, 0, 10, true) as $i => $row) {
+            $m = [];
+            foreach ((array) $row as $c => $label) {
+                $h = is_string($label) ? self::norm($label) : '';
+                if ($h === '') {
+                    continue;
+                }
+                $key = str_contains($h, 'senha') ? 'vpn_password' : (preg_match('/usuario|vpn|login/', $h) === 1 ? 'vpn_user' : ($h === 'nome' || str_contains($h, 'nome') ? 'name' : null));
+                if ($key !== null && !in_array($key, $m, true)) {
+                    $m[$c] = $key;
+                }
+            }
+            if (in_array('vpn_user', $m, true) && in_array('vpn_password', $m, true)) {
+                $map = $m;
+                $start = (int) $i + 1;
+                break;
+            }
+        }
+        if ($map === []) {
+            $first = array_keys((array) ($data[array_key_first($data) ?? 0] ?? []));
+            $map = array_combine(array_slice($first, 0, 3), array_slice(['name', 'vpn_user', 'vpn_password'], 0, count(array_slice($first, 0, 3)))) ?: [];
+        }
+        $out = [];
+        foreach (array_slice($data, $start, null, true) as $i => $row) {
+            $r = ['name' => '', 'vpn_user' => '', 'vpn_password' => ''];
+            foreach ($map as $c => $key) {
+                $r[$key] = self::text($row[$c] ?? null);
+            }
+            if ($r['vpn_user'] === '' || $r['vpn_password'] === '') {
+                continue;
+            }
+            $out[] = ['line' => (int) $i + 1, 'tab' => $tab] + $r;
+        }
+        return $out;
+    }
+
+    /** Nome para comparar: sem acento, sem " - Ativa Locacao", espacos unicos. */
+    private static function personKey(string $name): string
+    {
+        $name = (string) preg_replace('/\s*[-–—]\s*ativa\s+loca[cç][aã]o\s*$/iu', '', $name);
+        $n = self::norm($name);
+        $n = strtr($n, ['è' => 'e', 'ì' => 'i', 'ò' => 'o', 'ù' => 'u', 'ü' => 'u', 'ñ' => 'n']);
+        return trim((string) preg_replace('/[^a-z0-9 ]+/', ' ', $n)) === '' ? '' : trim((string) preg_replace('/\s+/', ' ', (string) preg_replace('/[^a-z0-9 ]+/', ' ', $n)));
+    }
+
+    /** A linha $a e mais recente que $b? Data de admissao; sem data, a linha mais abaixo da mesma aba; entre abas sem data, a que nao e "todos". */
+    private static function newer(array $a, array $b): bool
+    {
+        $da = (string) $a['admission'];
+        $db = (string) $b['admission'];
+        if ($da !== '' && $db !== '' && $da !== $db) {
+            return $da > $db;
+        }
+        if (($da !== '') !== ($db !== '')) {
+            return $da !== '';
+        }
+        if ($a['sheet'] === $b['sheet']) {
+            return (int) $a['line'] > (int) $b['line'];
+        }
+        return self::norm((string) $b['sheet']) === 'todos';
+    }
+
+    /**
+     * Uma linha por pessoa (mesmo nome, e-mail do MS 365 ou usuario da VPN, em
+     * qualquer aba): fica a mais recente.
+     *
+     * @param list<array<string, mixed>> $items
+     * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>}
+     */
+    private static function dedupe(array $items): array
+    {
+        $parent = array_keys($items);
+        $find = static function (int $i) use (&$parent, &$find): int {
+            return $parent[$i] === $i ? $i : ($parent[$i] = $find($parent[$i]));
+        };
+        $owner = [];
+        foreach ($items as $i => $it) {
+            $keys = [];
+            if (($n = self::personKey((string) $it['name'])) !== '') {
+                $keys[] = 'n|' . $n;
+            }
+            if (trim((string) $it['username']) !== '') {
+                $keys[] = 'u|' . mb_strtolower(trim((string) $it['username']));
+            }
+            if (trim((string) $it['vpn_user']) !== '') {
+                $keys[] = 'v|' . mb_strtolower(trim((string) $it['vpn_user']));
+            }
+            foreach ($keys as $k) {
+                if (isset($owner[$k])) {
+                    $parent[$find($i)] = $find($owner[$k]);
+                } else {
+                    $owner[$k] = $i;
+                }
+            }
+        }
+        $best = [];
+        foreach ($items as $i => $it) {
+            $g = $find($i);
+            if (!isset($best[$g]) || self::newer($it, $items[$best[$g]])) {
+                $best[$g] = $i;
+            }
+        }
+        $keep = array_flip($best);
+        $kept = [];
+        $dups = [];
+        foreach ($items as $i => $it) {
+            if (isset($keep[$i])) {
+                $kept[] = $it;
+                continue;
+            }
+            $w = $items[$best[$find($i)]];
+            $dups[] = [
+                'sheet' => (string) $it['sheet'], 'line' => (int) $it['line'], 'name' => (string) $it['name'],
+                'kept'  => $w['sheet'] . ', linha ' . $w['line'] . ($w['admission'] !== '' ? ' (admissão ' . date('d/m/Y', strtotime((string) $w['admission'])) . ')' : ''),
+            ];
+        }
+        return [$kept, $dups];
+    }
+
+    /**
+     * Aba Recuperados: cada VPN vai para quem esta sem VPN. Casa pelo e-mail
+     * (atv. + inicio do e-mail do MS 365), senao pelo nome; primeiro nas linhas
+     * da planilha, depois nos usuarios ja no cofre sem VPN (entram so com a VPN).
+     *
+     * @param list<array<string, mixed>> $items
+     * @param list<array<string, mixed>> $recovered
+     * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>}
+     */
+    private static function distributeRecovered(array $items, array $recovered): array
+    {
+        global $DB;
+        if ($recovered === []) {
+            return [$items, []];
+        }
+        $local = static fn (string $mail): string => mb_strtolower(trim(explode('@', $mail)[0]));
+        $vpnLocal = static fn (string $vpn): string => (string) preg_replace('/^atv\./', '', mb_strtolower(trim($vpn)));
+        $used = [];
+        foreach ($items as $it) {
+            if (trim((string) $it['vpn_user']) !== '') {
+                $used[mb_strtolower(trim((string) $it['vpn_user']))] = true;
+            }
+        }
+        // Usuarios ja no cofre sem VPN (fora da planilha)
+        $vault = [];
+        if (Vault::ensureTables()) {
+            foreach ($DB->request(['FROM' => Vault::TABLE, 'WHERE' => ['kind' => 'user']]) as $r) {
+                if (trim((string) ($r['vpn_user'] ?? '')) !== '') {
+                    $used[mb_strtolower(trim((string) $r['vpn_user']))] = true;
+                } else {
+                    $vault[] = $r;
+                }
+            }
+        }
+        $report = [];
+        foreach ($recovered as $rec) {
+            $user = trim((string) $rec['vpn_user']);
+            $base = ['line' => (int) $rec['line'], 'name' => (string) $rec['name'], 'vpn_user' => $user];
+            if (isset($used[mb_strtolower($user)])) {
+                $report[] = $base + ['to' => '', 'why' => 'Esse usuário de VPN já está com alguém.'];
+                continue;
+            }
+            $match = static function (array $cands, callable $getMail, callable $getName, callable $free) use ($rec, $local, $vpnLocal): array {
+                $byMail = [];
+                $byName = [];
+                $key = self::personKey((string) $rec['name']);
+                foreach ($cands as $i => $c) {
+                    if (!$free($c)) {
+                        continue;
+                    }
+                    if (($m = (string) $getMail($c)) !== '' && $local($m) === $vpnLocal((string) $rec['vpn_user'])) {
+                        $byMail[] = $i;
+                    }
+                    if ($key !== '' && self::personKey((string) $getName($c)) === $key) {
+                        $byName[] = $i;
+                    }
+                }
+                return count($byMail) === 1 ? [$byMail[0], 'e-mail'] : (count($byName) === 1 ? [$byName[0], 'nome'] : [null, count($byMail) + count($byName) > 1 ? 'mais de um' : '']);
+            };
+            [$i, $how] = $match(
+                $items,
+                static fn ($c) => (string) $c['username'],
+                static fn ($c) => (string) $c['name'],
+                static fn ($c) => trim((string) $c['vpn_user']) === ''
+            );
+            if ($i !== null) {
+                $items[$i]['vpn_user'] = $user;
+                $items[$i]['vpn_password'] = (string) $rec['vpn_password'];
+                $items[$i]['vpn_from'] = 'Recuperados, linha ' . $rec['line'];
+                $used[mb_strtolower($user)] = true;
+                $report[] = $base + ['to' => $items[$i]['name'] . ' (' . $items[$i]['sheet'] . ')', 'why' => 'Pelo ' . $how . '.'];
+                continue;
+            }
+            $ambiguous = $how === 'mais de um';
+            [$j, $how2] = $match(
+                $vault,
+                static fn ($c) => (string) $c['username'],
+                static fn ($c) => (string) $c['name'],
+                static fn ($c) => trim((string) ($c['vpn_user'] ?? '')) === ''
+            );
+            if ($j !== null && !$ambiguous) {
+                $v = $vault[$j];
+                $vault[$j]['vpn_user'] = $user;
+                $items[] = [
+                    'sheet' => (string) ($v['sheet'] ?? ''), 'line' => 0, 'name' => (string) $v['name'], 'ref' => (string) $v['ref'],
+                    'branch' => '', 'admission' => '', 'dismissal' => '', 'protheus_user' => '', 'username' => (string) $v['username'],
+                    'password' => '', 'vpn_user' => $user, 'vpn_password' => (string) $rec['vpn_password'],
+                    'vpn_from' => 'Recuperados, linha ' . $rec['line'], 'only_vpn' => true, 'vault_id' => (int) $v['id'],
+                ];
+                $used[mb_strtolower($user)] = true;
+                $report[] = $base + ['to' => $v['name'] . ' (já no cofre)', 'why' => 'Pelo ' . $how2 . '.'];
+                continue;
+            }
+            $report[] = $base + ['to' => '', 'why' => ($ambiguous || $how2 === 'mais de um') ? 'Mais de uma pessoa sem VPN bate com esse nome/e-mail.' : 'Ninguém sem VPN com esse nome ou e-mail.'];
+        }
+        return [$items, $report];
     }
 
     /**
@@ -260,9 +499,27 @@ final class VaultUserImport
             return $out;
         }
         foreach ($DB->request(['SELECT' => ['id', 'name', 'username', 'ref', 'sheet'], 'FROM' => Vault::TABLE, 'WHERE' => ['kind' => 'user'], 'ORDER' => 'id']) as $r) {
-            $sheet = self::norm((string) $r['sheet']);
+            // Uma pessoa so no cofre, em qualquer aba
+            $sheet = '';
             foreach (self::keys($sheet, (string) $r['username'], (string) $r['ref'], (string) $r['name'], true) as $k) {
                 $out[$k] ??= (int) $r['id'];
+            }
+        }
+        return $out;
+    }
+
+    /** Registros que vieram de importacao (com aba), por pessoa. @return array<string, list<int>> */
+    private static function importedByPerson(): array
+    {
+        global $DB;
+        $out = [];
+        if (!Vault::ensureTables()) {
+            return $out;
+        }
+        foreach ($DB->request(['SELECT' => ['id', 'name'], 'FROM' => Vault::TABLE, 'WHERE' => ['kind' => 'user', 'NOT' => ['sheet' => '']]]) as $r) {
+            $k = self::personKey((string) $r['name']);
+            if ($k !== '') {
+                $out[$k][] = (int) $r['id'];
             }
         }
         return $out;
@@ -298,7 +555,7 @@ final class VaultUserImport
         $used = [];
         $out = [];
         foreach ($items as $it) {
-            $sheet = self::norm((string) $it['sheet']);
+            $sheet = '';
             $keys = self::keys($sheet, (string) $it['username'], (string) $it['ref'], (string) $it['name']);
             $dup = null;
             foreach ($keys as $k) {
@@ -314,10 +571,10 @@ final class VaultUserImport
             foreach ($keys as $k) {
                 $seen[$k] = (int) $it['line'];
             }
-            $id = 0;
+            $id = (int) ($it['vault_id'] ?? 0);
             // Para achar no cofre tambem vale o nome (registro antigo sem e-mail/matricula)
             $find = trim((string) $it['username']) === '' ? array_unique(array_merge($keys, [$sheet . '|n|' . self::norm((string) $it['name'])])) : $keys;
-            foreach ($find as $k) {
+            foreach ($id > 0 ? [] : $find as $k) {
                 if (isset($existing[$k])) {
                     $id = $existing[$k];
                     break;
@@ -334,7 +591,24 @@ final class VaultUserImport
             if ($id > 0) {
                 $used[$id] = true;
             }
-            $out[] = $id > 0 ? ['update', $id, 'Já está no cofre: atualiza só o que veio preenchido.'] : ['new', 0, ''];
+            $out[] = $id > 0 ? ['update', $id, 'Já está no cofre: atualiza só o que veio preenchido.', []] : ['new', 0, '', []];
+        }
+        // Mesma pessoa importada antes em mais de uma aba: sai a copia que nao ficou
+        $byPerson = self::importedByPerson();
+        foreach ($items as $i => $it) {
+            if ($out[$i][0] === 'skip') {
+                continue;
+            }
+            $extra = array_values(array_filter(
+                $byPerson[self::personKey((string) $it['name'])] ?? [],
+                static fn (int $vid): bool => !isset($used[$vid]) && $vid !== $out[$i][1]
+            ));
+            if ($extra !== []) {
+                $out[$i][3] = $extra;
+                if ($out[$i][0] === 'update') {
+                    $out[$i][2] .= ' Sai a cópia repetida do cofre.';
+                }
+            }
         }
         return $out;
     }
@@ -348,11 +622,12 @@ final class VaultUserImport
         }
         $plan = self::plan($data['items']);
         $rows = [];
-        $counts = ['new' => 0, 'update' => 0, 'skip' => 0];
+        $counts = ['new' => 0, 'update' => 0, 'skip' => 0, 'remove' => 0];
         $sheets = [];
         foreach ($data['items'] as $i => $it) {
-            [$action, , $why] = $plan[$i];
+            [$action, , $why, $extra] = $plan[$i];
             $counts[$action]++;
+            $counts['remove'] += Vault::canManage() ? count($extra) : 0;
             $sheets[(string) $it['sheet']] = ($sheets[(string) $it['sheet']] ?? 0) + 1;
             $rows[] = [
                 'sheet'         => (string) $it['sheet'],
@@ -366,17 +641,25 @@ final class VaultUserImport
                 'protheus_user' => (string) $it['protheus_user'],
                 'vpn_user'      => (string) $it['vpn_user'],
                 'has_vpn'       => (string) $it['vpn_password'] !== '',
+                'vpn_from'      => (string) ($it['vpn_from'] ?? ''),
+                'only_vpn'      => !empty($it['only_vpn']),
                 'username'      => (string) $it['username'],
                 'has_password'  => (string) $it['password'] !== '',
                 'action'        => $action,
                 'why'           => $why,
             ];
         }
-        return ['file' => (string) $data['file'], 'rows' => $rows, 'counts' => $counts, 'sheets' => $sheets];
+        $rec = (array) ($data['recovered'] ?? []);
+        return [
+            'file' => (string) $data['file'], 'rows' => $rows, 'counts' => $counts, 'sheets' => $sheets,
+            'dups' => (array) ($data['dups'] ?? []),
+            'recovered' => $rec,
+            'rec_ok' => count(array_filter($rec, static fn ($r) => $r['to'] !== '')),
+        ];
     }
 
     /**
-     * @return array{new: int, update: int, skip: int}
+     * @return array{new: int, update: int, skip: int, removed: int}
      * @throws \InvalidArgumentException
      */
     public static function run(): array
@@ -387,12 +670,22 @@ final class VaultUserImport
             throw new \InvalidArgumentException('Envie a planilha de novo: a conferência expirou.');
         }
         $plan = self::plan($data['items']);
-        $res = ['new' => 0, 'update' => 0, 'skip' => 0];
+        $res = ['new' => 0, 'update' => 0, 'skip' => 0, 'removed' => 0];
         foreach ($data['items'] as $i => $it) {
-            [$action, $id] = $plan[$i];
+            [$action, $id, , $extra] = $plan[$i];
             if ($action === 'skip') {
                 $res['skip']++;
                 continue;
+            }
+            // Copia repetida de importacao anterior (outra aba): sai, fica so uma por pessoa
+            if (Vault::canManage()) {
+                foreach ($extra as $vid) {
+                    try {
+                        Vault::delete($vid);
+                        $res['removed']++;
+                    } catch (\InvalidArgumentException $e) {
+                    }
+                }
             }
             $input = ['kind' => 'user', 'sheet' => (string) $it['sheet'], 'name' => (string) $it['name']];
             if ($action === 'update') {

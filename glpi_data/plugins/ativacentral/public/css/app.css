@@ -6469,3 +6469,7 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
 .ac-vu-dem { color: #b42318; font-weight: 600; }
 .ac-vu-tools .ac-btn[hidden] { display: none; }
 .ac-vu .ac-vault-bchip { display: inline-flex; margin-left: 0; white-space: nowrap; }
+.ac-vu-impx { padding: 8px 16px; border-bottom: 1px solid var(--ac-line); display: grid; gap: 6px; }
+.ac-vu-impx summary { cursor: pointer; font-size: 13px; font-weight: 600; color: #1a2340; padding: 4px 0; }
+.ac-vu-impx table { margin: 6px 0 4px; }
+.ac-vu-impx tr.is-skip td { opacity: .6; }

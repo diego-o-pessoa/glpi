@@ -41,10 +41,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             case 'import_run':
                 $r = VaultUserImport::run();
                 Session::addMessageAfterRedirect(sprintf(
-                    'Importação concluída: %d novo(s), %d atualizado(s)%s.',
+                    'Importação concluída: %d novo(s), %d atualizado(s)%s%s.',
                     $r['new'],
                     $r['update'],
-                    $r['skip'] > 0 ? ', ' . $r['skip'] . ' repetido(s) ignorado(s)' : ''
+                    $r['skip'] > 0 ? ', ' . $r['skip'] . ' repetido(s) ignorado(s)' : '',
+                    $r['removed'] > 0 ? ', ' . $r['removed'] . ' cópia(s) repetida(s) tirada(s) do cofre' : ''
                 ));
                 break;
             case 'import_cancel':
