@@ -45,8 +45,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $r['new'],
                     $r['update'],
                     $r['skip'] > 0 ? ', ' . $r['skip'] . ' repetido(s) ignorado(s)' : '',
-                    $r['removed'] > 0 ? ', ' . $r['removed'] . ' cópia(s) repetida(s) tirada(s) do cofre' : ''
+                    $r['removed'] > 0 ? ', ' . $r['removed'] . ' repetido(s) juntado(s) no cofre' : ''
                 ));
+                break;
+            case 'merge_dups':
+                $n = VaultUserImport::mergeDuplicates();
+                Session::addMessageAfterRedirect($n > 0 ? $n . ' registro(s) repetido(s) juntado(s).' : 'Nenhum usuário repetido.');
                 break;
             case 'import_cancel':
                 VaultUserImport::clear();
@@ -63,6 +67,7 @@ Html::header('Cofre de acessos', '', 'ac_vault');
 TemplateRenderer::getInstance()->display('@ativacentral/vault_users.html.twig', [
     'items'          => Vault::users(),
     'import'         => isset($_GET['import']) ? VaultUserImport::preview() : null,
+    'dup_count'      => array_sum(array_map(static fn ($g) => count($g['others']), VaultUserImport::duplicates())),
     'js_url'         => Shell::assetUrl('js/colfilter.js'),
     'branch_options' => Vault::branchOptions(),
     'can_manage'     => Vault::canManage(),

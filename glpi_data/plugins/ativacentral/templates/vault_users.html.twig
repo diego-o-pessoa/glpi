@@ -38,7 +38,7 @@
                     {% if import.counts.skip %}<span class="is-skip">{{ import.counts.skip }} ignorado(s)</span>{% endif %}
                     {% if import.dups %}<span class="is-skip">{{ import.dups|length }} repetido(s) fora</span>{% endif %}
                     {% if import.recovered %}<span class="is-update">{{ import.rec_ok }} de {{ import.recovered|length }} VPN(s) recuperada(s)</span>{% endif %}
-                    {% if import.counts.remove %}<span class="is-skip">{{ import.counts.remove }} cópia(s) repetida(s) saem do cofre</span>{% endif %}
+                    {% if import.counts.remove %}<span class="is-skip">{{ import.counts.remove }} repetido(s) no cofre serão juntados</span>{% endif %}
                 </div>
             </div>
             {% if import.dups or import.recovered %}
@@ -101,6 +101,18 @@
                 </form>
             </div>
         </section>
+    {% endif %}
+
+    {% if dup_count %}
+    <section class="ac-panel ac-vu-dupbar">
+        <i class="ti ti-copy"></i>
+        <div><b>{{ dup_count }} usuário(s) repetido(s) no cofre</b><small>A mesma pessoa em mais de um registro (por exemplo nas abas todos e Usuários). Juntar deixa o mais recente e completa nele o que faltar (VPN, senha, Protheus, matrícula); os outros saem.</small></div>
+        <form method="post" action="{{ action }}">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="vault_action" value="merge_dups">
+            <button class="ac-btn is-primary"><i class="ti ti-arrows-join"></i> Juntar repetidos</button>
+        </form>
+    </section>
     {% endif %}
 
     <section class="ac-panel">

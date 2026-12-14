@@ -189,7 +189,7 @@ final class VaultUserImport
                 ];
             }
         }
-        if ($items === []) {
+        if ($items === [] && $recovered === []) {
             throw new \InvalidArgumentException('Não achei nenhuma aba com a coluna Nome e as colunas dos usuários (Protheus, VPN, MS365...).');
         }
         return [$items, $recovered];
@@ -352,7 +352,26 @@ final class VaultUserImport
         // Usuarios ja no cofre sem VPN (fora da planilha)
         $vault = [];
         if (Vault::ensureTables()) {
+            // Repetidos no cofre contam como uma pessoa so (o registro que vai ficar);
+            // se alguma copia ja tem VPN, a pessoa ja tem VPN
+            $skip = [];
+            foreach (self::duplicates() as $g) {
+                foreach ($g['others'] as $o) {
+                    $skip[$o] = true;
+                }
+                foreach ($g['rows'] as $gr) {
+                    if (trim((string) ($gr['vpn_user'] ?? '')) !== '') {
+                        $skip[$g['keep']] = true;
+                    }
+                }
+            }
             foreach ($DB->request(['FROM' => Vault::TABLE, 'WHERE' => ['kind' => 'user']]) as $r) {
+                if (isset($skip[(int) $r['id']])) {
+                    if (trim((string) ($r['vpn_user'] ?? '')) !== '') {
+                        $used[mb_strtolower(trim((string) $r['vpn_user']))] = true;
+                    }
+                    continue;
+                }
                 if (trim((string) ($r['vpn_user'] ?? '')) !== '') {
                     $used[mb_strtolower(trim((string) $r['vpn_user']))] = true;
                 } else {
@@ -508,21 +527,120 @@ final class VaultUserImport
         return $out;
     }
 
-    /** Registros que vieram de importacao (com aba), por pessoa. @return array<string, list<int>> */
-    private static function importedByPerson(): array
+    /**
+     * Usuarios repetidos no cofre (mesma pessoa em mais de um registro): por
+     * e-mail, VPN ou nome (nome so quando nao ha dois e-mails diferentes).
+     * Fica o mais recente: admissao maior, depois aba que nao e "todos", depois o mais novo.
+     *
+     * @return list<array{keep: int, others: list<int>, rows: list<array<string, mixed>>}>
+     */
+    public static function duplicates(): array
     {
         global $DB;
-        $out = [];
         if (!Vault::ensureTables()) {
-            return $out;
+            return [];
         }
-        foreach ($DB->request(['SELECT' => ['id', 'name'], 'FROM' => Vault::TABLE, 'WHERE' => ['kind' => 'user', 'NOT' => ['sheet' => '']]]) as $r) {
-            $k = self::personKey((string) $r['name']);
-            if ($k !== '') {
-                $out[$k][] = (int) $r['id'];
+        $rows = [];
+        foreach ($DB->request(['FROM' => Vault::TABLE, 'WHERE' => ['kind' => 'user'], 'ORDER' => 'id']) as $r) {
+            $rows[(int) $r['id']] = $r;
+        }
+        $parent = array_combine(array_keys($rows), array_keys($rows)) ?: [];
+        $find = static function (int $i) use (&$parent, &$find): int {
+            return $parent[$i] === $i ? $i : ($parent[$i] = $find($parent[$i]));
+        };
+        $union = static function (array $ids) use (&$parent, $find): void {
+            for ($k = 1; $k < count($ids); $k++) {
+                $parent[$find($ids[$k])] = $find($ids[0]);
+            }
+        };
+        $byMail = [];
+        $byVpn = [];
+        $byName = [];
+        foreach ($rows as $id => $r) {
+            if (($m = mb_strtolower(trim((string) $r['username']))) !== '') {
+                $byMail[$m][] = $id;
+            }
+            if (($v = mb_strtolower(trim((string) ($r['vpn_user'] ?? '')))) !== '') {
+                $byVpn[$v][] = $id;
+            }
+            if (($n = self::personKey((string) $r['name'])) !== '') {
+                $byName[$n][] = $id;
             }
         }
+        foreach ($byMail as $ids) {
+            $union($ids);
+        }
+        foreach ($byVpn as $ids) {
+            $union($ids);
+        }
+        foreach ($byName as $ids) {
+            $mails = array_unique(array_filter(array_map(static fn ($id) => mb_strtolower(trim((string) $rows[$id]['username'])), $ids)));
+            if (count($mails) <= 1) {
+                $union($ids);
+            }
+        }
+        $groups = [];
+        foreach ($rows as $id => $r) {
+            $groups[$find($id)][] = $id;
+        }
+        $rank = static fn (array $r): string => ((string) ($r['admission'] ?? '') ?: '0000-00-00')
+            . '|' . (self::norm((string) ($r['sheet'] ?? '')) === 'todos' || (string) ($r['sheet'] ?? '') === '' ? '1' : '2')
+            . '|' . str_pad((string) $r['id'], 10, '0', STR_PAD_LEFT);
+        $out = [];
+        foreach ($groups as $ids) {
+            if (count($ids) < 2) {
+                continue;
+            }
+            usort($ids, static fn ($a, $b) => strcmp($rank($rows[$b]), $rank($rows[$a])));
+            $out[] = ['keep' => $ids[0], 'others' => array_slice($ids, 1), 'rows' => array_map(static fn ($id) => $rows[$id], $ids)];
+        }
         return $out;
+    }
+
+    /**
+     * Junta os repetidos: o registro que fica recebe o que falta nele (matricula,
+     * datas, Protheus, VPN com a senha, MS 365 com a senha, observacoes) e os
+     * outros saem do cofre. Nada se perde.
+     */
+    public static function mergeDuplicates(): int
+    {
+        global $DB;
+        $n = 0;
+        foreach (self::duplicates() as $g) {
+            $rows = $g['rows'];
+            $keep = $rows[0];
+            $set = [];
+            $empty = static fn ($v): bool => $v === null || trim((string) $v) === '';
+            foreach (array_slice($rows, 1) as $o) {
+                foreach (['ref', 'branch', 'admission', 'dismissal', 'protheus_user', 'category', 'url', 'notes'] as $f) {
+                    if ($empty($set[$f] ?? $keep[$f] ?? null) && !$empty($o[$f] ?? null)) {
+                        $set[$f] = $o[$f];
+                    }
+                }
+                // Usuario e senha andam juntos
+                foreach ([['vpn_user', 'vpn_password'], ['username', 'password']] as [$u, $pw]) {
+                    if ($empty($set[$u] ?? $keep[$u] ?? null) && !$empty($o[$u] ?? null)) {
+                        $set[$u] = $o[$u];
+                        $set[$pw] = $o[$pw];
+                    } elseif ($empty($set[$pw] ?? $keep[$pw] ?? null) && !$empty($o[$pw] ?? null)
+                        && mb_strtolower(trim((string) ($set[$u] ?? $keep[$u] ?? ''))) === mb_strtolower(trim((string) $o[$u]))) {
+                        $set[$pw] = $o[$pw];
+                    }
+                }
+            }
+            if ($set !== []) {
+                $set['date_mod'] = date('Y-m-d H:i:s');
+                $set['users_id_mod'] = (int) \Session::getLoginUserID();
+                $DB->update(Vault::TABLE, $set, ['id' => (int) $keep['id']]);
+                Vault::log((int) $keep['id'], 'update', (string) $keep['name']);
+            }
+            foreach ($g['others'] as $id) {
+                $DB->delete(Vault::TABLE, ['id' => $id]);
+                Vault::log($id, 'delete', (string) $keep['name'] . ' (repetido, juntado)');
+                $n++;
+            }
+        }
+        return $n;
     }
 
     /** Chaves de um usuario: e-mail, matricula e nome dentro da aba. @return list<string> */
@@ -593,23 +711,6 @@ final class VaultUserImport
             }
             $out[] = $id > 0 ? ['update', $id, 'Já está no cofre: atualiza só o que veio preenchido.', []] : ['new', 0, '', []];
         }
-        // Mesma pessoa importada antes em mais de uma aba: sai a copia que nao ficou
-        $byPerson = self::importedByPerson();
-        foreach ($items as $i => $it) {
-            if ($out[$i][0] === 'skip') {
-                continue;
-            }
-            $extra = array_values(array_filter(
-                $byPerson[self::personKey((string) $it['name'])] ?? [],
-                static fn (int $vid): bool => !isset($used[$vid]) && $vid !== $out[$i][1]
-            ));
-            if ($extra !== []) {
-                $out[$i][3] = $extra;
-                if ($out[$i][0] === 'update') {
-                    $out[$i][2] .= ' Sai a cópia repetida do cofre.';
-                }
-            }
-        }
         return $out;
     }
 
@@ -622,12 +723,11 @@ final class VaultUserImport
         }
         $plan = self::plan($data['items']);
         $rows = [];
-        $counts = ['new' => 0, 'update' => 0, 'skip' => 0, 'remove' => 0];
+        $counts = ['new' => 0, 'update' => 0, 'skip' => 0, 'remove' => array_sum(array_map(static fn ($g) => count($g['others']), self::duplicates()))];
         $sheets = [];
         foreach ($data['items'] as $i => $it) {
-            [$action, , $why, $extra] = $plan[$i];
+            [$action, , $why] = $plan[$i];
             $counts[$action]++;
-            $counts['remove'] += Vault::canManage() ? count($extra) : 0;
             $sheets[(string) $it['sheet']] = ($sheets[(string) $it['sheet']] ?? 0) + 1;
             $rows[] = [
                 'sheet'         => (string) $it['sheet'],
@@ -672,20 +772,10 @@ final class VaultUserImport
         $plan = self::plan($data['items']);
         $res = ['new' => 0, 'update' => 0, 'skip' => 0, 'removed' => 0];
         foreach ($data['items'] as $i => $it) {
-            [$action, $id, , $extra] = $plan[$i];
+            [$action, $id] = $plan[$i];
             if ($action === 'skip') {
                 $res['skip']++;
                 continue;
-            }
-            // Copia repetida de importacao anterior (outra aba): sai, fica so uma por pessoa
-            if (Vault::canManage()) {
-                foreach ($extra as $vid) {
-                    try {
-                        Vault::delete($vid);
-                        $res['removed']++;
-                    } catch (\InvalidArgumentException $e) {
-                    }
-                }
             }
             $input = ['kind' => 'user', 'sheet' => (string) $it['sheet'], 'name' => (string) $it['name']];
             if ($action === 'update') {
@@ -713,6 +803,8 @@ final class VaultUserImport
             ]);
             $res['new']++;
         }
+        // Mesma pessoa em mais de um registro do cofre: junta no mais recente
+        $res['removed'] = self::mergeDuplicates();
         self::clear();
         return $res;
     }

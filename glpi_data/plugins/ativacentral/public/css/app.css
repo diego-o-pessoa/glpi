@@ -6473,3 +6473,8 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
 .ac-vu-impx summary { cursor: pointer; font-size: 13px; font-weight: 600; color: #1a2340; padding: 4px 0; }
 .ac-vu-impx table { margin: 6px 0 4px; }
 .ac-vu-impx tr.is-skip td { opacity: .6; }
+.ac-vu-dupbar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 16px; border: 1px solid #fcd34d; background: #fffbeb; }
+.ac-vu-dupbar > i { font-size: 22px; color: #b45309; }
+.ac-vu-dupbar b { display: block; font-size: 14px; color: #1a2340; }
+.ac-vu-dupbar small { color: #5b6582; font-size: 12px; }
+.ac-vu-dupbar form { margin: 0 0 0 auto; }
