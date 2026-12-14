@@ -9,7 +9,7 @@ use Throwable;
 /**
  * Desligados do Protheus com a situacao da conta Microsoft de cada um, para o
  * T.I. saber quem ainda ocupa licenca. A conta e achada, nesta ordem: pedido de
- * conta (matricula + filial), Cofre > Usuarios da Ativa (matricula), e-mail
+ * conta (matricula + filial), Cofre > Usuarios da Ativa (matricula + nome), e-mail
  * padrao primeiro.ultimo@dominio, nome completo e primeiro + ultimo nome.
  */
 final class Dismissed
@@ -129,7 +129,7 @@ final class Dismissed
             if ($graphOk) {
                 $candidates = [
                     'request' => $fromRequests[$p['branch_code'] . '/' . $p['registration']] ?? '',
-                    'vault'   => $fromVault[$p['registration']] ?? '',
+                    'vault'   => self::vaultFor($fromVault, $p),
                     'upn'     => $noAccount ? '' : Names::upn(Names::login($p['name'])),
                 ];
                 foreach ($candidates as $k => $addr) {
@@ -223,7 +223,10 @@ final class Dismissed
         return $out;
     }
 
-    /** Cofre > Usuarios da Ativa: matricula => login. @return array<string, string> */
+    /**
+     * Cofre > Usuarios da Ativa: matricula (sem zeros a esquerda) => contas com filial e nome.
+     * @return array<string, list<array{login: string, branch: string, name: string}>>
+     */
     private static function vaultLogins(): array
     {
         global $DB;
@@ -233,15 +236,49 @@ final class Dismissed
             if (!$DB->tableExists($table) || !$DB->fieldExists($table, 'kind')) {
                 return $out;
             }
-            foreach ($DB->request(['SELECT' => ['ref', 'username'], 'FROM' => $table, 'WHERE' => ['kind' => 'user', 'NOT' => ['ref' => '']]]) as $r) {
+            $hasBranch = $DB->fieldExists($table, 'branch');
+            $fields = $hasBranch ? ['ref', 'username', 'name', 'branch'] : ['ref', 'username', 'name'];
+            foreach ($DB->request(['SELECT' => $fields, 'FROM' => $table, 'WHERE' => ['kind' => 'user', 'NOT' => ['ref' => '']]]) as $r) {
                 if (str_contains((string) $r['username'], '@')) {
-                    $out[trim((string) $r['ref'])] = (string) $r['username'];
+                    $out[ltrim(trim((string) $r['ref']), '0')][] = [
+                        'login'  => (string) $r['username'],
+                        'branch' => (string) preg_replace('/\D/', '', (string) ($r['branch'] ?? '')),
+                        'name'   => (string) $r['name'],
+                    ];
                 }
             }
         } catch (Throwable) {
             // sem cofre
         }
         return $out;
+    }
+
+    /**
+     * Conta do Cofre pela matricula: a matricula se repete entre filiais e pode ser
+     * reaproveitada, entao so vale com o mesmo nome (e a mesma filial, se o Cofre tiver).
+     * @param array<string, list<array{login: string, branch: string, name: string}>> $vault
+     * @param array<string, mixed> $p
+     */
+    private static function vaultFor(array $vault, array $p): string
+    {
+        $list = $vault[ltrim(trim((string) $p['registration']), '0')] ?? [];
+        $fil = (string) preg_replace('/\D/', '', (string) $p['branch_code']);
+        $full = self::key((string) $p['name']);
+        $short = self::shortKey((string) $p['name']);
+        $found = [];
+        foreach ($list as $v) {
+            $sameBranch = $fil !== '' && $v['branch'] !== '' && (str_ends_with($fil, $v['branch']) || str_ends_with($v['branch'], $fil) || ltrim($fil, '0') === ltrim($v['branch'], '0'));
+            $sameName = $v['name'] !== '' && (self::key($v['name']) === $full || self::shortKey($v['name']) === $short);
+            // filial diferente no Cofre: e outra pessoa com a mesma matricula
+            if ($v['branch'] !== '' && $fil !== '' && !$sameBranch) {
+                continue;
+            }
+            // matricula pode ser reaproveitada depois do desligamento: o nome tem que bater
+            if ($sameName) {
+                $found[mb_strtolower($v['login'])] = $v['login'];
+            }
+        }
+        return count($found) === 1 ? (string) reset($found) : '';
     }
 
     private static function br(string $date): string
