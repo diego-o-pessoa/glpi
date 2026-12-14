@@ -123,6 +123,9 @@ $yn = ['yes' => 'Sim', 'no' => 'Não'];
         <?php endif; ?>
 
         <div class="warn"><i class="fa-solid fa-triangle-exclamation"></i><div><b>Prazo:</b> para entrada de novos colaboradores são necessários <b>3 dias úteis</b> antes da data de início. Se for necessária compra de equipamento, o prazo é de <b>30 dias úteis</b>. Pedidos fora do prazo serão atendidos conforme disponibilidade.</div></div>
+        <?php if ($m365 !== null && $m365['available'] <= 0): ?>
+            <div class="warn"><i class="fa-solid fa-triangle-exclamation"></i><div><b>Microsoft 365:</b> sem licença disponível agora. O pedido fica com o T.I. e a conta só é criada quando houver licença.</div></div>
+        <?php endif; ?>
 
         <form method="post" action="<?= $h($self) ?>" id="onb" autocomplete="off">
             <input type="hidden" name="_glpi_csrf_token" value="<?= $h($csrf) ?>">
@@ -158,11 +161,9 @@ $yn = ['yes' => 'Sim', 'no' => 'Não'];
                 <div id="access-list">
                     <div class="q">E-mail corporativo<?= $seg('email', $yn, $v('email', 'yes')) ?></div>
                     <div class="q">Microsoft 365 / Teams<?= $seg('m365', $yn, $v('m365', 'yes')) ?></div>
-                    <?php if ($m365 !== null): ?>
-                        <div class="note <?= $m365['available'] > 0 ? 'ok' : '' ?>" style="margin: 8px 0"><i class="fa-solid fa-<?= $m365['available'] > 0 ? 'circle-check' : 'triangle-exclamation' ?>"></i>
-                            <?= $m365['available'] > 0
-                                ? 'Há ' . (int) $m365['available'] . ' licença' . ($m365['available'] === 1 ? '' : 's') . ' Microsoft 365 disponíve' . ($m365['available'] === 1 ? 'l' : 'is') . ': a conta é criada pelo T.I. depois da aprovação.'
-                                : 'Sem licença Microsoft 365 disponível agora: o pedido fica com o T.I. e a conta só é criada quando houver licença.' ?></div>
+                    <?php if ($m365 !== null && $m365['available'] > 0): ?>
+                        <div class="note ok" style="margin: 8px 0"><i class="fa-solid fa-circle-check"></i>
+                            <?= 'Há ' . (int) $m365['available'] . ' licença' . ($m365['available'] === 1 ? '' : 's') . ' Microsoft 365 disponíve' . ($m365['available'] === 1 ? 'l' : 'is') . ': a conta é criada pelo T.I. depois da aprovação.' ?></div>
                     <?php endif; ?>
                     <div class="q">Protheus<?= $seg('protheus', $yn, $v('protheus', 'no')) ?>
                         <div class="more" data-show="protheus=yes"><input class="in" name="protheus_modules" placeholder="Módulos (ex.: 06-Financeiro, 05-Faturamento)" value="<?= $h($v('protheus_modules')) ?>"><input class="in" name="protheus_branches" placeholder="Filiais" value="<?= $h($v('protheus_branches')) ?>"></div></div>
