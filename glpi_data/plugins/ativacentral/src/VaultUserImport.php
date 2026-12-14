@@ -133,6 +133,7 @@ final class VaultUserImport
 
         $items = [];
         $recovered = [];
+        $seenTabs = [];
         foreach ($book->getAllSheets() as $sheet) {
             // CSV nao tem abas: usa o nome do arquivo
             $tab = $ext === 'csv' ? $fileName : trim($sheet->getTitle());
@@ -161,7 +162,20 @@ final class VaultUserImport
                     $map = $m;
                 }
             }
+            // So nome + VPN + senha da VPN = aba dos recuperados (com outro nome)
+            if ($best >= 0 && array_diff(array_values($map), ['name', 'vpn_user', 'vpn_password']) === []) {
+                $best = -1;
+            }
             if ($best < 0) {
+                // Aba sem as colunas dos usuarios: pode ser a dos recuperados com
+                // outro nome (ou CSV); vale se tiver a coluna com os usuarios atv.
+                $rec = self::readRecovered($data, $tab, true);
+                if ($rec !== []) {
+                    $recovered = array_merge($recovered, $rec);
+                } else {
+                    $first = array_values(array_filter(array_map(static fn ($v) => self::text($v), (array) ($data[array_key_first($data) ?? 0] ?? []))));
+                    $seenTabs[] = '"' . $tab . '"' . ($first !== [] ? ' (' . implode(', ', array_slice($first, 0, 6)) . ')' : ' (vazia)');
+                }
                 continue;
             }
             foreach (array_slice($data, $best + 1, null, true) as $i => $row) {
@@ -190,7 +204,7 @@ final class VaultUserImport
             }
         }
         if ($items === [] && $recovered === []) {
-            throw new \InvalidArgumentException('Não achei nenhuma aba com a coluna Nome e as colunas dos usuários (Protheus, VPN, MS365...).');
+            throw new \InvalidArgumentException('Não achei usuários na planilha. Precisa de uma aba com Nome e as colunas dos usuários (Protheus, VPN, MS365...) ou uma aba Recuperados com o usuário da VPN (atv.…) e a senha. Abas lidas: ' . implode('; ', $seenTabs) . '.');
         }
         return [$items, $recovered];
     }
@@ -203,7 +217,7 @@ final class VaultUserImport
      * @param array<int, array<int|string, mixed>> $data
      * @return list<array{line: int, name: string, vpn_user: string, vpn_password: string}>
      */
-    private static function readRecovered(array $data, string $tab): array
+    private static function readRecovered(array $data, string $tab, bool $strict = false): array
     {
         $map = [];
         $start = 0;
@@ -225,9 +239,42 @@ final class VaultUserImport
                 break;
             }
         }
-        if ($map === []) {
-            $first = array_keys((array) ($data[array_key_first($data) ?? 0] ?? []));
-            $map = array_combine(array_slice($first, 0, 3), array_slice(['name', 'vpn_user', 'vpn_password'], 0, count(array_slice($first, 0, 3)))) ?: [];
+        // Sem cabecalho reconhecido: acha a coluna dos usuarios pelo conteudo
+        // (a maioria comeca com "atv."); a senha e a coluna seguinte e o nome a
+        // coluna antes com texto
+        if ($map === [] || $strict) {
+            $count = [];
+            $filled = [];
+            foreach ($data as $row) {
+                foreach ((array) $row as $c => $v) {
+                    $t = self::text($v);
+                    if ($t === '') {
+                        continue;
+                    }
+                    $filled[$c] = ($filled[$c] ?? 0) + 1;
+                    if (preg_match('/^atv\.\S+$/i', $t) === 1) {
+                        $count[$c] = ($count[$c] ?? 0) + 1;
+                    }
+                }
+            }
+            arsort($count);
+            $userCol = array_key_first($count);
+            if ($userCol === null || $count[$userCol] < 1 || ($strict && $count[$userCol] * 2 < ($filled[$userCol] ?? 0))) {
+                return [];
+            }
+            if (!in_array('vpn_user', $map, true) || !in_array('vpn_password', $map, true)) {
+                $cols = array_keys($filled);
+                sort($cols);
+                $pos = array_search($userCol, $cols, true);
+                $map = [$userCol => 'vpn_user'];
+                if (isset($cols[$pos + 1])) {
+                    $map[$cols[$pos + 1]] = 'vpn_password';
+                }
+                if ($pos > 0) {
+                    $map[$cols[$pos - 1]] = 'name';
+                }
+                $start = 0;
+            }
         }
         $out = [];
         foreach (array_slice($data, $start, null, true) as $i => $row) {
@@ -236,6 +283,10 @@ final class VaultUserImport
                 $r[$key] = self::text($row[$c] ?? null);
             }
             if ($r['vpn_user'] === '' || $r['vpn_password'] === '') {
+                continue;
+            }
+            // Linha de titulo quando a coluna foi achada pelo conteudo
+            if (!str_contains($r['vpn_user'], '.') && preg_match('/^(usuario|login|vpn|user)/', self::norm($r['vpn_user'])) === 1) {
                 continue;
             }
             $out[] = ['line' => (int) $i + 1, 'tab' => $tab] + $r;
