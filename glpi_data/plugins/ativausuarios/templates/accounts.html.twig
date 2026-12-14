@@ -101,32 +101,50 @@
         </div>
     </section>
 
-    <dialog class="ac-imp-dialog au-dlg" id="au-new">
+    <dialog class="ac-imp-dialog au-dlg au-wiz" id="au-new">
         <form method="post" action="{{ action }}" autocomplete="off">
             <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
             <input type="hidden" name="acc_action" value="new">
-            <input type="hidden" name="branch_code" value="">
-            <h3><i class="ti ti-user-plus"></i> Nova conta Microsoft 365</h3>
-            <div class="au-mat">
-                <label><span>Matrícula</span><input type="text" name="registration" maxlength="20" placeholder="Ex.: 001234"></label>
-                <button type="button" class="ac-btn" id="au-find" {{ protheus_ok ? '' : 'disabled title="Banco do Protheus não configurado"' }}><i class="ti ti-search"></i> Buscar no Protheus</button>
+            <div class="au-wiz-head">
+                <span class="au-hero-ic"><i class="ti ti-brand-office"></i></span>
+                <div><b>Nova conta Microsoft 365</b><small>Siga os passos para criar a conta do colaborador.</small></div>
+                <button type="button" class="au-x" data-close title="Fechar"><i class="ti ti-x"></i></button>
             </div>
-            <div class="au-found" id="au-found" hidden></div>
-            <div class="au-grid">
-                <label class="is-span2"><span>Nome completo *</span><input type="text" name="name" required maxlength="255"></label>
-                <label class="is-span2"><span>E-mail da conta</span><span class="au-upn"><input type="text" name="upn" maxlength="120" placeholder="nome.sobrenome"><em>@{{ domain }}</em></span><small>Vazio = nome.sobrenome (livre).</small></label>
-                <label><span>Cargo</span><input type="text" name="role" maxlength="255"></label>
-                <label><span>Admissão</span><input type="date" name="admission"></label>
-                <label><span>Filial da assinatura</span>
-                    <select name="branch">{% for k, b in branches %}{% if k != '9' %}<option value="{{ k }}">{{ b[0] }}</option>{% endif %}{% endfor %}</select>
-                </label>
-                <label><span>Ramal / celular (assinatura)</span><input type="text" name="ramal" maxlength="50"></label>
-            </div>
-            <div class="ac-imp-dialog-actions">
-                <button type="button" class="ac-btn" data-close>Voltar</button>
-                <button class="ac-btn" name="then" value="save"><i class="ti ti-device-floppy"></i> Salvar para conferir</button>
-                <button class="ac-btn is-primary" name="then" value="create" {{ main and main.ok and main.available > 0 ? '' : 'disabled title="Sem licença disponível"' }}><i class="ti ti-check"></i> Criar agora</button>
-            </div>
+            <ol class="au-steps-nav"><li class="is-on" data-s="1"><span>1</span> Busca no Protheus</li><li data-s="2"><span>2</span> Dados da conta</li></ol>
+
+            {# Passo 1: matricula + filial (a matricula se repete entre filiais) #}
+            <section class="au-step" data-step="1">
+                <div class="au-grid">
+                    <label><span>Matrícula <small>(ex.: 000282)</small></span><input type="text" name="registration" maxlength="20" placeholder="Digite a matrícula" inputmode="numeric"></label>
+                    <label><span>Filial <small>(ex.: 001001)</small></span><input type="text" name="branch_code" maxlength="20" placeholder="Digite a filial no Protheus" inputmode="numeric"></label>
+                </div>
+                <div class="au-found" id="au-found" hidden></div>
+                {% if not protheus_ok %}<p class="au-note is-bad"><i class="ti ti-alert-triangle"></i> Banco do Protheus não configurado (Configurações): preencha os dados à mão.</p>{% endif %}
+                <div class="ac-imp-dialog-actions">
+                    <button type="button" class="ac-btn" data-manual>Preencher à mão</button>
+                    <button type="button" class="ac-btn is-primary" id="au-find" {{ protheus_ok ? '' : 'disabled' }}><i class="ti ti-search"></i> Buscar colaborador</button>
+                </div>
+            </section>
+
+            {# Passo 2: conferir/editar e criar #}
+            <section class="au-step" data-step="2" hidden>
+                <div class="au-who" id="au-who" hidden></div>
+                <div class="au-grid">
+                    <label class="is-span2"><span>Nome completo *</span><input type="text" name="name" maxlength="255"></label>
+                    <label class="is-span2"><span>E-mail da conta</span><span class="au-upn"><input type="text" name="upn" maxlength="120" placeholder="nome.sobrenome"><em>@{{ domain }}</em></span><small>Vazio = nome.sobrenome (livre).</small></label>
+                    <label><span>Cargo</span><input type="text" name="role" maxlength="255"></label>
+                    <label><span>Admissão</span><input type="date" name="admission"></label>
+                    <label><span>Filial da assinatura</span>
+                        <select name="branch">{% for k, b in branches %}{% if k != '9' %}<option value="{{ k }}">{{ b[0] }}</option>{% endif %}{% endfor %}</select>
+                    </label>
+                    <label><span>Ramal / celular (assinatura)</span><input type="text" name="ramal" maxlength="50"></label>
+                </div>
+                <div class="ac-imp-dialog-actions">
+                    <button type="button" class="ac-btn" data-back><i class="ti ti-arrow-left"></i> Voltar</button>
+                    <button class="ac-btn" name="then" value="save"><i class="ti ti-device-floppy"></i> Salvar para conferir</button>
+                    <button class="ac-btn is-primary" name="then" value="create" {{ main and main.ok and main.available > 0 ? '' : 'disabled title="Sem licença disponível"' }}><i class="ti ti-check"></i> Criar agora</button>
+                </div>
+            </section>
         </form>
     </dialog>
 </div>
@@ -165,42 +183,65 @@
 
     var dlg = document.getElementById('au-new');
     var form = dlg.querySelector('form');
-    document.getElementById('au-new-btn').addEventListener('click', function () { form.reset(); document.getElementById('au-found').hidden = true; dlg.showModal(); });
-    dlg.querySelector('[data-close]').addEventListener('click', function () { dlg.close(); });
+    var box = document.getElementById('au-found');
+    var who = document.getElementById('au-who');
+    var esc = function (t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
+    var step = function (n) {
+        dlg.querySelectorAll('.au-step').forEach(function (st) { st.hidden = st.getAttribute('data-step') !== String(n); });
+        dlg.querySelectorAll('.au-steps-nav li').forEach(function (li) { li.classList.toggle('is-on', Number(li.getAttribute('data-s')) <= n); });
+        var f = dlg.querySelector('.au-step[data-step="' + n + '"] input');
+        if (f) { setTimeout(function () { f.focus(); }, 50); }
+    };
+    document.getElementById('au-new-btn').addEventListener('click', function () {
+        form.reset(); box.hidden = true; who.hidden = true; step(1); dlg.showModal();
+    });
+    dlg.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { dlg.close(); }); });
+    dlg.querySelector('[data-back]').addEventListener('click', function () { step(1); });
+    dlg.querySelector('[data-manual]').addEventListener('click', function () { who.hidden = true; step(2); });
     var fill = function (it) {
         form.elements.name.value = it.name || '';
         form.elements.role.value = it.role || '';
         form.elements.admission.value = it.admission || '';
-        form.elements.branch_code.value = it.branch_code || '';
+        form.elements.branch_code.value = it.branch_code || form.elements.branch_code.value;
         form.elements.upn.value = (it.upn || '').split('@')[0];
         if (it.branch) { form.elements.branch.value = it.branch; }
+        var adm = it.admission ? it.admission.split('-').reverse().join('/') : '—';
+        var parts = (it.name || '?').trim().split(/\s+/);
+        who.innerHTML = '<span class="au-av">' + esc((parts[0].charAt(0) + (parts.length > 1 ? parts[parts.length - 1].charAt(0) : '')).toUpperCase()) + '</span>'
+            + '<div><b>' + esc(it.name) + '</b><small>' + esc(it.role || 'Sem cargo') + ' · Matrícula ' + esc(it.registration) + ' · Filial ' + esc(it.branch_code) + ' · Admissão ' + esc(adm) + '</small></div>'
+            + '<i class="ti ti-circle-check"></i>';
+        who.hidden = false;
+        step(2);
     };
     var find = document.getElementById('au-find');
-    find.addEventListener('click', function () {
-        var box = document.getElementById('au-found');
+    var search = function () {
         var mat = form.elements.registration.value.trim();
-        if (!mat) { return; }
+        var fil = form.elements.branch_code.value.trim();
+        if (!mat || !fil) {
+            box.hidden = false; box.className = 'au-found is-bad'; box.textContent = 'Informe a matrícula e a filial: a mesma matrícula existe em filiais diferentes.';
+            return;
+        }
         find.disabled = true;
-        box.hidden = false; box.className = 'au-found'; box.textContent = 'Buscando…';
-        fetch({{ protheus_url|json_encode|raw }} + '?mat=' + encodeURIComponent(mat), { credentials: 'same-origin' })
+        box.hidden = false; box.className = 'au-found'; box.innerHTML = '<i class="ti ti-loader-2 au-spin"></i> Buscando no Protheus…';
+        fetch({{ protheus_url|json_encode|raw }} + '?mat=' + encodeURIComponent(mat) + '&fil=' + encodeURIComponent(fil), { credentials: 'same-origin' })
             .then(function (r) { return r.json(); })
             .then(function (d) {
                 find.disabled = false;
                 if (d.error) { box.className = 'au-found is-bad'; box.textContent = d.error; return; }
                 var items = d.items || [];
-                if (!items.length) { box.className = 'au-found is-bad'; box.textContent = 'Matrícula não encontrada no Protheus.'; return; }
-                box.innerHTML = '';
-                items.forEach(function (it) {
-                    var b = document.createElement('button');
-                    b.type = 'button';
-                    b.className = 'au-found-it';
-                    b.textContent = it.name + ' · ' + (it.role || 'sem cargo') + ' · filial ' + it.branch_code;
-                    b.addEventListener('click', function () { fill(it); box.querySelectorAll('button').forEach(function (x) { x.classList.toggle('is-on', x === b); }); });
-                    box.appendChild(b);
-                });
-                if (items.length === 1) { box.firstChild.click(); }
+                if (!items.length) { box.className = 'au-found is-bad'; box.textContent = 'Nenhum colaborador com a matrícula ' + mat + ' na filial ' + fil + '.'; return; }
+                box.hidden = true;
+                fill(items[0]);
             })
-            .catch(function () { find.disabled = false; box.className = 'au-found is-bad'; box.textContent = 'Erro na consulta.'; });
+            .catch(function () { find.disabled = false; box.className = 'au-found is-bad'; box.textContent = 'Erro na consulta ao Protheus.'; });
+    };
+    find.addEventListener('click', search);
+    // Enter no passo 1 busca (em vez de enviar o formulario)
+    dlg.querySelector('.au-step[data-step="1"]').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); if (!find.disabled) { search(); } }
+    });
+    form.addEventListener('submit', function (e) {
+        if (!form.elements.name.value.trim()) { e.preventDefault(); step(2); form.elements.name.focus(); }
     });
 })();
 </script>

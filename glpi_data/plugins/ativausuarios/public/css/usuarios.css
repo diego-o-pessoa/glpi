@@ -157,3 +157,31 @@
     .au-kpis { grid-template-rows: none; grid-template-columns: repeat(3, 1fr); }
 }
 .au-empty[hidden] { display: none; }
+
+/* --- Nova conta em 2 passos --- */
+.au-wiz { width: min(620px, 94vw); padding: 0; border: 0; border-radius: 20px; box-shadow: 0 30px 60px -20px rgba(16, 24, 40, .35); }
+.au-wiz form { padding: 22px 26px 20px; }
+.au-wiz-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.au-wiz-head > div { flex: 1; display: flex; flex-direction: column; }
+.au-wiz-head b { font-size: 18px; font-weight: 800; color: var(--ac-ink, #101828); }
+.au-wiz-head small { color: var(--ac-muted, #667085); font-size: 13px; }
+.au-x { border: 0; background: none; color: var(--ac-muted, #667085); font-size: 20px; cursor: pointer; padding: 4px; border-radius: 8px; }
+.au-x:hover { background: #f2f4f7; }
+.au-steps-nav { display: flex; gap: 8px; margin: 0 0 18px; padding: 0; list-style: none; }
+.au-steps-nav li { flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: #f2f4f7; color: var(--ac-muted, #667085); font-size: 13px; font-weight: 600; }
+.au-steps-nav li span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; font-size: 12px; font-weight: 800; }
+.au-steps-nav li.is-on { background: #e8f0fb; color: #0953a0; }
+.au-steps-nav li.is-on span { background: #0953a0; color: #fff; }
+.au-step .au-grid input, .au-step .au-grid select { padding: 10px 12px; border-radius: 10px; }
+.au-step .au-found { margin: 12px 0 0; }
+.au-step .au-note { margin-top: 12px; }
+.au-who { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; padding: 12px 14px; border: 1px solid #bfe3c8; border-radius: 12px; background: #f1faf3; }
+.au-who > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.au-who b { font-size: 15px; }
+.au-who small { color: var(--ac-muted, #667085); font-size: 12px; }
+.au-who > i { color: #16a34a; font-size: 22px; }
+.au-spin { display: inline-block; animation: au-spin 1s linear infinite; }
+@keyframes au-spin { to { transform: rotate(360deg); } }
+.au-mat, .au-found-it { display: none; }
+.au-found[hidden], .au-who[hidden], .au-step[hidden] { display: none; }
+.au .ac-btn[disabled] { opacity: .5; cursor: not-allowed; box-shadow: none; }
