@@ -1,0 +1,53 @@
+{# Configuracoes do Ativa Usuarios #}
+<div class="ac-app ac-pnew au">
+    {% set subtitle = 'Banco do Protheus, planilha do SharePoint e regras das contas. O app da Microsoft (Graph) é o mesmo do Ativa Workspace.' %}
+    {% include '@ativausuarios/_head.html.twig' %}
+
+    <form method="post" action="{{ action }}" autocomplete="off" class="au-config">
+        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+
+        <section class="ac-panel au-card">
+            <h3><i class="ti ti-brand-windows"></i> Microsoft 365</h3>
+            <p class="au-note {{ graph ? 'is-ok' : 'is-bad' }}">
+                {% if graph %}<i class="ti ti-check"></i> App do Microsoft Graph configurado no Ativa Workspace.{% else %}<i class="ti ti-alert-triangle"></i> Configure Tenant ID, Client ID e Client Secret em <a href="{{ workspace_url }}">Ativa Workspace > Configurações</a>.{% endif %}
+            </p>
+            <p class="au-note">No portal do Entra, o app precisa das permissões de <b>aplicativo</b> (com "Conceder consentimento do administrador"): <b>User.ReadWrite.All</b> (criar a conta e dar a licença), <b>Organization.Read.All</b> (ver as licenças) e <b>Sites.ReadWrite.All</b> (escrever na planilha).</p>
+            <div class="au-grid">
+                <label><span>Domínio dos e-mails</span><input type="text" name="domain" value="{{ v.domain }}"></label>
+                <label><span>Empresa (no nome de exibição)</span><input type="text" name="company" value="{{ v.company }}"></label>
+                <label class="is-span2"><span>Licenças usadas (skuPartNumber, separados por vírgula)</span><input type="text" name="skus" value="{{ v.skus }}"><small>Business Basic: O365_BUSINESS_ESSENTIALS. A primeira com vaga é a usada.</small></label>
+                <label class="is-span2 au-check"><input type="hidden" name="force_change" value="0"><input type="checkbox" name="force_change" value="1" {{ v.force_change == '1' ? 'checked' : '' }}> Pedir para trocar a senha no primeiro acesso</label>
+            </div>
+        </section>
+
+        <section class="ac-panel au-card">
+            <h3><i class="ti ti-file-spreadsheet"></i> Planilha do SharePoint</h3>
+            <p class="au-note">A conta nova vai para a primeira linha vazia (colunas A a M: admissão, matrícula, filial, nome, usuário da VPN e e-mail). A senha não vai para a planilha: fica só no Cofre.</p>
+            <div class="au-grid">
+                <label class="is-span2"><span>Site ID</span><input type="text" name="sp_site_id" value="{{ v.sp_site_id }}"></label>
+                <label class="is-span2"><span>Drive ID</span><input type="text" name="sp_drive_id" value="{{ v.sp_drive_id }}"></label>
+                <label><span>Item ID (arquivo)</span><input type="text" name="sp_item_id" value="{{ v.sp_item_id }}"></label>
+                <label><span>Aba</span><input type="text" name="sp_sheet" value="{{ v.sp_sheet }}"></label>
+            </div>
+            <div class="au-actions"><button class="ac-btn" name="test" value="graph"><i class="ti ti-plug-connected"></i> Salvar e testar Microsoft</button></div>
+        </section>
+
+        <section class="ac-panel au-card">
+            <h3><i class="ti ti-database"></i> Protheus (SQL Server)</h3>
+            <p class="au-note {{ driver ? 'is-ok' : 'is-bad' }}">
+                {% if driver %}<i class="ti ti-check"></i> Driver pdo_sqlsrv instalado.{% else %}<i class="ti ti-alert-triangle"></i> Driver pdo_sqlsrv não instalado no container do GLPI. No servidor: <code>docker exec glpi_web bash /opt/glpi-start-ssl.sh --sqlsrv-only</code>{% endif %}
+            </p>
+            <div class="au-grid">
+                <label><span>Servidor</span><input type="text" name="sql_host" value="{{ v.sql_host }}" placeholder="10.0.0.10"></label>
+                <label><span>Porta</span><input type="text" name="sql_port" value="{{ v.sql_port }}"></label>
+                <label><span>Banco</span><input type="text" name="sql_db" value="{{ v.sql_db }}"></label>
+                <label><span>Usuário (só leitura)</span><input type="text" name="sql_user" value="{{ v.sql_user }}"></label>
+                <label class="is-span2"><span>Senha</span><input type="password" name="sql_password" autocomplete="new-password" placeholder="{{ has_password ? 'guardada (vazio = manter)' : '' }}"></label>
+                <label class="is-span2"><span>Filial do Protheus → filial da assinatura</span><textarea name="branch_map" rows="4" placeholder="0101=1&#10;0201=2">{{ v.branch_map }}</textarea><small>Uma por linha: começo do RA_FILIAL = número da filial (1 Matriz, 2 Cuiabá, 3 Uberlândia, 4 Limeira, 5 Campo Grande, 6 Araçatuba, 7 Londrina, 8 Ribeirão Preto).</small></label>
+            </div>
+            <div class="au-actions"><button class="ac-btn" name="test" value="protheus" {{ driver ? '' : 'disabled' }}><i class="ti ti-plug-connected"></i> Salvar e testar Protheus</button></div>
+        </section>
+
+        <div class="au-actions au-sticky"><button class="ac-btn is-primary"><i class="ti ti-device-floppy"></i> Salvar</button></div>
+    </form>
+</div>

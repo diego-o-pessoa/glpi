@@ -1,0 +1,112 @@
+{# Pedido de conta: conferir/editar e criar #}
+<div class="ac-app ac-pnew au">
+    {% set heading = r.name %}
+    {% set subtitle = (r.tickets_id ? 'Pedido do onboarding #' ~ r.tickets_id : 'Pedido manual') ~ ' · aberto em ' ~ r.created ~ (r.by ? ' por ' ~ r.by : '') %}
+    {% set head_actions %}<a class="ac-btn" href="{{ back_url }}"><i class="ti ti-arrow-left"></i> Contas</a>{% if r.ticket_url %}<a class="ac-btn" href="{{ r.ticket_url }}"><i class="ti ti-ticket"></i> Chamado</a>{% endif %}{% endset %}
+    {% include '@ativausuarios/_head.html.twig' %}
+    {% set editable = r.status != 'created' %}
+
+    <div class="au-view">
+        <section class="ac-panel au-card">
+            <div class="au-card-head">
+                <h3><i class="ti ti-user"></i> Dados da conta</h3>
+                <span class="au-st {{ r.status_class }}">{{ r.status_label }}</span>
+            </div>
+            <form method="post" action="{{ action }}" id="au-form" autocomplete="off">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="id" value="{{ r.id }}">
+                <input type="hidden" name="branch_code" value="{{ r.branch_code }}">
+                <fieldset {{ editable ? '' : 'disabled' }}>
+                <div class="au-grid">
+                    <label class="is-span2"><span>Nome completo</span><input type="text" name="name" value="{{ r.name }}" required maxlength="255"></label>
+                    <label class="is-span2"><span>E-mail da conta</span><span class="au-upn"><input type="text" name="upn" value="{{ r.upn|split('@')|first }}" maxlength="120"><em>@{{ domain }}</em></span></label>
+                    <label><span>Matrícula</span><input type="text" name="registration" value="{{ r.registration }}" maxlength="20"></label>
+                    <label><span>Admissão</span><input type="date" name="admission" value="{{ r.admission }}"></label>
+                    <label><span>Cargo</span><input type="text" name="role" value="{{ r.role }}" maxlength="255"></label>
+                    <label><span>Filial da assinatura</span>
+                        <select name="branch">{% for k, b in branches %}{% if k != '9' %}<option value="{{ k }}" {{ r.branch == k ? 'selected' : '' }}>{{ b[0] }}</option>{% endif %}{% endfor %}</select>
+                    </label>
+                    <label><span>Telefone pessoal (assinatura)</span><input type="text" name="phone" value="{{ r.phone }}" maxlength="50"></label>
+                    <label><span>Ramal / WhatsApp (assinatura)</span><input type="text" name="ramal" value="{{ r.ramal }}" maxlength="50"></label>
+                </div>
+                </fieldset>
+                <dl class="au-facts">
+                    <div><dt>Setor</dt><dd>{{ r.sector ?: '—' }}</dd></div>
+                    <div><dt>Unidade</dt><dd>{{ r.unit ?: '—' }}</dd></div>
+                    <div><dt>Filial no Protheus</dt><dd>{{ r.branch_code ?: '—' }}</dd></div>
+                    <div><dt>Nome na Microsoft</dt><dd>{{ r.name|split(' ')|first }} {{ r.name|split(' ')|last }}</dd></div>
+                </dl>
+                {% if editable %}
+                <div class="au-actions">
+                    <button class="ac-btn" name="acc_action" value="save"><i class="ti ti-device-floppy"></i> Salvar</button>
+                    {% set canCreate = main and main.ok and main.available > 0 %}
+                    <button class="ac-btn is-primary" name="acc_action" value="save_create" {{ canCreate ? '' : 'disabled' }}
+                            onclick="return confirm('Criar a conta na Microsoft com licença?');"><i class="ti ti-check"></i> Aprovar e criar</button>
+                    {% if r.status != 'refused' %}<button type="button" class="ac-btn is-danger" id="au-refuse-btn"><i class="ti ti-x"></i> Recusar</button>{% endif %}
+                </div>
+                {% endif %}
+            </form>
+        </section>
+
+        <aside class="au-side">
+            <section class="ac-panel au-card">
+                <h3><i class="ti ti-license"></i> Licença</h3>
+                {% if main and main.ok %}
+                    <p class="au-big {{ main.available > 0 ? 'is-ok' : 'is-bad' }}"><b>{{ main.available }}</b> disponível(is) · {{ main.part }}</p>
+                    {% if main.available <= 0 and editable %}<p class="au-note">Sem licença a conta não é criada. Libere ou compre uma licença e volte aqui.</p>{% endif %}
+                {% elseif main %}
+                    <p class="au-note is-bad">{{ main.error }}</p>
+                {% else %}
+                    <p class="au-note is-bad">Microsoft Graph não configurado.</p>
+                {% endif %}
+            </section>
+
+            {% if r.status == 'created' %}
+            <section class="ac-panel au-card">
+                <h3><i class="ti ti-circle-check"></i> Conta criada</h3>
+                <p><b>{{ r.upn }}</b><br><small>{{ r.done }}{% if r.done_by %} · {{ r.done_by }}{% endif %}</small></p>
+                {% if vault_url %}<a class="ac-btn" href="{{ vault_url }}"><i class="ti ti-lock"></i> Ver a senha no Cofre</a>{% endif %}
+                {% if sig_id %}
+                    <a class="au-sig-thumb" href="{{ sig_url }}?id={{ sig_id }}" title="Editar assinatura"><img src="{{ png_url }}?id={{ sig_id }}" alt="Assinatura"></a>
+                    <div class="au-row"><a class="ac-btn" href="{{ sig_url }}?id={{ sig_id }}"><i class="ti ti-pencil"></i> Editar assinatura</a><a class="ac-btn" href="{{ png_url }}?id={{ sig_id }}&download=1"><i class="ti ti-download"></i> Baixar</a></div>
+                {% endif %}
+            </section>
+            {% endif %}
+
+            {% if r.step_list %}
+            <section class="ac-panel au-card">
+                <h3><i class="ti ti-list-check"></i> Etapas</h3>
+                <ul class="au-steps">
+                    {% for s in r.step_list %}<li class="{{ s.ok ? 'is-ok' : 'is-bad' }}"><i class="ti {{ s.ok ? 'ti-check' : 'ti-x' }}"></i><span>{{ s.label }}{% if s.info %}<small>{{ s.info }}</small>{% endif %}</span></li>{% endfor %}
+                </ul>
+            </section>
+            {% endif %}
+
+            {% if r.status == 'refused' and r.reason %}
+            <section class="ac-panel au-card"><h3><i class="ti ti-x"></i> Recusado</h3><p>{{ r.reason }}</p><small>{{ r.done }}{% if r.done_by %} · {{ r.done_by }}{% endif %}</small></section>
+            {% endif %}
+        </aside>
+    </div>
+
+    <dialog class="ac-imp-dialog au-dlg" id="au-refuse">
+        <form method="post" action="{{ action }}">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="id" value="{{ r.id }}">
+            <input type="hidden" name="acc_action" value="refuse">
+            <h3>Recusar a conta</h3>
+            <label class="au-full"><span>Motivo (vai como nota privada no chamado)</span><textarea name="reason" rows="3" required></textarea></label>
+            <div class="ac-imp-dialog-actions">
+                <button type="button" class="ac-btn" data-close>Voltar</button>
+                <button class="ac-btn is-danger"><i class="ti ti-x"></i> Recusar</button>
+            </div>
+        </form>
+    </dialog>
+</div>
+<script>
+(function () {
+    var b = document.getElementById('au-refuse-btn');
+    var d = document.getElementById('au-refuse');
+    if (b) { b.addEventListener('click', function () { d.showModal(); }); }
+    d.querySelector('[data-close]').addEventListener('click', function () { d.close(); });
+})();
+</script>

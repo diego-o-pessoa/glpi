@@ -1,0 +1,157 @@
+{# Contas Microsoft: licencas, pedidos e nova conta pela matricula #}
+<div class="ac-app ac-pnew au">
+    {% set subtitle = 'Contas Microsoft 365 dos colaboradores. O onboarding abre o pedido; o T.I. confere e cria. A senha vai para o Cofre de acessos e a assinatura de e-mail é gerada junto.' %}
+    {% set head_actions %}
+        <form method="post" action="{{ action }}"><input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="acc_action" value="refresh"><button class="ac-btn" title="Consultar as licenças de novo na Microsoft"><i class="ti ti-refresh"></i> Atualizar licenças</button></form>
+        <button type="button" class="ac-btn is-primary" id="au-new-btn"><i class="ti ti-user-plus"></i> Nova conta</button>
+    {% endset %}
+    {% include '@ativausuarios/_head.html.twig' %}
+
+    <section class="au-lic">
+        {% if lic_error %}
+            <div class="au-alert is-bad"><i class="ti ti-alert-triangle"></i> {{ lic_error }}</div>
+        {% endif %}
+        {% if main and main.ok %}
+            <div class="au-lic-main {{ main.available > 0 ? 'is-ok' : 'is-bad' }}">
+                <span class="au-lic-ic"><i class="ti ti-license"></i></span>
+                <div>
+                    <b>{{ main.available }}</b>
+                    <span>{{ main.available == 1 ? 'licença disponível' : 'licenças disponíveis' }} · {{ main.part }}</span>
+                    <small>{{ main.total - main.available }} de {{ main.total }} em uso{% if main.available <= 0 %} · sem licença a conta não é criada{% endif %}</small>
+                </div>
+            </div>
+        {% endif %}
+        {% for l in licenses|filter(l => not l.main) %}
+            <div class="au-lic-item"><b>{{ l.available }}</b><span>{{ l.part }}</span><small>{{ l.used }}/{{ l.total }}</small></div>
+        {% endfor %}
+    </section>
+
+    <section class="ac-panel">
+        <div class="au-tools">
+            <div class="au-seg" id="au-seg">
+                {% set waiting = rows|filter(r => r.status in ['pending', 'failed'])|length %}
+                <button type="button" data-f="open" class="is-on">Aguardando <b>{{ waiting }}</b></button>
+                <button type="button" data-f="created">Criadas <b>{{ rows|filter(r => r.status == 'created')|length }}</b></button>
+                <button type="button" data-f="refused">Recusadas <b>{{ rows|filter(r => r.status == 'refused')|length }}</b></button>
+                <button type="button" data-f="all">Todas <b>{{ rows|length }}</b></button>
+            </div>
+            <label class="au-search"><i class="ti ti-search"></i><input type="search" id="au-q" placeholder="Buscar nome, e-mail, matrícula, setor"></label>
+        </div>
+        <div class="ac-table-wrap">
+            <table class="ac-table au-table">
+                <thead><tr><th>Colaborador</th><th>E-mail</th><th>Matrícula</th><th>Setor / unidade</th><th>Início</th><th>Situação</th><th>Pedido</th></tr></thead>
+                <tbody>
+                {% for r in rows %}
+                    <tr data-st="{{ r.status }}" data-q="{{ r.q }}" data-href="{{ account_url }}?id={{ r.id }}">
+                        <td><a href="{{ account_url }}?id={{ r.id }}"><b>{{ r.name }}</b></a><small>{{ r.role ?: '—' }}</small></td>
+                        <td>{{ r.upn }}</td>
+                        <td>{{ r.registration ?: '—' }}</td>
+                        <td>{{ r.sector ?: '—' }}<small>{{ r.unit ?: r.local }}</small></td>
+                        <td>{{ r.admission_br ?: '—' }}</td>
+                        <td><span class="au-st {{ r.status_class }}">{{ r.status_label }}</span>{% if r.status == 'failed' and r.error %}<small class="au-err" title="{{ r.error }}">{{ r.error|length > 60 ? r.error|slice(0, 60) ~ '…' : r.error }}</small>{% endif %}</td>
+                        <td>{% if r.tickets_id %}<a href="{{ r.ticket_url }}">Onboarding #{{ r.tickets_id }}</a>{% else %}Manual{% endif %}<small>{{ r.created }}{% if r.by %} · {{ r.by }}{% endif %}</small></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <div class="au-empty" id="au-none" hidden>Nenhum pedido aqui.</div>
+        </div>
+    </section>
+
+    <dialog class="ac-imp-dialog au-dlg" id="au-new">
+        <form method="post" action="{{ action }}" autocomplete="off">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="acc_action" value="new">
+            <input type="hidden" name="branch_code" value="">
+            <h3><i class="ti ti-user-plus"></i> Nova conta Microsoft 365</h3>
+            <div class="au-mat">
+                <label><span>Matrícula</span><input type="text" name="registration" maxlength="20" placeholder="Ex.: 001234"></label>
+                <button type="button" class="ac-btn" id="au-find" {{ protheus_ok ? '' : 'disabled title="Banco do Protheus não configurado"' }}><i class="ti ti-search"></i> Buscar no Protheus</button>
+            </div>
+            <div class="au-found" id="au-found" hidden></div>
+            <div class="au-grid">
+                <label class="is-span2"><span>Nome completo *</span><input type="text" name="name" required maxlength="255"></label>
+                <label class="is-span2"><span>E-mail da conta</span><span class="au-upn"><input type="text" name="upn" maxlength="120" placeholder="nome.sobrenome"><em>@{{ domain }}</em></span><small>Vazio = nome.sobrenome (livre).</small></label>
+                <label><span>Cargo</span><input type="text" name="role" maxlength="255"></label>
+                <label><span>Admissão</span><input type="date" name="admission"></label>
+                <label><span>Filial da assinatura</span>
+                    <select name="branch">{% for k, b in branches %}{% if k != '9' %}<option value="{{ k }}">{{ b[0] }}</option>{% endif %}{% endfor %}</select>
+                </label>
+                <label><span>Ramal / celular (assinatura)</span><input type="text" name="ramal" maxlength="50"></label>
+            </div>
+            <div class="ac-imp-dialog-actions">
+                <button type="button" class="ac-btn" data-close>Voltar</button>
+                <button class="ac-btn" name="then" value="save"><i class="ti ti-device-floppy"></i> Salvar para conferir</button>
+                <button class="ac-btn is-primary" name="then" value="create" {{ main and main.ok and main.available > 0 ? '' : 'disabled title="Sem licença disponível"' }}><i class="ti ti-check"></i> Criar agora</button>
+            </div>
+        </form>
+    </dialog>
+</div>
+<script>
+(function () {
+    var root = document.querySelector('.au');
+    var f = 'open';
+    var q = document.getElementById('au-q');
+    var norm = function (s) { return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
+    var apply = function () {
+        var t = norm(q.value.trim()); var n = 0;
+        root.querySelectorAll('.au-table tbody tr').forEach(function (tr) {
+            var st = tr.getAttribute('data-st');
+            var ok = (f === 'all' || (f === 'open' ? (st === 'pending' || st === 'failed') : st === f)) && (t === '' || tr.getAttribute('data-q').indexOf(t) !== -1);
+            tr.hidden = !ok; if (ok) { n++; }
+        });
+        document.getElementById('au-none').hidden = n > 0;
+    };
+    document.getElementById('au-seg').addEventListener('click', function (e) {
+        var b = e.target.closest('button'); if (!b) { return; }
+        f = b.getAttribute('data-f');
+        this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+        apply();
+    });
+    q.addEventListener('input', apply);
+    apply();
+    root.querySelectorAll('.au-table tbody tr').forEach(function (tr) {
+        tr.addEventListener('click', function (e) { if (!e.target.closest('a')) { location.href = tr.getAttribute('data-href'); } });
+    });
+
+    var dlg = document.getElementById('au-new');
+    var form = dlg.querySelector('form');
+    document.getElementById('au-new-btn').addEventListener('click', function () { form.reset(); document.getElementById('au-found').hidden = true; dlg.showModal(); });
+    dlg.querySelector('[data-close]').addEventListener('click', function () { dlg.close(); });
+    var fill = function (it) {
+        form.elements.name.value = it.name || '';
+        form.elements.role.value = it.role || '';
+        form.elements.admission.value = it.admission || '';
+        form.elements.branch_code.value = it.branch_code || '';
+        form.elements.upn.value = (it.upn || '').split('@')[0];
+        if (it.branch) { form.elements.branch.value = it.branch; }
+    };
+    var find = document.getElementById('au-find');
+    find.addEventListener('click', function () {
+        var box = document.getElementById('au-found');
+        var mat = form.elements.registration.value.trim();
+        if (!mat) { return; }
+        find.disabled = true;
+        box.hidden = false; box.className = 'au-found'; box.textContent = 'Buscando…';
+        fetch({{ protheus_url|json_encode|raw }} + '?mat=' + encodeURIComponent(mat), { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                find.disabled = false;
+                if (d.error) { box.className = 'au-found is-bad'; box.textContent = d.error; return; }
+                var items = d.items || [];
+                if (!items.length) { box.className = 'au-found is-bad'; box.textContent = 'Matrícula não encontrada no Protheus.'; return; }
+                box.innerHTML = '';
+                items.forEach(function (it) {
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'au-found-it';
+                    b.textContent = it.name + ' · ' + (it.role || 'sem cargo') + ' · filial ' + it.branch_code;
+                    b.addEventListener('click', function () { fill(it); box.querySelectorAll('button').forEach(function (x) { x.classList.toggle('is-on', x === b); }); });
+                    box.appendChild(b);
+                });
+                if (items.length === 1) { box.firstChild.click(); }
+            })
+            .catch(function () { find.disabled = false; box.className = 'au-found is-bad'; box.textContent = 'Erro na consulta.'; });
+    });
+})();
+</script>

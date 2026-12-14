@@ -26,6 +26,9 @@ if ($enabled && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if ($res['purchase'] > 0) {
             $msg .= ' Sem equipamento em estoque: aberto também o pedido de compra #' . $res['purchase'] . ' para o gestor do T.I. (prazo de ' . Onboarding::BUY_DAYS . ' dias úteis).';
         }
+        if (!empty($res['account'])) {
+            $msg .= ' A conta Microsoft 365 foi pedida ao T.I. e será criada depois da aprovação.';
+        }
         if ($res['late']) {
             $msg .= ' Pedido fora do prazo: será atendido conforme disponibilidade.';
         }
@@ -37,6 +40,8 @@ if ($enabled && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 }
 $opts = $enabled ? Onboarding::options() : ['groups' => [], 'locations' => []];
 $stock = $enabled ? Onboarding::stock() : ['notebook' => 0, 'desktop' => 0, 'monitor' => 0];
+// Licencas Microsoft 365 livres (Ativa Usuarios); null = nao consultado
+$m365 = $enabled && method_exists(Onboarding::class, 'm365Licenses') ? Onboarding::m365Licenses() : null;
 $csrf = Session::getNewCSRFToken();
 $v = static fn (string $k, string $def = ''): string => (string) ($old[$k] ?? $def);
 // Sim/Nao em botoes (radio)
@@ -153,6 +158,12 @@ $yn = ['yes' => 'Sim', 'no' => 'Não'];
                 <div id="access-list">
                     <div class="q">E-mail corporativo<?= $seg('email', $yn, $v('email', 'yes')) ?></div>
                     <div class="q">Microsoft 365 / Teams<?= $seg('m365', $yn, $v('m365', 'yes')) ?></div>
+                    <?php if ($m365 !== null): ?>
+                        <div class="note <?= $m365['available'] > 0 ? 'ok' : '' ?>" style="margin: 8px 0"><i class="fa-solid fa-<?= $m365['available'] > 0 ? 'circle-check' : 'triangle-exclamation' ?>"></i>
+                            <?= $m365['available'] > 0
+                                ? 'Há ' . (int) $m365['available'] . ' licença' . ($m365['available'] === 1 ? '' : 's') . ' Microsoft 365 disponíve' . ($m365['available'] === 1 ? 'l' : 'is') . ': a conta é criada pelo T.I. depois da aprovação.'
+                                : 'Sem licença Microsoft 365 disponível agora: o pedido fica com o T.I. e a conta só é criada quando houver licença.' ?></div>
+                    <?php endif; ?>
                     <div class="q">Protheus<?= $seg('protheus', $yn, $v('protheus', 'no')) ?>
                         <div class="more" data-show="protheus=yes"><input class="in" name="protheus_modules" placeholder="Módulos (ex.: 06-Financeiro, 05-Faturamento)" value="<?= $h($v('protheus_modules')) ?>"><input class="in" name="protheus_branches" placeholder="Filiais" value="<?= $h($v('protheus_branches')) ?>"></div></div>
                     <div class="q">CRM<?= $seg('crm', $yn, $v('crm', 'no')) ?>

@@ -226,6 +226,10 @@ final class Nav
         if (\Session::haveRightsOr('group', [READ, UPDATE])) {
             $system['ac_managers'] = self::link('Gestores', 'ti ti-user-star', Managers::url());
         }
+        // Ativa Usuarios: contas Microsoft 365 e assinaturas (so o T.I.)
+        if (\Plugin::isPluginActive('ativausuarios') && class_exists(\GlpiPlugin\Ativausuarios\UsersConfig::class) && \GlpiPlugin\Ativausuarios\UsersConfig::canUse()) {
+            $system['ac_m365'] = self::link('Contas Microsoft', 'ti ti-brand-office', '/plugins/ativausuarios/front/accounts.php');
+        }
         if (\State::canView()) {
             $system['ac_registers'] = self::link('Cadastros', 'ti ti-clipboard-list', self::hubUrl('registers'));
         }

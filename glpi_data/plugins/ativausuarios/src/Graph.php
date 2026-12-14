@@ -1,0 +1,310 @@
+<?php
+
+declare(strict_types=1);
+
+namespace GlpiPlugin\Ativausuarios;
+
+use GlpiPlugin\Ativaworkspace\WorkspaceConfig;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Microsoft Graph (app-only, client credentials) com o app do Ativa Workspace.
+ * Permissoes de aplicativo necessarias no Entra (com consentimento do admin):
+ * User.ReadWrite.All (criar conta e licenca), Organization.Read.All (licencas)
+ * e Sites.ReadWrite.All ou Files.ReadWrite.All (planilha do SharePoint).
+ */
+final class Graph
+{
+    private const LOGIN = 'https://login.microsoftonline.com';
+    private const API = 'https://graph.microsoft.com/v1.0';
+    private const CACHE_KEY = 'ativausuarios_licenses';
+
+    private static ?string $token = null;
+
+    public static function configured(): bool
+    {
+        return class_exists(WorkspaceConfig::class) && WorkspaceConfig::graphConfigured();
+    }
+
+    private static function token(): string
+    {
+        if (self::$token !== null) {
+            return self::$token;
+        }
+        if (!self::configured()) {
+            throw new RuntimeException('Microsoft Graph não configurado (Ativa Workspace > Configurações).');
+        }
+        $ch = curl_init(self::LOGIN . '/' . rawurlencode(WorkspaceConfig::entraTenantId()) . '/oauth2/v2.0/token');
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => http_build_query([
+                'client_id'     => WorkspaceConfig::graphClientId(),
+                'client_secret' => WorkspaceConfig::graphClientSecret(),
+                'scope'         => 'https://graph.microsoft.com/.default',
+                'grant_type'    => 'client_credentials',
+            ]),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT        => 20,
+            CURLOPT_HTTPHEADER     => ['Accept: application/json', 'Content-Type: application/x-www-form-urlencoded'],
+        ]);
+        $raw = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = curl_error($ch);
+        curl_close($ch);
+        if ($raw === false) {
+            throw new RuntimeException('Sem conexão com o login da Microsoft: ' . $error);
+        }
+        $data = json_decode((string) $raw, true);
+        if ($status !== 200 || !isset($data['access_token'])) {
+            $code = is_array($data) ? (string) ($data['error'] ?? '') : '';
+            throw new RuntimeException('Não foi possível autenticar no Microsoft Graph' . ($code !== '' ? ' (' . mb_substr($code, 0, 60) . ')' : '') . '.');
+        }
+        return self::$token = (string) $data['access_token'];
+    }
+
+    /**
+     * @param array<string, mixed>|null $payload
+     * @return array{0: int, 1: array<string, mixed>}
+     */
+    private static function call(string $method, string $path, ?array $payload = null): array
+    {
+        $ch = curl_init(str_starts_with($path, 'https://') ? $path : self::API . $path);
+        $opts = [
+            CURLOPT_CUSTOMREQUEST  => $method,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT        => 30,
+            CURLOPT_HTTPHEADER     => [
+                'Authorization: Bearer ' . self::token(),
+                'Accept: application/json',
+                'Content-Type: application/json',
+            ],
+        ];
+        if ($payload !== null) {
+            $opts[CURLOPT_POSTFIELDS] = json_encode($payload, JSON_UNESCAPED_UNICODE);
+        }
+        curl_setopt_array($ch, $opts);
+        $raw = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = curl_error($ch);
+        curl_close($ch);
+        if ($raw === false) {
+            throw new RuntimeException('Sem conexão com o Microsoft Graph: ' . $error);
+        }
+        $data = json_decode((string) $raw, true);
+        return [$status, is_array($data) ? $data : []];
+    }
+
+    /** Mensagem de erro do Graph, curta, para mostrar na tela. */
+    private static function fail(string $what, int $status, array $body): RuntimeException
+    {
+        $msg = (string) ($body['error']['message'] ?? '');
+        if ($status === 403) {
+            $msg = 'sem permissão no Entra (confira as permissões do app e o consentimento do administrador)';
+        }
+        return new RuntimeException($what . ': ' . ($msg !== '' ? mb_substr($msg, 0, 300) : 'HTTP ' . $status));
+    }
+
+    /**
+     * Licencas do tenant (subscribedSkus), guardadas 2 min no cache.
+     *
+     * @return list<array{sku_id: string, part: string, total: int, used: int, available: int, main: bool}>
+     */
+    public static function licenses(bool $fresh = false): array
+    {
+        global $GLPI_CACHE;
+        if (!$fresh && isset($GLPI_CACHE)) {
+            try {
+                $cached = $GLPI_CACHE->get(self::CACHE_KEY);
+                if (is_array($cached)) {
+                    return $cached;
+                }
+            } catch (Throwable) {
+                // sem cache
+            }
+        }
+        [$status, $body] = self::call('GET', '/subscribedSkus');
+        if ($status !== 200) {
+            throw self::fail('Licenças', $status, $body);
+        }
+        $main = UsersConfig::skus();
+        $out = [];
+        foreach ((array) ($body['value'] ?? []) as $sku) {
+            $total = (int) ($sku['prepaidUnits']['enabled'] ?? 0);
+            if ($total <= 0 || ($sku['capabilityStatus'] ?? 'Enabled') !== 'Enabled') {
+                continue;
+            }
+            $part = (string) ($sku['skuPartNumber'] ?? '');
+            $used = (int) ($sku['consumedUnits'] ?? 0);
+            $out[] = [
+                'sku_id'    => (string) ($sku['skuId'] ?? ''),
+                'part'      => $part,
+                'total'     => $total,
+                'used'      => $used,
+                'available' => max(0, $total - $used),
+                'main'      => in_array(strtoupper($part), $main, true),
+            ];
+        }
+        usort($out, static fn ($a, $b) => [$b['main'], $a['part']] <=> [$a['main'], $b['part']]);
+        if (isset($GLPI_CACHE)) {
+            try {
+                $GLPI_CACHE->set(self::CACHE_KEY, $out, 120);
+            } catch (Throwable) {
+                // sem cache
+            }
+        }
+        return $out;
+    }
+
+    public static function forgetLicenses(): void
+    {
+        global $GLPI_CACHE;
+        try {
+            $GLPI_CACHE?->delete(self::CACHE_KEY);
+        } catch (Throwable) {
+            // sem cache
+        }
+    }
+
+    /**
+     * Resumo das licencas principais (Business Basic) para telas e onboarding.
+     * Nunca lanca: sem Graph/erro = 'ok' false.
+     *
+     * @return array{ok: bool, available: int, total: int, sku_id: string, part: string, error: string}
+     */
+    public static function mainLicense(): array
+    {
+        $res = ['ok' => false, 'available' => 0, 'total' => 0, 'sku_id' => '', 'part' => '', 'error' => ''];
+        try {
+            foreach (self::licenses() as $l) {
+                if (!$l['main']) {
+                    continue;
+                }
+                if ($res['sku_id'] === '' || ($res['available'] <= 0 && $l['available'] > 0)) {
+                    $res['sku_id'] = $l['sku_id'];
+                    $res['part'] = $l['part'];
+                }
+                $res['available'] += $l['available'];
+                $res['total'] += $l['total'];
+            }
+            $res['ok'] = $res['sku_id'] !== '';
+            if (!$res['ok']) {
+                $res['error'] = 'Licença ' . implode('/', UsersConfig::skus()) . ' não encontrada no tenant.';
+            }
+        } catch (Throwable $e) {
+            $res['error'] = $e->getMessage();
+        }
+        return $res;
+    }
+
+    /** @return array<string, mixed>|null */
+    public static function findUser(string $upn): ?array
+    {
+        [$status, $body] = self::call('GET', '/users/' . rawurlencode($upn) . '?$select=id,displayName,userPrincipalName,accountEnabled');
+        if ($status === 404) {
+            return null;
+        }
+        if ($status !== 200) {
+            throw self::fail('Consultar conta', $status, $body);
+        }
+        return $body;
+    }
+
+    /** Cria a conta e devolve o id. */
+    public static function createUser(string $displayName, string $first, string $last, string $upn, string $password, string $jobTitle): string
+    {
+        $payload = [
+            'accountEnabled'    => true,
+            'displayName'       => $displayName,
+            'mailNickname'      => explode('@', $upn)[0],
+            'userPrincipalName' => $upn,
+            'givenName'         => $first,
+            'surname'           => $last,
+            'usageLocation'     => 'BR',
+            'passwordProfile'   => [
+                'forceChangePasswordNextSignIn' => UsersConfig::get('force_change') === '1',
+                'password'                      => $password,
+            ],
+        ];
+        if ($jobTitle !== '') {
+            $payload['jobTitle'] = mb_substr($jobTitle, 0, 128);
+        }
+        [$status, $body] = self::call('POST', '/users', $payload);
+        if ($status !== 201 || empty($body['id'])) {
+            throw self::fail('Criar conta', $status, $body);
+        }
+        return (string) $body['id'];
+    }
+
+    public static function assignLicense(string $userId, string $skuId): void
+    {
+        [$status, $body] = self::call('POST', '/users/' . rawurlencode($userId) . '/assignLicense', [
+            'addLicenses'    => [['skuId' => $skuId, 'disabledPlans' => []]],
+            'removeLicenses' => [],
+        ]);
+        self::forgetLicenses();
+        if ($status !== 200) {
+            throw self::fail('Atribuir licença', $status, $body);
+        }
+    }
+
+    private static function sheetPath(): string
+    {
+        return '/sites/' . rawurlencode(UsersConfig::get('sp_site_id'))
+            . '/drives/' . rawurlencode(UsersConfig::get('sp_drive_id'))
+            . '/items/' . rawurlencode(UsersConfig::get('sp_item_id'))
+            . '/workbook/worksheets/' . rawurlencode(UsersConfig::get('sp_sheet'));
+    }
+
+    /**
+     * Escreve a linha na primeira linha vazia da planilha (colunas A ate M).
+     *
+     * @param list<string> $values
+     * @return int numero da linha gravada
+     */
+    public static function appendSheetRow(array $values): int
+    {
+        if (!UsersConfig::sheetConfigured()) {
+            throw new RuntimeException('Planilha do SharePoint não configurada.');
+        }
+        [$status, $body] = self::call('GET', self::sheetPath() . '/usedRange?$select=values');
+        if ($status !== 200) {
+            throw self::fail('Ler a planilha', $status, $body);
+        }
+        $rows = (array) ($body['values'] ?? []);
+        $next = count($rows) + 1;
+        foreach ($rows as $i => $row) {
+            if ($i === 0) {
+                continue;
+            }
+            if (implode('', array_map(static fn ($c) => trim((string) $c), (array) $row)) === '') {
+                $next = $i + 1;
+                break;
+            }
+        }
+        $values = array_slice(array_pad(array_values($values), 13, ''), 0, 13);
+        [$status, $body] = self::call('PATCH', self::sheetPath() . "/range(address='A{$next}:M{$next}')", ['values' => [$values]]);
+        if ($status !== 200) {
+            throw self::fail('Gravar na planilha', $status, $body);
+        }
+        return $next;
+    }
+
+    /** Teste da tela de configuracao: licencas e planilha. */
+    public static function test(): string
+    {
+        $parts = [];
+        $lic = self::licenses(true);
+        $parts[] = count($lic) . ' licença(s) no tenant';
+        if (UsersConfig::sheetConfigured()) {
+            [$status, $body] = self::call('GET', self::sheetPath() . '/usedRange?$select=address');
+            if ($status !== 200) {
+                throw self::fail('Planilha', $status, $body);
+            }
+            $parts[] = 'planilha ok (' . (string) ($body['address'] ?? '') . ')';
+        }
+        return implode('; ', $parts) . '.';
+    }
+}

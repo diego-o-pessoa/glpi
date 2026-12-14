@@ -1,6 +1,50 @@
 #!/bin/bash
 set -e
 
+# SQL Server driver (pdo_sqlsrv) for the Ativa Usuarios plugin (employee lookup
+# in the Protheus database). The container is rebuilt from the image, so the
+# extension is installed again on each start, in the background (never blocks
+# or breaks GLPI; log in /var/log/ativa-sqlsrv.log). Run it now without
+# restarting: docker exec glpi_web bash /opt/glpi-start-ssl.sh --sqlsrv-only
+install_sqlsrv() {
+    if php -m 2>/dev/null | grep -qi '^pdo_sqlsrv$'; then
+        echo "pdo_sqlsrv ja instalado"
+        return 0
+    fi
+    set +e
+    . /etc/os-release
+    phpv=$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')
+    echo "== $(date) instalando pdo_sqlsrv para PHP ${phpv} (${ID} ${VERSION_ID})"
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y curl gnupg ca-certificates
+    curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor --yes -o /usr/share/keyrings/microsoft-prod.gpg
+    echo "deb [signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/${ID}/${VERSION_ID%%.*}/prod ${VERSION_CODENAME} main" > /etc/apt/sources.list.d/mssql-release.list
+    apt-get update
+    ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
+    apt-get install -y "php${phpv}-dev" php-pear build-essential
+    pecl channel-update pecl.php.net
+    printf '\n' | pecl install -f pdo_sqlsrv
+    echo 'extension=pdo_sqlsrv.so' > "/etc/php/${phpv}/mods-available/pdo_sqlsrv.ini"
+    phpenmod -v "${phpv}" pdo_sqlsrv
+    if php -m 2>/dev/null | grep -qi '^pdo_sqlsrv$'; then
+        # Apache may still be starting: wait for it before reloading
+        for _ in $(seq 1 60); do pgrep -x apache2 >/dev/null && break; sleep 2; done
+        apache2ctl graceful
+        echo "== pdo_sqlsrv instalado"
+    else
+        echo "== FALHOU: pdo_sqlsrv nao carregou"
+    fi
+}
+
+if [ "${1:-}" = "--sqlsrv-only" ]; then
+    install_sqlsrv 2>&1 | tee -a /var/log/ativa-sqlsrv.log
+    exit 0
+fi
+if [ "${ATIVA_SQLSRV:-1}" != "0" ]; then
+    ( install_sqlsrv >> /var/log/ativa-sqlsrv.log 2>&1 & )
+fi
+
 a2enmod ssl
 a2disconf glpi-plugins || true
 rm -f /var/www/html/glpi/public/plugins

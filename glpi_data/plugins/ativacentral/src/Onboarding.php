@@ -111,6 +111,21 @@ final class Onboarding
      * @return array{id: int, purchase: int, late: bool}
      * @throws \InvalidArgumentException campo obrigatorio faltando
      */
+    /**
+     * Licencas Microsoft 365 livres para o formulario do DP (Ativa Usuarios).
+     * null = plugin desligado ou sem como consultar.
+     *
+     * @return array{available: int, total: int}|null
+     */
+    public static function m365Licenses(): ?array
+    {
+        if (!\Plugin::isPluginActive('ativausuarios') || !class_exists(\GlpiPlugin\Ativausuarios\Graph::class) || !\GlpiPlugin\Ativausuarios\Graph::configured()) {
+            return null;
+        }
+        $m = \GlpiPlugin\Ativausuarios\Graph::mainLicense();
+        return $m['ok'] ? ['available' => $m['available'], 'total' => $m['total']] : null;
+    }
+
     public static function create(array $p, int $uid): array
     {
         $t = static fn (string $k): string => trim((string) ($p[$k] ?? ''));
@@ -233,7 +248,12 @@ final class Onboarding
                 }
             }
         }
-        return ['id' => $id, 'purchase' => $purchase, 'late' => $days < self::MIN_DAYS];
+        // Ativa Usuarios: pedido da conta Microsoft 365 para o T.I. aprovar e criar
+        $account = 0;
+        if (\Plugin::isPluginActive('ativausuarios') && class_exists(\GlpiPlugin\Ativausuarios\Requests::class)) {
+            $account = \GlpiPlugin\Ativausuarios\Requests::fromOnboarding($id, $p, $unit, $sector, $uid);
+        }
+        return ['id' => $id, 'purchase' => $purchase, 'late' => $days < self::MIN_DAYS, 'account' => $account];
     }
 
     private static function ticket(string $name, string $content, string $cat, string $sub, int $uid, int $locationId): int

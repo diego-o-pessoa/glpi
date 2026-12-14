@@ -1,0 +1,16 @@
+{# Cabecalho e abas do Ativa Usuarios #}
+<link rel="stylesheet" type="text/css" href="{{ app_css }}">
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-head">
+    <div>
+        <div class="ac-eyebrow">Ativa Usuários · Administração</div>
+        <h1 class="ac-title">{{ heading ?? title }}</h1>
+        {% if subtitle is defined %}<div class="ac-subtitle">{{ subtitle }}</div>{% endif %}
+    </div>
+    {% if head_actions is defined %}<div class="ac-actions">{{ head_actions|raw }}</div>{% endif %}
+</div>
+<nav class="au-tabs">
+    {% for key, t in tabs %}
+        <a href="{{ t[2] }}" class="{{ key == tab ? 'is-on' : '' }}"><i class="{{ t[1] }}"></i> {{ t[0] }}{% if t[3] > 0 %} <b>{{ t[3] }}</b>{% endif %}</a>
+    {% endfor %}
+</nav>

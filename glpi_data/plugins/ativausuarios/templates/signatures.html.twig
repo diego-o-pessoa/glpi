@@ -1,0 +1,100 @@
+{# Assinaturas de e-mail: lista + editor com previa ao vivo #}
+<div class="ac-app ac-pnew au">
+    {% set subtitle = 'Assinatura no modelo da Ativa. Mude o cargo, a filial ou inclua ramal/WhatsApp e baixe o PNG de novo.' %}
+    {% set head_actions %}<a class="ac-btn is-primary" href="{{ action }}?new=1"><i class="ti ti-plus"></i> Nova assinatura</a>{% endset %}
+    {% include '@ativausuarios/_head.html.twig' %}
+
+    {% if open %}
+    {% set c = current ?? {branch: '1'} %}
+    <section class="ac-panel au-sig">
+        <form method="post" action="{{ action }}" id="au-sig-form" autocomplete="off">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="sig_action" value="save">
+            <input type="hidden" name="id" value="{{ c.id ?? 0 }}">
+            <div class="au-grid">
+                <label class="is-span2"><span>Nome *</span><input type="text" name="name" value="{{ c.name ?? '' }}" maxlength="60" required></label>
+                <label class="is-span2"><span>Cargo</span><input type="text" name="role" value="{{ c.role ?? '' }}" maxlength="80"></label>
+                <label class="is-span2"><span>Filial</span>
+                    <select name="branch">{% for k, b in branches %}<option value="{{ k }}" {{ c.branch == k ? 'selected' : '' }}>{{ b[0] }}{{ b[1] ? ' · ' ~ b[1] : '' }}</option>{% endfor %}</select>
+                </label>
+                <label data-custom><span>Local (cidade/UF)</span><input type="text" name="local" value="{{ c.local ?? '' }}" maxlength="60" placeholder="São Paulo/SP"></label>
+                <label data-custom><span>Telefone da filial</span><input type="text" name="branch_phone" value="{{ c.branch_phone ?? '' }}" maxlength="30"></label>
+                <label class="is-span2"><span>E-mail</span><input type="text" name="email" value="{{ c.email ?? '' }}" maxlength="120" placeholder="vazio = nome.sobrenome@{{ domain }}"></label>
+                <label><span>Telefone pessoal</span><input type="text" name="phone" value="{{ c.phone ?? '' }}" maxlength="30"></label>
+                <label><span>Ramal ou WhatsApp</span><input type="text" name="ramal" value="{{ c.ramal ?? '' }}" maxlength="30"><small>Mais de 5 números = WhatsApp</small></label>
+            </div>
+            <div class="au-actions">
+                <a class="ac-btn" href="{{ action }}">Fechar</a>
+                {% if c.id is defined %}<a class="ac-btn" href="{{ png_url }}?id={{ c.id }}&download=1"><i class="ti ti-download"></i> Baixar PNG</a>{% endif %}
+                <button class="ac-btn is-primary"><i class="ti ti-device-floppy"></i> Salvar</button>
+            </div>
+        </form>
+        <div class="au-sig-prev">
+            <img id="au-sig-img" alt="Prévia da assinatura" src="{{ c.id is defined ? png_url ~ '?id=' ~ c.id : '' }}">
+            <small>Prévia: atualiza enquanto você digita.</small>
+        </div>
+    </section>
+    {% endif %}
+
+    <section class="ac-panel">
+        <div class="au-tools">
+            <span class="au-count">{{ items|length }} assinatura(s)</span>
+            <label class="au-search"><i class="ti ti-search"></i><input type="search" id="au-q" placeholder="Buscar nome, e-mail, cargo, filial, ramal"></label>
+        </div>
+        <div class="ac-table-wrap">
+            <table class="ac-table au-table">
+                <thead><tr><th>Nome</th><th>E-mail</th><th>Filial</th><th>Ramal</th><th>Atualizada</th><th></th></tr></thead>
+                <tbody>
+                {% for s in items %}
+                    <tr data-q="{{ s.q }}" class="{{ current and current.id == s.id ? 'is-on' : '' }}">
+                        <td><a href="{{ action }}?id={{ s.id }}"><b>{{ s.name }}</b></a><small>{{ s.role }}</small></td>
+                        <td>{{ s.email ?: '—' }}</td>
+                        <td>{{ s.local_label }}</td>
+                        <td>{{ s.ramal ?: '—' }}</td>
+                        <td>{{ s.updated }}</td>
+                        <td class="au-acts">
+                            <a class="ac-vault-mini" href="{{ png_url }}?id={{ s.id }}&download=1" title="Baixar"><i class="ti ti-download"></i></a>
+                            <a class="ac-vault-mini" href="{{ action }}?id={{ s.id }}" title="Editar"><i class="ti ti-pencil"></i></a>
+                            <form method="post" action="{{ action }}" onsubmit="return confirm('Excluir esta assinatura?');">
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                <input type="hidden" name="sig_action" value="delete">
+                                <input type="hidden" name="id" value="{{ s.id }}">
+                                <button class="ac-vault-mini" title="Excluir"><i class="ti ti-trash"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% if items is empty %}<div class="au-empty">Nenhuma assinatura ainda. As contas criadas aqui já geram a assinatura.</div>{% endif %}
+        </div>
+    </section>
+</div>
+<script>
+(function () {
+    var q = document.getElementById('au-q');
+    var norm = function (s) { return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
+    q.addEventListener('input', function () {
+        var t = norm(q.value.trim());
+        document.querySelectorAll('.au-table tbody tr').forEach(function (tr) { tr.hidden = t !== '' && tr.getAttribute('data-q').indexOf(t) === -1; });
+    });
+    var form = document.getElementById('au-sig-form');
+    if (!form) { return; }
+    var img = document.getElementById('au-sig-img');
+    var base = {{ png_url|json_encode|raw }};
+    var timer = null;
+    var custom = function () {
+        var on = form.elements.branch.value === '9';
+        form.querySelectorAll('[data-custom]').forEach(function (l) { l.hidden = !on; });
+    };
+    var preview = function () {
+        var p = new URLSearchParams();
+        ['name', 'role', 'branch', 'local', 'branch_phone', 'email', 'phone', 'ramal'].forEach(function (k) { p.set(k, form.elements[k].value); });
+        if (!form.elements.name.value.trim()) { return; }
+        img.src = base + '?' + p.toString();
+    };
+    form.addEventListener('input', function () { custom(); clearTimeout(timer); timer = setTimeout(preview, 400); });
+    custom();
+    if (!img.getAttribute('src')) { preview(); }
+})();
+</script>
