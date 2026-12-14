@@ -5,7 +5,7 @@
     <h2 class="ac-crf-title"><i class="ti ti-users"></i> Quem usa este {{ what }}</h2>
 
     {% if vpn_hint is defined and vpn_hint %}
-        <div class="ac-ut-alert is-info"><i class="ti ti-info-circle"></i> <span>Pela VPN quem usa é <b>{{ vpn_hint }}</b>, mas o {{ what }} está sem usuário no GLPI.{% if can_update %} Use <b>Entregar para outra pessoa</b> para registrar e depois anexe o termo.{% endif %}</span></div>
+        <div class="ac-ut-alert is-info"><i class="ti ti-info-circle"></i> <span>Pela VPN quem usa é <b>{{ vpn_hint }}</b>, mas o {{ what }} está sem usuário no GLPI.{% if can_update %} Ao anexar o termo, a pessoa passa a ser a usuária do {{ what }} no GLPI.{% endif %}</span></div>
     {% endif %}
     {% if term_missing %}
         <div class="ac-ut-alert"><i class="ti ti-alert-triangle"></i> <span><b>{{ term_missing }}</b> está com o {{ what }} sem o termo de responsabilidade assinado.</span></div>
@@ -25,6 +25,7 @@
                         <small>{% if h.current %}{{ h.from ? 'desde ' ~ h.from|date('d/m/Y') : 'atual' }}{% else %}{{ h.from ? h.from|date('d/m/Y') : '—' }} → {{ h.to|date('d/m/Y') }}{% endif %}</small>
                     </div>
                     {% if h.current %}<span class="ac-pview-tag is-green">Atual</span>{% endif %}
+                    {% if h.via_vpn ?? false %}<span class="ac-pview-tag">pela VPN</span>{% endif %}
                 </div>
                 {% if h.users_id %}
                     <div class="ac-ut-term {{ t ? 'is-ok' : (h.current ? 'is-miss' : 'is-old') }}">

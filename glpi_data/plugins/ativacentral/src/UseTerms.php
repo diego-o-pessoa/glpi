@@ -128,11 +128,18 @@ final class UseTerms
      * @param array<int, string> $people
      * @return array{history: list<array<string, mixed>>, missing: string}
      */
-    public static function view(CommonDBTM $item, array $people = []): array
+    public static function view(CommonDBTM $item, array $people = [], int $fallbackUser = 0): array
     {
         $terms = self::terms($item);
         $history = [];
-        foreach (self::history($item, $people) as $h) {
+        foreach (self::history($item, $people) as $i => $h) {
+            // Sem usuario no GLPI mas com a pessoa achada (VPN): ela aparece como atual
+            // para dar para anexar o termo; ao anexar, vira a usuaria do item
+            if ($i === 0 && $h['current'] && $h['users_id'] === 0 && $fallbackUser > 0) {
+                $h['users_id'] = $fallbackUser;
+                $h['name'] = $people[$fallbackUser] ?? UserNames::clean((string) getUserName($fallbackUser));
+                $h['via_vpn'] = true;
+            }
             $h['terms'] = $h['users_id'] > 0 ? ($terms[$h['users_id']] ?? []) : [];
             $history[] = $h;
         }
@@ -185,6 +192,14 @@ final class UseTerms
             throw new \InvalidArgumentException('Não foi possível gravar o arquivo do termo.');
         }
         (new Document_Item())->add(['documents_id' => $docId, 'itemtype' => $item::class, 'items_id' => (int) $item->getID()]);
+        // Item sem usuario no GLPI (pessoa achada pela VPN): passa a ser dela
+        if ((int) ($item->fields['users_id'] ?? 0) === 0) {
+            $input = ['id' => (int) $item->getID(), 'users_id' => $uid];
+            if (($state = self::stateByName(['Em uso', 'Ativo'])) > 0) {
+                $input['states_id'] = $state;
+            }
+            $item->update($input);
+        }
         $DB->insert(self::TABLE, [
             'itemtype'          => $item::class,
             'items_id'          => (int) $item->getID(),

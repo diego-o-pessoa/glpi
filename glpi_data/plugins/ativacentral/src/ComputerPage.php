@@ -207,7 +207,7 @@ final class ComputerPage
         $tickets = self::tickets($id);
         $warranty = self::warranty($id);
 
-        $uses = UseTerms::view($pc);
+        $uses = UseTerms::view($pc, [], (int) $f['users_id'] > 0 ? 0 : (int) $person['user_id']);
         $counts = [
             'users'     => count(array_filter($uses['history'], static fn ($h) => $h['users_id'] > 0)),
             'software'  => count($programs),
