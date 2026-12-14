@@ -16,6 +16,22 @@ install_sqlsrv() {
     phpv=$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')
     echo "== $(date) instalando pdo_sqlsrv para PHP ${phpv} (${ID} ${VERSION_ID})"
     export DEBIAN_FRONTEND=noninteractive
+    # The image ships the packages.sury.org (PHP) key, which expires: apt then
+    # refuses that repository and php-dev/pecl cannot be installed. Refresh
+    # the key in the classic location and in any signed-by file of the list.
+    if grep -rqs 'packages.sury.org' /etc/apt/sources.list /etc/apt/sources.list.d/; then
+        sury_key=$(mktemp)
+        if curl -fsSL https://packages.sury.org/php/apt.gpg -o "$sury_key" && [ -s "$sury_key" ]; then
+            install -m 0644 "$sury_key" /etc/apt/trusted.gpg.d/php.gpg
+            for kf in $(grep -rhos 'signed-by=[^] ]*' /etc/apt/sources.list /etc/apt/sources.list.d/ | sed 's/signed-by=//' | sort -u); do
+                if grep -rqs "signed-by=${kf}.*packages.sury.org" /etc/apt/sources.list /etc/apt/sources.list.d/; then
+                    install -m 0644 "$sury_key" "$kf"
+                fi
+            done
+            echo "chave do packages.sury.org renovada"
+        fi
+        rm -f "$sury_key"
+    fi
     apt-get update
     apt-get install -y curl gnupg ca-certificates
     curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor --yes -o /usr/share/keyrings/microsoft-prod.gpg
