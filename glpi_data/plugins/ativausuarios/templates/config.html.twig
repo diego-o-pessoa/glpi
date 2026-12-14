@@ -13,7 +13,7 @@
                 {% elseif graph_from == 'workspace' %}<i class="ti ti-info-circle"></i> Sem app próprio: usando o app do <a href="{{ workspace_url }}">Ativa Workspace</a>. Preencha os 3 campos abaixo para usar um app só do Ativa Usuários.
                 {% else %}<i class="ti ti-alert-triangle"></i> Preencha Tenant ID, Client ID e Client Secret do app registrado no Entra.{% endif %}
             </p>
-            <p class="au-note">No portal do Entra, o app precisa das permissões de <b>aplicativo</b> (com "Conceder consentimento do administrador"): <b>User.ReadWrite.All</b> (criar a conta e dar a licença), <b>Organization.Read.All</b> (ver as licenças) e <b>Sites.ReadWrite.All</b> (escrever na planilha).</p>
+            <p class="au-note">No portal do Entra, o app precisa das permissões de <b>aplicativo</b> (com "Conceder consentimento do administrador"): <b>User.ReadWrite.All</b> (criar a conta e dar a licença), <b>Organization.Read.All</b> (ver as licenças) , <b>Sites.ReadWrite.All</b> (escrever na planilha) e <b>Files.ReadWrite.All</b> (backup do OneDrive).</p>
             <div class="au-grid">
                 <label class="is-span2"><span>Tenant ID</span><input type="text" name="tenant_id" value="{{ v.tenant_id }}" placeholder="00000000-0000-0000-0000-000000000000"></label>
                 <label><span>Client ID</span><input type="text" name="client_id" value="{{ v.client_id }}"></label>

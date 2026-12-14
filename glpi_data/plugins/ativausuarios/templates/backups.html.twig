@@ -1,0 +1,160 @@
+{# Backup do OneDrive de quem saiu: novo backup + historico com andamento ao vivo #}
+<div class="ac-app ac-pnew au au-bk">
+    {% set subtitle = 'Copia tudo do OneDrive de quem saiu para uma pasta no OneDrive de outra pessoa (normalmente o gestor). Nada é apagado da origem.' %}
+    {% include '@ativausuarios/_head.html.twig' %}
+
+    {% if not graph_ok %}
+        <div class="au-alert is-bad"><i class="ti ti-alert-triangle"></i> Microsoft Graph não configurado (Contas Microsoft › Configurações).</div>
+    {% endif %}
+
+    <section class="ac-panel au-card au-bk-new">
+        <h3><i class="ti ti-cloud-upload"></i> Novo backup</h3>
+        <form method="post" action="{{ action }}" id="au-bk-form" autocomplete="off">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="bk_action" value="start">
+            <div class="au-bk-flow">
+                <div class="au-bk-side">
+                    <label><span>De: colaborador que saiu *</span>
+                        <span class="au-upn"><input type="text" name="source" data-who="src" maxlength="120" placeholder="nome.sobrenome" required><em>@{{ domain }}</em></span>
+                    </label>
+                    <div class="au-bk-who" id="au-who-src" hidden></div>
+                </div>
+                <div class="au-bk-arrow"><i class="ti ti-arrow-right"></i></div>
+                <div class="au-bk-side">
+                    <label><span>Para: quem fica com os arquivos *</span>
+                        <span class="au-upn"><input type="text" name="dest" data-who="dst" maxlength="120" placeholder="nome.sobrenome" required><em>@{{ domain }}</em></span>
+                    </label>
+                    <div class="au-bk-who" id="au-who-dst" hidden></div>
+                </div>
+            </div>
+            <p class="au-note"><i class="ti ti-info-circle"></i> Os arquivos vão para <b>Backups/&lt;Nome&gt; - &lt;data&gt;</b> no OneDrive de destino. A cópia roda na Microsoft: pode fechar esta tela, o andamento é atualizado quando ela for aberta de novo. Pastas grandes podem levar horas.</p>
+            <div class="au-actions">
+                <button class="ac-btn is-primary" id="au-bk-go" {{ graph_ok ? '' : 'disabled' }}><i class="ti ti-player-play"></i> Iniciar backup</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="ac-panel">
+        <div class="au-tools">
+            <span class="au-count">{{ items|length }} backup(s){% if n_running > 0 %} · <b>{{ n_running }} copiando</b>{% endif %}</span>
+            <label class="au-search"><i class="ti ti-search"></i><input type="search" id="au-q" placeholder="Buscar colaborador ou destino"></label>
+        </div>
+        <div class="au-table-wrap">
+            <table class="au-table">
+                <thead><tr><th>Colaborador</th><th>Destino</th><th>Itens</th><th style="width:220px">Andamento</th><th>Situação</th><th>Iniciado</th><th></th></tr></thead>
+                <tbody>
+                {% for b in items %}
+                    <tr data-q="{{ b.q }}" data-id="{{ b.id }}" data-st="{{ b.status }}" class="au-bk-row">
+                        <td><b>{{ b.source_name ?: b.source }}</b><small>{{ b.source }}</small></td>
+                        <td>{{ b.dest_name ?: b.dest }}<small>{{ b.folder }}</small></td>
+                        <td>{{ b.items }}<small>{{ b.size }}</small></td>
+                        <td><div class="au-bar au-bk-bar is-{{ b.status }}"><i style="width: {{ b.percent }}%"></i></div><small class="au-bk-pct">{{ b.percent|round }}% · {{ b.done_items }} de {{ b.items }}{% if b.failed_items > 0 %} · {{ b.failed_items }} com falha{% endif %}</small></td>
+                        <td><span class="au-st {{ b.status_class }}">{{ b.status_label }}</span>{% if b.done %}<small>{{ b.done }}</small>{% endif %}</td>
+                        <td>{{ b.created }}<small>{{ b.by }}</small></td>
+                        <td class="au-acts">
+                            <button type="button" class="ac-vault-mini" data-toggle="{{ b.id }}" title="Ver itens"><i class="ti ti-list-details"></i></button>
+                            <form method="post" action="{{ action }}" onsubmit="return confirm('Tirar este backup da lista? Os arquivos já copiados continuam no OneDrive de destino.');">
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                <input type="hidden" name="bk_action" value="delete">
+                                <input type="hidden" name="id" value="{{ b.id }}">
+                                <button class="ac-vault-mini" title="Tirar da lista"><i class="ti ti-trash"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                    <tr class="au-bk-items" data-items="{{ b.id }}" {{ open == b.id ? '' : 'hidden' }}>
+                        <td colspan="7"><ul class="au-bk-list">
+                            {% for j in b.jobs %}
+                                <li class="is-{{ j.status }}"><i class="ti {{ j.folder ? 'ti-folder' : 'ti-file' }}"></i><span>{{ j.name }}</span><small>{{ j.size }}</small><em>{{ j.status == 'done' ? 'Copiado' : (j.status == 'failed' ? 'Falhou' : j.pct ~ '%') }}</em>{% if j.error %}<b>{{ j.error }}</b>{% endif %}</li>
+                            {% else %}
+                                <li>O OneDrive estava vazio.</li>
+                            {% endfor %}
+                        </ul></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <div class="au-empty" id="au-none" {{ items|length > 0 ? 'hidden' : '' }}>Nenhum backup feito ainda.</div>
+        </div>
+    </section>
+</div>
+<script>
+(function () {
+    var root = document.querySelector('.au-bk');
+    var base = {{ action|json_encode|raw }};
+    var esc = function (s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
+    var norm = function (s) { return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
+
+    // Busca
+    var q = document.getElementById('au-q');
+    q.addEventListener('input', function () {
+        var t = norm(q.value.trim()); var n = 0;
+        root.querySelectorAll('.au-bk-row').forEach(function (tr) {
+            var ok = t === '' || tr.getAttribute('data-q').indexOf(t) !== -1;
+            tr.hidden = !ok; if (ok) { n++; }
+            var it = root.querySelector('[data-items="' + tr.getAttribute('data-id') + '"]');
+            if (!ok && it) { it.hidden = true; }
+        });
+        document.getElementById('au-none').hidden = n > 0;
+    });
+
+    // Ver itens
+    root.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-toggle]'); if (!b) { return; }
+        var it = root.querySelector('[data-items="' + b.getAttribute('data-toggle') + '"]');
+        if (it) { it.hidden = !it.hidden; }
+    });
+
+    // Conferir as contas antes de comecar
+    root.querySelectorAll('[data-who]').forEach(function (inp) {
+        var box = document.getElementById('au-who-' + inp.getAttribute('data-who'));
+        var last = '';
+        var check = function () {
+            var v = inp.value.trim();
+            if (v === '' || v === last) { if (v === '') { box.hidden = true; } return; }
+            last = v;
+            box.hidden = false; box.className = 'au-bk-who'; box.innerHTML = '<i class="ti ti-loader-2 au-spin"></i> Consultando…';
+            fetch(base + '?check=' + encodeURIComponent(v), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+                if (inp.value.trim() !== v) { return; }
+                if (!d.ok) { box.className = 'au-bk-who is-bad'; box.innerHTML = '<i class="ti ti-alert-circle"></i> ' + esc(d.error); return; }
+                box.className = 'au-bk-who is-ok';
+                box.innerHTML = '<i class="ti ti-user-check"></i> <b>' + esc(d.name) + '</b><small>' + esc(d.upn) + ' · OneDrive com ' + esc(d.used) + ' em ' + d.items + ' item(ns) na raiz</small>';
+            }).catch(function () { box.className = 'au-bk-who is-bad'; box.textContent = 'Não foi possível consultar.'; });
+        };
+        inp.addEventListener('blur', check);
+        inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); check(); } });
+    });
+    document.getElementById('au-bk-form').addEventListener('submit', function (e) {
+        var f = this;
+        var src = f.source.value.trim(), dst = f.dest.value.trim();
+        if (!confirm('Copiar o OneDrive de ' + src + ' para o OneDrive de ' + dst + '?')) { e.preventDefault(); return; }
+        var b = document.getElementById('au-bk-go');
+        setTimeout(function () { b.disabled = true; b.innerHTML = '<i class="ti ti-loader-2 au-spin"></i> Iniciando…'; }, 0);
+    });
+
+    // Andamento ao vivo dos que estao copiando
+    var tick = function () {
+        var ids = [];
+        root.querySelectorAll('.au-bk-row[data-st="running"]').forEach(function (tr) { ids.push(tr.getAttribute('data-id')); });
+        if (!ids.length) { return; }
+        fetch(base + '?status=' + ids.join(','), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+            (d.items || []).forEach(function (b) {
+                var tr = root.querySelector('.au-bk-row[data-id="' + b.id + '"]'); if (!tr) { return; }
+                tr.setAttribute('data-st', b.status);
+                var bar = tr.querySelector('.au-bk-bar');
+                bar.className = 'au-bar au-bk-bar is-' + b.status;
+                bar.firstElementChild.style.width = b.percent + '%';
+                tr.querySelector('.au-bk-pct').textContent = Math.round(b.percent) + '% · ' + b.done_items + ' de ' + b.items + (b.failed_items > 0 ? ' · ' + b.failed_items + ' com falha' : '');
+                tr.children[4].innerHTML = '<span class="au-st ' + esc(b.status_class) + '">' + esc(b.status_label) + '</span>' + (b.done ? '<small>' + esc(b.done) + '</small>' : '');
+                var ul = root.querySelector('[data-items="' + b.id + '"] ul');
+                if (ul && b.jobs.length) {
+                    ul.innerHTML = b.jobs.map(function (j) {
+                        var st = j.status === 'done' ? 'Copiado' : (j.status === 'failed' ? 'Falhou' : j.pct + '%');
+                        return '<li class="is-' + esc(j.status) + '"><i class="ti ' + (j.folder ? 'ti-folder' : 'ti-file') + '"></i><span>' + esc(j.name) + '</span><small>' + esc(j.size) + '</small><em>' + st + '</em>' + (j.error ? '<b>' + esc(j.error) + '</b>' : '') + '</li>';
+                    }).join('');
+                }
+            });
+        }).catch(function () {}).then(function () { setTimeout(tick, 5000); });
+    };
+    setTimeout(tick, 1500);
+})();
+</script>

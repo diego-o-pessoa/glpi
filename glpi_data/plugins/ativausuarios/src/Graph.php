@@ -12,7 +12,8 @@ use Throwable;
  * Usuarios (Configuracoes) ou, sem ele, o do Ativa Workspace.
  * Permissoes de aplicativo necessarias no Entra (com consentimento do admin):
  * User.ReadWrite.All (criar conta e licenca), Organization.Read.All (licencas)
- * e Sites.ReadWrite.All ou Files.ReadWrite.All (planilha do SharePoint).
+ * e Sites.ReadWrite.All (planilha do SharePoint); Files.ReadWrite.All para o
+ * backup do OneDrive (ler o OneDrive de quem saiu e gravar no de destino).
  */
 final class Graph
 {
@@ -339,6 +340,159 @@ final class Graph
             throw self::fail('Gravar na planilha', $status, $body);
         }
         return $next;
+    }
+
+    /**
+     * OneDrive de uma pessoa: id, espaco usado, nome.
+     *
+     * @return array{id: string, used: int, name: string, upn: string}
+     */
+    public static function drive(string $upn): array
+    {
+        $user = self::findUser($upn);
+        if ($user === null) {
+            throw new RuntimeException('Conta ' . $upn . ' não existe na Microsoft.');
+        }
+        [$status, $body] = self::call('GET', '/users/' . rawurlencode($upn) . '/drive?$select=id,quota');
+        if ($status === 404) {
+            throw new RuntimeException($upn . ' não tem OneDrive (sem licença com OneDrive ou nunca foi aberto).');
+        }
+        if ($status !== 200) {
+            throw self::fail('OneDrive de ' . $upn, $status, $body);
+        }
+        return [
+            'id'   => (string) ($body['id'] ?? ''),
+            'used' => (int) ($body['quota']['used'] ?? 0),
+            'name' => (string) ($user['displayName'] ?? $upn),
+            'upn'  => (string) ($user['userPrincipalName'] ?? $upn),
+        ];
+    }
+
+    /**
+     * Itens de uma pasta do OneDrive (raiz por padrao), com todas as paginas.
+     *
+     * @return list<array{id: string, name: string, size: int, folder: bool}>
+     */
+    public static function driveChildren(string $driveId, string $itemId = 'root'): array
+    {
+        $out = [];
+        $url = '/drives/' . rawurlencode($driveId) . ($itemId === 'root' ? '/root' : '/items/' . rawurlencode($itemId)) . '/children?$select=id,name,size,folder,file,package&$top=200';
+        while ($url !== '') {
+            [$status, $body] = self::call('GET', $url);
+            if ($status !== 200) {
+                throw self::fail('Listar o OneDrive', $status, $body);
+            }
+            foreach ((array) ($body['value'] ?? []) as $it) {
+                $out[] = [
+                    'id'     => (string) ($it['id'] ?? ''),
+                    'name'   => (string) ($it['name'] ?? ''),
+                    'size'   => (int) ($it['size'] ?? 0),
+                    'folder' => isset($it['folder']),
+                ];
+            }
+            $url = (string) ($body['@odata.nextLink'] ?? '');
+        }
+        return $out;
+    }
+
+    /** Cria a pasta (ou devolve a que ja existe com o mesmo nome) e devolve o id. */
+    public static function ensureFolder(string $driveId, string $parentId, string $name): string
+    {
+        $base = '/drives/' . rawurlencode($driveId) . ($parentId === 'root' ? '/root' : '/items/' . rawurlencode($parentId));
+        [$status, $body] = self::call('GET', $base . ':/' . rawurlencode($name) . ':?$select=id,folder');
+        if ($status === 200 && isset($body['folder'])) {
+            return (string) $body['id'];
+        }
+        [$status, $body] = self::call('POST', $base . '/children', [
+            'name' => $name,
+            'folder' => new \stdClass(),
+            '@microsoft.graph.conflictBehavior' => 'rename',
+        ]);
+        if ($status !== 200 && $status !== 201) {
+            throw self::fail('Criar a pasta ' . $name, $status, $body);
+        }
+        return (string) ($body['id'] ?? '');
+    }
+
+    /**
+     * Copia um item (arquivo ou pasta inteira) para outra pasta, em outro OneDrive.
+     * A copia roda na Microsoft; devolve o endereco para acompanhar o andamento.
+     */
+    public static function copyItem(string $srcDrive, string $itemId, string $destDrive, string $destFolder): string
+    {
+        $location = '';
+        $ch = curl_init(self::API . '/drives/' . rawurlencode($srcDrive) . '/items/' . rawurlencode($itemId) . '/copy?@microsoft.graph.conflictBehavior=rename');
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => json_encode(['parentReference' => ['driveId' => $destDrive, 'id' => $destFolder]]),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT        => 30,
+            CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . self::token(), 'Accept: application/json', 'Content-Type: application/json'],
+            CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$location): int {
+                if (stripos($line, 'Location:') === 0) {
+                    $location = trim(substr($line, 9));
+                }
+                return strlen($line);
+            },
+        ]);
+        $raw = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = curl_error($ch);
+        curl_close($ch);
+        if ($raw === false) {
+            throw new RuntimeException('Sem conexão com o Microsoft Graph: ' . $error);
+        }
+        if ($status !== 202 || $location === '') {
+            $body = json_decode((string) $raw, true);
+            throw self::fail('Copiar', $status, is_array($body) ? $body : []);
+        }
+        return $location;
+    }
+
+    /**
+     * Andamento de uma copia (endereco devolvido por copyItem; nao leva o token).
+     *
+     * @return array{status: string, pct: float, error: string}
+     *   status: running, done, failed, gone (endereco expirou)
+     */
+    public static function copyStatus(string $monitor): array
+    {
+        $ch = curl_init($monitor);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT        => 20,
+            CURLOPT_HTTPHEADER     => ['Accept: application/json'],
+        ]);
+        $raw = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($raw === false) {
+            return ['status' => 'running', 'pct' => 0.0, 'error' => ''];
+        }
+        if ($status === 303) {
+            return ['status' => 'done', 'pct' => 100.0, 'error' => ''];
+        }
+        if ($status === 404 || $status === 410) {
+            return ['status' => 'gone', 'pct' => 0.0, 'error' => ''];
+        }
+        $body = json_decode((string) $raw, true);
+        $body = is_array($body) ? $body : [];
+        $st = strtolower((string) ($body['status'] ?? ''));
+        $pct = (float) ($body['percentageComplete'] ?? 0);
+        if ($st === 'completed') {
+            return ['status' => 'done', 'pct' => 100.0, 'error' => ''];
+        }
+        if ($st === 'failed' || $st === 'deletefailed' || $st === 'cancelled') {
+            $err = (string) ($body['error']['message'] ?? $body['error']['code'] ?? 'falhou na Microsoft');
+            return ['status' => 'failed', 'pct' => $pct, 'error' => mb_substr($err, 0, 300)];
+        }
+        if ($status >= 400 && $status !== 429 && $status < 500) {
+            return ['status' => 'failed', 'pct' => $pct, 'error' => 'HTTP ' . $status];
+        }
+        return ['status' => 'running', 'pct' => $pct, 'error' => ''];
     }
 
     /** Teste da tela de configuracao: licencas e planilha. */
