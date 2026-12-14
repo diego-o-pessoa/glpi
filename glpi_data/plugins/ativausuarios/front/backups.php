@@ -65,6 +65,7 @@ $rows = Backup::rows();
 ativausuarios_render('Backup do OneDrive', 'backups', 'backups.html.twig', [
     'items'      => $rows,
     'open'       => (int) ($_GET['open'] ?? 0),
+    'source'     => explode('@', (string) ($_GET['source'] ?? ''))[0],
     'graph_ok'   => Graph::configured(),
     'domain'     => UsersConfig::domain(),
     'action'     => UsersConfig::url('backups.php'),

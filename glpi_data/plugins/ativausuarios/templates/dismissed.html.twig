@@ -1,0 +1,152 @@
+{# Desligados do Protheus x contas Microsoft: quem ainda ocupa licenca #}
+<div class="ac-app ac-pnew au au-dm">
+    {% set subtitle = 'Colaboradores desligados no Protheus e a conta Microsoft de cada um. Quem ainda tem licença pode ter a licença tirada aqui.' %}
+    {% set head_actions %}<form method="post" action="{{ action }}"><input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="dm_action" value="refresh"><button class="ac-btn" title="Consultar o Protheus e a Microsoft de novo"><i class="ti ti-refresh"></i> Atualizar</button></form>{% endset %}
+    {% include '@ativausuarios/_head.html.twig' %}
+
+    {% if protheus_error %}
+        <div class="au-alert is-bad"><i class="ti ti-database-off"></i> Protheus: {{ protheus_error }}</div>
+    {% endif %}
+    {% if graph_error %}
+        <div class="au-alert is-bad"><i class="ti ti-cloud-off"></i> Microsoft: {{ graph_error }} A situação das licenças não pôde ser consultada.</div>
+    {% endif %}
+
+    {% if not protheus_error %}
+    <div class="au-dm-kpis">
+        <button type="button" class="au-kpi is-bad" data-go="licensed"><span><i class="ti ti-license"></i></span><b>{{ n_licensed }}</b><small>Ainda com licença</small></button>
+        <button type="button" class="au-kpi is-ok" data-go="free"><span><i class="ti ti-circle-check"></i></span><b>{{ n_free }}</b><small>Conta sem licença</small></button>
+        <button type="button" class="au-kpi is-off" data-go="none"><span><i class="ti ti-user-question"></i></span><b>{{ n_none }}</b><small>Sem conta achada</small></button>
+        <button type="button" class="au-kpi is-wait" data-go="back"><span><i class="ti ti-arrow-back-up"></i></span><b>{{ n_back }}</b><small>Ativos em outro registro</small></button>
+    </div>
+
+    <section class="ac-panel">
+        <div class="au-tools">
+            <div class="au-seg" id="au-seg">
+                <button type="button" data-f="all" class="is-on">Todos <b>{{ n_all }}</b></button>
+                <button type="button" data-f="licensed">Com licença <b>{{ n_licensed }}</b></button>
+                <button type="button" data-f="free">Sem licença <b>{{ n_free }}</b></button>
+                <button type="button" data-f="none">Sem conta <b>{{ n_none }}</b></button>
+                <button type="button" data-f="back">Voltaram <b>{{ n_back }}</b></button>
+            </div>
+            <div class="au-dm-filters">
+                <select id="au-branch" title="Filial"><option value="">Todas as filiais</option>{% for b in branches %}<option value="{{ b }}">{{ b }}</option>{% endfor %}</select>
+                <select id="au-period" title="Desligamento">
+                    <option value="">Qualquer data</option>
+                    <option value="d30">Últimos 30 dias</option>
+                    <option value="d90">Últimos 90 dias</option>
+                    <option value="d365">Últimos 12 meses</option>
+                    {% for y in years %}<option value="y{{ y }}">{{ y }}</option>{% endfor %}
+                </select>
+                <label class="au-search"><i class="ti ti-search"></i><input type="search" id="au-q" placeholder="Nome, matrícula, e-mail, cargo"></label>
+            </div>
+        </div>
+        <div class="au-table-wrap">
+            <table class="au-table au-dm-table">
+                <thead><tr><th>Colaborador</th><th>Filial e setor</th><th>Admissão</th><th>Desligamento</th><th>Conta Microsoft</th><th>Licença</th><th></th></tr></thead>
+                <tbody>
+                {% for r in rows %}
+                    <tr data-q="{{ r.q }}" data-lic="{{ r.lic }}" data-back="{{ r.active_elsewhere ? 1 : 0 }}" data-branch="{{ r.branch_label }}" data-year="{{ r.year }}" data-days="{{ r.days ?? '' }}">
+                        <td><b>{{ r.name }}</b><small>Matrícula {{ r.registration }}{{ r.role ? ' · ' ~ r.role : '' }}</small>
+                            {% if r.active_elsewhere %}<span class="au-tag is-wait" title="Tem outro registro ativo no Protheus com o mesmo CPF (readmitido ou transferido)">Ativo em outro registro</span>{% endif %}</td>
+                        <td>{{ r.branch_label }}<small>{{ r.sector ?: r.branch_code }}</small></td>
+                        <td>{{ r.admission_br ?: '—' }}</td>
+                        <td><b>{{ r.dismissal_br ?: '—' }}</b>{% if r.days is not null %}<small>{{ r.days == 0 ? 'hoje' : 'há ' ~ r.days ~ ' dia' ~ (r.days == 1 ? '' : 's') }}</small>{% endif %}</td>
+                        <td>
+                            {% if r.upn %}
+                                {{ r.upn }}
+                                <small>{{ r.enabled ? 'Conta ativa' : 'Conta bloqueada' }} · achada {{ r.how }}</small>
+                                {% if r.by_name %}<span class="au-tag is-wait" title="Achada só pelo nome: confira se é a mesma pessoa antes de tirar a licença">Conferir</span>{% endif %}
+                            {% elseif r.ambiguous %}
+                                <span class="au-muted">Mais de uma conta com esse nome</span><small>{{ r.ambiguous|join(', ') }}</small>
+                            {% else %}
+                                <span class="au-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td><span class="au-st {{ r.lic_class }}">{{ r.lic_label }}</span>{% if r.licenses %}<small>{{ r.licenses|join(', ') }}</small>{% endif %}</td>
+                        <td class="au-acts">
+                            {% if r.upn %}
+                                <a class="ac-vault-mini" href="{{ backup_url }}?source={{ r.upn|url_encode }}" title="Backup do OneDrive"><i class="ti ti-cloud-upload"></i></a>
+                            {% endif %}
+                            {% if r.lic == 'licensed' %}
+                                <form method="post" action="{{ action }}" data-confirm="Tirar a licença de {{ r.upn }} ({{ r.name }})?{{ r.by_name ? ' Atenção: a conta foi achada só pelo nome, confira se é a mesma pessoa.' : '' }}{{ r.active_elsewhere ? ' Atenção: a pessoa tem outro registro ATIVO no Protheus.' : '' }}">
+                                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                    <input type="hidden" name="dm_action" value="remove_license">
+                                    <input type="hidden" name="upn" value="{{ r.upn }}">
+                                    <button class="ac-btn au-out-danger au-dm-btn"><i class="ti ti-license-off"></i> Tirar licença</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <div class="au-empty" id="au-none" {{ rows|length > 0 ? 'hidden' : '' }}>Nenhum desligado encontrado.</div>
+        </div>
+        <div class="au-dm-pager" id="au-pager" hidden>
+            <span id="au-pinfo"></span>
+            <button type="button" class="ac-btn" id="au-prev"><i class="ti ti-chevron-left"></i> Anterior</button>
+            <button type="button" class="ac-btn" id="au-next">Próxima <i class="ti ti-chevron-right"></i></button>
+        </div>
+    </section>
+    {% endif %}
+</div>
+<script>
+(function () {
+    var root = document.querySelector('.au-dm');
+    var seg = document.getElementById('au-seg'); if (!seg) { return; }
+    var PAGE = 50, page = 0, f = 'all';
+    var q = document.getElementById('au-q'), br = document.getElementById('au-branch'), per = document.getElementById('au-period');
+    var rows = Array.prototype.slice.call(root.querySelectorAll('.au-dm-table tbody tr'));
+    var norm = function (s) { return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
+    var save = function () { try { localStorage.setItem('au-dm-view', JSON.stringify({f: f, b: br.value, p: per.value})); } catch (e) {} };
+    var apply = function (keepPage) {
+        var t = norm(q.value.trim()), b = br.value, p = per.value, shown = [];
+        rows.forEach(function (tr) {
+            var lic = tr.getAttribute('data-lic'), back = tr.getAttribute('data-back') === '1';
+            var ok = f === 'all' || (f === 'back' ? back : (lic === f && !back));
+            if (ok && b !== '' && tr.getAttribute('data-branch') !== b) { ok = false; }
+            if (ok && p !== '') {
+                if (p.charAt(0) === 'y') { ok = tr.getAttribute('data-year') === p.slice(1); }
+                else { var d = tr.getAttribute('data-days'); ok = d !== '' && parseInt(d, 10) <= parseInt(p.slice(1), 10); }
+            }
+            if (ok && t !== '' && tr.getAttribute('data-q').indexOf(t) === -1) { ok = false; }
+            tr.hidden = true;
+            if (ok) { shown.push(tr); }
+        });
+        var pages = Math.max(1, Math.ceil(shown.length / PAGE));
+        if (!keepPage) { page = 0; }
+        page = Math.min(page, pages - 1);
+        shown.slice(page * PAGE, page * PAGE + PAGE).forEach(function (tr) { tr.hidden = false; });
+        document.getElementById('au-none').hidden = shown.length > 0;
+        var pager = document.getElementById('au-pager');
+        pager.hidden = shown.length <= PAGE;
+        document.getElementById('au-pinfo').textContent = (page * PAGE + 1) + '–' + Math.min(shown.length, page * PAGE + PAGE) + ' de ' + shown.length;
+        document.getElementById('au-prev').disabled = page === 0;
+        document.getElementById('au-next').disabled = page >= pages - 1;
+        save();
+    };
+    var setF = function (v) {
+        f = v;
+        seg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('is-on', x.getAttribute('data-f') === v); });
+    };
+    seg.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { setF(b.getAttribute('data-f')); apply(); } });
+    root.querySelectorAll('[data-go]').forEach(function (k) { k.addEventListener('click', function () { setF(k.getAttribute('data-go')); apply(); }); });
+    q.addEventListener('input', function () { apply(); });
+    br.addEventListener('change', function () { apply(); });
+    per.addEventListener('change', function () { apply(); });
+    document.getElementById('au-prev').addEventListener('click', function () { page--; apply(true); root.scrollIntoView({block: 'start'}); });
+    document.getElementById('au-next').addEventListener('click', function () { page++; apply(true); root.scrollIntoView({block: 'start'}); });
+    root.querySelectorAll('form[data-confirm]').forEach(function (fm) {
+        fm.addEventListener('submit', function (e) { if (!confirm(fm.getAttribute('data-confirm'))) { e.preventDefault(); } });
+    });
+    try {
+        var v = JSON.parse(localStorage.getItem('au-dm-view') || 'null');
+        if (v) {
+            if (v.f) { setF(v.f); }
+            if (v.b && br.querySelector('option[value="' + v.b.replace(/"/g, '') + '"]')) { br.value = v.b; }
+            if (v.p && per.querySelector('option[value="' + v.p + '"]')) { per.value = v.p; }
+        }
+    } catch (e) {}
+    apply();
+})();
+</script>

@@ -15,7 +15,7 @@
             <div class="au-bk-flow">
                 <div class="au-bk-side">
                     <label><span>De: colaborador que saiu *</span>
-                        <span class="au-upn"><input type="text" name="source" data-who="src" maxlength="120" placeholder="nome.sobrenome" required><em>@{{ domain }}</em></span>
+                        <span class="au-upn"><input type="text" name="source" data-who="src" maxlength="120" placeholder="nome.sobrenome" value="{{ source }}" required><em>@{{ domain }}</em></span>
                     </label>
                     <div class="au-bk-who" id="au-who-src" hidden></div>
                 </div>
@@ -121,6 +121,7 @@
             }).catch(function () { box.className = 'au-bk-who is-bad'; box.textContent = 'Não foi possível consultar.'; });
         };
         inp.addEventListener('blur', check);
+        if (inp.value.trim() !== '') { check(); }
         inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); check(); } });
     });
     document.getElementById('au-bk-form').addEventListener('submit', function (e) {

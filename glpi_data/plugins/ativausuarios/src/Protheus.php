@@ -88,6 +88,93 @@ final class Protheus
         return $out;
     }
 
+    /**
+     * Desligados (RA_SITFOLH = D) com a data de demissao, do mais recente para o
+     * mais antigo; marca quem tem outro registro ativo (readmitido/transferido)
+     * pelo CPF. Cache de 10 min.
+     *
+     * @return list<array{registration: string, branch_code: string, name: string, cpf: string, admission: string, dismissal: string, role: string, sector: string, active_elsewhere: bool}>
+     */
+    public static function dismissed(bool $fresh = false): array
+    {
+        global $GLPI_CACHE;
+        $key = 'ativausuarios_dismissed_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database());
+        if (!$fresh && isset($GLPI_CACHE)) {
+            try {
+                $cached = $GLPI_CACHE->get($key);
+                if (is_array($cached)) {
+                    return $cached;
+                }
+            } catch (Throwable) {
+                // sem cache
+            }
+        }
+        $base = "SELECT sra.RA_MAT, sra.RA_FILIAL, sra.RA_NOMECMP, sra.RA_NOME, sra.RA_CIC, sra.RA_ADMISSA, sra.RA_DEMISSA, srj.RJ_DESC%s,
+                        CASE WHEN EXISTS (SELECT 1 FROM SRA010 x
+                                           WHERE x.RA_CIC = sra.RA_CIC AND x.RA_CIC <> '' AND x.D_E_L_E_T_ <> '*'
+                                             AND x.RA_SITFOLH <> 'D' AND x.R_E_C_N_O_ <> sra.R_E_C_N_O_) THEN 1 ELSE 0 END AS ACTIVE_ELSE
+                   FROM SRA010 sra
+              LEFT JOIN SRJ010 srj ON srj.RJ_FILIAL = SUBSTRING(sra.RA_FILIAL, 1, 3)
+                                  AND srj.RJ_FUNCAO = sra.RA_CODFUNC
+                                  AND srj.D_E_L_E_T_ <> '*'
+                   %s
+                  WHERE sra.RA_SITFOLH = 'D' AND sra.D_E_L_E_T_ <> '*'
+               ORDER BY sra.RA_DEMISSA DESC, sra.RA_NOME";
+        // Setor pelo centro de custo (CTT010); sem a tabela, consulta sem ele
+        $withCc = sprintf($base, ', cc.CTT_DESC01', "OUTER APPLY (SELECT TOP 1 c.CTT_DESC01 FROM CTT010 c WHERE c.CTT_CUSTO = sra.RA_CC AND c.D_E_L_E_T_ <> '*' ORDER BY c.CTT_FILIAL) cc");
+        $plain = sprintf($base, '', '');
+        $pdo = self::pdo();
+        try {
+            $rows = $pdo->query($withCc)->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable) {
+            try {
+                $rows = $pdo->query($plain)->fetchAll(PDO::FETCH_ASSOC);
+            } catch (Throwable $e) {
+                throw new RuntimeException('Erro na consulta ao Protheus: ' . mb_substr($e->getMessage(), 0, 200));
+            }
+        }
+        $date = static function ($v): string {
+            $v = trim((string) $v);
+            return preg_match('/^\d{8}$/', $v) ? substr($v, 0, 4) . '-' . substr($v, 4, 2) . '-' . substr($v, 6, 2) : '';
+        };
+        $out = [];
+        foreach ($rows as $r) {
+            $name = trim((string) ($r['RA_NOMECMP'] ?? ''));
+            if ($name === '') {
+                $name = trim((string) ($r['RA_NOME'] ?? ''));
+            }
+            $out[] = [
+                'registration'     => trim((string) $r['RA_MAT']),
+                'branch_code'      => trim((string) $r['RA_FILIAL']),
+                'name'             => Names::title($name),
+                'cpf'              => trim((string) ($r['RA_CIC'] ?? '')),
+                'admission'        => $date($r['RA_ADMISSA'] ?? ''),
+                'dismissal'        => $date($r['RA_DEMISSA'] ?? ''),
+                'role'             => Names::title(trim((string) ($r['RJ_DESC'] ?? ''))),
+                'sector'           => Names::title(trim((string) ($r['CTT_DESC01'] ?? ''))),
+                'active_elsewhere' => (int) ($r['ACTIVE_ELSE'] ?? 0) === 1,
+            ];
+        }
+        if (isset($GLPI_CACHE)) {
+            try {
+                $GLPI_CACHE->set($key, $out, 600);
+            } catch (Throwable) {
+                // sem cache
+            }
+        }
+        return $out;
+    }
+
+    public static function forgetDismissed(): void
+    {
+        global $GLPI_CACHE;
+        try {
+            $GLPI_CACHE?->delete('ativausuarios_dismissed_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database()));
+        } catch (Throwable) {
+            // sem cache
+        }
+    }
+
     public static function test(): string
     {
         $n = (int) self::pdo()->query("SELECT COUNT(*) FROM SRA010 WHERE D_E_L_E_T_ <> '*'")->fetchColumn();

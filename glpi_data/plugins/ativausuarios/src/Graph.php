@@ -343,6 +343,117 @@ final class Graph
     }
 
     /**
+     * Todas as contas do tenant com as licencas atribuidas (cache de 5 min).
+     *
+     * @return list<array{id: string, name: string, upn: string, mail: string, enabled: bool, skus: list<string>}>
+     */
+    public static function allUsers(bool $fresh = false): array
+    {
+        global $GLPI_CACHE;
+        $key = 'ativausuarios_users_v1';
+        if (!$fresh && isset($GLPI_CACHE)) {
+            try {
+                $cached = $GLPI_CACHE->get($key);
+                if (is_array($cached)) {
+                    return $cached;
+                }
+            } catch (Throwable) {
+                // sem cache
+            }
+        }
+        $out = [];
+        $url = '/users?$select=id,displayName,userPrincipalName,mail,accountEnabled,assignedLicenses&$top=999';
+        while ($url !== '') {
+            [$status, $body] = self::call('GET', $url);
+            if ($status !== 200) {
+                throw self::fail('Listar as contas', $status, $body);
+            }
+            foreach ((array) ($body['value'] ?? []) as $u) {
+                $out[] = [
+                    'id'      => (string) ($u['id'] ?? ''),
+                    'name'    => (string) ($u['displayName'] ?? ''),
+                    'upn'     => mb_strtolower((string) ($u['userPrincipalName'] ?? '')),
+                    'mail'    => mb_strtolower((string) ($u['mail'] ?? '')),
+                    'enabled' => (bool) ($u['accountEnabled'] ?? false),
+                    'skus'    => array_values(array_filter(array_map(static fn ($l) => (string) ($l['skuId'] ?? ''), (array) ($u['assignedLicenses'] ?? [])))),
+                ];
+            }
+            $url = (string) ($body['@odata.nextLink'] ?? '');
+        }
+        if (isset($GLPI_CACHE)) {
+            try {
+                $GLPI_CACHE->set($key, $out, 300);
+            } catch (Throwable) {
+                // sem cache
+            }
+        }
+        return $out;
+    }
+
+    public static function forgetUsers(): void
+    {
+        global $GLPI_CACHE;
+        try {
+            $GLPI_CACHE?->delete('ativausuarios_users_v1');
+        } catch (Throwable) {
+            // sem cache
+        }
+    }
+
+    /** Nome comercial de cada licenca do tenant pelo skuId. @return array<string, string> */
+    public static function skuNames(): array
+    {
+        $out = [];
+        foreach (self::licenses() as $l) {
+            $out[$l['sku_id']] = (string) ($l['name'] ?? self::skuName($l['part']));
+        }
+        return $out;
+    }
+
+    /**
+     * Tira todas as licencas atribuidas direto a conta (as herdadas de grupo
+     * so saem tirando a pessoa do grupo). Devolve os nomes das licencas tiradas.
+     *
+     * @return list<string>
+     */
+    public static function removeLicenses(string $upn): array
+    {
+        [$status, $body] = self::call('GET', '/users/' . rawurlencode($upn) . '?$select=id,licenseAssignmentStates');
+        if ($status !== 200) {
+            throw self::fail('Consultar a conta', $status, $body);
+        }
+        $direct = [];
+        $group = 0;
+        foreach ((array) ($body['licenseAssignmentStates'] ?? []) as $st) {
+            $sku = (string) ($st['skuId'] ?? '');
+            if ($sku === '') {
+                continue;
+            }
+            if (!empty($st['assignedByGroup'])) {
+                $group++;
+            } else {
+                $direct[$sku] = true;
+            }
+        }
+        if ($direct === []) {
+            throw new RuntimeException($group > 0
+                ? 'As licenças dessa conta vêm de um grupo: tire a pessoa do grupo no Entra.'
+                : 'A conta já está sem licença.');
+        }
+        [$status, $body] = self::call('POST', '/users/' . rawurlencode($upn) . '/assignLicense', [
+            'addLicenses'    => [],
+            'removeLicenses' => array_keys($direct),
+        ]);
+        self::forgetLicenses();
+        self::forgetUsers();
+        if ($status !== 200) {
+            throw self::fail('Tirar a licença', $status, $body);
+        }
+        $names = self::skuNames();
+        return array_map(static fn ($sku) => $names[$sku] ?? $sku, array_keys($direct));
+    }
+
+    /**
      * OneDrive de uma pessoa: id, espaco usado, nome.
      *
      * @return array{id: string, used: int, name: string, upn: string}
