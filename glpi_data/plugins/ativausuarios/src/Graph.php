@@ -345,12 +345,12 @@ final class Graph
     /**
      * Todas as contas do tenant com as licencas atribuidas (cache de 5 min).
      *
-     * @return list<array{id: string, name: string, upn: string, mail: string, enabled: bool, skus: list<string>}>
+     * @return list<array{id: string, name: string, upn: string, mail: string, enabled: bool, created: string, skus: list<string>}>
      */
     public static function allUsers(bool $fresh = false): array
     {
         global $GLPI_CACHE;
-        $key = 'ativausuarios_users_v1';
+        $key = 'ativausuarios_users_v2';
         if (!$fresh && isset($GLPI_CACHE)) {
             try {
                 $cached = $GLPI_CACHE->get($key);
@@ -362,7 +362,7 @@ final class Graph
             }
         }
         $out = [];
-        $url = '/users?$select=id,displayName,userPrincipalName,mail,accountEnabled,assignedLicenses&$top=999';
+        $url = '/users?$select=id,displayName,userPrincipalName,mail,accountEnabled,assignedLicenses,createdDateTime&$top=999';
         while ($url !== '') {
             [$status, $body] = self::call('GET', $url);
             if ($status !== 200) {
@@ -375,6 +375,7 @@ final class Graph
                     'upn'     => mb_strtolower((string) ($u['userPrincipalName'] ?? '')),
                     'mail'    => mb_strtolower((string) ($u['mail'] ?? '')),
                     'enabled' => (bool) ($u['accountEnabled'] ?? false),
+                    'created' => substr((string) ($u['createdDateTime'] ?? ''), 0, 10),
                     'skus'    => array_values(array_filter(array_map(static fn ($l) => (string) ($l['skuId'] ?? ''), (array) ($u['assignedLicenses'] ?? [])))),
                 ];
             }
@@ -394,7 +395,7 @@ final class Graph
     {
         global $GLPI_CACHE;
         try {
-            $GLPI_CACHE?->delete('ativausuarios_users_v1');
+            $GLPI_CACHE?->delete('ativausuarios_users_v2');
         } catch (Throwable) {
             // sem cache
         }

@@ -45,6 +45,7 @@ final class UsersConfig
         // Filial do Protheus (RA_FILIAL, comeco) = filial da assinatura, uma por linha: 0101=1
         'branch_map'    => '',
         'force_change'  => '0',
+        'no_account_roles' => 'Aux Operacional',
     ];
 
     public static function get(string $key): string
@@ -159,6 +160,19 @@ final class UsersConfig
     }
 
     /** Filial da assinatura pela filial do Protheus (prefixo mais longo que bate). */
+    /** Cargos que nao recebem conta Microsoft (um por linha, parte do nome do cargo). @return list<string> */
+    public static function noAccountRoles(): array
+    {
+        $out = [];
+        foreach (preg_split('/\R/', self::get('no_account_roles')) ?: [] as $line) {
+            $line = strtolower(Names::ascii(trim($line)));
+            if ($line !== '') {
+                $out[] = (string) preg_replace('/\s+/', ' ', $line);
+            }
+        }
+        return $out;
+    }
+
     public static function branchFromProtheus(string $filial): string
     {
         $best = '';

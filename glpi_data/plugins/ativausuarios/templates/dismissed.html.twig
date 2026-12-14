@@ -16,7 +16,6 @@
         <button type="button" class="au-kpi is-bad" data-go="licensed"><span><i class="ti ti-license"></i></span><b>{{ n_licensed }}</b><small>Ainda com licença</small></button>
         <button type="button" class="au-kpi is-ok" data-go="free"><span><i class="ti ti-circle-check"></i></span><b>{{ n_free }}</b><small>Conta sem licença</small></button>
         <button type="button" class="au-kpi is-off" data-go="none"><span><i class="ti ti-user-question"></i></span><b>{{ n_none }}</b><small>Sem conta achada</small></button>
-        <button type="button" class="au-kpi is-wait" data-go="back"><span><i class="ti ti-arrow-back-up"></i></span><b>{{ n_back }}</b><small>Ativos em outro registro</small></button>
     </div>
 
     <section class="ac-panel">
@@ -26,7 +25,6 @@
                 <button type="button" data-f="licensed">Com licença <b>{{ n_licensed }}</b></button>
                 <button type="button" data-f="free">Sem licença <b>{{ n_free }}</b></button>
                 <button type="button" data-f="none">Sem conta <b>{{ n_none }}</b></button>
-                <button type="button" data-f="back">Voltaram <b>{{ n_back }}</b></button>
             </div>
             <div class="au-dm-filters">
                 <button type="button" class="ac-btn au-xf-sm" id="au-clear" hidden><i class="ti ti-filter-off"></i> Limpar filtros</button>
@@ -39,20 +37,22 @@
                 <thead><tr><th class="ac-xf" data-col="name" data-type="text"><button type="button" class="ac-xf-btn">Colaborador <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="role" data-type="text"><button type="button" class="ac-xf-btn">Cargo <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="branch" data-type="text"><button type="button" class="ac-xf-btn">Filial <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="adm" data-type="date"><button type="button" class="ac-xf-btn">Admissão <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="dem" data-type="date"><button type="button" class="ac-xf-btn">Desligamento <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="upn" data-type="text"><button type="button" class="ac-xf-btn">Conta Microsoft <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="lic" data-type="text"><button type="button" class="ac-xf-btn">Licença <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="lics" data-type="text"><button type="button" class="ac-xf-btn">Licenças <i class="ti ti-chevron-down"></i></button></th><th></th></tr></thead>
                 <tbody>
                 {% for r in rows %}
-                    <tr data-q="{{ r.q }}" data-lic="{{ r.lic }}" data-back="{{ r.active_elsewhere ? 1 : 0 }}">
+                    <tr data-q="{{ r.q }}" data-lic="{{ r.lic }}">
                         <td data-f="{{ r.name }}"><b>{{ r.name }}</b><small>Matrícula {{ r.registration }}</small>
                             {% if r.active_elsewhere %}<span class="au-tag is-wait" title="Tem outro registro ativo no Protheus com o mesmo CPF (readmitido ou transferido)">Ativo em outro registro</span>{% endif %}</td>
                         <td data-f="{{ r.role }}">{{ r.role ?: '—' }}{% if r.sector %}<small>{{ r.sector }}</small>{% endif %}</td>
                         <td>{{ r.branch_label ?: '—' }}</td>
                         <td data-v="{{ r.admission }}">{{ r.admission_br ?: '—' }}</td>
                         <td data-v="{{ r.dismissal }}" data-f="{{ r.dismissal_br }}"><b>{{ r.dismissal_br ?: '—' }}</b>{% if r.days is not null %}<small>{{ r.days == 0 ? 'hoje' : 'há ' ~ r.days ~ ' dia' ~ (r.days == 1 ? '' : 's') }}</small>{% endif %}</td>
-                        <td data-f="{{ r.upn ?: (r.ambiguous ? 'Mais de uma conta' : '') }}">
+                        <td data-f="{{ r.upn ?: (r.ambiguous ? 'Mais de uma conta' : (r.doubt ? 'Descartada' : '')) }}">
                             {% if r.upn %}
                                 <span class="au-mail">{{ r.upn }}</span>
                                 <small>{{ r.enabled ? 'Conta ativa' : 'Conta bloqueada' }} · achada {{ r.how }}</small>
                                 {% if r.by_name %}<span class="au-tag is-wait" title="Achada só pelo nome: confira se é a mesma pessoa antes de tirar a licença">Conferir</span>{% endif %}
                             {% elseif r.ambiguous %}
                                 <span class="au-muted">Mais de uma conta com esse nome</span><small>{{ r.ambiguous|join(', ') }}</small>
+                            {% elseif r.doubt %}
+                                <span class="au-muted">Nenhuma conta confirmada</span><small title="Contas com nome parecido que não foram atribuídas">Descartada: {{ r.doubt|join(', ') }}</small>
                             {% else %}
                                 <span class="au-muted">—</span>
                             {% endif %}
@@ -94,10 +94,10 @@
     var PAGE = 50, page = 0, f = 'all', shownRows = [];
     var q = document.getElementById('au-q'), clearBtn = document.getElementById('au-clear');
     var norm = function (s) { return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
-    try { var v = JSON.parse(localStorage.getItem('au-dm-seg') || 'null'); if (v && v.f) { f = v.f; } } catch (e) {}
+    try { var v = JSON.parse(localStorage.getItem('au-dm-seg') || 'null'); if (v && v.f && seg.querySelector('[data-f="' + v.f + '"]')) { f = v.f; } } catch (e) {}
     var pass = function (tr) {
-        var lic = tr.getAttribute('data-lic'), back = tr.getAttribute('data-back') === '1';
-        if (!(f === 'all' || (f === 'back' ? back : (lic === f && !back)))) { return false; }
+        var lic = tr.getAttribute('data-lic');
+        if (!(f === 'all' || lic === f)) { return false; }
         var t = norm(q.value.trim());
         return t === '' || tr.getAttribute('data-q').indexOf(t) !== -1;
     };

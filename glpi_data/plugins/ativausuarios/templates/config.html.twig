@@ -57,6 +57,7 @@
                     </select>
                 </label>
                 <label class="is-span2"><span>Ou cole as linhas do .env</span><textarea name="env_paste" rows="5" placeholder="DB_SERVER=IP,PORTA\PROTHEUS&#10;DB_USER=&#10;DB_PASSWORD=&#10;DB_NAME=&#10;DB_NAME_HML="></textarea><small>Ao salvar, preenche os campos acima (também entende TENANT_ID, CLIENT_ID, CLIENT_SECRET e SP_*). Não fica guardado como texto.</small></label>
+                <label class="is-span2"><span>Cargos sem conta Microsoft</span><textarea name="no_account_roles" rows="3" placeholder="Aux Operacional&#10;Motorista">{{ v.no_account_roles }}</textarea><small>Um por linha (parte do nome do cargo). Na aba Desligados, quem tem esses cargos só tem conta se ela estiver ligada pelo pedido de conta ou pelo Cofre: e-mail padrão e nome não valem.</small></label>
                 <label class="is-span2"><span>Filial do Protheus → filial da assinatura</span><textarea name="branch_map" rows="4" placeholder="0101=1&#10;0201=2">{{ v.branch_map }}</textarea><small>Uma por linha: começo do RA_FILIAL = número da filial (1 Matriz, 2 Cuiabá, 3 Uberlândia, 4 Limeira, 5 Campo Grande, 6 Araçatuba, 7 Londrina, 8 Ribeirão Preto).</small></label>
             </div>
             <div class="au-actions"><button class="ac-btn" name="test" value="protheus" {{ driver ? '' : 'disabled' }}><i class="ti ti-plug-connected"></i> Salvar e testar Protheus</button></div>

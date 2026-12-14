@@ -165,11 +165,45 @@ final class Protheus
         return $out;
     }
 
+    /** Nomes dos colaboradores ativos (RA_SITFOLH <> D), cache de 10 min. @return list<string> */
+    public static function activeNames(): array
+    {
+        global $GLPI_CACHE;
+        $key = 'ativausuarios_active_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database());
+        try {
+            $cached = $GLPI_CACHE?->get($key);
+            if (is_array($cached)) {
+                return $cached;
+            }
+        } catch (Throwable) {
+            // sem cache
+        }
+        try {
+            $rows = self::pdo()->query("SELECT RA_NOMECMP, RA_NOME FROM SRA010 WHERE RA_SITFOLH <> 'D' AND D_E_L_E_T_ <> '*'")->fetchAll(PDO::FETCH_ASSOC);
+        } catch (RuntimeException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            throw new RuntimeException('Erro na consulta ao Protheus: ' . mb_substr($e->getMessage(), 0, 200));
+        }
+        $out = [];
+        foreach ($rows as $r) {
+            $n = trim((string) ($r['RA_NOMECMP'] ?? ''));
+            $out[] = $n !== '' ? $n : trim((string) ($r['RA_NOME'] ?? ''));
+        }
+        try {
+            $GLPI_CACHE?->set($key, $out, 600);
+        } catch (Throwable) {
+            // sem cache
+        }
+        return $out;
+    }
+
     public static function forgetDismissed(): void
     {
         global $GLPI_CACHE;
         try {
             $GLPI_CACHE?->delete('ativausuarios_dismissed_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database()));
+            $GLPI_CACHE?->delete('ativausuarios_active_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database()));
         } catch (Throwable) {
             // sem cache
         }

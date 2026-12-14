@@ -219,7 +219,7 @@
 @media (max-width: 760px) { .au-bk-flow { grid-template-columns: 1fr; } .au-bk-arrow { display: none; } }
 
 /* Desligados */
-.au-dm-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.au-dm-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .au-kpi.is-bad { --k-tone: #b42318; --k-soft: #fdecea; }
 .au-dm-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .au-dm-filters select { padding: 7px 10px; border: 1px solid var(--ac-line, #e5e7eb); border-radius: 9px; background: #fff; font: inherit; font-size: 13px; }

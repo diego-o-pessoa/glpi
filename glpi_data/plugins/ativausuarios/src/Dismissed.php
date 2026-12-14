@@ -75,6 +75,19 @@ final class Dismissed
         $fromRequests = self::requestUpns();
         $fromVault = self::vaultLogins();
 
+        // Colaboradores ativos: e-mail padrao e nome deles nao podem ser atribuidos a um desligado
+        $activeUpn = $activeFull = $activeShort = [];
+        try {
+            foreach (Protheus::activeNames() as $n) {
+                $activeUpn[Names::upn(Names::login($n))] = true;
+                $activeFull[self::key($n)] = true;
+                $activeShort[self::shortKey($n)] = true;
+            }
+        } catch (Throwable) {
+            // sem a lista de ativos: a comparacao pelo nome fica sem essa trava
+        }
+        $noAccountRoles = UsersConfig::noAccountRoles();
+
         $seen = [];
         foreach ($people as $p) {
             // Mesma pessoa desligada mais de uma vez: fica a demissao mais recente
@@ -83,6 +96,32 @@ final class Dismissed
                 continue;
             }
             $seen[$dedupe] = true;
+            // Promovido/transferido/readmitido: tem outro registro ativo, nao e desligado
+            if ($p['active_elsewhere']) {
+                continue;
+            }
+            $roleKey = (string) preg_replace('/\s+/', ' ', strtolower(Names::ascii($p['role'])));
+            $noAccount = false;
+            foreach ($noAccountRoles as $r) {
+                if ($r !== '' && str_contains($roleKey, $r)) {
+                    $noAccount = true;
+                    break;
+                }
+            }
+            // Conta achada so pelo e-mail padrao ou nome: nao vale se for de um ativo
+            // com o mesmo nome, ou se foi criada depois do desligamento
+            $weakOk = static function (array $u) use ($p, $activeUpn, $activeFull, $activeShort, &$conflict): bool {
+                if ($p['dismissal'] !== '' && $u['created'] !== '' && $u['created'] > $p['dismissal']) {
+                    $conflict[] = $u['upn'] . ' (criada depois do desligamento)';
+                    return false;
+                }
+                if (isset($activeUpn[$u['upn']]) || isset($activeFull[self::key($u['name'])]) || isset($activeShort[self::shortKey($u['name'])])) {
+                    $conflict[] = $u['upn'] . ' (de um colaborador ativo com nome parecido)';
+                    return false;
+                }
+                return true;
+            };
+            $conflict = [];
 
             $match = null;
             $how = '';
@@ -91,18 +130,25 @@ final class Dismissed
                 $candidates = [
                     'request' => $fromRequests[$p['branch_code'] . '/' . $p['registration']] ?? '',
                     'vault'   => $fromVault[$p['registration']] ?? '',
-                    'upn'     => Names::upn(Names::login($p['name'])),
+                    'upn'     => $noAccount ? '' : Names::upn(Names::login($p['name'])),
                 ];
                 foreach ($candidates as $k => $addr) {
                     if ($addr !== '' && isset($byUpn[mb_strtolower($addr)])) {
-                        $match = $users[$byUpn[mb_strtolower($addr)]];
+                        $u = $users[$byUpn[mb_strtolower($addr)]];
+                        if ($k === 'upn' && !$weakOk($u)) {
+                            continue;
+                        }
+                        $match = $u;
                         $how = $k;
                         break;
                     }
                 }
-                if ($match === null) {
+                if ($match === null && !$noAccount) {
                     foreach (['name' => $byFull[self::key($p['name'])] ?? [], 'short' => $byShort[self::shortKey($p['name'])] ?? []] as $k => $list) {
                         if (count($list) === 1) {
+                            if (!$weakOk($users[$list[0]])) {
+                                continue;
+                            }
                             $match = $users[$list[0]];
                             $how = $k;
                             break;
@@ -140,6 +186,7 @@ final class Dismissed
                 'how'           => self::HOW[$how] ?? '',
                 'by_name'       => in_array($how, ['name', 'short'], true),
                 'ambiguous'     => $match === null ? $ambiguous : [],
+                'doubt'         => $match === null ? array_values(array_unique($conflict)) : [],
                 'year'          => substr($p['dismissal'], 0, 4),
                 'q'             => mb_strtolower(Names::ascii($p['name'] . ' ' . $p['registration'] . ' ' . ($match['upn'] ?? '') . ' ' . $p['role'] . ' ' . $p['sector'])),
             ];
