@@ -36,20 +36,19 @@
         </div>
         <div class="au-table-wrap">
             <table class="au-table au-dm-table">
-                <thead><tr><th class="ac-xf" data-col="name" data-type="text"><button type="button" class="ac-xf-btn">Colaborador <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="role" data-type="text"><button type="button" class="ac-xf-btn">Cargo <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="branch" data-type="text"><button type="button" class="ac-xf-btn">Filial <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="sector" data-type="text"><button type="button" class="ac-xf-btn">Setor <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="adm" data-type="date"><button type="button" class="ac-xf-btn">Admissão <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="dem" data-type="date"><button type="button" class="ac-xf-btn">Desligamento <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="upn" data-type="text"><button type="button" class="ac-xf-btn">Conta Microsoft <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="lic" data-type="text"><button type="button" class="ac-xf-btn">Licença <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="lics" data-type="text"><button type="button" class="ac-xf-btn">Licenças <i class="ti ti-chevron-down"></i></button></th><th></th></tr></thead>
+                <thead><tr><th class="ac-xf" data-col="name" data-type="text"><button type="button" class="ac-xf-btn">Colaborador <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="role" data-type="text"><button type="button" class="ac-xf-btn">Cargo <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="branch" data-type="text"><button type="button" class="ac-xf-btn">Filial <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="adm" data-type="date"><button type="button" class="ac-xf-btn">Admissão <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="dem" data-type="date"><button type="button" class="ac-xf-btn">Desligamento <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="upn" data-type="text"><button type="button" class="ac-xf-btn">Conta Microsoft <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="lic" data-type="text"><button type="button" class="ac-xf-btn">Licença <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf" data-col="lics" data-type="text"><button type="button" class="ac-xf-btn">Licenças <i class="ti ti-chevron-down"></i></button></th><th></th></tr></thead>
                 <tbody>
                 {% for r in rows %}
                     <tr data-q="{{ r.q }}" data-lic="{{ r.lic }}" data-back="{{ r.active_elsewhere ? 1 : 0 }}">
                         <td data-f="{{ r.name }}"><b>{{ r.name }}</b><small>Matrícula {{ r.registration }}</small>
                             {% if r.active_elsewhere %}<span class="au-tag is-wait" title="Tem outro registro ativo no Protheus com o mesmo CPF (readmitido ou transferido)">Ativo em outro registro</span>{% endif %}</td>
-                        <td>{{ r.role ?: '—' }}</td>
+                        <td data-f="{{ r.role }}">{{ r.role ?: '—' }}{% if r.sector %}<small>{{ r.sector }}</small>{% endif %}</td>
                         <td>{{ r.branch_label ?: '—' }}</td>
-                        <td>{{ r.sector ?: '—' }}</td>
                         <td data-v="{{ r.admission }}">{{ r.admission_br ?: '—' }}</td>
                         <td data-v="{{ r.dismissal }}" data-f="{{ r.dismissal_br }}"><b>{{ r.dismissal_br ?: '—' }}</b>{% if r.days is not null %}<small>{{ r.days == 0 ? 'hoje' : 'há ' ~ r.days ~ ' dia' ~ (r.days == 1 ? '' : 's') }}</small>{% endif %}</td>
                         <td data-f="{{ r.upn ?: (r.ambiguous ? 'Mais de uma conta' : '') }}">
                             {% if r.upn %}
-                                {{ r.upn }}
+                                <span class="au-mail">{{ r.upn }}</span>
                                 <small>{{ r.enabled ? 'Conta ativa' : 'Conta bloqueada' }} · achada {{ r.how }}</small>
                                 {% if r.by_name %}<span class="au-tag is-wait" title="Achada só pelo nome: confira se é a mesma pessoa antes de tirar a licença">Conferir</span>{% endif %}
                             {% elseif r.ambiguous %}
@@ -69,7 +68,7 @@
                                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                                     <input type="hidden" name="dm_action" value="remove_license">
                                     <input type="hidden" name="upn" value="{{ r.upn }}">
-                                    <button class="ac-btn au-out-danger au-dm-btn"><i class="ti ti-license-off"></i> Tirar licença</button>
+                                    <button class="ac-vault-mini au-dm-off" title="Tirar licença"><i class="ti ti-license-off"></i></button>
                                 </form>
                             {% endif %}
                         </td>

@@ -20,7 +20,7 @@ window.AuColFilter = function (opt) {
         var t = c.hasAttribute('data-f') ? c.getAttribute('data-f') : c.textContent.replace(/\s+/g, ' ').trim();
         return t === '' || t === '—' ? EMPTY : t;
     }
-    // Celula com varios valores (data-fm, um por linha): filtra se algum valor estiver marcado
+    // Celula com varios valores (data-fm, um por linha): some se tiver algum valor desmarcado
     function cellVals(r, col) {
         var c = r.cells[colIdx[col]];
         if (c && c.hasAttribute('data-fm')) {
@@ -31,7 +31,7 @@ window.AuColFilter = function (opt) {
     }
     function hidden(r, col) {
         var ex = state.ex[col];
-        return !!(ex && ex.length) && cellVals(r, col).every(function (v) { return ex.indexOf(v) !== -1; });
+        return !!(ex && ex.length) && cellVals(r, col).some(function (v) { return ex.indexOf(v) !== -1; });
     }
     function cellSort(r, col, type) {
         var c = r.cells[colIdx[col]];

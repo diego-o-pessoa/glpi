@@ -235,7 +235,13 @@
 .au-dm-table th.ac-xf { padding: 0 6px; }
 .au-xf-sm { height: 30px; padding: 0 12px; font-size: 12.5px; }
 .au-dm .ac-btn[hidden] { display: none; }
-.au-dm-table td:first-child { min-width: 170px; }
+.au-dm-table td:first-child { min-width: 160px; }
 .au-lic { display: block; font-size: 12px; line-height: 1.4; margin-bottom: 2px; }
-.au-dm-table td:nth-child(7) { max-width: 230px; overflow-wrap: anywhere; }
-.au-dm-table td:nth-child(10) { min-width: 150px; }
+.au-dm-table .au-mail { white-space: nowrap; }
+.au-dm-table td:nth-child(8) { min-width: 140px; }
+.au-dm .au-dm-off { color: #b42318; border-color: #f3c4c0; }
+.au-dm .au-dm-off:hover { background: #fdecea; }
+.au-dm-table .au-acts form { display: inline; }
+.au-dm-table td { padding: 9px 8px; font-size: 13px; }
+.au-dm-table th.ac-xf { padding: 0 2px; }
+.au-dm-table td:first-child { padding-left: 14px; }
