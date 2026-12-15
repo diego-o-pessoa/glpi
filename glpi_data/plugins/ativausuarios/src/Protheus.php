@@ -232,6 +232,58 @@ final class Protheus
         return $out;
     }
 
+    /**
+     * Todos os registros da SRA010 (ativos e desligados) com CPF, para seguir a
+     * mesma pessoa entre registros (promovido/transferido/readmitido ganha outra
+     * matricula). Cache de 10 min.
+     *
+     * @return list<array{registration: string, branch_code: string, name: string, cpf: string, admission: string, dismissal: string, active: bool}>
+     */
+    public static function people(): array
+    {
+        global $GLPI_CACHE;
+        $key = 'ativausuarios_people_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database());
+        try {
+            $cached = $GLPI_CACHE?->get($key);
+            if (is_array($cached)) {
+                return $cached;
+            }
+        } catch (Throwable) {
+            // sem cache
+        }
+        try {
+            $rows = self::pdo()->query("SELECT RA_MAT, RA_FILIAL, RA_NOMECMP, RA_NOME, RA_CIC, RA_ADMISSA, RA_DEMISSA, RA_SITFOLH FROM SRA010 WHERE D_E_L_E_T_ <> '*'")->fetchAll(PDO::FETCH_ASSOC);
+        } catch (RuntimeException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            throw new RuntimeException('Erro na consulta ao Protheus: ' . mb_substr($e->getMessage(), 0, 200));
+        }
+        $date = static function ($v): string {
+            $v = trim((string) $v);
+            return preg_match('/^\d{8}$/', $v) ? substr($v, 0, 4) . '-' . substr($v, 4, 2) . '-' . substr($v, 6, 2) : '';
+        };
+        $out = [];
+        foreach ($rows as $r) {
+            $name = trim((string) ($r['RA_NOMECMP'] ?? ''));
+            $active = trim((string) ($r['RA_SITFOLH'] ?? '')) !== 'D';
+            $out[] = [
+                'registration' => trim((string) $r['RA_MAT']),
+                'branch_code'  => trim((string) $r['RA_FILIAL']),
+                'name'         => Names::title($name !== '' ? $name : trim((string) ($r['RA_NOME'] ?? ''))),
+                'cpf'          => trim((string) ($r['RA_CIC'] ?? '')),
+                'admission'    => $date($r['RA_ADMISSA'] ?? ''),
+                'dismissal'    => $active ? '' : $date($r['RA_DEMISSA'] ?? ''),
+                'active'       => $active,
+            ];
+        }
+        try {
+            $GLPI_CACHE?->set($key, $out, 600);
+        } catch (Throwable) {
+            // sem cache
+        }
+        return $out;
+    }
+
     /** Nomes dos colaboradores ativos (RA_SITFOLH <> D), cache de 10 min. @return list<string> */
     public static function activeNames(): array
     {
@@ -271,6 +323,7 @@ final class Protheus
         try {
             $GLPI_CACHE?->delete('ativausuarios_dismissed_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database()));
             $GLPI_CACHE?->delete('ativausuarios_active_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database()));
+            $GLPI_CACHE?->delete('ativausuarios_people_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database()));
             foreach ([0, 30, 60, 90, 180, 365] as $d) {
                 $GLPI_CACHE?->delete('ativausuarios_admitted_' . $d . '_' . md5(UsersConfig::sqlServer() . '|' . UsersConfig::database()));
             }

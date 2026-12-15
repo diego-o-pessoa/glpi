@@ -13,6 +13,11 @@
                 <input type="hidden" name="lock_action" value="lock">
                 <button class="ac-btn" title="Fechar o cofre agora"><i class="ti ti-lock"></i> Bloquear</button>
             </form>
+            <form method="post" action="{{ action }}">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="vault_action" value="protheus_sync">
+                <button class="ac-btn" title="Acertar matrícula, filial, admissão e demissão pelo último registro de cada pessoa no Protheus (promovido ou transferido não fica como desligado)"><i class="ti ti-refresh"></i> Atualizar pelo Protheus</button>
+            </form>
             <button type="button" class="ac-btn" id="ac-vu-imp"><i class="ti ti-file-import"></i> Importar planilha</button>
             <button type="button" class="ac-btn is-primary" id="ac-vu-new"><i class="ti ti-user-plus"></i> Novo usuário</button>
         </div>

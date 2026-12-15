@@ -495,45 +495,138 @@ final class VaultUserImport
     }
 
     /**
-     * Demissao pelo Protheus (Ativa Usuarios configurado): matricula + filial.
+     * Matricula, filial, admissao e demissao pelo registro mais recente da pessoa no Protheus (Ativa Usuarios configurado).
      *
      * @param list<array<string, mixed>> $items
      * @return list<array<string, mixed>>
      */
     private static function withProtheusDismissal(array $items): array
     {
-        $p = '\\GlpiPlugin\\Ativausuarios\\Protheus';
-        $c = '\\GlpiPlugin\\Ativausuarios\\UsersConfig';
-        if (!class_exists($p) || !class_exists($c) || !$c::protheusConfigured() || !$p::driverReady()) {
-            return $items;
-        }
-        try {
-            $byMat = [];
-            foreach ($p::dismissed() as $d) {
-                if ($d['dismissal'] !== '') {
-                    $byMat[ltrim($d['registration'], '0')][] = $d;
-                }
-            }
-        } catch (\Throwable $e) {
+        $idx = self::protheusIndex();
+        if ($idx === null) {
             return $items;
         }
         foreach ($items as &$it) {
-            $mat = ltrim((string) $it['ref'], '0');
-            if ($mat === '' || !isset($byMat[$mat])) {
+            $rec = self::protheusLatest($idx, (string) $it['ref'], (string) $it['branch'], (string) $it['name']);
+            if ($rec === null) {
                 continue;
             }
-            $cands = $byMat[$mat];
-            $fil = preg_replace('/\D/', '', (string) $it['branch']);
-            if ($fil !== '' && count($cands) > 1) {
-                $cands = array_values(array_filter($cands, static fn ($d) => str_starts_with($d['branch_code'], $fil) || str_starts_with($fil, $d['branch_code'])));
+            // Registro mais recente da pessoa (promovido/transferido ganha outra matricula)
+            $it['ref'] = $rec['registration'];
+            $it['branch'] = $rec['branch_code'];
+            if ($rec['admission'] !== '') {
+                $it['admission'] = $rec['admission'];
             }
-            if (count($cands) === 1) {
-                $it['dismissal'] = $cands[0]['dismissal'];
-                $it['from_protheus'] = true;
-            }
+            $it['dismissal'] = $rec['dismissal'];
+            $it['from_protheus'] = true;
         }
         unset($it);
         return $items;
+    }
+
+    /**
+     * Registros do Protheus indexados por matricula (sem zeros a esquerda) e CPF;
+     * null sem Protheus configurado ou fora do ar.
+     *
+     * @return array{rows: list<array<string, mixed>>, mat: array<string, list<int>>, cpf: array<string, list<int>>}|null
+     */
+    private static function protheusIndex(): ?array
+    {
+        $p = '\\GlpiPlugin\\Ativausuarios\\Protheus';
+        $c = '\\GlpiPlugin\\Ativausuarios\\UsersConfig';
+        if (!class_exists($p) || !class_exists($c) || !$c::protheusConfigured() || !$p::driverReady() || !method_exists($p, 'people')) {
+            return null;
+        }
+        try {
+            $rows = $p::people();
+        } catch (\Throwable $e) {
+            return null;
+        }
+        $idx = ['rows' => $rows, 'mat' => [], 'cpf' => []];
+        foreach ($rows as $i => $r) {
+            $idx['mat'][ltrim((string) $r['registration'], '0')][] = $i;
+            if ((string) $r['cpf'] !== '') {
+                $idx['cpf'][(string) $r['cpf']][] = $i;
+            }
+        }
+        return $idx;
+    }
+
+    /**
+     * Registro mais recente da pessoa no Protheus: acha o registro pela matricula
+     * (filial e primeiro nome desempatam; matricula se repete entre filiais e e
+     * reaproveitada) e segue o CPF ate o ultimo registro. Se ha registro ativo,
+     * vale o ativo mais recente (sem demissao): promovido/transferido nao e desligado.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function protheusLatest(array $idx, string $ref, string $branch, string $name): ?array
+    {
+        $mat = ltrim(trim($ref), '0');
+        if ($mat === '' || !isset($idx['mat'][$mat])) {
+            return null;
+        }
+        $cands = array_map(static fn ($i) => $idx['rows'][$i], $idx['mat'][$mat]);
+        $fil = (string) preg_replace('/\D/', '', $branch);
+        if ($fil !== '' && count($cands) > 1) {
+            $cands = array_values(array_filter($cands, static fn ($d) => str_starts_with((string) $d['branch_code'], $fil) || str_starts_with($fil, (string) $d['branch_code'])));
+        }
+        // mesmo primeiro nome: evita pegar outra pessoa com a matricula reaproveitada
+        $first = explode(' ', self::personKey($name))[0] ?? '';
+        if ($first !== '') {
+            $cands = array_values(array_filter($cands, static fn ($d) => (explode(' ', self::personKey((string) $d['name']))[0] ?? '') === $first));
+        }
+        if (count($cands) !== 1) {
+            return null;
+        }
+        $rec = $cands[0];
+        $all = (string) $rec['cpf'] !== '' ? array_map(static fn ($i) => $idx['rows'][$i], $idx['cpf'][(string) $rec['cpf']] ?? []) : [$rec];
+        $active = array_values(array_filter($all, static fn ($d) => !empty($d['active'])));
+        $pool = $active !== [] ? $active : $all;
+        usort($pool, static fn ($a, $b) => $active !== []
+            ? strcmp((string) $b['admission'], (string) $a['admission'])
+            : (strcmp((string) $b['dismissal'], (string) $a['dismissal']) ?: strcmp((string) $b['admission'], (string) $a['admission'])));
+        return $pool[0] ?? $rec;
+    }
+
+    /**
+     * Acerta os usuarios ja no cofre pelo Protheus: matricula, filial e admissao do
+     * registro mais recente e demissao so se a pessoa nao tem registro ativo
+     * (promovido aparecia como desligado). Devolve quantos mudaram, ou -1 sem Protheus.
+     */
+    public static function syncProtheus(): int
+    {
+        global $DB;
+        $idx = self::protheusIndex();
+        if ($idx === null || !Vault::ensureTables()) {
+            return -1;
+        }
+        $n = 0;
+        foreach ($DB->request(['SELECT' => ['id', 'name', 'ref', 'branch', 'admission', 'dismissal'], 'FROM' => Vault::TABLE, 'WHERE' => ['kind' => 'user', 'NOT' => ['ref' => '']]]) as $r) {
+            $rec = self::protheusLatest($idx, (string) $r['ref'], (string) $r['branch'], (string) $r['name']);
+            if ($rec === null) {
+                continue;
+            }
+            $upd = [];
+            if ((string) $r['ref'] !== (string) $rec['registration']) {
+                $upd['ref'] = (string) $rec['registration'];
+            }
+            if ((string) $r['branch'] !== (string) $rec['branch_code']) {
+                $upd['branch'] = (string) $rec['branch_code'];
+            }
+            if ((string) $rec['admission'] !== '' && (string) $r['admission'] !== (string) $rec['admission']) {
+                $upd['admission'] = (string) $rec['admission'];
+            }
+            $dem = (string) $rec['dismissal'] !== '' ? (string) $rec['dismissal'] : null;
+            if ((string) ($r['dismissal'] ?? '') !== (string) $dem) {
+                $upd['dismissal'] = $dem;
+            }
+            if ($upd !== []) {
+                $DB->update(Vault::TABLE, $upd, ['id' => (int) $r['id']]);
+                $n++;
+            }
+        }
+        return $n;
     }
 
     /** @return array{file: string, items: list<array<string, mixed>>}|null */
@@ -856,6 +949,8 @@ final class VaultUserImport
         }
         // Mesma pessoa em mais de um registro do cofre: junta no mais recente
         $res['removed'] = self::mergeDuplicates();
+        // Demissao/matricula pelo registro mais recente do Protheus (promovido nao e desligado)
+        $res['synced'] = max(0, self::syncProtheus());
         self::clear();
         return $res;
     }

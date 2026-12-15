@@ -41,12 +41,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             case 'import_run':
                 $r = VaultUserImport::run();
                 Session::addMessageAfterRedirect(sprintf(
-                    'Importação concluída: %d novo(s), %d atualizado(s)%s%s.',
+                    'Importação concluída: %d novo(s), %d atualizado(s)%s%s%s.',
                     $r['new'],
                     $r['update'],
                     $r['skip'] > 0 ? ', ' . $r['skip'] . ' repetido(s) ignorado(s)' : '',
-                    $r['removed'] > 0 ? ', ' . $r['removed'] . ' repetido(s) juntado(s) no cofre' : ''
+                    $r['removed'] > 0 ? ', ' . $r['removed'] . ' repetido(s) juntado(s) no cofre' : '',
+                    ($r['synced'] ?? 0) > 0 ? ', ' . $r['synced'] . ' acertado(s) pelo Protheus' : ''
                 ));
+                break;
+            case 'protheus_sync':
+                $n = VaultUserImport::syncProtheus();
+                Session::addMessageAfterRedirect($n < 0 ? 'Protheus não configurado ou fora do ar (Ativa Usuários > Configurações).' : ($n > 0 ? $n . ' usuário(s) acertado(s) pelo Protheus.' : 'Todos já estavam de acordo com o Protheus.'), false, $n < 0 ? ERROR : INFO);
                 break;
             case 'merge_dups':
                 $n = VaultUserImport::mergeDuplicates();
@@ -60,6 +65,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         Session::addMessageAfterRedirect($exception->getMessage(), false, ERROR);
     }
     Html::redirect(Vault::usersUrl());
+}
+
+// Acerta sozinho pelo Protheus no maximo 1x por hora (promovido aparecia como desligado)
+$syncAt = (string) (Config::getConfigurationValues('plugin:ativacentral', ['vault_users_protheus_at'])['vault_users_protheus_at'] ?? '');
+if ($syncAt === '' || strtotime($syncAt) < time() - 3600) {
+    Config::setConfigurationValues('plugin:ativacentral', ['vault_users_protheus_at' => date('Y-m-d H:i:s')]);
+    try {
+        VaultUserImport::syncProtheus();
+    } catch (Throwable $e) {
+        // sem Protheus: segue com o que esta no cofre
+    }
 }
 
 $GLOBALS['ATIVACENTRAL_SECTION'] = 'vault';
