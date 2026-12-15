@@ -185,6 +185,9 @@ final class TicketsList
             $categories[] = ['key' => $cname, 'icon' => $ti, 'count' => $catCounts[$cname] ?? 0];
         }
 
+        // Do ultimo aberto para o primeiro, pelo numero do chamado (#17, #16 ... #1)
+        usort($tickets, static fn (array $a, array $b): int => [(int) $b['number'], $b['id']] <=> [(int) $a['number'], $a['id']]);
+
         $prioCounts = [];
         foreach ($tickets as $t) {
             if ($t['open']) {
