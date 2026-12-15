@@ -1,0 +1,40 @@
+import os
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import ativa_workspace_sigprobe as sp  # noqa: E402
+
+
+class SigProbeTests(unittest.TestCase):
+    def test_parse_target(self) -> None:
+        self.assertEqual(sp.parse_target("t1| c1 |Diego@X.com"), {"tenant": "t1", "client_id": "c1", "email": "diego@x.com"})
+        self.assertEqual(sp.parse_target(""), {"tenant": "", "client_id": "", "email": ""})
+
+    def test_shape_truncates(self) -> None:
+        out = sp.shape({"a": "x" * 100, "b": list(range(8))})
+        self.assertTrue(out["a"].endswith("...(100)"))
+        self.assertEqual(out["b"][-1], "+3")
+
+    def test_without_app(self) -> None:
+        self.assertIn("nao configurado", sp.run(sp.parse_target("t||e@x.com"))["summary"])
+
+    def test_token_refused_never_reads(self) -> None:
+        with mock.patch.object(sp, "_token", return_value=("", "interaction_required: precisa de tela")), \
+             mock.patch.object(sp, "_get") as get:
+            out = sp.run(sp.parse_target("t|c|e@x.com"))
+        get.assert_not_called()
+        self.assertFalse(out["ok"])
+        self.assertIn("sem janela", out["summary"])
+
+    def test_read_ok(self) -> None:
+        with mock.patch.object(sp, "_token", return_value=("SEGREDO123", "")), \
+             mock.patch.object(sp, "_get", return_value=(200, '{"settings": [{"name": "x"}]}')):
+            out = sp.run(sp.parse_target("t|c|e@x.com"))
+        self.assertTrue(out["ok"])
+        self.assertNotIn("SEGREDO123", str(out))
+
+
+if __name__ == "__main__":
+    unittest.main()

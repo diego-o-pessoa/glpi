@@ -18,6 +18,7 @@ from ctypes import wintypes
 import ativa_workspace_accounts as accounts
 import ativa_workspace_printers as printers
 import ativa_workspace_m365 as m365
+import ativa_workspace_sigprobe as sigprobe
 import ativa_workspace_certificates as certificates
 import ativa_workspace_network as network
 
@@ -223,6 +224,8 @@ def collect(agent_version: str, server_url: str = "", vpn_profiles=None) -> dict
         "printer_scan": safe(printers.last_scan, {}),
         # Conta da Microsoft registrada no Windows (assinatura de e-mail automatica).
         "m365": safe(m365.collect, {}),
+        # Ultimo teste da assinatura automatica (sem token).
+        "sigprobe": safe(sigprobe.last_result, {}),
         # Diagnostico: o que deu errado ao ler os certificados (aparece na tela de Certificados).
         "certificates_errors": list(certificates.ERRORS)[:10],
     }

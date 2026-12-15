@@ -180,8 +180,9 @@ def prepare_helper(service_exe: Path, logger: logging.Logger) -> Path | None:
 #  Servico: abre o filho na sessao e entrega os dados pelo pipe
 # --------------------------------------------------------------------------- #
 
-def run_import_in_session(session_id: int, exe: Path, payload: bytes, logger: logging.Logger) -> int:
-    """Roda "exe --cert-import" na sessao; payload vai pelo stdin. Devolve o codigo de saida."""
+def run_import_in_session(session_id: int, exe: Path, payload: bytes, logger: logging.Logger,
+                          argument: str = "--cert-import") -> int:
+    """Roda "exe <argument>" na sessao; payload vai pelo stdin. Devolve o codigo de saida."""
     advapi32 = ctypes.windll.advapi32
     kernel32 = ctypes.windll.kernel32
     userenv = ctypes.windll.userenv
@@ -233,7 +234,7 @@ def run_import_in_session(session_id: int, exe: Path, payload: bytes, logger: lo
 
         if not userenv.CreateEnvironmentBlock(ctypes.byref(env), token, False):
             env = ctypes.c_void_p()
-        command = ctypes.create_unicode_buffer(f'"{exe}" --cert-import')
+        command = ctypes.create_unicode_buffer(f'"{exe}" {argument}')
         si = STARTUPINFOW()
         si.cb = ctypes.sizeof(STARTUPINFOW)
         si.lpDesktop = "winsta0\\default"

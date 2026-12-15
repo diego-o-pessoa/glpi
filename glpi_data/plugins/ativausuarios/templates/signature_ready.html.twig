@@ -18,7 +18,7 @@
         </div>
         <div class="au-table-wrap">
             <table class="au-table">
-                <thead><tr><th>Computador</th><th>Pessoa</th><th>Conta da Microsoft no Windows</th><th>Situação</th><th>Workspace</th></tr></thead>
+                <thead><tr><th>Computador</th><th>Pessoa</th><th>Conta da Microsoft no Windows</th><th>Situação</th><th>Workspace</th><th>Teste de leitura</th></tr></thead>
                 <tbody>
                 {% for r in rows %}
                     <tr data-s="{{ r.state }}" data-q="{{ r.q }}">
@@ -27,9 +27,23 @@
                         <td>{{ r.emails ?: '—' }}</td>
                         <td><span class="au-sr-pill is-{{ r.state }}" title="{{ r.why }}"><i class="au-sr-dot is-{{ r.state }}"></i>{{ r.label }}</span><small>{{ r.why }}</small></td>
                         <td>{{ r.version ?: '—' }}<small>{{ r.seen }}</small></td>
+                        <td class="au-sr-test">
+                            {% if r.test %}
+                                <span class="au-sr-pill is-{{ r.test.status == 'done' ? 'ready' : (r.test.status == 'failed' ? 'no' : 'maybe') }}">{{ {queued: 'Na fila', running: 'Testando', done: 'Leu', failed: 'Não leu'}[r.test.status] ?? r.test.status }}</span>
+                                <small>{{ r.test.message ?: 'Aguardando o computador' }} · {{ r.test.when }}</small>
+                            {% endif %}
+                            {% if r.probe_json %}<details><summary>Detalhes</summary><pre>{{ r.probe_json }}</pre></details>{% endif %}
+                            <form method="post" action="{{ action }}">
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                <input type="hidden" name="sig_action" value="test">
+                                <input type="hidden" name="computers_id" value="{{ r.id }}">
+                                <input type="hidden" name="email" value="{{ r.email }}">
+                                <button class="ac-btn" title="Só lê, não muda nada"><i class="ti ti-flask"></i> Testar</button>
+                            </form>
+                        </td>
                     </tr>
                 {% else %}
-                    <tr><td colspan="5" class="au-count">Nenhum computador com o Ativa Workspace.</td></tr>
+                    <tr><td colspan="6" class="au-count">Nenhum computador com o Ativa Workspace.</td></tr>
                 {% endfor %}
                 </tbody>
             </table>
@@ -37,6 +51,7 @@
     </section>
 </div>
 <style>
+.au-sr-test form { margin-top: 6px; } .au-sr-test pre { max-height: 260px; overflow: auto; font-size: 11px; background: #f7f8fa; padding: 8px; border-radius: 8px; white-space: pre-wrap; }
 .au-sr-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 12px; font-size: 12px; color: var(--ac-muted, #667085); }
 .au-sr-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #98a2b3; vertical-align: middle; }
 .au-sr-dot.is-ready { background: #16a34a; } .au-sr-dot.is-maybe { background: #d97706; } .au-sr-dot.is-no { background: #dc2626; }

@@ -28,6 +28,13 @@ if ($LASTEXITCODE -ne 0) {
     throw "Nao foi possivel instalar uiautomation (automacao da tela do Entra)."
 }
 
+# msal com o gerenciador de contas do Windows (WAM): teste da assinatura de
+# e-mail automatica pega o token da pessoa sem janela (prompt=none).
+& $VenvPython -m pip install "msal[broker]>=1.31,<2"
+if ($LASTEXITCODE -ne 0) {
+    throw "Nao foi possivel instalar msal[broker] (assinatura de e-mail automatica)."
+}
+
 # Console subsystem de proposito, pelo mesmo motivo do Guardian/Updater: em build
 # --noconsole o bootloader do PyInstaller abre MessageBox de aviso e, como SYSTEM
 # na sessao 0, ninguem consegue fechar - o processo travaria.
@@ -42,7 +49,7 @@ if ($LASTEXITCODE -ne 0) {
     --workpath $BuildDirectory `
     --specpath $BuildDirectory `
     --paths $ClientDirectory `
-    --hidden-import ativa_workspace_entra --hidden-import ativa_workspace_logon --hidden-import ativa_workspace_install --hidden-import ativa_workspace_inventory --hidden-import ativa_workspace_uninstall --hidden-import ativa_workspace_outlook --hidden-import ativa_workspace_openvpn --hidden-import ativa_workspace_remote --hidden-import ativa_workspace_network --hidden-import ativa_workspace_certificates --hidden-import ativa_workspace_accounts --hidden-import ativa_workspace_printers --hidden-import ativa_workspace_m365 --hidden-import ativa_workspace_certinstall `
+    --hidden-import ativa_workspace_entra --hidden-import ativa_workspace_logon --hidden-import ativa_workspace_install --hidden-import ativa_workspace_inventory --hidden-import ativa_workspace_uninstall --hidden-import ativa_workspace_outlook --hidden-import ativa_workspace_openvpn --hidden-import ativa_workspace_remote --hidden-import ativa_workspace_network --hidden-import ativa_workspace_certificates --hidden-import ativa_workspace_accounts --hidden-import ativa_workspace_printers --hidden-import ativa_workspace_m365 --hidden-import ativa_workspace_sigprobe --hidden-import msal --collect-all pymsalruntime --hidden-import ativa_workspace_certinstall `
     --collect-all uiautomation `
     --collect-all comtypes `
     (Join-Path $ClientDirectory "ativa_workspace_service.py")

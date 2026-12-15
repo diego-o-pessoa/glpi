@@ -89,6 +89,7 @@ final class SignatureReady
                 }
             }
             $counts[$ev['state']]++;
+            $probe = is_array($data) && is_array($data['sigprobe'] ?? null) ? $data['sigprobe'] : [];
             $rows[] = [
                 'id'       => $id,
                 'name'     => $name,
@@ -101,10 +102,58 @@ final class SignatureReady
                 'version'  => (string) $r['agent_version'],
                 'seen'     => $r['reported_at'] ? date('d/m/Y H:i', strtotime((string) $r['reported_at'])) : '—',
                 'q'        => mb_strtolower($name . ' ' . $person . ' ' . implode(' ', $ev['emails'])),
+                'email'    => (string) ($ev['emails'][0] ?? ''),
+                'test'     => self::lastTest($id),
+                'probe'    => $probe,
+                'probe_json' => $probe !== [] ? (string) json_encode($probe, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '',
             ];
         }
         $order = ['no' => 0, 'maybe' => 1, 'ready' => 2, 'none' => 3, 'old' => 4];
         usort($rows, static fn (array $a, array $b): int => [$order[$a['state']], $a['name']] <=> [$order[$b['state']], $b['name']]);
         return ['rows' => $rows, 'counts' => $counts];
+    }
+
+    public const PROBE = 'signature_probe';
+
+    /** Ultimo teste pedido para o computador (acao do Workspace). */
+    public static function lastTest(int $computersId): ?array
+    {
+        global $DB;
+        $table = 'glpi_plugin_ativaworkspace_machineactions';
+        if (!$DB->tableExists($table)) {
+            return null;
+        }
+        $row = $DB->request([
+            'SELECT' => ['status', 'message', 'requested_at', 'date_mod'],
+            'FROM'   => $table,
+            'WHERE'  => ['computers_id' => $computersId, 'action' => self::PROBE],
+            'ORDER'  => ['id DESC'],
+            'LIMIT'  => 1,
+        ])->current();
+        if (!is_array($row)) {
+            return null;
+        }
+        return [
+            'status'  => (string) $row['status'],
+            'message' => (string) $row['message'],
+            'when'    => date('d/m/Y H:i', strtotime((string) ($row['date_mod'] ?: $row['requested_at']))),
+        ];
+    }
+
+    /**
+     * Pede o teste (so leitura) ao Workspace do computador: token do app da
+     * empresa sem janela e leitura das assinaturas. Nada e gravado.
+     */
+    public static function queueTest(int $computersId, string $email): int
+    {
+        if (!class_exists(\GlpiPlugin\Ativaworkspace\MachineAction::class)) {
+            throw new \RuntimeException('Ativa Workspace não está instalado.');
+        }
+        [$tenant, $client] = UsersConfig::graphApp();
+        if ($tenant === '' || $client === '') {
+            throw new \RuntimeException('Configure o app da Microsoft em Ativa Usuários › Configurações.');
+        }
+        $email = strtolower(trim($email));
+        return \GlpiPlugin\Ativaworkspace\MachineAction::queueSystem($computersId, self::PROBE, $tenant . '|' . $client . '|' . $email);
     }
 }

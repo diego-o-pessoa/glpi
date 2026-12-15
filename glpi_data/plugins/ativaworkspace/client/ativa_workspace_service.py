@@ -43,12 +43,13 @@ import ativa_workspace_openvpn as openvpn
 import ativa_workspace_remote as remote
 import ativa_workspace_outlook as outlook
 import ativa_workspace_printers as printers
+import ativa_workspace_sigprobe as sigprobe
 import ativa_workspace_uninstall as uninstall
 
 SERVICE_NAME = "AtivaWorkspace"
 SERVICE_DISPLAY_NAME = "Ativa Workspace"
 SERVICE_DESCRIPTION = "Provisionamento Ativa: conduz a etapa de ingresso no Microsoft Entra ID."
-WORKSPACE_AGENT_VERSION = "1.8.31"
+WORKSPACE_AGENT_VERSION = "1.8.32"
 
 PROGRAM_DATA = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
 PRODUCT_DIR = PROGRAM_DATA / "AtivaLocacao" / "Workspace"
@@ -516,6 +517,13 @@ class WorkspaceRuntime:
             if ok:
                 INVENTORY_MARKER.unlink(missing_ok=True)  # aparece na lista de quem tem instalado
             return
+        if kind == "signature_probe":
+            # Teste da assinatura automatica (so leitura) na sessao de quem esta logado.
+            ok, message = self._signature_probe(logger, action)
+            logger.info("Teste da assinatura -> %s", message)
+            api.report_action(action_id, ok, message)
+            INVENTORY_MARKER.unlink(missing_ok=True)  # detalhe vai no proximo inventario
+            return
         if kind == "scan_printers":
             # Gestor de filial: procura as impressoras da rede local (portas de impressao).
             try:
@@ -550,6 +558,24 @@ class WorkspaceRuntime:
         api.report_action(action_id, ok, message)
         # Inventario ficou desatualizado: forca reenvio no proximo ciclo.
         INVENTORY_MARKER.unlink(missing_ok=True)
+
+    @staticmethod
+    def _signature_probe(logger: logging.Logger, action: dict) -> tuple[bool, str]:
+        sessions = user_sessions()
+        if not sessions:
+            return False, "Ninguem logado no computador."
+        exe = Path(sys.executable) if getattr(sys, "frozen", False) else SERVICE_EXE
+        helper = certinstall.prepare_helper(exe, logger)
+        if helper is None:
+            return False, "Nao foi possivel preparar o teste."
+        payload = json.dumps({"target": str(action.get("target", ""))}).encode("utf-8")
+        code = certinstall.run_import_in_session(sessions[0], helper, payload, logger, "--sig-probe")
+        if code == -2:
+            return False, "Tempo esgotado no teste."
+        result = sigprobe.collect_result(logon.session_user_sid(sessions[0]))
+        if not result:
+            return False, f"Teste nao devolveu resultado (codigo {code})."
+        return bool(result.get("ok")), str(result.get("summary", ""))[:250]
 
     def _maybe_report_inventory(self, logger: logging.Logger, api: "lib.WorkspaceApi") -> None:
         """Coleta e envia o inventario a cada INVENTORY_INTERVAL."""
@@ -1534,6 +1560,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--configure-outlook-pwa", type=int, metavar="STEP_ID",
                         help="(sessao do usuario) instala e fixa o Outlook PWA")
     parser.add_argument("--cert-import", action="store_true", help="(sessao do usuario) importa certificado recebido pelo stdin")
+    parser.add_argument("--sig-probe", action="store_true", help="(sessao do usuario) teste da assinatura de e-mail")
     parser.add_argument("--configure", metavar="ARQUIVO", help="Grava config.json a partir de um JSON")
     parser.add_argument("--install-service", action="store_true")
     parser.add_argument("--uninstall-service", action="store_true")
@@ -1546,6 +1573,8 @@ def main(argv: list[str]) -> int:
         return 0
     if args.cert_import:
         return certinstall.child_main()
+    if args.sig_probe:
+        return sigprobe.child_main()
     if args.open_workplace:
         return open_workplace_now()
     if args.configure_outlook_pwa is not None:
