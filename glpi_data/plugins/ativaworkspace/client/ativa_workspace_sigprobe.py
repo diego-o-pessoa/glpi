@@ -28,10 +28,13 @@ from urllib.request import Request, urlopen
 RESULT_NAME = "sigprobe.json"
 STATE_PATH = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData")) / "AtivaLocacao" / "Workspace" / "sigprobe.json"
 # Recursos e enderecos testados, em ordem (so GET).
+# outlook.office.com primeiro: e o que libera sem janela na Ativa (substrate pede login)
 ATTEMPTS = [
-    ("https://substrate.office.com/.default", "https://substrate.office.com/ows/beta/outlookcloudsettings/settings/account"),
     ("https://outlook.office.com/.default", "https://outlook.office.com/ows/beta/outlookcloudsettings/settings/account"),
+    ("https://substrate.office.com/.default", "https://substrate.office.com/ows/beta/outlookcloudsettings/settings/account"),
 ]
+SIG_HINTS = ("sig", "assinatura")
+MAX_SIG_VALUE = 6000
 MAX_SAMPLE = 6000
 
 
@@ -52,6 +55,25 @@ def shape(value: Any, depth: int = 0) -> Any:
     if isinstance(value, str):
         return value if len(value) <= 80 else value[:80] + "...(%d)" % len(value)
     return value
+
+
+def index(value: Any) -> dict[str, Any]:
+    """Lista de configuracoes (name/type/value): todos os nomes e, inteiras, as de assinatura."""
+    items = value.get("settings", value.get("value")) if isinstance(value, dict) else value
+    if not isinstance(items, list) or not all(isinstance(i, dict) and "name" in i for i in items):
+        return {}
+    names: list[str] = []
+    sig: list[dict[str, Any]] = []
+    for item in items:
+        name = str(item.get("name", ""))
+        val = str(item.get("value", ""))
+        names.append(f"{name} ({item.get('type', '')}, {len(val)})")
+        if any(h in name.lower() for h in SIG_HINTS):
+            entry = dict(item)
+            if len(val) > MAX_SIG_VALUE:
+                entry["value"] = val[:MAX_SIG_VALUE] + "...(%d)" % len(val)
+            sig.append(entry)
+    return {"count": len(items), "names": names, "signature_settings": sig}
 
 
 def _token(params: dict[str, str], scope: str) -> tuple[str, str]:
@@ -115,7 +137,12 @@ def run(params: dict[str, str]) -> dict[str, Any]:
         token = ""
         step["status"] = status
         try:
-            step["shape"] = shape(json.loads(body))
+            data = json.loads(body)
+            found = index(data)
+            if found:
+                step.update(found)
+            else:
+                step["shape"] = shape(data)
         except ValueError:
             step["sample"] = body[:MAX_SAMPLE]
         out["attempts"].append(step)

@@ -36,5 +36,16 @@ class SigProbeTests(unittest.TestCase):
         self.assertNotIn("SEGREDO123", str(out))
 
 
+    def test_index_lists_all_and_keeps_signatures(self) -> None:
+        items = [{"name": "n%d" % i, "value": "1", "type": "Int"} for i in range(40)]
+        items.append({"name": "roaming_signature_list", "value": "x" * 7000, "type": "String"})
+        out = sp.index(items)
+        self.assertEqual(out["count"], 41)
+        self.assertEqual(len(out["names"]), 41)
+        self.assertEqual(out["signature_settings"][0]["name"], "roaming_signature_list")
+        self.assertIn("...(7000)", out["signature_settings"][0]["value"])
+        self.assertEqual(sp.index({"a": 1}), {})
+
+
 if __name__ == "__main__":
     unittest.main()
