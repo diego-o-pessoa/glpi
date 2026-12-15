@@ -6,7 +6,7 @@ set -e
 # extension is installed again on each start, in the background (never blocks
 # or breaks GLPI; log in /var/log/ativa-sqlsrv.log). Run it now without
 # restarting: docker exec glpi_web bash /opt/glpi-start-ssl.sh --sqlsrv-only
-install_sqlsrv() {
+install_sqlsrv_run() {
     set +e
     # Only one install at a time (the background one at start and a manual run)
     exec 9>/var/lock/ativa-sqlsrv.lock
@@ -70,6 +70,28 @@ install_sqlsrv() {
     else
         echo "== FALHOU: pdo_sqlsrv nao carregou"
     fi
+}
+
+# Roda a instalacao sem deixar o apt reiniciar o Apache: um pacote do PHP
+# atualizado reinicia o apache2 no postinst, isso derruba o Apache em primeiro
+# plano e o container reinicia (GLPI fora do ar por ~1 min). Depois de uma
+# falha so tenta de novo depois de 12 h, para nao repetir a cada reinicio.
+install_sqlsrv() {
+    local mark=/var/lib/ativa-sqlsrv.failed
+    if [ -f "$mark" ] && [ -n "$(find "$mark" -mmin -720 2>/dev/null)" ]; then
+        echo "pdo_sqlsrv falhou ha menos de 12 h; nova tentativa depois"
+        return 0
+    fi
+    printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
+    chmod 0755 /usr/sbin/policy-rc.d
+    install_sqlsrv_run
+    rm -f /usr/sbin/policy-rc.d
+    if php -m 2>/dev/null | grep -qi '^pdo_sqlsrv$'; then
+        rm -f "$mark"
+    else
+        touch "$mark"
+    fi
+    return 0
 }
 
 if [ "${1:-}" = "--sqlsrv-only" ]; then
