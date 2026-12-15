@@ -6437,8 +6437,8 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
 .ac-tv-delivered > i { font-size: 18px; color: #2563eb; margin-top: 1px; }
 /* Lista de Chamados: colunas Situacao e SLA cabem o texto inteiro
    ("Aguardando atendente", "Executar em 6h 27m") sem encostar na seguinte */
-.ac-tk-row { grid-template-columns: minmax(220px, 1fr) 140px 140px 165px 120px 150px 16px; gap: 14px; }
-.ac-tk-row.has-check { grid-template-columns: 22px minmax(220px, 1fr) 140px 140px 165px 120px 150px 16px; }
+.ac-tk-row { grid-template-columns: minmax(220px, 1fr) 140px 140px 165px 180px 150px 16px; gap: 14px; }
+.ac-tk-row.has-check { grid-template-columns: 22px minmax(220px, 1fr) 140px 140px 165px 180px 150px 16px; }
 .ac-tk-sitcol, .ac-tk-stcol { overflow: hidden; }
 .ac-tk-sitcol .ac-tk-sit, .ac-tk-stcol .ac-tk-sit, .ac-tk-sla { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 900px) {
@@ -6512,3 +6512,6 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
 .ac-tk .ac-tk-kpi b { font-size: 19px; line-height: 1; }
 .ac-tk .ac-tk-kpi small { font-size: 12.5px; color: var(--ac-muted); white-space: nowrap; }
 .ac-tk .ac-tk-kpi small em { font-style: normal; margin-left: 4px; padding: 1px 6px; border-radius: 10px; background: rgba(139, 108, 246, 0.12); color: #6d4fe0; font-size: 11px; }
+
+/* Chamados: tela sobe ate o topo (sem a faixa vazia acima do menu de filtros) */
+body.vertical-layout .page-wrapper > .page-body:has(.ac-tk-layout) { margin-top: 0 !important; padding-top: 8px !important; }
