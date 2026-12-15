@@ -444,6 +444,27 @@ final class ApiController extends AbstractController
         return $response;
     }
 
+    #[Route('/api/v1/machines/{guid}/actions/{id}/signature', name: 'ativaworkspace_api_action_signature', requirements: ['guid' => '[a-fA-F0-9-]{16,64}', 'id' => '\d+'], methods: ['POST'])]
+    public function actionSignature(Request $request, string $guid, int $id): Response
+    {
+        if ($error = $this->checkAuth($request)) {
+            return $error;
+        }
+        $computersId = MachineIdentity::computerFromGuid($guid);
+        if ($computersId <= 0) {
+            return $this->error('MACHINE_UNKNOWN', 'Máquina não vinculada ao inventário.', 404);
+        }
+        $payload = class_exists(\GlpiPlugin\Ativaassinatura\Jobs::class)
+            ? \GlpiPlugin\Ativaassinatura\Jobs::payloadForAction($id, $computersId)
+            : null;
+        if ($payload === null) {
+            return $this->error('SIGNATURE_UNAVAILABLE', 'Assinatura não encontrada para esta máquina.', 404);
+        }
+        $response = new JsonResponse($payload);
+        $response->headers->set('Cache-Control', 'no-store');
+        return $response;
+    }
+
     private function jobForStep(int $stepId): int
     {
         global $DB;

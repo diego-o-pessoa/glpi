@@ -1,0 +1,206 @@
+{# Ativa Assinatura: lista | edicao com previa + Aplicar + andamento ao vivo #}
+{% if app_css %}<link rel="stylesheet" type="text/css" href="{{ app_css }}">{% endif %}
+<div class="ac-app ac-pnew as">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Acessos estratégicos</div>
+            <h1 class="ac-title">Assinaturas de e-mail</h1>
+            <div class="ac-subtitle">Escolha a pessoa, confira a assinatura e clique em Aplicar: ela é trocada no Outlook da pessoa, sem ela precisar fazer nada.</div>
+        </div>
+    </div>
+
+    {% if missing %}
+        <section class="ac-panel as-warn"><i class="ti ti-alert-triangle"></i> {{ missing }}</section>
+    {% else %}
+    <div class="as-grid {{ current ? 'has-edit' : '' }}">
+        <section class="ac-panel as-list">
+            <div class="as-tools">
+                <span class="as-count">{{ rows|length }} pessoa(s) podem receber{% if hidden %} · {{ hidden }} computador(es) ainda não preparados{% endif %}</span>
+                <label class="as-search"><i class="ti ti-search"></i><input type="search" id="as-q" placeholder="Buscar pessoa, computador ou e-mail"></label>
+            </div>
+            <div class="as-rows">
+            {% for r in rows %}
+                <a class="as-row {{ current and current.computers_id == r.computers_id ? 'is-on' : '' }}" href="{{ self }}?c={{ r.computers_id }}" data-q="{{ r.q }}">
+                    <span class="as-av">{{ r.person|slice(0, 1)|upper }}</span>
+                    <span class="as-who"><b>{{ r.person }}</b><small>{{ r.email ?: 'sem e-mail' }} · {{ r.computer }}</small></span>
+                    <span class="as-st" {% if r.job and not r.job.final %}data-job="{{ r.job.id }}"{% endif %}>
+                        {% if r.job %}
+                            <span class="as-pill is-{{ r.job.status }}">{{ r.job.label }}</span><small>{{ r.job.when }}</small>
+                        {% else %}
+                            <span class="as-pill is-none">{{ r.state == 'ready' ? 'Pronta' : 'A testar' }}</span>
+                        {% endif %}
+                    </span>
+                </a>
+            {% else %}
+                <div class="as-empty">Nenhum computador preparado ainda. O Ativa Workspace mostra quem pode receber depois de atualizado (1.8.32 ou mais novo).</div>
+            {% endfor %}
+            </div>
+        </section>
+
+        {% if current %}
+        <section class="ac-panel as-edit">
+            <div class="as-edit-head">
+                <div><h2>{{ current.person }}</h2><small><i class="ti ti-device-laptop"></i> {{ current.computer }}</small></div>
+                <a class="ac-btn" href="{{ self }}" title="Fechar"><i class="ti ti-x"></i></a>
+            </div>
+
+            {% if job %}
+            <div class="as-progress {{ job.status == 'failed' ? 'is-failed' : '' }} {{ job.final ? '' : 'is-live' }}" id="as-progress" data-job="{{ job.id }}">
+                <div class="as-steps">
+                    {% for s in steps %}
+                        <div class="as-step {{ loop.index < job.step or (loop.index == job.step and job.status == 'done') ? 'is-done' : (loop.index == job.step ? 'is-now' : '') }}" data-n="{{ loop.index }}">
+                            <i></i><span>{{ s }}</span>
+                        </div>
+                    {% endfor %}
+                </div>
+                <div class="as-bar"><b style="width: {{ job.status == 'done' ? 100 : ((job.step - 1) * 33) }}%"></b></div>
+                <p class="as-msg"><b data-f="label">{{ job.label }}</b> · <span data-f="message">{{ job.message ?: (job.status == 'queued' ? 'Assim que o computador estiver ligado e a pessoa conectada, a assinatura é gravada.' : '') }}</span></p>
+                <small class="as-who-by">Enviado por {{ job.by }} em {{ job.since }}</small>
+            </div>
+            {% endif %}
+
+            <form method="post" action="{{ self }}" id="as-form" autocomplete="off">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="computers_id" value="{{ current.computers_id }}">
+                <input type="hidden" name="users_id" value="{{ current.user_id }}">
+                <div class="as-fields">
+                    <label class="is-wide"><span>Nome</span><input type="text" name="name" value="{{ fields.name }}" maxlength="60" required {{ can_apply ? '' : 'readonly' }}></label>
+                    <label class="is-wide"><span>Cargo</span><input type="text" name="role" value="{{ fields.role }}" maxlength="80" {{ can_apply ? '' : 'readonly' }}></label>
+                    <label class="is-wide"><span>Filial</span>
+                        <select name="branch" {{ can_apply ? '' : 'disabled' }}>{% for k, b in branches %}<option value="{{ k }}" {{ fields.branch == k ? 'selected' : '' }}>{{ b[0] }}{{ b[1] ? ' · ' ~ b[1] : '' }}</option>{% endfor %}</select>
+                    </label>
+                    <label data-custom><span>Local (cidade/UF)</span><input type="text" name="local" value="{{ fields.local }}" maxlength="60"></label>
+                    <label data-custom><span>Telefone da filial</span><input type="text" name="branch_phone" value="{{ fields.branch_phone }}" maxlength="30"></label>
+                    <label class="is-wide"><span>E-mail</span><input type="email" name="email" value="{{ fields.email ?: current.email }}" maxlength="120" required {{ can_apply ? '' : 'readonly' }}></label>
+                    <label><span>Telefone</span><input type="text" name="phone" value="{{ fields.phone }}" maxlength="30" {{ can_apply ? '' : 'readonly' }}></label>
+                    <label><span>Ramal ou WhatsApp</span><input type="text" name="ramal" value="{{ fields.ramal }}" maxlength="30" {{ can_apply ? '' : 'readonly' }}><small>Mais de 5 números = WhatsApp</small></label>
+                </div>
+                <div class="as-prev"><img id="as-img" alt="Prévia da assinatura"><small>Prévia: atualiza enquanto você digita.</small></div>
+                {% if can_apply %}
+                <div class="as-actions">
+                    <button class="ac-btn is-primary" {{ job and not job.final ? 'disabled' : '' }}><i class="ti ti-send"></i> {{ job and not job.final ? 'Aplicando…' : 'Aplicar no Outlook' }}</button>
+                    <small>Substitui a assinatura "Ativa" da pessoa e deixa como padrão para e-mails novos e respostas. A pessoa recebe um aviso.</small>
+                </div>
+                {% endif %}
+            </form>
+        </section>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+<style>
+.as-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+.as-grid.has-edit { grid-template-columns: minmax(320px, 420px) 1fr; }
+@media (max-width: 1100px) { .as-grid.has-edit { grid-template-columns: 1fr; } }
+.as-warn { color: #b45309; font-weight: 600; }
+.as-tools { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.as-count { color: var(--ac-muted, #667085); font-size: 13px; }
+.as-search { display: flex; align-items: center; gap: 6px; border: 1px solid var(--ac-line, #e5e7eb); border-radius: 10px; padding: 6px 10px; }
+.as-search { flex: 1; } .as-search input { border: 0; outline: 0; width: 100%; background: transparent; }
+.as-rows { display: flex; flex-direction: column; max-height: calc(100vh - 260px); overflow: auto; }
+.as-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 8px; border-radius: 10px; color: inherit; text-decoration: none; border-bottom: 1px solid #f0f1f4; }
+.as-row:hover { background: #f7f8fa; } .as-row.is-on { background: rgba(9, 83, 160, .07); }
+.as-av { width: 36px; height: 36px; border-radius: 50%; background: #0b457e; color: #fff; display: grid; place-items: center; font-weight: 700; }
+.as-who { min-width: 0; } .as-who b { display: block; } .as-who small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .as-who small, .as-st small { display: block; color: var(--ac-muted, #667085); font-size: 12px; }
+.as-st { text-align: right; }
+.as-pill { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 700; background: #f2f4f7; color: #475467; white-space: nowrap; }
+.as-pill.is-done { background: #e9f7ee; color: #15803d; } .as-pill.is-failed { background: #fdecec; color: #b42318; }
+.as-pill.is-queued, .as-pill.is-running { background: #eef4fb; color: #0b457e; } .as-pill.is-none { background: #f2f4f7; color: #475467; }
+.as-empty { padding: 20px; color: var(--ac-muted, #667085); }
+.as-edit-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+.as-edit-head h2 { margin: 0; font-size: 19px; } .as-edit-head small { color: var(--ac-muted, #667085); }
+.as-progress { border: 1px solid #dbe6f3; background: #f7fafd; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+.as-progress.is-failed { border-color: #f5c2c0; background: #fff7f7; }
+.as-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.as-step { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font-size: 12px; color: #98a2b3; font-weight: 600; }
+.as-step i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #d0d5dd; background: #fff; display: grid; place-items: center; }
+.as-step.is-done { color: #15803d; } .as-step.is-done i { background: #16a34a; border-color: #16a34a; }
+.as-step.is-done i::after { content: "✓"; color: #fff; font-size: 12px; font-style: normal; }
+.as-step.is-now { color: #0b457e; } .as-step.is-now i { border-color: #0b457e; animation: as-pulse 1.2s infinite; }
+.is-failed .as-step.is-now { color: #b42318; } .is-failed .as-step.is-now i { border-color: #dc2626; background: #dc2626; animation: none; }
+@keyframes as-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(11, 69, 126, .35); } 50% { box-shadow: 0 0 0 6px rgba(11, 69, 126, 0); } }
+.as-bar { height: 6px; background: #e4e7ec; border-radius: 6px; margin: 12px 0 8px; overflow: hidden; }
+.as-bar b { display: block; height: 100%; background: #0b457e; border-radius: 6px; transition: width .6s; }
+.is-failed .as-bar b { background: #dc2626; } .as-progress:not(.is-failed) .as-bar b[style*="100%"] { background: #16a34a; }
+.as-msg { margin: 0; font-size: 13px; } .as-who-by { color: var(--ac-muted, #667085); font-size: 12px; }
+.as-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.as-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ac-muted, #667085); }
+.as-fields .is-wide { grid-column: span 2; }
+.as-fields input, .as-fields select { border: 1px solid var(--ac-line, #e5e7eb); border-radius: 8px; padding: 8px 10px; font-size: 14px; color: #101828; font-weight: 400; }
+.as-fields small { font-weight: 400; }
+.as-fields [hidden] { display: none; }
+.as-prev { margin-top: 14px; border: 1px dashed #cfd5e2; border-radius: 12px; padding: 12px; text-align: center; background: #fff; }
+.as-prev img { width: 560px; max-width: 100%; height: auto; } .as-prev small { display: block; color: var(--ac-muted, #667085); margin-top: 6px; }
+.as-actions { display: flex; gap: 12px; align-items: center; margin-top: 14px; }
+.as-actions small { color: var(--ac-muted, #667085); }
+</style>
+<script>
+(function () {
+    var q = document.getElementById('as-q');
+    if (q) {
+        q.addEventListener('input', function () {
+            var t = q.value.toLowerCase();
+            document.querySelectorAll('.as-row').forEach(function (r) { r.hidden = t && (r.dataset.q || '').indexOf(t) < 0; });
+        });
+    }
+    // Previa ao vivo
+    var form = document.getElementById('as-form'), img = document.getElementById('as-img');
+    if (form && img) {
+        var timer = null;
+        var custom = function () {
+            var on = form.branch && form.branch.value === '9';
+            form.querySelectorAll('[data-custom]').forEach(function (l) { l.hidden = !on; });
+        };
+        var draw = function () {
+            var p = new URLSearchParams(new FormData(form));
+            ['_glpi_csrf_token', 'computers_id', 'users_id'].forEach(function (k) { p.delete(k); });
+            img.src = '{{ preview }}?' + p.toString();
+        };
+        form.addEventListener('input', function () { custom(); clearTimeout(timer); timer = setTimeout(draw, 350); });
+        form.addEventListener('change', function () { custom(); draw(); });
+        custom(); draw();
+        form.addEventListener('submit', function () {
+            var b = form.querySelector('button'); if (b) { b.disabled = true; b.innerHTML = 'Enviando…'; }
+        });
+    }
+    // Andamento ao vivo (sem F5): barra do envio aberto e selos da lista
+    var box = document.getElementById('as-progress');
+    var ids = [];
+    if (box && box.classList.contains('is-live')) { ids.push(box.dataset.job); }
+    document.querySelectorAll('.as-st[data-job]').forEach(function (s) { if (ids.indexOf(s.dataset.job) < 0) { ids.push(s.dataset.job); } });
+    if (!ids.length) { return; }
+    var tick = function () {
+        fetch('{{ status }}?ids=' + ids.join(','), {credentials: 'same-origin', cache: 'no-store'})
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                var jobs = d.jobs || {}, open = false;
+                Object.keys(jobs).forEach(function (id) {
+                    var j = jobs[id];
+                    if (!j.final) { open = true; }
+                    document.querySelectorAll('.as-st[data-job="' + id + '"]').forEach(function (s) {
+                        s.innerHTML = '<span class="as-pill is-' + j.status + '">' + j.label + '</span><small>' + j.when + '</small>';
+                    });
+                    if (box && box.dataset.job === String(id)) {
+                        box.classList.toggle('is-failed', j.status === 'failed');
+                        box.querySelectorAll('.as-step').forEach(function (s) {
+                            var n = parseInt(s.dataset.n, 10);
+                            s.classList.toggle('is-done', n < j.step || (n === j.step && j.status === 'done'));
+                            s.classList.toggle('is-now', n === j.step && j.status !== 'done');
+                        });
+                        box.querySelector('.as-bar b').style.width = (j.status === 'done' ? 100 : (j.step - 1) * 33) + '%';
+                        box.querySelector('[data-f=label]').textContent = j.label;
+                        box.querySelector('[data-f=message]').textContent = j.message || '';
+                        if (j.final) {
+                            box.classList.remove('is-live');
+                            var b = document.querySelector('#as-form button');
+                            if (b) { b.disabled = false; b.innerHTML = '<i class="ti ti-send"></i> Aplicar no Outlook'; }
+                        }
+                    }
+                });
+                if (open) { setTimeout(tick, 3000); }
+            })
+            .catch(function () { setTimeout(tick, 6000); });
+    };
+    setTimeout(tick, 2000);
+})();
+</script>

@@ -43,13 +43,14 @@ import ativa_workspace_openvpn as openvpn
 import ativa_workspace_remote as remote
 import ativa_workspace_outlook as outlook
 import ativa_workspace_printers as printers
+import ativa_workspace_sigapply as sigapply
 import ativa_workspace_sigprobe as sigprobe
 import ativa_workspace_uninstall as uninstall
 
 SERVICE_NAME = "AtivaWorkspace"
 SERVICE_DISPLAY_NAME = "Ativa Workspace"
 SERVICE_DESCRIPTION = "Provisionamento Ativa: conduz a etapa de ingresso no Microsoft Entra ID."
-WORKSPACE_AGENT_VERSION = "1.8.32"
+WORKSPACE_AGENT_VERSION = "1.8.33"
 
 PROGRAM_DATA = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
 PRODUCT_DIR = PROGRAM_DATA / "AtivaLocacao" / "Workspace"
@@ -516,6 +517,16 @@ class WorkspaceRuntime:
             api.report_action(action_id, ok, message)
             if ok:
                 INVENTORY_MARKER.unlink(missing_ok=True)  # aparece na lista de quem tem instalado
+            return
+        if kind == "apply_signature":
+            # Ativa Assinatura: grava a assinatura no Outlook de quem esta logado.
+            exe = Path(sys.executable) if getattr(sys, "frozen", False) else SERVICE_EXE
+            ok, message = sigapply.apply(
+                api, action, user_sessions(), exe, logger,
+                certinstall.prepare_helper, certinstall.run_import_in_session, logon.session_user_sid,
+            )
+            logger.info("Assinatura de e-mail -> %s (%s)", "ok" if ok else "falhou/aguardando", message)
+            api.report_action(action_id, ok, message)
             return
         if kind == "signature_probe":
             # Teste da assinatura automatica (so leitura) na sessao de quem esta logado.
@@ -1561,6 +1572,7 @@ def main(argv: list[str]) -> int:
                         help="(sessao do usuario) instala e fixa o Outlook PWA")
     parser.add_argument("--cert-import", action="store_true", help="(sessao do usuario) importa certificado recebido pelo stdin")
     parser.add_argument("--sig-probe", action="store_true", help="(sessao do usuario) teste da assinatura de e-mail")
+    parser.add_argument("--sig-apply", action="store_true", help="(sessao do usuario) grava a assinatura de e-mail")
     parser.add_argument("--configure", metavar="ARQUIVO", help="Grava config.json a partir de um JSON")
     parser.add_argument("--install-service", action="store_true")
     parser.add_argument("--uninstall-service", action="store_true")
@@ -1575,6 +1587,8 @@ def main(argv: list[str]) -> int:
         return certinstall.child_main()
     if args.sig_probe:
         return sigprobe.child_main()
+    if args.sig_apply:
+        return sigapply.child_main()
     if args.open_workplace:
         return open_workplace_now()
     if args.configure_outlook_pwa is not None:

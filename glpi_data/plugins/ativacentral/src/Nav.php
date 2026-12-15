@@ -147,6 +147,10 @@ final class Nav
         if (Vault::canView()) {
             $access['ac_vault'] = self::link('Cofre de acessos', 'ti ti-key', Vault::url());
         }
+        // Ativa Assinatura: assinatura de e-mail aplicada pelo RH (permissao propria no Perfil)
+        if (\Plugin::isPluginActive('ativaassinatura') && \Session::haveRight('plugin_ativaassinatura', READ)) {
+            $access['ac_signatures'] = self::link('Assinaturas de e-mail', 'ti ti-signature', '/plugins/ativaassinatura/front/signatures.php');
+        }
 
         // --- Parceiros: fornecedores (sai de "Gerencia" para nao duplicar).
         if (isset($menu['management']['content']['supplier']['page'])) {

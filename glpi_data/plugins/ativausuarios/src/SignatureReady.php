@@ -81,9 +81,12 @@ final class SignatureReady
             $id = (int) $r['computers_id'];
             $name = (string) ($r['computer_name'] ?: $r['hostname']);
             $person = '';
+            $personId = 0;
             if (class_exists(\GlpiPlugin\Ativacentral\ComputersList::class)) {
                 try {
-                    $person = (string) (\GlpiPlugin\Ativacentral\ComputersList::personFor($id, $name)['name'] ?? '');
+                    $found = \GlpiPlugin\Ativacentral\ComputersList::personFor($id, $name);
+                    $person = (string) ($found['name'] ?? '');
+                    $personId = (int) ($found['user_id'] ?? 0);
                 } catch (\Throwable $e) {
                     $person = '';
                 }
@@ -94,6 +97,7 @@ final class SignatureReady
                 'id'       => $id,
                 'name'     => $name,
                 'person'   => $person,
+                'user_id'  => $personId,
                 'accounts' => implode(', ', array_filter(array_map(static fn (string $a): string => substr($a, (int) strrpos('\\' . $a, '\\')), $ev['accounts']))),
                 'emails'   => implode(', ', $ev['emails']),
                 'state'    => $ev['state'],

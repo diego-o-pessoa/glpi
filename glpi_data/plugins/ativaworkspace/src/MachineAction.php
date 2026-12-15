@@ -29,6 +29,8 @@ final class MachineAction
     public const ACTION_CERTIFICATE = 'install_certificate';
     /** Varredura de impressoras na rede (computador de gestor de filial, pedida pelo GLPI). */
     public const ACTION_PRINTER_SCAN = 'scan_printers';
+    /** Ativa Assinatura: grava a assinatura de e-mail no Outlook da pessoa. */
+    public const ACTION_SIGNATURE = 'apply_signature';
     /** Prefixo do cliente quando o usuario que pediu ainda nao esta logado: volta para a fila. */
     public const WAITING_PREFIX = 'AGUARDANDO:';
     public const CERT_MAX_WAIT_DAYS = 14;
@@ -129,6 +131,31 @@ final class MachineAction
             'action'       => $action,
             'target'       => mb_substr($target, 0, 255),
             'params'       => json_encode($params, JSON_UNESCAPED_UNICODE),
+            'status'       => self::STATUS_QUEUED,
+            'users_id'     => $userId,
+            'requested_at' => $now,
+            'date_mod'     => $now,
+        ]);
+        return (int) $DB->insertId();
+    }
+
+    /**
+     * Ativa Assinatura: aplicar a assinatura do envio $jobId. O conteudo (HTML
+     * com a imagem) nao vai na acao: o agente busca em /actions/{id}/signature.
+     * Um envio novo cancela o anterior ainda na fila do mesmo computador.
+     */
+    public static function queueSignature(int $computersId, int $jobId, string $label, int $userId): int
+    {
+        global $DB;
+        $now = $_SESSION['glpi_currenttime'] ?? date('Y-m-d H:i:s');
+        $DB->update(self::TABLE, ['status' => self::STATUS_FAILED, 'message' => 'Substituído por um envio mais novo.', 'date_mod' => $now], [
+            'computers_id' => $computersId, 'action' => self::ACTION_SIGNATURE, 'status' => self::STATUS_QUEUED,
+        ]);
+        $DB->insert(self::TABLE, [
+            'computers_id' => $computersId,
+            'action'       => self::ACTION_SIGNATURE,
+            'target'       => mb_substr('Assinatura de e-mail: ' . $label, 0, 255),
+            'params'       => json_encode(['job' => $jobId]),
             'status'       => self::STATUS_QUEUED,
             'users_id'     => $userId,
             'requested_at' => $now,
@@ -336,6 +363,16 @@ final class MachineAction
         }
         if ($row['action'] === self::ACTION_CERTIFICATE) {
             return self::reportCertificate($row, $ok, $message);
+        }
+        if ($row['action'] === self::ACTION_SIGNATURE) {
+            // Ninguem logado: volta para a fila e tenta de novo no proximo ciclo.
+            if (!$ok && str_starts_with($message, self::WAITING_PREFIX)) {
+                $DB->update(self::TABLE, ['status' => self::STATUS_QUEUED, 'message' => mb_substr(trim(substr($message, strlen(self::WAITING_PREFIX))), 0, 255), 'date_mod' => date('Y-m-d H:i:s')], ['id' => $id]);
+                return true;
+            }
+            if (class_exists(\GlpiPlugin\Ativaassinatura\Jobs::class)) {
+                \GlpiPlugin\Ativaassinatura\Jobs::onReport($id, $ok, $message);
+            }
         }
         // Desinstalou: some da lista de programas na hora (nao espera o proximo inventario).
         if ($ok && $row['action'] === 'uninstall') {

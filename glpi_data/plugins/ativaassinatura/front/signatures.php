@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+use Glpi\Application\View\TemplateRenderer;
+use Glpi\Exception\RedirectException;
+use GlpiPlugin\Ativaassinatura\Jobs;
+use GlpiPlugin\Ativausuarios\Signature;
+
+include '../../../inc/includes.php';
+require __DIR__ . '/_page.php';
+
+// Assinaturas de e-mail: lista dos computadores que podem receber, edicao com
+// previa e Aplicar (o Workspace grava no Outlook da pessoa).
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    $computer = (int) ($_POST['computers_id'] ?? 0);
+    try {
+        if (!PluginAtivaassinaturaProfile::canApply()) {
+            throw new RuntimeException('Sem permissão para aplicar assinaturas.');
+        }
+        $job = Jobs::apply($computer, (int) ($_POST['users_id'] ?? 0), $_POST);
+        Html::redirect(Jobs::url('signatures.php?c=' . $computer . '&job=' . $job));
+    } catch (RedirectException $e) {
+        throw $e;
+    } catch (Throwable $e) {
+        Session::addMessageAfterRedirect(htmlescape($e->getMessage()), false, ERROR);
+        Html::redirect(Jobs::url('signatures.php?c=' . $computer));
+    }
+}
+
+$missing = Jobs::missing();
+$list = $missing === '' ? Jobs::people() : ['rows' => [], 'hidden' => 0];
+$current = null;
+$computer = (int) ($_GET['c'] ?? 0);
+foreach ($list['rows'] as $row) {
+    if ($row['computers_id'] === $computer) {
+        $current = $row;
+    }
+}
+$jobId = (int) ($_GET['job'] ?? 0);
+$job = $jobId > 0 ? Jobs::find($jobId) : ($current['job'] ?? null);
+
+$GLOBALS['ATIVACENTRAL_SECTION'] = 'ativaassinatura';
+Html::header('Assinaturas de e-mail', '', 'admin');
+TemplateRenderer::getInstance()->display('@ativaassinatura/signatures.html.twig', [
+    'missing'   => $missing,
+    'rows'      => $list['rows'],
+    'hidden'    => $list['hidden'],
+    'current'   => $current,
+    'fields'    => $current !== null ? Jobs::defaults((int) $current['user_id'], (string) $current['email']) : null,
+    'job'       => $job,
+    'steps'     => Jobs::STEPS,
+    'branches'  => $missing === '' ? Signature::BRANCHES : [],
+    'can_apply' => PluginAtivaassinaturaProfile::canApply(),
+    'csrf'      => Session::getNewCSRFToken(),
+    'self'      => Jobs::url('signatures.php'),
+    'preview'   => Jobs::url('preview.php'),
+    'status'    => Jobs::url('status.php'),
+    'app_css'   => class_exists(\GlpiPlugin\Ativacentral\Shell::class) ? \GlpiPlugin\Ativacentral\Shell::assetUrl('css/app.css') : '',
+]);
+Html::footer();
