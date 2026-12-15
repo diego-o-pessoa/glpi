@@ -506,6 +506,12 @@ final class ClientsView
     private static function renderActions(int $id, string $hostname, string $serviceVersion): string
     {
         $html = "<div class='aw-actions' role='group'>";
+        // Verificar agora so deste computador (o botao do topo pede para todos)
+        $checkSupported = ManualCheck::supports($serviceVersion, ManualCheck::COMMAND_CHECK);
+        $html .= "<button type='button' class='aw-button aw-button-light' data-ativaupdater-command='" . ManualCheck::COMMAND_CHECK
+            . "' data-client-id='{$id}' title='"
+            . htmlescape($checkSupported ? 'Verificar agora só neste computador: baixa e instala a versão publicada, se faltar' : 'Clique para consultar o requisito; exige o serviço ' . ManualCheck::MIN_SERVICE_VERSION . ' ou superior')
+            . "'><i class='fas fa-cloud-download-alt'></i>Verificar</button>";
         $logsSupported = ManualCheck::supports($serviceVersion, ManualCheck::COMMAND_SEND_LOGS);
         $html .= "<button type='button' class='aw-button aw-button-light' data-aw-open-logs data-client-id='{$id}' data-hostname='"
             . htmlescape($hostname) . "' title='"
