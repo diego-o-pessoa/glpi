@@ -462,6 +462,7 @@ final class Metrics
         $team = [];
         foreach (array_slice($ranked, 0, 5, true) as $user => $data) {
             $team[] = [
+                'id'     => (int) $user,
                 'name'   => $names[$user] ?? 'Usuário #' . $user,
                 'solved' => $data['solved'],
                 'open'   => $data['open'],

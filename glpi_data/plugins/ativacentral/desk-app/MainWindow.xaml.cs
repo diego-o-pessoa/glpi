@@ -71,6 +71,7 @@ namespace AtivaAtendimento
             this.settings = settings;
             this.client = client;
             try { filter = File.ReadAllText(System.IO.Path.Combine(Settings.DataDir, "filtro.txt")).Trim(); } catch { }
+            if (filter == "overview") { overviewOn = true; filter = "all:open"; }
             if (string.IsNullOrEmpty(filter)) filter = "all:open";
             // Status (Aguardando usuario/aceite) saiu da lateral: fica nos botoes de status do topo
             if (filter.EndsWith(":wuser") || filter.EndsWith(":waccept")) filter = filter.Split(':')[0] + ":open";
@@ -199,6 +200,7 @@ namespace AtivaAtendimento
             sideText.Clear();
             badges.Clear();
             sideItems.Clear();
+            OverviewItem();
             var all = Group("Chamados", "ticket");
             Sec(all, "Situação");
             Item(all, "all:all", "Chamados: Todos", "Todos", "list");
@@ -238,7 +240,7 @@ namespace AtivaAtendimento
             Item(proj, "proj:late", "Projetos: Atrasados", "Atrasados", "alert");
             Item(proj, "proj:done", "Projetos: Concluídos", "Concluídos", "done");
             if (!sideItems.ContainsKey(filter)) filter = "all:open";
-            sideItems[filter].IsChecked = true;
+            if (overviewOn) overviewRb.IsChecked = true; else sideItems[filter].IsChecked = true;
             ApplySide(false);
         }
 
@@ -310,6 +312,7 @@ namespace AtivaAtendimento
             };
             rb.Checked += (s, e) =>
             {
+                if (overviewOn) HideOverview();
                 if (Section(filter) != Section(key)) { picked.Clear(); foreach (var r in rows) r.Picked = false; }
                 filter = key;
                 if (project != null) CloseProject();
@@ -395,6 +398,7 @@ namespace AtivaAtendimento
                 lastStamp = st;
                 if (first) return;
                 await LoadList(true);
+                if (overviewOn && ticket == null) await LoadOverview(true);
                 // Chamado aberto: atualiza a conversa se nao houver resposta sendo escrita
                 if (ticket != null && Box.Text.Trim() == "") await OpenTicket(ticket.id, true);
             }
@@ -566,6 +570,7 @@ namespace AtivaAtendimento
             SearchHint.Visibility = Search.Text == "" ? Visibility.Visible : Visibility.Collapsed;
             query = Search.Text.Trim().ToLowerInvariant();
             if (ticket != null && query != "") CloseTicket();
+            if (overviewOn && query != "") sideItems[filter].IsChecked = true;
             Render();
         }
 
@@ -611,6 +616,7 @@ namespace AtivaAtendimento
             if (ticket != null) await OpenTicket(ticket.id, true);
             if (openTask != null) await OpenTask(openTask.id);
             else if (project != null) await OpenProject(project.id);
+            if (overviewOn) await LoadOverview(false);
             await LoadList(false);
         }
 
@@ -638,6 +644,7 @@ namespace AtivaAtendimento
                 if (!same)
                 {
                     ListPane.Visibility = Visibility.Collapsed;
+                    OverviewView.Visibility = Visibility.Collapsed;
                     ProjectView.Visibility = Visibility.Visible;
                     Anim.FadeIn(ProjectView, 10);
                 }
@@ -657,6 +664,7 @@ namespace AtivaAtendimento
             project = null;
             openTask = null;
             ProjectView.Visibility = Visibility.Collapsed;
+            if (BackToOverview()) return;
             ListPane.Visibility = Visibility.Visible;
             Render();
             Anim.FadeIn(ListPane, 10);
@@ -1361,6 +1369,7 @@ namespace AtivaAtendimento
                 if (TicketView.Visibility != Visibility.Visible)
                 {
                     ListPane.Visibility = Visibility.Collapsed;
+                    OverviewView.Visibility = Visibility.Collapsed;
                     TicketView.Visibility = Visibility.Visible;
                     Anim.FadeIn(TicketView, 14);
                 }
@@ -1377,6 +1386,7 @@ namespace AtivaAtendimento
             pending.Clear();
             RenderPending();
             TicketView.Visibility = Visibility.Collapsed;
+            if (BackToOverview()) return;
             ListPane.Visibility = Visibility.Visible;
             Render();
             Anim.FadeIn(ListPane, 10);

@@ -53,6 +53,9 @@ try {
         case 'list':
             $out(200, ['ok' => true, 'rows' => Desk::rows()]);
             return;
+        case 'overview':
+            $out(200, ['ok' => true, 'overview' => GlpiPlugin\Ativacentral\DeskOverview::data((int) ($_GET['days'] ?? 7))]);
+            return;
         case 'stamp':
             $out(200, ['ok' => true, 'stamp' => Desk::stamp()]);
             return;

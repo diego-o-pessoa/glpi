@@ -18,6 +18,9 @@ namespace AtivaAtendimento
         private static readonly Dictionary<string, string> Paths = new Dictionary<string, string>
         {
             ["plus"] = "M12,5 V19 M5,12 H19",
+            ["grid"] = "M4,4 H10 V10 H4 Z M14,4 H20 V10 H14 Z M4,14 H10 V20 H4 Z M14,14 H20 V20 H14 Z",
+            ["hourglass"] = "M7,3 H17 M7,21 H17 M8,3 V6 L16,18 V21 M16,3 V6 L8,18 V21",
+            ["chart"] = "M4,4 V20 H20 M8,15 L12,10 L15,13 L20,7",
             ["search"] = "M10.5,4 A6.5,6.5 0 1 1 10.49,4 Z M15.5,15.5 L20,20",
             ["refresh"] = "M19.5,12 A7.5,7.5 0 1 1 17,6.4 M19,3.5 V7.5 H15",
             ["back"] = "M19,12 H5 M11,6 L5,12 L11,18",
