@@ -574,7 +574,8 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .tl-body table, .tl-body th, .tl-body td { border: 1px solid #E5E7EB !important; }
         .tl-body th, .tl-body td { padding: 6px 10px !important; vertical-align: top; text-align: left; }
         .tl-body th { background: #F9FAFB; font-weight: 600; }
-        .tl-body table:not(:has(td + td)):not(:has(th + th)), .tl-body table:not(:has(td + td)):not(:has(th + th)) td { border: 0 !important; padding: 0 !important; margin: 0; }
+        .tl-body table:not(:has(td + td)):not(:has(th + th)) { display: block; border: 1px solid rgba(15,23,42,.07) !important; background: rgba(15,23,42,.035); border-radius: 10px; padding: 12px 14px !important; margin: 6px 0; width: auto !important; }
+        .tl-body table:not(:has(td + td)):not(:has(th + th)) td { border: 0 !important; padding: 0 !important; background: transparent !important; }
 
         /* Anexos */
         .attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
