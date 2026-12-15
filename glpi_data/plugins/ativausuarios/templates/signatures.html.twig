@@ -1,7 +1,7 @@
 {# Assinaturas de e-mail: lista + editor com previa ao vivo #}
 <div class="ac-app ac-pnew au">
     {% set subtitle = 'Assinatura no modelo da Ativa. Mude o cargo, a filial ou inclua ramal/WhatsApp e baixe o PNG de novo.' %}
-    {% set head_actions %}<a class="ac-btn is-primary" href="{{ action }}?new=1"><i class="ti ti-plus"></i> Nova assinatura</a>{% endset %}
+    {% set head_actions %}<a class="ac-btn" href="{{ ready_url }}"><i class="ti ti-stethoscope"></i> Assinatura automática</a> <a class="ac-btn is-primary" href="{{ action }}?new=1"><i class="ti ti-plus"></i> Nova assinatura</a>{% endset %}
     {% include '@ativausuarios/_head.html.twig' %}
 
     {% if open %}

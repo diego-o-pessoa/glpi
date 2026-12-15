@@ -1,0 +1,63 @@
+{# Diagnostico da assinatura automatica: computador por computador #}
+<div class="ac-app ac-pnew au">
+    {% set heading = 'Assinatura automática · diagnóstico' %}
+    {% set subtitle = 'Em quais computadores o Workspace vai conseguir gravar a assinatura no Outlook sem mostrar nada para a pessoa. Atualiza com o inventário (a cada 5 min).' %}
+    {% set head_actions %}<a class="ac-btn" href="{{ back }}"><i class="ti ti-arrow-left"></i> Assinaturas</a>{% endset %}
+    {% include '@ativausuarios/_head.html.twig' %}
+
+    <section class="ac-panel">
+        <div class="au-tools">
+            <div class="au-seg" id="au-sr-seg">
+                <button type="button" class="is-on" data-s="">Todos <b>{{ rows|length }}</b></button>
+                {% for k, l in labels %}{% if counts[k] > 0 %}<button type="button" data-s="{{ k }}" title="{{ l[1] }}">{{ l[0] }} <b>{{ counts[k] }}</b></button>{% endif %}{% endfor %}
+            </div>
+            <label class="au-search"><i class="ti ti-search"></i><input type="search" id="au-sr-q" placeholder="Buscar computador, pessoa ou e-mail"></label>
+        </div>
+        <div class="au-sr-legend">
+            {% for k, l in labels %}<span><i class="au-sr-dot is-{{ k }}"></i><b>{{ l[0] }}</b>: {{ l[1] }}</span>{% endfor %}
+        </div>
+        <div class="au-table-wrap">
+            <table class="au-table">
+                <thead><tr><th>Computador</th><th>Pessoa</th><th>Conta da Microsoft no Windows</th><th>Situação</th><th>Workspace</th></tr></thead>
+                <tbody>
+                {% for r in rows %}
+                    <tr data-s="{{ r.state }}" data-q="{{ r.q }}">
+                        <td><b>{{ r.name }}</b>{% if r.accounts %}<small>Windows: {{ r.accounts }}</small>{% endif %}</td>
+                        <td>{{ r.person ?: '—' }}</td>
+                        <td>{{ r.emails ?: '—' }}</td>
+                        <td><span class="au-sr-pill is-{{ r.state }}" title="{{ r.why }}"><i class="au-sr-dot is-{{ r.state }}"></i>{{ r.label }}</span><small>{{ r.why }}</small></td>
+                        <td>{{ r.version ?: '—' }}<small>{{ r.seen }}</small></td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="5" class="au-count">Nenhum computador com o Ativa Workspace.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+<style>
+.au-sr-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 12px; font-size: 12px; color: var(--ac-muted, #667085); }
+.au-sr-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #98a2b3; vertical-align: middle; }
+.au-sr-dot.is-ready { background: #16a34a; } .au-sr-dot.is-maybe { background: #d97706; } .au-sr-dot.is-no { background: #dc2626; }
+.au-sr-pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 700; background: #f2f4f7; color: #475467; white-space: nowrap; }
+.au-sr-pill.is-ready { background: #e9f7ee; color: #15803d; } .au-sr-pill.is-maybe { background: #fff4e5; color: #b45309; } .au-sr-pill.is-no { background: #fdecec; color: #b42318; }
+</style>
+<script>
+(function () {
+    var seg = '', q = document.getElementById('au-sr-q');
+    function apply() {
+        var t = (q.value || '').toLowerCase();
+        document.querySelectorAll('tr[data-s]').forEach(function (tr) {
+            tr.hidden = (seg && tr.dataset.s !== seg) || (t && tr.dataset.q.indexOf(t) < 0);
+        });
+    }
+    document.querySelectorAll('#au-sr-seg button').forEach(function (b) {
+        b.addEventListener('click', function () {
+            document.querySelectorAll('#au-sr-seg button').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+            seg = b.dataset.s; apply();
+        });
+    });
+    q.addEventListener('input', apply);
+})();
+</script>

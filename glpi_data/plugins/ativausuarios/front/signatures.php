@@ -40,4 +40,5 @@ ativausuarios_render('Assinaturas de e-mail', 'signatures', 'signatures.html.twi
     'domain'   => UsersConfig::domain(),
     'action'   => UsersConfig::url('signatures.php'),
     'png_url'  => UsersConfig::url('signature.png.php'),
+    'ready_url'=> UsersConfig::url('signature.ready.php'),
 ]);
