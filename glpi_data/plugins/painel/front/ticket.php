@@ -180,23 +180,20 @@ foreach ($req_iter as $rc) {
 $timeline = [];
 
 // 1. Descrição Inicial
-// Melhoria: o pedido e sempre do solicitante (quem abriu no GLPI ou importou a
-// planilha pode ser do T.I.) e sem a linha "Importado da planilha".
-$tk_is_imp = class_exists(\GlpiPlugin\Ativacentral\Improvements::class) && \GlpiPlugin\Ativacentral\Improvements::isImprovement((int) $ticket_id);
+// Chamado e melhoria: o pedido e sempre do solicitante (quem abriu no GLPI ou
+// importou a planilha pode ser do T.I.) e sem a linha "Importado da planilha".
+// So a abertura do robo Jarbas (certificados) continua em nome dele.
+$tk_jarbas = (int) (\Config::getConfigurationValues('plugin:ativacentral', ['jarbas_user'])['jarbas_user'] ?? 0);
+$tk_recipient = (int) ($ticket_data['users_id_recipient'] ?? 0);
+$tk_by_requester = $requester_id && !($tk_jarbas > 0 && $tk_recipient === $tk_jarbas);
 $tk_first = (string) $ticket_data['content'];
-if ($tk_is_imp) {
-    $tk_first = (string) preg_replace('~(?:<br\s*/?>|&lt;br\s*/?&gt;)?\s*(?:<i>|&lt;i&gt;)Importado da planilha.*?(?:</i>|&lt;/i&gt;)~isu', '', $tk_first);
-}
+$tk_first = (string) preg_replace('~(?:<br\s*/?>|&lt;br\s*/?&gt;)?\s*(?:<i>|&lt;i&gt;)Importado da planilha.*?(?:</i>|&lt;/i&gt;)~isu', '', $tk_first);
 $timeline[] = [
     'type' => 'Ticket',
     'id' => $ticket_data['id'],
     'date' => $ticket_data['date'],
     'content' => $tk_first,
-    // Autor da abertura: quem abriu de fato (ex.: robo Jarbas), como na tela do T.I.;
-    // na melhoria, o solicitante
-    'users_id' => (int) ($tk_is_imp && $requester_id
-        ? $requester_id
-        : (($ticket_data['users_id_recipient'] ?? 0) ?: ($requester_id ?: $uid))),
+    'users_id' => (int) ($tk_by_requester ? $requester_id : ($tk_recipient ?: ($requester_id ?: $uid))),
 ];
 
 // 2. Acompanhamentos
