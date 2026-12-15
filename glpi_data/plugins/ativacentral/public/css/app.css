@@ -6515,3 +6515,10 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
 
 /* Chamados: tela sobe ate o topo (sem a faixa vazia acima do menu de filtros) */
 body.vertical-layout .page-wrapper > .page-body:has(.ac-tk-layout) { margin-top: 0 !important; padding-top: 8px !important; }
+
+/* Conversa do chamado: tabela colada do Word/Excel com bordas leves; tabela de uma coluna so fica sem moldura */
+.ac-tv-bubble-body table { border-collapse: collapse !important; max-width: 100%; width: auto !important; margin: 8px 0; font-size: inherit; }
+.ac-tv-bubble-body table, .ac-tv-bubble-body th, .ac-tv-bubble-body td { border: 1px solid #E5E7EB !important; }
+.ac-tv-bubble-body th, .ac-tv-bubble-body td { padding: 6px 10px !important; vertical-align: top; text-align: left; }
+.ac-tv-bubble-body th { background: #F9FAFB; font-weight: 600; }
+.ac-tv-bubble-body table:not(:has(td + td)):not(:has(th + th)), .ac-tv-bubble-body table:not(:has(td + td)):not(:has(th + th)) td { border: 0 !important; padding: 0 !important; margin: 0; }

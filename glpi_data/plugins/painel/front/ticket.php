@@ -569,6 +569,12 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         .tl-body p { margin-bottom: 8px; }
         .tl-body p:last-child { margin-bottom: 0; }
         .tl-body img { max-width: 100%; height: auto !important; border-radius: 6px; display: block; margin: 10px 0; }
+        /* Tabela colada do Word/Excel: bordas leves; tabela de uma coluna so (texto colado) fica sem moldura */
+        .tl-body table { border-collapse: collapse !important; max-width: 100%; width: auto !important; margin: 8px 0; font-size: inherit; }
+        .tl-body table, .tl-body th, .tl-body td { border: 1px solid #E5E7EB !important; }
+        .tl-body th, .tl-body td { padding: 6px 10px !important; vertical-align: top; text-align: left; }
+        .tl-body th { background: #F9FAFB; font-weight: 600; }
+        .tl-body table:not(:has(td + td)):not(:has(th + th)), .tl-body table:not(:has(td + td)):not(:has(th + th)) td { border: 0 !important; padding: 0 !important; margin: 0; }
 
         /* Anexos */
         .attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
