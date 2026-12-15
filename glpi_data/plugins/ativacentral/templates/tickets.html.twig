@@ -46,12 +46,8 @@
         </div>
     </aside>
 <div class="ac-app ac-sup ac-tk">
-    <div class="ac-head">
-        <div>
-            <div class="ac-eyebrow">Ativa Central · Atendimento</div>
-            <h1 class="ac-title">Chamados</h1>
-            <div class="ac-subtitle">Fila de atendimento: o que está aberto, com quem está e o que está aguardando.</div>
-        </div>
+    <div class="ac-head ac-tk-head">
+        <h1 class="ac-title">Chamados</h1>
         <div class="ac-actions">
             {% if new_url %}
                 <a class="ac-btn is-primary" href="{{ new_url }}"><i class="ti ti-plus"></i> Novo chamado</a>
@@ -60,25 +56,25 @@
     </div>
 
     <div class="ac-sup-kpis ac-tk-kpis is-5">
-        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="all">
+        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="all" title="Todos os chamados">
             <span class="ac-sup-kpi-icon is-blue"><i class="ti ti-list"></i></span>
-            <div><b>{{ tickets|length }}</b><small>todos os chamados</small></div>
+            <b>{{ tickets|length }}</b><small>Todos</small>
         </button>
-        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="sit:waiting_tech">
+        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="sit:waiting_tech" title="Novos, ainda sem atendente">
             <span class="ac-sup-kpi-icon is-blue"><i class="ti ti-inbox"></i></span>
-            <div><b>{{ kpis.new }}</b><small>novos, sem atendente</small></div>
+            <b>{{ kpis.new }}</b><small>Sem atendente</small>
         </button>
-        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="sit:in_progress">
+        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="sit:in_progress" title="Em atendimento{% if kpis.mine %} ({{ kpis.mine }} com você){% endif %}">
             <span class="ac-sup-kpi-icon is-violet"><i class="ti ti-headset"></i></span>
-            <div><b>{{ kpis.assigned }}</b><small>atribuídos{% if kpis.mine %} · {{ kpis.mine }} com você{% endif %}</small></div>
+            <b>{{ kpis.assigned }}</b><small>Em atendimento{% if kpis.mine %} <em>{{ kpis.mine }} com você</em>{% endif %}</small>
         </button>
-        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="group:waiting">
+        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="group:waiting" title="Aguardando usuário, terceiro ou aprovação">
             <span class="ac-sup-kpi-icon is-orange"><i class="ti ti-hourglass"></i></span>
-            <div><b>{{ kpis.waiting }}</b><small>aguardando</small></div>
+            <b>{{ kpis.waiting }}</b><small>Aguardando</small>
         </button>
-        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="sit:finished">
+        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="sit:finished" title="Encerrados recentes">
             <span class="ac-sup-kpi-icon is-green"><i class="ti ti-circle-check"></i></span>
-            <div><b>{{ kpis.finished }}</b><small>encerrados recentes</small></div>
+            <b>{{ kpis.finished }}</b><small>Encerrados</small>
         </button>
     </div>
 
@@ -111,7 +107,7 @@
                        data-search="{{ ('#' ~ t.number ~ ' ' ~ t.number ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category ~ ' ' ~ t.module)|lower }}">
                         {% if can_delete %}<span class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ t.id }}" tabindex="-1"></span>{% endif %}
                         <div class="ac-tk-main">
-                            <b><span class="ac-tk-id">#{{ t.number }}</span> {{ t.name }}</b>
+                            <b title="{{ t.name }}"><span class="ac-tk-id">#{{ t.number }}</span> {{ t.short }}</b>
                             <small>
                                 <span class="ac-tk-prio is-p{{ t.priority }}">{{ t.priority_label }}</span>
                                 {% if t.category %}<span>{{ t.category }}</span>{% endif %}

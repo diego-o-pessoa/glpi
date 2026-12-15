@@ -150,6 +150,7 @@ final class TicketsList
                 'id'         => $id,
                 'number'     => $numbers[$id] ?? $id,
                 'name'       => (string) $row['name'],
+                'short'      => self::shortTitle((string) $row['name'], $catName, (string) ($modules[$id] ?? '')),
                 'category'   => str_replace(' > ', ' › ', $catName),
                 'cat_root'   => trim(explode(' > ', $catName)[0]),
                 'module'     => $modules[$id] ?? '',
@@ -227,6 +228,40 @@ final class TicketsList
     }
 
     /** "há 5 min", "há 3 h", "há 2 dias". */
+    /**
+     * Assunto sem o comeco que repete a categoria, subcategoria e modulo mostrados
+     * logo abaixo ("[Protheus] Erro Operacional – 94-Rental – Texto" vira "Texto").
+     */
+    public static function shortTitle(string $name, string $category, string $module): string
+    {
+        $norm = static fn (string $t): string => trim((string) preg_replace('/\s+/', ' ', mb_strtolower(strtr($t, ['–' => '-', '—' => '-']))));
+        $known = [];
+        foreach (explode(' > ', $category) as $c) {
+            if (trim($c) !== '') {
+                $known[$norm($c)] = true;
+            }
+        }
+        if ($module !== '') {
+            $known[$norm($module)] = true;
+            $known[$norm((string) preg_replace('/^\d+\s*-\s*/', '', $module))] = true;
+        }
+        $rest = trim($name);
+        // "[Protheus] " no comeco
+        if (preg_match('/^\[([^\]]+)\]\s*(.*)$/u', $rest, $m) && isset($known[$norm($m[1])])) {
+            $rest = trim($m[2]);
+        }
+        // partes separadas por " – " / " - " que sao categoria, subcategoria ou modulo
+        $parts = preg_split('/\s+[–—-]\s+/u', $rest) ?: [$rest];
+        while (count($parts) > 1 && isset($known[$norm($parts[0])])) {
+            array_shift($parts);
+        }
+        while (count($parts) > 1 && isset($known[$norm($parts[count($parts) - 1])])) {
+            array_pop($parts);
+        }
+        $short = trim(implode(' – ', $parts));
+        return $short !== '' ? $short : $name;
+    }
+
     private static function age(string $date): string
     {
         $ts = strtotime($date);

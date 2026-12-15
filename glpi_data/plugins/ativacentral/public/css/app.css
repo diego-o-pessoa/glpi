@@ -6501,3 +6501,14 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
 .ac-ut-up label.ac-btn { cursor: pointer; margin: 0; }
 .ac-ut-x { padding-left: 9px; padding-right: 9px; }
 .ac-ut-hint { margin: 8px 0 0; color: var(--ac-muted); font-size: 12px; }
+
+/* Chamados: topo enxuto e cards em uma linha, mais espaco para a lista */
+.ac-tk .ac-tk-head { align-items: center; margin-bottom: 12px; }
+.ac-tk .ac-tk-head .ac-title { font-size: 22px; }
+.ac-tk .ac-tk-head .ac-btn { height: 34px; padding: 0 14px; font-size: 13px; box-shadow: none; }
+.ac-tk .ac-tk-kpis { gap: 10px; margin-bottom: 12px; }
+.ac-tk .ac-tk-kpi { gap: 10px; padding: 9px 14px; border-radius: 12px; }
+.ac-tk .ac-tk-kpi .ac-sup-kpi-icon { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 9px; font-size: 16px; }
+.ac-tk .ac-tk-kpi b { font-size: 19px; line-height: 1; }
+.ac-tk .ac-tk-kpi small { font-size: 12.5px; color: var(--ac-muted); white-space: nowrap; }
+.ac-tk .ac-tk-kpi small em { font-style: normal; margin-left: 4px; padding: 1px 6px; border-radius: 10px; background: rgba(139, 108, 246, 0.12); color: #6d4fe0; font-size: 11px; }
