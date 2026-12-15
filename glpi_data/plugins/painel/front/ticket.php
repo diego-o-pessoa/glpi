@@ -549,7 +549,10 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         /* Lados: quem pediu a direita, T.I. a esquerda (no Super-Admin e o contrario) */
         .msg:not(.is-staff) { flex-direction: row-reverse; }
         .msg:not(.is-staff) .msg-main { margin-left: auto; }
-        .msg:not(.is-staff) .msg-head { flex-direction: row-reverse; }
+        .msg:not(.is-staff) .msg-head { flex-direction: row-reverse; justify-content: flex-start; }
+        /* Mensagem do solicitante (lado direito): nome e hora juntos e o texto num balao, para nao ficar solto na largura */
+        .msg:not(.is-staff) .msg-date { margin-right: 2px; }
+        .msg:not(.is-staff) .tl-body { background: #F5F3FF; border: 1px solid #EDE9FE; border-radius: 14px 4px 14px 14px; padding: 12px 16px; }
         .msg-main { max-width: 82%; }
         @media (max-width: 700px) { .msg-main { max-width: 100%; } }
         .msg-avatar { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #FFF; font-size: 12px; font-weight: 700; background: #9333EA; }
