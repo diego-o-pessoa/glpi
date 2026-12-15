@@ -16,9 +16,10 @@ include '../../../inc/includes.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
-$out = static function (int $code, array $data): void {
+$csrf = null;
+$out = static function (int $code, array $data) use (&$csrf): void {
     http_response_code($code);
-    $data['csrf'] = Session::getLoginUserID() ? Session::getNewCSRFToken() : '';
+    $data['csrf'] = $csrf ?? (Session::getLoginUserID() ? Session::getNewCSRFToken() : '');
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 };
 
@@ -35,6 +36,15 @@ Desk::touchApp();
 DeskClients::touch();
 
 $a = (string) ($_GET['a'] ?? '');
+// Leitura (lista, carimbo, avisos, chamado, download...) solta a sessao ja:
+// o PHP trava o arquivo da sessao durante a requisicao inteira, e o programa
+// consulta a cada 5 s. Uma requisicao lenta (ex.: download do instalador numa
+// rede ruim) fazia as seguintes esperarem a trava por minutos, cada uma
+// prendendo um processo do Apache, ate esgotar todos e o GLPI cair para todos.
+if (!in_array($a, ['act', 'task_act', 'delete'], true)) {
+    $csrf = Session::getNewCSRFToken();
+    session_write_close();
+}
 try {
     switch ($a) {
         case 'me':
