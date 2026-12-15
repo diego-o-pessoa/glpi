@@ -81,27 +81,14 @@ class NewTicketMail
             'Prioridade'  => $e((string) Ticket::getPriorityName((int) $ticket->fields['priority'])),
             'Aberto em'   => $e(date('d/m/Y H:i', strtotime((string) $ticket->fields['date']) ?: time())),
         ];
-        // Descricao com as quebras de linha (cada pergunta numa linha), sem a linha de anexos
-        $raw = html_entity_decode((string) $ticket->fields['content'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $raw = (string) preg_replace('~<\s*(br|/p|/div|/li|/tr|/h\d)\b[^>]*>~i', "\n", $raw);
-        $lines = [];
-        foreach (preg_split('/\R/u', strip_tags($raw)) as $line) {
-            $line = trim((string) preg_replace('/[ \t\x{00A0}]+/u', ' ', $line));
-            if ($line !== '' && !preg_match('/^Anexos?\s*:/iu', $line)) {
-                $lines[] = $line;
-            }
-        }
-        $desc = implode("\n", $lines);
-        if (mb_strlen($desc) > 1500) {
-            $desc = mb_substr($desc, 0, 1500) . '…';
-        }
+        $desc = self::descText((string) $ticket->fields['content']);
         $table = '<table style="border-collapse:collapse;width:100%;font-size:14px">';
         foreach ($rows as $k => $v) {
             $table .= '<tr><td style="color:#6b7280;width:120px;padding:3px 0">' . $k . '</td><td style="padding:3px 0">' . $v . '</td></tr>';
         }
         $table .= '</table>';
         if ($desc !== '') {
-            $table .= '<div style="background:#f3f4f6;border-left:3px solid #0b5cad;padding:10px 12px;margin:12px 0;border-radius:4px;line-height:1.6">' . nl2br($e($desc)) . '</div>';
+            $table .= self::descBox($desc);
         }
         $subject = ($released ? 'Chamado liberado para o T.I.: ' : 'Novo chamado ') . $label . ' ' . $name;
         $intro = $released ? 'O gestor aprovou e o chamado entrou na fila do T.I.' : 'Chegou um chamado novo na fila do T.I.';
@@ -116,5 +103,34 @@ class NewTicketMail
                 Mail::queueSystemMail($email, $subject, $html, $text, 'ativa_ticket_new_ti', 'Ticket', $id, true);
             }
         }
+    }
+
+    /**
+     * Descricao do chamado em texto, uma pergunta por linha (as quebras do
+     * HTML viram linhas), sem a linha de anexos e cortada em $max letras.
+     */
+    public static function descText(string $content, int $max = 1500): string
+    {
+        $raw = html_entity_decode($content, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $raw = (string) preg_replace('~<\s*(br|/p|/div|/li|/tr|/h\d)\b[^>]*>~i', "\n", $raw);
+        $lines = [];
+        foreach (preg_split('/\R/u', html_entity_decode(strip_tags($raw), ENT_QUOTES | ENT_HTML5, 'UTF-8')) as $line) {
+            $line = trim((string) preg_replace('/[ \t\x{00A0}]+/u', ' ', $line));
+            if ($line !== '' && !preg_match('/^Anexos?\s*:/iu', $line)) {
+                $lines[] = $line;
+            }
+        }
+        $desc = implode("\n", $lines);
+        return mb_strlen($desc) > $max ? mb_substr($desc, 0, $max) . '…' : $desc;
+    }
+
+    /** Caixa cinza com a descricao, linha a linha (vazio = nada). */
+    public static function descBox(string $desc): string
+    {
+        if ($desc === '') {
+            return '';
+        }
+        return '<div style="background:#f3f4f6;border-left:3px solid #0b5cad;padding:10px 12px;margin:12px 0;border-radius:4px;line-height:1.6;font-size:14px">'
+            . nl2br(htmlspecialchars($desc, ENT_QUOTES, 'UTF-8')) . '</div>';
     }
 }

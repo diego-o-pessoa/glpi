@@ -370,7 +370,7 @@ final class Mail
             'Você faz parte de um novo projeto',
             $e($project->fields['name']),
             '<p>Olá, ' . $e($name) . '.</p><p>' . $intro . '</p>'
-                . self::table(['Projeto' => $e($project->fields['name']), 'Gestor' => $e($manager ?: '—'), 'Previsão' => $date($project->fields['plan_start_date']) . ' → ' . $date($project->fields['plan_end_date'])]),
+                . self::table(['Projeto' => $e($project->fields['name']), 'Gestor' => $e($manager ?: '—'), 'Previsão' => $date($project->fields['plan_start_date']) . ' → ' . $date($project->fields['plan_end_date'])]) . NewTicketMail::descBox(NewTicketMail::descText((string) ($project->fields['content'] ?? ''), 800)),
             'Abrir projeto',
             $e($url),
             'Equipe de T.I. — Ativa Locação.'

@@ -198,19 +198,17 @@ final class Improvements
             $requesters = implode(', ', self::actorNames($ticketId, 1));
             $base = rtrim((string) ($CFG_GLPI['url_base'] ?? ''), '/') . '/plugins/ativacentral/front/improvement.approve.php?id=' . $ticketId;
             $rows = ['Melhoria' => $e($num . ' ' . $subject), 'Solicitante' => $e($requesters ?: '—'), 'Aberta em' => $e(date('d/m/Y H:i', strtotime((string) $ticket->fields['date'])))];
-            $desc = trim(html_entity_decode(strip_tags(html_entity_decode((string) $ticket->fields['content'], ENT_QUOTES, 'UTF-8')), ENT_QUOTES, 'UTF-8'));
-            if ($desc !== '') {
-                $rows['Descrição'] = nl2br($e(mb_strimwidth($desc, 0, 600, '…')));
-            }
+            // Descricao fora da tabela, uma pergunta por linha (como no e-mail de chamado novo)
+            $descBox = NewTicketMail::descBox(NewTicketMail::descText((string) $ticket->fields['content']));
             $approvers = self::approvers($ticketId);
-            $send = static function (array $users, string $subj, string $title, string $intro, string $button, array $extra = []) use ($rows, $base, $e): void {
+            $send = static function (array $users, string $subj, string $title, string $intro, string $button, array $extra = []) use ($rows, $base, $e, $descBox): void {
                 foreach (array_unique($users) as $uid) {
                     $email = UserEmail::getDefaultForUser($uid);
                     if ($email === '') {
                         continue;
                     }
                     $name = TaskApproval::userName($uid);
-                    $html = Mail::layoutPublic($e($title), $e($subj), '<p>Olá, ' . $e($name) . '.</p><p>' . $intro . '</p>' . Mail::tablePublic($rows + $extra), $e($button), $e($base), 'Equipe de T.I. — Ativa Locação.');
+                    $html = Mail::layoutPublic($e($title), $e($subj), '<p>Olá, ' . $e($name) . '.</p><p>' . $intro . '</p>' . Mail::tablePublic($rows + $extra) . $descBox, $e($button), $e($base), 'Equipe de T.I. — Ativa Locação.');
                     $text = "Olá, $name.\n\n" . html_entity_decode(strip_tags(str_replace('<br>', "\n", $intro)), ENT_QUOTES, 'UTF-8') . "\n\n$button: $base";
                     Mail::queueSystemMail($email, $subj, $html, $text, 'ativa_improvement');
                 }
