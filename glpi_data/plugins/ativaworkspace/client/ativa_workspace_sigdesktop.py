@@ -2,7 +2,8 @@
 Ativa Workspace - assinatura no Outlook classico (o programa do Office).
 
 Roda no filho --sig-apply, na sessao da pessoa, depois do Outlook web. So age se
-o Outlook classico tiver perfil configurado (HKCU\\...\\Outlook\\Profiles):
+o Outlook classico tiver perfil configurado (HKCU\\...\\Outlook\\Profiles) e for
+usado (arquivo .ost/.pst mexido nos ultimos 30 dias; so instalado nao conta):
   1. acha a pasta de assinaturas (nome em HKCU\\...\\Common\\General\\Signatures,
      que muda com o idioma: "Assinaturas" no Office em portugues);
   2. guarda copia da "Ativa" anterior (htm/txt e imagens) em
@@ -35,6 +36,7 @@ OFFICE_VERSIONS = ("16.0", "15.0")
 # chave das contas de e-mail dentro de cada perfil do Outlook
 ACCOUNTS_KEY = "9375CFF0413111d3B88A00104B2A6676"
 BACKUP_DIR = "assinatura-desktop-backup"
+USE_DAYS = 30
 DATA_URI = re.compile(r"""src=(["'])data:image/(png|jpe?g|gif);base64,([A-Za-z0-9+/=\s]+)\1""", re.I)
 
 
@@ -100,6 +102,22 @@ def mail_accounts(reg, profiles: list[tuple[str, str]]) -> list[dict[str, str]]:
     return accounts
 
 
+def in_use(local: Path, home: Path, days: int = USE_DAYS) -> bool:
+    """Outlook classico usado de verdade: arquivo de dados (.ost/.pst) mexido nos ultimos dias.
+    So ter o Office instalado (com perfil criado sozinho) nao conta."""
+    limit = time.time() - days * 86400
+    folders = [local / "Microsoft" / "Outlook", home / "Documents" / "Outlook Files",
+               home / "Documents" / "Arquivos do Outlook"]
+    for folder in folders:
+        try:
+            for path in folder.iterdir():
+                if path.suffix.lower() in (".ost", ".pst") and path.stat().st_mtime >= limit:
+                    return True
+        except OSError:
+            continue
+    return False
+
+
 def signatures_dir(reg, appdata: Path) -> Path:
     for ver in OFFICE_VERSIONS:
         folder = reg_text(reg.get(rf"Software\Microsoft\Office\{ver}\Common\General", "Signatures"))
@@ -146,7 +164,7 @@ def backup(sig_dir: Path, name: str, dest: Path) -> bool:
 
 
 def apply(name: str, html: str, email: str, reg=None, appdata: Path | None = None,
-          local: Path | None = None) -> dict[str, Any]:
+          local: Path | None = None, home: Path | None = None) -> dict[str, Any]:
     """Grava no Outlook classico. Devolve o resumo para os detalhes."""
     out: dict[str, Any] = {"found": False}
     if reg is None:
@@ -156,9 +174,13 @@ def apply(name: str, html: str, email: str, reg=None, appdata: Path | None = Non
     profiles = outlook_profiles(reg)
     if not profiles:
         return out  # sem Outlook classico configurado: nada a fazer
-    out["found"] = True
     appdata = appdata or Path(os.environ.get("APPDATA", ""))
     local = local or Path(os.environ.get("LOCALAPPDATA", ""))
+    home = home or Path(os.environ.get("USERPROFILE", ""))
+    if not in_use(local, home):
+        out["unused"] = True  # instalado, mas a pessoa nao usa: nao mexe
+        return out
+    out["found"] = True
     try:
         sig_dir = signatures_dir(reg, appdata)
         sig_dir.mkdir(parents=True, exist_ok=True)

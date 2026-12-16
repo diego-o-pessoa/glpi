@@ -1,6 +1,8 @@
 import base64
+import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -45,8 +47,29 @@ class SigDesktopTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_apply(self, reg, email="diego@ativa.com.br"):
-        return sd.apply("Ativa", HTML, email, reg=reg, appdata=self.appdata, local=self.local)
+    def run_apply(self, reg, email="diego@ativa.com.br", used=True):
+        if used:  # arquivo de dados do Outlook recente = Outlook classico em uso
+            data = self.local / "Microsoft" / "Outlook"
+            data.mkdir(parents=True, exist_ok=True)
+            (data / "diego@ativa.com.br.ost").write_bytes(b"x")
+        return sd.apply("Ativa", HTML, email, reg=reg, appdata=self.appdata, local=self.local,
+                        home=Path(self.tmp.name) / "Home")
+
+    def test_installed_but_not_used_does_nothing(self):
+        res = self.run_apply(FakeReg(account("Outlook", "00000002", "diego@ativa.com.br")), used=False)
+        self.assertFalse(res["found"])
+        self.assertTrue(res["unused"])
+        self.assertFalse((self.appdata / "Microsoft").exists())
+        self.assertEqual(sd.summary(res), "")
+
+    def test_old_data_file_counts_as_not_used(self):
+        data = self.local / "Microsoft" / "Outlook"
+        data.mkdir(parents=True)
+        old = data / "antigo.ost"
+        old.write_bytes(b"x")
+        past = time.time() - 60 * 86400
+        os.utime(old, (past, past))
+        self.assertFalse(sd.in_use(self.local, Path(self.tmp.name) / "Home"))
 
     def test_without_classic_outlook_does_nothing(self):
         res = self.run_apply(FakeReg())
