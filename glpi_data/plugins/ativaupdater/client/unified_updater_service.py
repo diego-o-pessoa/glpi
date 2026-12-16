@@ -29,7 +29,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHand
 
 SERVICE_NAME = "AtivaUnifiedUpdater"
 SERVICE_DISPLAY_NAME = "Ativa Unified Updater"
-UPDATER_VERSION = "1.7.26"
+UPDATER_VERSION = "1.7.27"
 DEFAULT_INTERVAL = 3600
 COMMAND_POLL_SECONDS = 60
 
@@ -1266,6 +1266,11 @@ class ApiClient:
         if self.gate_key:
             # Exigido pelo GLPI/Cloudflare no endereco de reserva.
             request_headers["X-Ativa-Key"] = self.gate_key
+        try:
+            # Identifica o computador: versao em teste so vai para o liberado no GLPI.
+            request_headers["X-Ativa-Machine"] = machine_guid()
+        except Exception:  # noqa: BLE001
+            pass
         if data is not None:
             request_headers["Content-Type"] = "application/json"
         request_headers.update(headers or {})

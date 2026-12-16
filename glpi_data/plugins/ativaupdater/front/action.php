@@ -7,6 +7,7 @@ use GlpiPlugin\Ativaupdater\ConfigService;
 use GlpiPlugin\Ativaupdater\DownloadSlots;
 use GlpiPlugin\Ativaupdater\ManualCheck;
 use GlpiPlugin\Ativaupdater\ReleasePolicy;
+use GlpiPlugin\Ativaupdater\Rollout;
 use GlpiPlugin\Ativaupdater\ServerClock;
 
 include('../../../inc/includes.php');
@@ -52,6 +53,7 @@ $markClientsAwaiting = static function (string $version, bool $allowDowngrade = 
     }
 };
 $action = (string) ($_POST['action'] ?? '');
+Rollout::ensure();
 if ($action === '' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $receivedBytes = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
     if ($receivedBytes > 0) {
@@ -101,6 +103,7 @@ $requestCommand = static function (array $client, string $command, string $now):
 
 if ($action === 'check_now') {
     global $DB;
+    $released = Rollout::releaseAll();
     $table = 'glpi_plugin_ativaupdater_clients';
     $requested = 0;
     $waiting = 0;
@@ -119,9 +122,9 @@ if ($action === 'check_now') {
             }
         }
     }
-    $message = $requested > 0
+    $message = ($released ? 'Versão em teste liberada para todos. ' : '') . ($requested > 0
         ? 'Verificação reiniciada em ' . $requested . ' computador(es): o que estava em andamento é cancelado e a consulta recomeça em até 1 minuto.'
-        : 'Nenhum computador pôde receber o comando.';
+        : 'Nenhum computador pôde receber o comando.');
     if ($waiting > 0) {
         $message .= ' ' . $waiting . ' computador(es) com serviço anterior a ' . ManualCheck::REMOTE_ACTIONS_MIN_VERSION
             . ' terminam a instalação atual antes de verificar.';
@@ -147,6 +150,9 @@ if ($action === 'client_command') {
     $client = $iterator->current();
     $hostname = (string) $client['hostname'];
     $requestedAt = ServerClock::now();
+    if (in_array($command, [ManualCheck::COMMAND_CHECK, ManualCheck::COMMAND_REINSTALL], true)) {
+        Rollout::allowPilot($id); // versao em teste vai so para este computador
+    }
     if ($requestCommand($client, $command, $requestedAt) === null) {
         $respond(false, sprintf(
             '%s: o serviço (versão %s) não aceita este comando; é necessário o serviço %s ou superior.',
@@ -272,6 +278,7 @@ if ($action === 'upload') {
             'created_by'        => Session::getLoginUserID(),
             'active'            => 1,
             'allow_downgrade'   => 0,
+            'rollout_all'       => 0,
             'activated_at'      => ServerClock::now(),
             'activated_by'      => Session::getLoginUserID(),
         ]);
@@ -282,7 +289,6 @@ if ($action === 'upload') {
         if ($releaseId <= 0) {
             throw new RuntimeException('A versão não recebeu um identificador no banco de dados.');
         }
-        $markClientsAwaiting($version);
         $DB->commit();
     } catch (Throwable $exception) {
         $DB->rollBack();
@@ -290,18 +296,10 @@ if ($action === 'upload') {
         $redirectWithError($exception->getMessage());
     }
 
-    // Avisa todos os computadores na hora (comando lido a cada minuto), em vez de
-    // esperar o intervalo de 1 h de cada um; os downloads seguem o limite de vagas.
-    $notified = 0;
-    $nowCheck = ServerClock::now();
-    foreach ($DB->request(['FROM' => 'glpi_plugin_ativaupdater_clients']) as $client) {
-        if ($requestCommand($client, ManualCheck::COMMAND_CHECK, $nowCheck) !== null) {
-            $notified++;
-        }
-    }
-    Session::addMessageAfterRedirect('Versão ' . $version . ' publicada e ativada. ' . ($notified > 0
-        ? $notified . ' computador(es) avisados: começam a atualizar em até 1 minuto (' . DownloadSlots::limit() . ' baixando por vez).'
-        : 'Os serviços consultarão automaticamente em até uma hora.'), true, INFO);
+    // Versao nova entra em teste: nenhum computador atualiza sozinho. Clicar em
+    // Verificar num computador instala so nele; "Verificar agora" libera para todos.
+    Session::addMessageAfterRedirect('Versão ' . $version . ' publicada em teste: nenhum computador atualiza sozinho. '
+        . 'Clique em Verificar no computador que vai testar; quando estiver ok, "Verificar agora" libera para todos.', true, INFO);
     if ($newerPublished) {
         Session::addMessageAfterRedirect(
             'Existe uma versão maior que ' . $version . ' já publicada. Computadores nela não farão downgrade; use "Rollback" para forçar.',

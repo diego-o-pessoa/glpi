@@ -31,11 +31,19 @@ $clientsData = ClientsView::load();
 $clientsNow = time();
 $metrics = ClientsView::metrics($clientsData, $clientsNow);
 $activeVersion = $activeRelease ? (string) $activeRelease['version'] : '-';
+$inTest = \GlpiPlugin\Ativaupdater\Rollout::isLimited(\GlpiPlugin\Ativaupdater\Rollout::active());
+$approvedRelease = $inTest ? \GlpiPlugin\Ativaupdater\Rollout::approved() : null;
 
 echo PageLayout::header('overview', $canManage, true);
+if ($inTest) {
+    echo "<div class='alert alert-warning' style='margin:0 0 12px'><i class='fas fa-flask'></i> <strong>Versão "
+        . htmlescape($activeVersion) . " em teste.</strong> Nenhum computador atualiza sozinho: clique em <strong>Verificar</strong> no computador que vai testar. "
+        . "Quando estiver tudo certo, <strong>Verificar agora</strong> libera para todos.</div>";
+}
 echo "<section class='aw-kpis' aria-label='Resumo'>";
 echo "<article class='aw-kpi'><span class='aw-kpi-icon'><i class='fas fa-cube'></i></span><div><div class='aw-kpi-label'>Versão publicada</div><span class='aw-kpi-value'>"
-    . htmlescape($activeVersion) . '</span>' . ($activeRelease ? "<span class='aw-current-badge'>Atual</span>" : '') . '</div></article>';
+    . htmlescape($activeVersion) . '</span>' . ($activeRelease ? ($inTest ? "<span class='aw-current-badge' style='background:#fef3c7;color:#92400e'>Em teste</span>" : "<span class='aw-current-badge'>Atual</span>") : '')
+    . ($inTest ? "<span class='aw-kpi-note'>os outros seguem na " . htmlescape((string) ($approvedRelease['version'] ?? '-')) . '</span>' : '') . '</div></article>';
 echo "<article class='aw-kpi'><span class='aw-kpi-icon'><i class='fas fa-desktop'></i></span><div><div class='aw-kpi-label'>Computadores</div><span class='aw-kpi-value' data-aw-metric='total'>{$metrics['total']}</span><span class='aw-kpi-note'>gerenciados</span></div></article>";
 echo "<article class='aw-kpi is-green'><span class='aw-kpi-icon'><i class='fas fa-check'></i></span><div><div class='aw-kpi-label'>Saudáveis</div><span class='aw-kpi-value' data-aw-metric='updated'>{$metrics['updated']}</span><span class='aw-kpi-note'>na versão atual</span></div></article>";
 echo "<article class='aw-kpi is-red'><span class='aw-kpi-icon'><i class='fas fa-exclamation'></i></span><div><div class='aw-kpi-label'>Com falha</div><span class='aw-kpi-value' data-aw-metric='errors'>{$metrics['errors']}</span><span class='aw-kpi-note'>requer atenção</span></div></article>";

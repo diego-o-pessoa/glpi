@@ -10,6 +10,7 @@ use GlpiPlugin\Ativaupdater\DownloadSlots;
 use GlpiPlugin\Ativaupdater\InstallStatus;
 use GlpiPlugin\Ativaupdater\ManualCheck;
 use GlpiPlugin\Ativaupdater\ReleasePolicy;
+use GlpiPlugin\Ativaupdater\Rollout;
 use GlpiPlugin\Ativaupdater\ServerClock;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -132,17 +133,18 @@ final class ApiController extends AbstractController
             return $error;
         }
 
-        global $DB;
-        $iterator = $DB->request([
-            'FROM'  => 'glpi_plugin_ativaupdater_releases',
-            'WHERE' => ['active' => 1],
-            'LIMIT' => 1,
-        ]);
-        if (count($iterator) !== 1) {
+        // Versao em teste so vai para o computador liberado (Verificar nele);
+        // os outros recebem a ultima liberada para todos, sem rollback.
+        [$release, $fallback] = Rollout::releaseFor($request);
+        if ($release === null) {
             return $this->error('NO_RELEASE', 'Nenhuma versao foi publicada.', 404);
         }
+        $data = $this->releaseArray($release);
+        if ($fallback) {
+            $data['allow_downgrade'] = false;
+        }
 
-        return new JsonResponse($this->releaseArray($iterator->current()));
+        return new JsonResponse($data);
     }
 
     #[Route('/api/v1/releases/{version}', name: 'ativaupdater_api_release_version', methods: ['GET'])]

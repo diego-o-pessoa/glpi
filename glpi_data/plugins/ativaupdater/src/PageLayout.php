@@ -22,7 +22,7 @@ final class PageLayout
         }
         if ($live && $canManage) {
             $controls .= "<button type='button' class='btn aw-primary-btn' data-ativaupdater-command='check_now'"
-                . " data-confirm='Verificar atualizações agora em todos os computadores disponíveis?'>"
+                . " data-confirm='Verificar atualizações agora em todos os computadores? Se houver versão em teste, ela é liberada para todos.'>"
                 . "<i class='fas fa-sync-alt'></i>Verificar agora</button>";
         }
 
