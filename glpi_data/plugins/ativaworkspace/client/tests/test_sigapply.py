@@ -201,6 +201,20 @@ class SigApplyTests(unittest.TestCase):
         self.assertEqual(out["step"], "pronto")
         self.assertNotIn("options", out)
 
+    def test_existing_default_skips_marking(self) -> None:
+        owa = FakeOwa(["Ativa", "Pessoal"], default="Ativa\n")
+        def never(combo, value):
+            if combo["i"] in (1, 2):
+                raise AssertionError("nao devia escolher o padrao de novo")
+            owa.current = value
+            return True
+        owa.choose = never
+        out: dict = {}
+        with mock.patch.object(sa.time, "sleep"):
+            sa.write_signature(owa, "Ativa", "<img>", self.dir, out)
+        self.assertEqual(out["step"], "pronto")
+        self.assertNotIn("padrao_combos", out)
+
     def test_image_not_seen_on_reopen_no_warning(self) -> None:
         owa = FakeOwa(["Pessoal"])
         real = owa.js

@@ -323,12 +323,18 @@ def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, o
     owa.save()
 
     out["step"] = "marcando como padrao"
+    # "Ativa" ja existia e ja era o padrao das duas: salvar o conteudo nao muda o padrao
+    already = has_ours and all(probe_norm(backup[k]) == probe_norm(name) for k in ("default_new", "default_reply"))
     # assinatura recem-criada pode so aparecer na escolha do padrao depois de reabrir a tela
-    for attempt in range(3):
+    for attempt in range(0 if already else 3):
         if attempt:
             time.sleep(3)
             owa.open_settings()
+        else:
+            owa.ensure_open()
         combos = loaded_combos(owa)
+        out.setdefault("padrao_combos", []).append(
+            {r: str(c.get("value", ""))[:40] for r, c in combos.items()})
         changed = False
         missing = False
         for role in ("new", "reply"):
@@ -349,8 +355,9 @@ def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, o
         if not missing:
             break
     else:
-        out["options"] = getattr(owa, "seen_options", [])
-        raise Failed(f"A assinatura \"{name}\" nao apareceu na escolha do padrao.")
+        if not already:
+            out["options"] = getattr(owa, "seen_options", [])
+            raise Failed(f"A assinatura \"{name}\" nao apareceu na escolha do padrao.")
 
     out["step"] = "conferindo"
     owa.open_settings()
