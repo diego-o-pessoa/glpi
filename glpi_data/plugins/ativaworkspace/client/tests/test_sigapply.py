@@ -64,7 +64,7 @@ class FakeOwa:
 
     def js(self, call, timeout=20):
         if call == "state()":
-            return {"add": True, "editor": 1}
+            return {"add": True, "editor": 1, "combos": []}
         if call == "html()":
             return self.saved.get(self.current, "")
         if call.startswith("paste("):
