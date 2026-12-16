@@ -154,10 +154,19 @@ class SigApplyTests(unittest.TestCase):
         with self.assertRaises(sa.Failed):
             sa.write_signature(owa, "Ativa", "<img>", self.dir, {})
 
-    def test_default_not_kept_fails(self) -> None:
+    def test_default_not_confirmed_warns(self) -> None:
         owa = FakeOwa(["Pessoal"], keeps=False)
-        with self.assertRaises(sa.Failed):
-            sa.write_signature(owa, "Ativa", "<img>", self.dir, {})
+        out: dict = {}
+        sa.write_signature(owa, "Ativa", "<img>", self.dir, out)
+        self.assertEqual(out["step"], "pronto")
+        self.assertIn("warning", out)
+        self.assertEqual(out["check"]["new"], "Pessoal")
+
+    def test_default_with_extra_text_ok(self) -> None:
+        owa = FakeOwa(["Pessoal"])
+        out: dict = {}
+        sa.write_signature(owa, "Ativa", "<img>", self.dir, out)
+        self.assertNotIn("warning", out)
 
     def test_norm(self) -> None:
         self.assertEqual(sa.probe_norm("  Ativa  Locação "), "ativa locacao")

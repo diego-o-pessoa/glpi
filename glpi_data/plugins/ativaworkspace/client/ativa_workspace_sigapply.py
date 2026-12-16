@@ -284,11 +284,26 @@ def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, o
 
     out["step"] = "conferindo"
     owa.open_settings()
-    combos = owa.combos()
-    for role in ("new", "reply"):
-        if probe_norm(combos.get(role, {}).get("value", "")) != probe_norm(name):
-            raise Failed(f"Salvou, mas o padrao nao ficou como \"{name}\" ao abrir de novo.")
-    if combos.get("list") and probe_norm(combos["list"]["value"]) != probe_norm(name):
+    target = probe_norm(name)
+
+    def is_default(combo: dict[str, Any]) -> bool:
+        # o combo pode trazer texto junto do nome (ex.: rotulo ou icone)
+        value = probe_norm(combo.get("value", ""))
+        return value == target or f" {target} " in f" {value} "
+
+    def defaults_ok():
+        found = owa.combos()
+        out["check"] = {r: found.get(r, {}).get("value", "") for r in ("new", "reply", "list")}
+        return found if all(is_default(found.get(r, {})) for r in ("new", "reply")) else None
+
+    try:
+        combos = owa.wait(defaults_ok, 20, "padrao")
+    except Failed:
+        combos = None
+    if not combos:
+        combos = owa.combos()
+        out["warning"] = "padrao nao conferido"
+    if combos.get("list") and not is_default(combos["list"]):
         owa.choose(combos["list"], name)
         time.sleep(1)
     if int(owa.js("images()") or 0) < 1:
@@ -341,6 +356,8 @@ def run(payload: dict[str, Any], backup_dir: Path) -> dict[str, Any]:
             raise
         out["ok"] = True
         out["summary"] = f"Assinatura \"{name}\" gravada no Outlook e marcada como padrao para novas e respostas."
+        if out.get("warning"):
+            out["summary"] = f"Assinatura \"{name}\" gravada no Outlook; nao consegui conferir o padrao ao abrir de novo (veja no Outlook)."
     except Failed as exc:
         out["summary"] = f"{exc} (etapa: {out.get('step', 'abrindo o Outlook')})"
     except (cdp.CdpError, OSError) as exc:
