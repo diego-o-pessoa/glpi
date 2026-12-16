@@ -248,15 +248,43 @@ final class Jobs
             'message'  => mb_substr($message, 0, 255),
             'date_mod' => date('Y-m-d H:i:s'),
         ], ['id' => (int) $job['id']]);
-        if ($ok && !(int) $job['notified'] && (int) $job['users_id'] > 0 && class_exists(\GlpiPlugin\Ativacentral\NotificationsMenu::class)) {
-            \GlpiPlugin\Ativacentral\NotificationsMenu::pushFeed(
-                (int) $job['users_id'],
-                'signature',
-                'O RH atualizou a sua assinatura de e-mail',
-                'A nova assinatura já está no seu Outlook.',
-                '/plugins/painel/front/overview.php'
-            );
+        if ($ok && !(int) $job['notified']) {
+            self::notifyDone($job);
             $DB->update(self::TABLE, ['notified' => 1], ['id' => (int) $job['id']]);
+        }
+    }
+
+    /** Assinatura gravada: aviso no sino/Windows e e-mail, pedindo para sair e entrar no Outlook. */
+    private static function notifyDone(array $job): void
+    {
+        $title = 'O RH atualizou a sua assinatura de e-mail';
+        $tip = 'Para a nova assinatura aparecer, feche o Outlook e abra de novo (no navegador, saia e entre novamente no Outlook).';
+        $userId = (int) $job['users_id'];
+        if ($userId > 0 && class_exists(\GlpiPlugin\Ativacentral\NotificationsMenu::class)) {
+            // vai para o sino e para a notificacao do Windows (Ativa Guardian)
+            \GlpiPlugin\Ativacentral\NotificationsMenu::pushFeed($userId, 'signature', $title, $tip, '/plugins/painel/front/overview.php');
+        }
+        $email = trim((string) $job['email']);
+        if ($email === '' && $userId > 0) {
+            $email = (string) \UserEmail::getDefaultForUser($userId);
+        }
+        if ($email === '' || !class_exists(\GlpiPlugin\Ativacentral\Mail::class)) {
+            return;
+        }
+        $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+        $content = '<p>A sua assinatura de e-mail foi atualizada pelo RH e já está no seu Outlook com o nome "'
+            . $e(self::SIGNATURE_NAME) . '", marcada como padrão para novos e-mails e respostas.</p>'
+            . '<p><strong>Para ela aparecer, saia e entre novamente no Outlook:</strong></p>'
+            . '<ul style="margin:0;padding-left:20px"><li>Outlook do computador: feche o programa e abra de novo.</li>'
+            . '<li>Outlook no navegador ou no aplicativo: feche e abra de novo (ou aperte F5).</li></ul>'
+            . '<p>Se não aparecer, procure o T.I.</p>';
+        $html = \GlpiPlugin\Ativacentral\Mail::layoutPublic($title, 'Saia e entre novamente no Outlook', $content,
+            'Abrir o Outlook', 'https://outlook.office.com/mail/', 'Ativa Central · Assinaturas de e-mail');
+        $text = $title . "\n\n" . $tip . "\nSe não aparecer, procure o T.I.";
+        try {
+            \GlpiPlugin\Ativacentral\Mail::queueSystemMail($email, $title, $html, $text, 'ativa_signature');
+        } catch (\Throwable $ex) {
+            // e-mail e so aviso: falha nao muda o resultado da gravacao
         }
     }
 
