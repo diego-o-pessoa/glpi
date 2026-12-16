@@ -2,13 +2,16 @@
 Ativa Workspace - aplica a assinatura de e-mail (Ativa Assinatura).
 
 Acao "apply_signature": o servico (SYSTEM) busca no GLPI o que gravar
-(/actions/{id}/signature: app da empresa, e-mail, nome e HTML) e abre o proprio
-exe com --sig-apply na sessao da pessoa. O filho:
-  1. pega o token do app da empresa pelo WAM com prompt=none (nunca abre janela);
-  2. le as assinaturas atuais e guarda uma copia em
-     %LOCALAPPDATA%\\AtivaLocacao\\assinatura-backup.json;
-  3. grava a assinatura (substitui a de mesmo nome e marca como padrao);
-  4. le de novo para conferir e grava o resultado (sem token).
+(/actions/{id}/signature: e-mail, nome e HTML com a imagem embutida) e abre o
+proprio exe com --sig-apply na sessao da pessoa. O filho:
+  1. abre o Outlook web num Edge escondido com perfil temporario e vazio (entra
+     sozinho pela conta de trabalho do Windows; se pedir login, para e relata);
+  2. vai na tela de Assinaturas, guarda uma copia da assinatura "Ativa" atual e
+     dos padroes em %LOCALAPPDATA%\\AtivaLocacao\\assinatura-backup.json;
+  3. cola a assinatura nova (cria a "Ativa" se nao existir; as outras assinaturas
+     da pessoa nao sao tocadas), salva e marca como padrao para novas e respostas;
+  4. abre a tela de novo para conferir e grava o resultado.
+Nada do conteudo da caixa de e-mail e lido.
 """
 
 from __future__ import annotations
@@ -16,92 +19,311 @@ from __future__ import annotations
 import json
 import logging
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.parse import urlparse
 
+import ativa_workspace_cdp as cdp
 import ativa_workspace_sigprobe as probe
 
 RESULT_NAME = "sigapply.json"
 BACKUP_NAME = "assinatura-backup.json"
+CHILD_TIMEOUT_MS = 240_000
+BUDGET_SECONDS = 200
+# Tela de Assinaturas do Outlook web (enderecos conhecidos, em ordem)
+SETTINGS_PATHS = [
+    "/mail/options/accounts-category/signatures-subcategory",
+    "/mail/options/mail/messageContent",
+]
+
+# Funcoes na pagina: so localizam os controles (o clique e a digitacao sao
+# eventos de verdade mandados pelo Edge) e leem a assinatura em edicao.
+PAGE_JS = r"""
+(() => {
+  if (window.__ativa) return true;
+  const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const vis = e => { if (!e) return false; const r = e.getBoundingClientRect(); const c = getComputedStyle(e);
+    return r.width > 2 && r.height > 2 && c.visibility !== 'hidden' && c.display !== 'none'; };
+  const byIds = ids => (ids || '').split(/\s+/).map(i => document.getElementById(i)).filter(Boolean).map(e => e.innerText || '').join(' ');
+  const label = e => [e.getAttribute('aria-label'), byIds(e.getAttribute('aria-labelledby')), e.getAttribute('placeholder'), e.getAttribute('title')].filter(Boolean).join(' ');
+  const text = e => (e.tagName === 'SELECT' ? (e.options[e.selectedIndex] || {}).text : (e.value || e.innerText)) || '';
+  const at = e => { e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; };
+  const editors = () => [...document.querySelectorAll('[contenteditable="true"]')].filter(vis);
+  const combos = () => [...document.querySelectorAll('[role="combobox"], button[aria-haspopup="listbox"], select')].filter(vis);
+  const buttons = () => [...document.querySelectorAll('button, [role="button"], a[role="link"], a')].filter(vis);
+  const inputs = () => [...document.querySelectorAll('input[type="text"], input:not([type])')].filter(vis);
+  const findBtn = words => buttons().find(b => { const t = norm(b.innerText + ' ' + label(b)); return words.some(w => t.includes(w)); });
+  const W = {
+    save: ['salvar', 'save'],
+    add: ['nova assinatura', 'new signature', 'adicionar assinatura', 'add signature'],
+  };
+  window.__ativa = {
+    norm, vis, label, text, at, editors, combos,
+    state() {
+      return {
+        url: location.href.split('?')[0], editor: editors().length, inputs: inputs().length,
+        save: !!findBtn(W.save), add: !!findBtn(W.add),
+        combos: combos().map((c, i) => ({i, label: norm(label(c)), value: text(c).trim().slice(0, 80), select: c.tagName === 'SELECT'})),
+      };
+    },
+    point(kind, arg) {
+      let e = null;
+      if (kind === 'editor') e = editors()[0];
+      else if (kind === 'name') e = inputs().find(i => /nome|name/.test(norm(label(i)))) || inputs()[0];
+      else if (kind === 'save') e = findBtn(W.save);
+      else if (kind === 'add') e = findBtn(W.add);
+      else if (kind === 'combo') e = combos()[arg];
+      else if (kind === 'option') {
+        const all = [...document.querySelectorAll('[role="option"], [role="menuitemradio"], [role="menuitem"]')].filter(vis);
+        e = all.find(o => norm(o.innerText) === norm(arg)) || all.find(o => norm(o.innerText).startsWith(norm(arg) + ' '));
+      }
+      return e ? at(e) : null;
+    },
+    options() {
+      return [...document.querySelectorAll('[role="option"], [role="menuitemradio"]')].filter(vis).map(o => (o.innerText || '').trim()).slice(0, 40);
+    },
+    selectNative(i, value) {
+      const s = combos()[i]; if (!s || s.tagName !== 'SELECT') return false;
+      const o = [...s.options].find(o => norm(o.text) === norm(value)); if (!o) return false;
+      s.value = o.value; s.dispatchEvent(new Event('input', {bubbles: true})); s.dispatchEvent(new Event('change', {bubbles: true}));
+      return true;
+    },
+    nativeOptions(i) { const s = combos()[i]; return s && s.tagName === 'SELECT' ? [...s.options].map(o => o.text.trim()) : []; },
+    html() { const e = editors()[0]; return e ? e.innerHTML : ''; },
+    images() { const e = editors()[0]; return e ? e.querySelectorAll('img').length : 0; },
+    selectAll() { const e = editors()[0]; if (!e) return false; e.focus(); const r = document.createRange(); r.selectNodeContents(e);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; },
+    async paste(html) {
+      const e = editors()[0]; if (!e) return 0;
+      this.selectAll();
+      const dt = new DataTransfer(); dt.setData('text/html', html); dt.setData('text/plain', '');
+      e.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}));
+      await new Promise(r => setTimeout(r, 1500));
+      if (!e.querySelector('img')) { this.selectAll(); document.execCommand('insertHTML', false, html); await new Promise(r => setTimeout(r, 800)); }
+      return e.querySelectorAll('img').length;
+    },
+    controls() {
+      const pick = e => ({tag: e.tagName.toLowerCase(), role: e.getAttribute('role') || '', label: label(e).slice(0, 60), text: (e.innerText || e.value || '').trim().slice(0, 40)});
+      return [...combos(), ...inputs(), ...editors(), ...buttons().slice(0, 50)].map(pick).filter(c => c.label || c.text).slice(0, 70);
+    },
+  };
+  return true;
+})()
+"""
 
 
-class FormatPending(Exception):
-    """Formato da gravacao ainda nao definido para este tenant."""
+class Failed(Exception):
+    """Para a gravacao com o motivo (mostrado no GLPI)."""
 
 
-def build_patch(current: Any, name: str, html: str, default: bool) -> dict[str, Any]:
-    """
-    Corpo da gravacao a partir das configuracoes lidas. O formato vem do teste
-    de leitura (Detalhes do diagnostico) e e definido aqui.
-    """
-    raise FormatPending("Formato da gravacao ainda nao configurado: envie os Detalhes do teste ao T.I.")
+def combo_role(label: str) -> str:
+    """Qual combo e: padrao de novas mensagens, de respostas ou a lista de assinaturas."""
+    if any(w in label for w in ("respost", "repl", "encaminh", "forward")):
+        return "reply"
+    if any(w in label for w in ("nova", "new")):
+        return "new"
+    if any(w in label for w in ("assinatura", "signature")):
+        return "list"
+    return "other"  # ex.: fonte e tamanho na barra do editor
 
 
-def _send(url: str, token: str, email: str, body: dict[str, Any]) -> tuple[int, str]:
-    headers = {"Authorization": "Bearer " + token, "Accept": "application/json", "Content-Type": "application/json"}
-    if email:
-        headers["X-AnchorMailbox"] = "UPN:" + email
-    data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+class OwaSignature:
+    """Passos na tela de Assinaturas do Outlook web pelo Edge escondido."""
+
+    def __init__(self, page: cdp.Cdp, host: str, deadline: float) -> None:
+        self.page = page
+        self.host = host
+        self.deadline = deadline
+
+    def js(self, call: str, timeout: float = 20.0) -> Any:
+        self.page.eval(PAGE_JS, timeout)
+        return self.page.eval(f"window.__ativa.{call}", timeout)
+
+    def wait(self, check, seconds: float, what: str) -> Any:
+        end = min(time.time() + seconds, self.deadline)
+        while time.time() < end:
+            try:
+                value = check()
+            except cdp.CdpError:
+                value = None  # pagina recarregando
+            if value:
+                return value
+            time.sleep(1)
+        raise Failed(what)
+
+    def open_settings(self) -> dict[str, Any]:
+        for path in SETTINGS_PATHS:
+            self.page.call("Page.navigate", {"url": f"https://{self.host}{path}"})
+            time.sleep(2)
+            try:
+                return self.wait(lambda: (lambda s: s if s and (s["editor"] or s["add"]) else None)(self.js("state()")),
+                                 40, "tela de assinaturas nao abriu")
+            except Failed:
+                continue
+        raise Failed("A tela de Assinaturas do Outlook web nao abriu.")
+
+    def click(self, kind: str, arg: Any = None, what: str = "") -> None:
+        point = self.js(f"point({json.dumps(kind)}, {json.dumps(arg)})")
+        if not point:
+            raise Failed(what or f"nao achei {kind}")
+        self.page.click(point["x"], point["y"])
+        time.sleep(0.8)
+
+    def combos(self) -> dict[str, dict[str, Any]]:
+        found: dict[str, dict[str, Any]] = {}
+        for combo in self.js("state()")["combos"]:
+            found.setdefault(combo_role(combo["label"]), combo)
+        return found
+
+    def choose(self, combo: dict[str, Any], value: str) -> bool:
+        if combo["select"]:
+            return bool(self.js(f"selectNative({combo['i']}, {json.dumps(value)})"))
+        self.click("combo", combo["i"])
+        point = self.js(f"point('option', {json.dumps(value)})")
+        if not point:
+            self.page.key("Escape", 27)
+            return False
+        self.page.click(point["x"], point["y"])
+        time.sleep(1.2)
+        return True
+
+    def names(self, combo: dict[str, Any] | None) -> list[str]:
+        if not combo:
+            return []
+        if combo["select"]:
+            return list(self.js(f"nativeOptions({combo['i']})") or [])
+        self.click("combo", combo["i"])
+        found = list(self.js("options()") or [])
+        self.page.key("Escape", 27)
+        time.sleep(0.5)
+        return found
+
+    def save(self) -> None:
+        self.click("save", what="botao Salvar nao encontrado")
+        time.sleep(3)
+
+
+def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, out: dict[str, Any]) -> None:
+    out["step"] = "abrindo a tela de assinaturas"
+    owa.open_settings()
+    combos = owa.combos()
+    existing = owa.names(combos.get("list"))
+    out["existing"] = len(existing)
+    has_ours = any(probe_norm(n) == probe_norm(name) for n in existing)
+    backup: dict[str, Any] = {"at": int(time.time()), "signatures": existing,
+                              "default_new": combos.get("new", {}).get("value", ""),
+                              "default_reply": combos.get("reply", {}).get("value", "")}
+
+    out["step"] = "abrindo a assinatura"
+    if has_ours:
+        if not owa.choose(combos["list"], name):
+            raise Failed(f"Nao consegui abrir a assinatura \"{name}\".")
+        time.sleep(1)
+        backup["previous_html"] = owa.js("html()")[:500_000]
+    else:
+        if owa.js("state()")["add"]:
+            owa.click("add")
+        owa.wait(lambda: owa.js("state()")["editor"], 15, "editor da assinatura nao apareceu")
+        owa.click("name", what="campo do nome da assinatura nao encontrado")
+        owa.page.eval("document.activeElement && document.activeElement.select && document.activeElement.select()")
+        owa.page.type_text(name)
     try:
-        with urlopen(Request(url, data=data, headers=headers, method="PATCH"), timeout=60) as resp:
-            return resp.status, resp.read(20000).decode("utf-8", "replace")
-    except HTTPError as exc:
-        return exc.code, exc.read(4000).decode("utf-8", "replace")
-    except (URLError, OSError) as exc:
-        return 0, str(exc)[:300]
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        (backup_dir / BACKUP_NAME).write_text(json.dumps(backup, ensure_ascii=False), encoding="utf-8")
+        out["backup"] = True
+    except OSError:
+        raise Failed("Nao consegui guardar a copia da assinatura atual; nada foi alterado.")
+
+    out["step"] = "colando a assinatura"
+    owa.click("editor", what="editor da assinatura nao encontrado")
+    if int(owa.js(f"paste({json.dumps(html)})", 30) or 0) < 1:
+        raise Failed("O Outlook nao aceitou a imagem da assinatura colada.")
+    out["step"] = "salvando"
+    owa.save()
+
+    out["step"] = "marcando como padrao"
+    combos = owa.combos()
+    changed = False
+    for role in ("new", "reply"):
+        combo = combos.get(role)
+        if combo is None:
+            raise Failed("Nao achei a escolha da assinatura padrao.")
+        if probe_norm(combo["value"]) != probe_norm(name):
+            if not owa.choose(combo, name):
+                raise Failed(f"A assinatura \"{name}\" nao apareceu na escolha do padrao.")
+            changed = True
+    if changed:
+        owa.save()
+
+    out["step"] = "conferindo"
+    owa.open_settings()
+    combos = owa.combos()
+    for role in ("new", "reply"):
+        if probe_norm(combos.get(role, {}).get("value", "")) != probe_norm(name):
+            raise Failed(f"Salvou, mas o padrao nao ficou como \"{name}\" ao abrir de novo.")
+    if combos.get("list") and probe_norm(combos["list"]["value"]) != probe_norm(name):
+        owa.choose(combos["list"], name)
+        time.sleep(1)
+    if int(owa.js("images()") or 0) < 1:
+        raise Failed("Salvou, mas a imagem nao estava na assinatura ao abrir de novo.")
+    out["step"] = "pronto"
+
+
+def probe_norm(value: str) -> str:
+    import unicodedata
+
+    text = unicodedata.normalize("NFD", value or "")
+    return " ".join("".join(c for c in text if not unicodedata.combining(c)).lower().split())
 
 
 def run(payload: dict[str, Any], backup_dir: Path) -> dict[str, Any]:
     email = str(payload.get("email", "")).strip().lower()
-    params = {"tenant": str(payload.get("tenant", "")), "client_id": str(payload.get("client_id", "")), "email": email}
     name = str(payload.get("name", "Ativa")) or "Ativa"
     html = str(payload.get("html", ""))
-    out: dict[str, Any] = {"at": int(time.time()), "ok": False, "summary": ""}
-    if not params["client_id"] or not html:
-        out["summary"] = "Assinatura ou app da empresa nao recebidos do GLPI."
+    out: dict[str, Any] = {"at": int(time.time()), "ok": False, "summary": "", "trail": []}
+    if not html:
+        out["summary"] = "Assinatura nao recebida do GLPI."
         return out
-    last_error = ""
-    for scope, url in probe.ATTEMPTS:
-        token, error = probe._token(params, scope)  # noqa: SLF001
-        if not token:
-            last_error = "sem acesso sem janela: " + error
-            continue
-        status, body = probe._get(url, token, email)  # noqa: SLF001
-        if not 200 <= status < 300:
-            last_error = f"leitura recusada (HTTP {status})"
-            continue
-        try:
-            current = json.loads(body)
-        except ValueError:
-            last_error = "resposta da leitura nao e JSON"
-            continue
-        try:
-            backup_dir.mkdir(parents=True, exist_ok=True)
-            (backup_dir / BACKUP_NAME).write_text(body, encoding="utf-8")
-        except OSError:
-            pass
-        try:
-            patch = build_patch(current, name, html, bool(payload.get("default", True)))
-        except FormatPending as exc:
-            out["summary"] = str(exc)
-            return out
-        status, answer = _send(url, token, email, patch)
-        if not 200 <= status < 300:
-            out["summary"] = f"A Microsoft recusou a gravacao (HTTP {status}): {answer[:150]}"
-            return out
-        check_status, check = probe._get(url, token, email)  # noqa: SLF001
-        token = ""
-        if 200 <= check_status < 300 and name in check:
-            out["ok"] = True
-            out["summary"] = f"Assinatura \"{name}\" gravada no Outlook e marcada como padrao."
-        else:
-            out["summary"] = "Gravou, mas nao foi possivel conferir a leitura depois."
-            out["ok"] = 200 <= check_status < 300
+    if not probe.edge_path():
+        out["summary"] = "Microsoft Edge nao encontrado no computador."
         return out
-    out["summary"] = "Nao foi possivel gravar: " + last_error[:200]
+    folder = tempfile.mkdtemp(prefix="ativa-sigapply-")
+    proc = None
+    page = None
+    start = time.time()
+    try:
+        proc = probe.launch_edge(probe.OWA_URL + (f"?login_hint={email}" if email else ""), folder)
+        port = probe._devtools_port(folder, start + 20)  # noqa: SLF001
+        if not port:
+            raise Failed("O Edge nao abriu escondido.")
+        state, tab = probe.follow(port, start, out)
+        if state == "login":
+            raise Failed("O Outlook web pediu login: o Edge nao entrou sozinho com a conta do Windows.")
+        if state != "ok" or not tab.get("webSocketDebuggerUrl"):
+            raise Failed("O Outlook web nao abriu a tempo.")
+        page = cdp.Cdp(str(tab["webSocketDebuggerUrl"]))
+        owa = OwaSignature(page, urlparse(str(tab.get("url", ""))).hostname or "outlook.office.com", start + BUDGET_SECONDS)
+        try:
+            write_signature(owa, name, html, backup_dir, out)
+        except (Failed, cdp.CdpError):
+            try:
+                out["controls"] = owa.js("controls()", 10)
+            except (cdp.CdpError, OSError):
+                pass
+            raise
+        out["ok"] = True
+        out["summary"] = f"Assinatura \"{name}\" gravada no Outlook e marcada como padrao para novas e respostas."
+    except Failed as exc:
+        out["summary"] = f"{exc} (etapa: {out.get('step', 'abrindo o Outlook')})"
+    except (cdp.CdpError, OSError) as exc:
+        out["summary"] = f"Falha falando com o Edge: {exc} (etapa: {out.get('step', 'abrindo o Outlook')})"[:250]
+    finally:
+        if page is not None:
+            page.close()
+        probe.stop_edge(proc, folder)
+    out["seconds"] = round(time.time() - start, 1)
     return out
 
 
@@ -132,7 +354,8 @@ def apply(api, action: dict, sessions: list[int], service_exe: Path, logger: log
     helper = prepare_helper(service_exe, logger)
     if helper is None:
         return False, "Nao foi possivel preparar a gravacao."
-    code = run_in_session(sessions[0], helper, json.dumps(data).encode("utf-8"), logger, "--sig-apply")
+    code = run_in_session(sessions[0], helper, json.dumps(data).encode("utf-8"), logger, "--sig-apply",
+                          timeout_ms=CHILD_TIMEOUT_MS)
     if code == -2:
         return False, "Tempo esgotado gravando a assinatura."
     folder = probe.profile_dir(session_sid(sessions[0]))

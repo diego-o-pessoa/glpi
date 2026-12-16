@@ -9,7 +9,87 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ativa_workspace_sigapply as sa  # noqa: E402
 
-PAYLOAD = {"tenant": "t", "client_id": "c", "email": "A@X.com", "name": "Ativa", "html": "<img>", "default": True}
+PAYLOAD = {"tenant": "t", "client_id": "c", "email": "A@X.com", "name": "Ativa", "html": "<img src='data:x'>", "default": True}
+
+
+class FakePage:
+    def __init__(self) -> None:
+        self.typed: list[str] = []
+
+    def eval(self, *_a, **_k):
+        return True
+
+    def type_text(self, text):
+        self.typed.append(text)
+
+    def key(self, *_a):
+        pass
+
+
+class FakeOwa:
+    """Outlook simulado: lista de assinaturas, padroes e editor."""
+
+    def __init__(self, names, default="Pessoal", paste_images=1, keeps=True):
+        self.page = FakePage()
+        self.saved = {n: "<p>%s</p>" % n for n in names}
+        self.defaults = {"new": default, "reply": default}
+        self.current = ""
+        self.paste_images = paste_images
+        self.keeps = keeps
+        self.opened = 0
+        self.pending: dict = {}
+
+    def open_settings(self):
+        self.opened += 1
+        return {"editor": 1}
+
+    def combos(self):
+        out = {"new": {"i": 1, "value": self.defaults["new"], "select": False},
+               "reply": {"i": 2, "value": self.defaults["reply"], "select": False}}
+        if self.saved:
+            out["list"] = {"i": 0, "value": self.current, "select": False}
+        return out
+
+    def names(self, combo):
+        return list(self.saved) if combo else []
+
+    def choose(self, combo, value):
+        if combo["i"] == 0:
+            self.current = value
+            return value in self.saved
+        if value not in self.saved:
+            return False
+        self.pending[combo["i"]] = value
+        return True
+
+    def js(self, call, timeout=20):
+        if call == "state()":
+            return {"add": True, "editor": 1}
+        if call == "html()":
+            return self.saved.get(self.current, "")
+        if call.startswith("paste("):
+            self.pending["html"] = "<img>" if self.paste_images else ""
+            return self.paste_images
+        if call == "images()":
+            return 1 if "<img" in self.saved.get(self.current, "") else 0
+        return None
+
+    def click(self, kind, arg=None, what=""):
+        pass
+
+    def wait(self, check, seconds, what):
+        return check()
+
+    def save(self):
+        if "html" in self.pending:
+            name = self.page.typed[-1] if self.page.typed else self.current
+            self.saved[name] = self.pending.pop("html")
+            self.current = name
+        if self.keeps:
+            if 1 in self.pending:
+                self.defaults["new"] = self.pending.pop(1)
+            if 2 in self.pending:
+                self.defaults["reply"] = self.pending.pop(2)
 
 
 class SigApplyTests(unittest.TestCase):
@@ -23,33 +103,61 @@ class SigApplyTests(unittest.TestCase):
     def test_missing_payload(self) -> None:
         self.assertFalse(sa.run({}, self.dir)["ok"])
 
-    def test_no_silent_token_never_writes(self) -> None:
-        with mock.patch.object(sa.probe, "_token", return_value=("", "interaction_required")), \
-             mock.patch.object(sa, "_send") as send:
+    def test_no_edge(self) -> None:
+        with mock.patch.object(sa.probe, "edge_path", return_value=""):
             out = sa.run(PAYLOAD, self.dir)
-        send.assert_not_called()
         self.assertFalse(out["ok"])
+        self.assertIn("Edge", out["summary"])
 
-    def test_format_pending_keeps_backup(self) -> None:
-        with mock.patch.object(sa.probe, "_token", return_value=("SEGREDO", "")), \
-             mock.patch.object(sa.probe, "_get", return_value=(200, '{"a": 1}')), \
-             mock.patch.object(sa, "_send") as send:
+    def test_login_stops_before_writing(self) -> None:
+        with mock.patch.object(sa.probe, "edge_path", return_value="msedge.exe"), \
+             mock.patch.object(sa.probe, "launch_edge", return_value=mock.Mock()), \
+             mock.patch.object(sa.probe, "stop_edge"), \
+             mock.patch.object(sa.probe, "_devtools_port", return_value=9222), \
+             mock.patch.object(sa.probe, "follow", return_value=("login", {})), \
+             mock.patch.object(sa, "write_signature") as write:
             out = sa.run(PAYLOAD, self.dir)
-        send.assert_not_called()
+        write.assert_not_called()
         self.assertFalse(out["ok"])
-        self.assertIn("Formato", out["summary"])
-        self.assertEqual(json.loads((self.dir / sa.BACKUP_NAME).read_text()), {"a": 1})
+        self.assertIn("login", out["summary"])
 
-    def test_write_and_check(self) -> None:
-        reads = iter([(200, '{"a": 1}'), (200, '{"name": "Ativa"}')])
-        with mock.patch.object(sa.probe, "_token", return_value=("SEGREDO", "")), \
-             mock.patch.object(sa.probe, "_get", side_effect=lambda *a: next(reads)), \
-             mock.patch.object(sa, "build_patch", return_value={"x": 1}), \
-             mock.patch.object(sa, "_send", return_value=(200, "{}")) as send:
-            out = sa.run(PAYLOAD, self.dir)
-        self.assertTrue(out["ok"])
-        self.assertEqual(send.call_args[0][2], "a@x.com")
-        self.assertNotIn("SEGREDO", json.dumps(out))
+    def test_combo_role(self) -> None:
+        self.assertEqual(sa.combo_role("para novas mensagens"), "new")
+        self.assertEqual(sa.combo_role("for replies/forwards"), "reply")
+        self.assertEqual(sa.combo_role("para respostas/encaminhamentos"), "reply")
+        self.assertEqual(sa.combo_role("selecione a assinatura"), "list")
+        self.assertEqual(sa.combo_role("tamanho da fonte"), "other")
+
+    def test_creates_new_and_sets_defaults(self) -> None:
+        owa = FakeOwa(["Pessoal"])
+        out: dict = {}
+        sa.write_signature(owa, "Ativa", "<img>", self.dir, out)
+        self.assertEqual(out["step"], "pronto")
+        self.assertEqual(owa.defaults, {"new": "Ativa", "reply": "Ativa"})
+        self.assertIn("Pessoal", owa.saved)  # a outra assinatura continua
+        backup = json.loads((self.dir / sa.BACKUP_NAME).read_text())
+        self.assertEqual(backup["default_new"], "Pessoal")
+
+    def test_replaces_existing_and_keeps_backup(self) -> None:
+        owa = FakeOwa(["Ativa", "Pessoal"], default="Ativa")
+        sa.write_signature(owa, "Ativa", "<img>", self.dir, {})
+        backup = json.loads((self.dir / sa.BACKUP_NAME).read_text())
+        self.assertEqual(backup["previous_html"], "<p>Ativa</p>")
+        self.assertEqual(owa.saved["Ativa"], "<img>")
+        self.assertEqual(owa.page.typed, [])  # nao criou outra
+
+    def test_image_refused(self) -> None:
+        owa = FakeOwa(["Pessoal"], paste_images=0)
+        with self.assertRaises(sa.Failed):
+            sa.write_signature(owa, "Ativa", "<img>", self.dir, {})
+
+    def test_default_not_kept_fails(self) -> None:
+        owa = FakeOwa(["Pessoal"], keeps=False)
+        with self.assertRaises(sa.Failed):
+            sa.write_signature(owa, "Ativa", "<img>", self.dir, {})
+
+    def test_norm(self) -> None:
+        self.assertEqual(sa.probe_norm("  Ativa  Locação "), "ativa locacao")
 
 
 if __name__ == "__main__":

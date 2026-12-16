@@ -181,7 +181,7 @@ def prepare_helper(service_exe: Path, logger: logging.Logger) -> Path | None:
 # --------------------------------------------------------------------------- #
 
 def run_import_in_session(session_id: int, exe: Path, payload: bytes, logger: logging.Logger,
-                          argument: str = "--cert-import") -> int:
+                          argument: str = "--cert-import", timeout_ms: int = IMPORT_TIMEOUT_MS) -> int:
     """Roda "exe <argument>" na sessao; payload vai pelo stdin. Devolve o codigo de saida."""
     advapi32 = ctypes.windll.advapi32
     kernel32 = ctypes.windll.kernel32
@@ -261,7 +261,7 @@ def run_import_in_session(session_id: int, exe: Path, payload: bytes, logger: lo
         kernel32.CloseHandle(write_end)
         write_end = wintypes.HANDLE()
 
-        kernel32.WaitForSingleObject(pi.hProcess, IMPORT_TIMEOUT_MS)
+        kernel32.WaitForSingleObject(pi.hProcess, timeout_ms)
         code = wintypes.DWORD()
         kernel32.GetExitCodeProcess(pi.hProcess, ctypes.byref(code))
         STILL_ACTIVE = 259

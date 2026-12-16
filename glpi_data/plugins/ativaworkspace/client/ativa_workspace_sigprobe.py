@@ -114,9 +114,65 @@ def _short(url: str) -> str:
     return url.split("?", 1)[0].split("#", 1)[0][:160]
 
 
-def browser_check(params: dict[str, str]) -> dict[str, Any]:
+def launch_edge(url: str, folder: str):
+    """Abre o Edge escondido com perfil temporario e depuracao so em 127.0.0.1."""
+    import subprocess
+
+    cmd = [
+        edge_path(), "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+        "--disable-extensions", "--window-size=1400,1000", f"--user-data-dir={folder}",
+        "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", url,
+    ]
+    return subprocess.Popen(
+        cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+
+
+def stop_edge(proc, folder: str) -> None:
     import shutil
     import subprocess
+
+    if proc is not None and proc.poll() is None:
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=20,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            proc.kill()
+    time.sleep(2)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+def follow(port: int, start: float, out: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Segue a aba ate entrar no Outlook (ok), parar no login ou acabar o tempo."""
+    last = ("", "")
+    state = "wait"
+    tab: dict[str, Any] = {}
+    while time.time() - start < WAIT_SECONDS:
+        tabs = _tabs(port)
+        if tabs:
+            # O Edge pode abrir paginas proprias (edge://sync-confirmation...) ao
+            # entrar sozinho com a conta: segue a aba da web (Outlook/login).
+            web = [t for t in tabs if str(t.get("url", "")).startswith("http")]
+            tab = web[0] if web else tabs[0]
+            out["tabs"] = len(tabs)
+            cur = (_short(str(tab.get("url", ""))), str(tab.get("title", ""))[:120])
+            if cur != last:
+                out.setdefault("trail", []).append({"s": round(time.time() - start, 1), "url": cur[0], "title": cur[1]})
+                last = cur
+            prev, state = state, classify_tab(str(tab.get("url", "")), cur[1])
+            if state == "ok" and prev == "ok":  # ficou no Outlook (nao foi so de passagem)
+                break
+            if state == "login" and prev == "login":
+                break
+        time.sleep(2)
+    out["url"], out["title"] = last
+    return state, tab
+
+
+def browser_check(params: dict[str, str]) -> dict[str, Any]:
     import tempfile
 
     out: dict[str, Any] = {"at": int(time.time()), "email": params["email"], "mode": "browser", "ok": False, "trail": []}
@@ -127,56 +183,22 @@ def browser_check(params: dict[str, str]) -> dict[str, Any]:
     out["edge"] = edge
     url = OWA_URL + (f"?login_hint={params['email']}" if params["email"] else "")
     folder = tempfile.mkdtemp(prefix="ativa-sigbrowser-")
-    cmd = [
-        edge, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-        "--disable-extensions", f"--user-data-dir={folder}", "--remote-debugging-port=0",
-        "--remote-debugging-address=127.0.0.1", url,
-    ]
     proc = None
     state = "wait"
     try:
-        proc = subprocess.Popen(
-            cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
+        proc = launch_edge(url, folder)
         start = time.time()
         port = _devtools_port(folder, start + 20)
         if not port:
             out["summary"] = "O Edge nao abriu escondido (sem porta de depuracao)."
             out["exit"] = proc.poll()
             return out
-        last = ("", "")
-        while time.time() - start < WAIT_SECONDS:
-            tabs = _tabs(port)
-            if tabs:
-                # O Edge pode abrir paginas proprias (edge://sync-confirmation...) ao
-                # entrar sozinho com a conta: segue a aba da web (Outlook/login).
-                web = [t for t in tabs if str(t.get("url", "")).startswith("http")]
-                tab = web[0] if web else tabs[0]
-                out["tabs"] = len(tabs)
-                cur = (_short(str(tab.get("url", ""))), str(tab.get("title", ""))[:120])
-                if cur != last:
-                    out["trail"].append({"s": round(time.time() - start, 1), "url": cur[0], "title": cur[1]})
-                    last = cur
-                prev, state = state, classify_tab(str(tab.get("url", "")), cur[1])
-                if state == "ok" and prev == "ok":  # ficou no Outlook (nao foi so de passagem)
-                    break
-            time.sleep(2)
-        out["url"], out["title"] = last
+        state, _tab = follow(port, start, out)
     except OSError as exc:
         out["summary"] = f"Nao consegui abrir o Edge: {exc}"[:250]
         return out
     finally:
-        if proc is not None and proc.poll() is None:
-            try:
-                subprocess.run(
-                    ["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=20,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                )
-            except (OSError, subprocess.TimeoutExpired):
-                proc.kill()
-        time.sleep(2)
-        shutil.rmtree(folder, ignore_errors=True)
+        stop_edge(proc, folder)
     if state == "ok":
         out["ok"] = True
         out["summary"] = f"Entrou no Outlook web sozinho, sem pedir senha (\"{out['title']}\"). A gravacao pela tela e possivel."
