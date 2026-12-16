@@ -107,6 +107,8 @@ final class ProjectPage
                 'order_action'     => self::url($id, 'tasks'),
                 'order_csrf'       => Session::getNewCSRFToken(),
                 'copy_csrf'        => Session::getNewCSRFToken(),
+                'import_url'       => Shell::url('/front/project.tasks.import.php') . '?id=' . $id,
+                'import_csrf'      => Session::getNewCSRFToken(),
             ];
         }
         if ($tab === 'team') {

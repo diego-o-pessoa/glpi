@@ -113,6 +113,7 @@
                                 <button type="button" class="ac-btn is-small" id="ac-ptask-collapse"><i class="ti ti-fold"></i> Recolher</button>
                             {% endif %}
                             {% if add_task_url %}
+                                <a href="{{ import_url }}" class="ac-btn" title="Importar tarefas de uma planilha (ou arraste a planilha nesta tela)"><i class="ti ti-file-spreadsheet"></i> Importar planilha</a>
                                 <button type="button" class="ac-btn" id="ac-bp-open"><i class="ti ti-template"></i> Adicionar do modelo</button>
                                 <a href="{{ add_task_url }}" class="ac-btn is-primary"><i class="ti ti-plus"></i> Adicionar tarefa</a>
                             {% endif %}
@@ -135,6 +136,35 @@
                                 <div><button class="ac-btn is-primary"><i class="ti ti-plus"></i> Adicionar fases escolhidas</button></div>
                             </form>
                         </div>
+                        <form method="post" action="{{ import_url }}" enctype="multipart/form-data" id="ac-ptimp-form" hidden>
+                            <input type="hidden" name="_glpi_csrf_token" value="{{ import_csrf }}">
+                            <input type="hidden" name="upload" value="1">
+                            <input type="file" name="sheet" accept=".xlsx,.xls,.csv">
+                        </form>
+                        <div class="ac-ptimp-over" id="ac-ptimp-over" hidden><div><i class="ti ti-file-spreadsheet"></i><b>Solte a planilha para importar as tarefas</b><span>.xlsx, .xls ou .csv · você confere antes de gravar</span></div></div>
+                        <script>
+                            (function () {
+                                // Soltar uma planilha na aba Tarefas leva direto para a conferencia da importacao
+                                var form = document.getElementById('ac-ptimp-form');
+                                var over = document.getElementById('ac-ptimp-over');
+                                if (!form || !over) { return; }
+                                var isFile = function (e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; };
+                                document.addEventListener('dragover', function (e) { if (isFile(e)) { e.preventDefault(); over.hidden = false; } });
+                                over.addEventListener('dragleave', function (e) { if (!over.contains(e.relatedTarget)) { over.hidden = true; } });
+                                document.addEventListener('drop', function (e) {
+                                    if (!isFile(e)) { return; }
+                                    e.preventDefault();
+                                    over.hidden = true;
+                                    var f = e.dataTransfer.files;
+                                    if (!f || !f.length) { return; }
+                                    if (!/\.(xlsx|xls|csv)$/i.test(f[0].name)) { alert('Para importar tarefas, solte uma planilha .xlsx, .xls ou .csv.'); return; }
+                                    var dt = new DataTransfer();
+                                    dt.items.add(f[0]);
+                                    form.querySelector('input[type=file]').files = dt.files;
+                                    form.submit();
+                                });
+                            })();
+                        </script>
                         <script>
                             (function () {
                                 var btn = document.getElementById('ac-bp-open');

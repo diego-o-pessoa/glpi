@@ -6531,3 +6531,10 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tk-layout) { margin-top:
 .ac-tappr-head .ti { color: #6366f1; }
 .ac-tappr-head small { color: var(--ac-muted, #64748b); font-weight: 400; }
 .ac-tappr-name { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+
+/* Aba Tarefas do projeto: soltar planilha para importar tarefas */
+.ac-ptimp-over { position: fixed; inset: 0; z-index: 2000; background: rgba(15, 23, 42, .45); display: grid; place-items: center; }
+.ac-ptimp-over[hidden] { display: none; }
+.ac-ptimp-over > div { pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px 48px; border-radius: 16px; background: #fff; border: 2px dashed var(--ac-primary, #4f46e5); color: var(--ac-ink, #0f172a); }
+.ac-ptimp-over i { font-size: 40px; color: var(--ac-primary, #4f46e5); }
+.ac-ptimp-over span { font-size: 12px; color: var(--ac-muted, #64748b); }

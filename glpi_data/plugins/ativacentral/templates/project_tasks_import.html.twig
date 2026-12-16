@@ -1,0 +1,123 @@
+{# Importar tarefas do projeto por planilha: 1 enviar, 2 conferir, 3 importado. #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew ac-impx">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Ativa Central · Projetos · {{ project }}</div>
+            <h1 class="ac-title">Importar tarefas</h1>
+            <div class="ac-subtitle">Envie uma planilha do Excel (.xlsx) ou CSV. As colunas são reconhecidas pelo nome, em qualquer ordem; nada é gravado antes de você confirmar.</div>
+        </div>
+        <div class="ac-actions"><a class="ac-btn" href="{{ back }}"><i class="ti ti-arrow-left"></i> Voltar para o projeto</a></div>
+    </div>
+
+    <div class="ac-impx-steps">
+        <div class="{{ step > 1 ? 'is-ok' : 'is-on' }}"><b>{% if step > 1 %}<i class="ti ti-check"></i>{% else %}1{% endif %}</b> Enviar planilha</div>
+        <div class="{{ step == 2 ? 'is-on' : (step > 2 ? 'is-ok' : '') }}"><b>{% if step > 2 %}<i class="ti ti-check"></i>{% else %}2{% endif %}</b> Conferir</div>
+        <div class="{{ step == 3 ? 'is-on' : '' }}"><b>3</b> Importado</div>
+    </div>
+
+    {% if step == 1 %}
+        <section class="ac-panel ac-impx-card">
+            <form method="post" action="{{ action }}" enctype="multipart/form-data" class="ac-impx-upload">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <label class="ac-impx-drop">
+                    <i class="ti ti-file-spreadsheet"></i>
+                    <b>Escolha a planilha</b>
+                    <span id="ac-impx-fname">Arraste a planilha aqui ou clique · .xlsx, .xls ou .csv</span>
+                    <input type="file" name="sheet" accept=".xlsx,.xls,.csv" required onchange="document.getElementById('ac-impx-fname').textContent = this.files[0] ? this.files[0].name : ''; if (this.files[0]) { this.form.querySelector('button[name=upload]').click(); }">
+                </label>
+                <button class="ac-btn is-primary" name="upload" value="1"><i class="ti ti-upload"></i> Enviar e conferir</button>
+            </form>
+            <script>
+            (function () {
+                // Arrastar e soltar a planilha na area (ou em qualquer lugar da pagina)
+                var zone = document.querySelector('.ac-impx-drop');
+                var input = zone ? zone.querySelector('input[type=file]') : null;
+                if (!zone || !input) { return; }
+                ['dragenter', 'dragover'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add('is-over'); }); });
+                ['dragleave', 'dragend'].forEach(function (ev) { document.addEventListener(ev, function (e) { if (!e.relatedTarget) { zone.classList.remove('is-over'); } }); });
+                document.addEventListener('drop', function (e) {
+                    e.preventDefault();
+                    zone.classList.remove('is-over');
+                    var f = e.dataTransfer && e.dataTransfer.files;
+                    if (!f || !f.length) { return; }
+                    if (!/\.(xlsx|xls|csv)$/i.test(f[0].name)) { alert('Envie uma planilha .xlsx, .xls ou .csv.'); return; }
+                    var dt = new DataTransfer();
+                    dt.items.add(f[0]);
+                    input.files = dt.files;
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+            })();
+            </script>
+            <div class="ac-impx-help">
+                <b>Colunas reconhecidas</b>
+                <div class="ac-impx-chips">{% for l in labels %}<span>{{ l }}</span>{% endfor %}</div>
+                <small>Só "Nome" é obrigatória. Linha sem Tarefa Pai vira tarefa principal (tipo Fase); com Tarefa Pai vira tarefa dentro dessa principal, com o tipo Tarefa, Validação ou Marco (vazio = Tarefa). A principal é achada na planilha ou no projeto; se não existir, é criada. Tarefa que já existe no projeto (mesmo nome na mesma principal) só recebe o que vier preenchido.</small>
+                <a class="ac-btn is-small" href="{{ model_url }}" style="margin-top:8px"><i class="ti ti-download"></i> Baixar planilha modelo</a>
+            </div>
+        </section>
+    {% elseif step == 2 %}
+        <section class="ac-panel ac-impx-card">
+            <div class="ac-impx-file">
+                <div><b>{{ file_name }}</b> · aba "{{ sheet }}" · cabeçalho na linha {{ header_row }}</div>
+                <div class="ac-impx-acts">
+                    <form method="post" action="{{ action }}">
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                        <button class="ac-btn" name="cancel" value="1"><i class="ti ti-upload"></i> Trocar arquivo</button>
+                    </form>
+                    <form method="post" action="{{ action }}" onsubmit="if (!confirm('Importar {{ counts.import }} {{ counts.import == 1 ? 'tarefa' : 'tarefas' }} agora?')) return false; var b=this.querySelector('button'); b.disabled=true; b.textContent='Importando…';">
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                        <input type="hidden" name="import" value="1">
+                        <button class="ac-btn is-primary" {{ counts.import == 0 ? 'disabled' : '' }}><i class="ti ti-file-import"></i> Importar {{ counts.import }} {{ counts.import == 1 ? 'tarefa' : 'tarefas' }}</button>
+                    </form>
+                </div>
+            </div>
+            <div class="ac-impx-lbl">Colunas reconhecidas</div>
+            <div class="ac-impx-chips">
+                {% for c in columns %}<span>{{ labels[c] }}</span>{% endfor %}
+                {% for c in missing %}<span class="is-off" title="Não está na planilha">{{ labels[c] }}</span>{% endfor %}
+            </div>
+            <div class="ac-impx-kpis">
+                <div><small>Linhas</small><b>{{ counts.total }}</b></div>
+                <div class="is-green"><small>Novas</small><b>{{ counts.create }}</b></div>
+                <div><small>Atualizadas</small><b>{{ counts.update }}</b></div>
+                <div class="is-amber"><small>Com aviso</small><b>{{ counts.warn }}</b></div>
+                <div class="is-red"><small>Ignoradas</small><b>{{ counts.skip }}</b></div>
+            </div>
+            <div class="ac-impx-scroll">
+                <table class="ac-impx-table">
+                    <thead><tr><th>Linha</th><th>Tarefa Pai</th><th>Nome</th><th>Tipo</th><th>Início</th><th>Fim</th><th>Descrição</th><th>Resultado</th></tr></thead>
+                    <tbody>
+                    {% for it in items %}
+                        <tr class="{{ it.result == 'skip' ? 'is-skip' : '' }}">
+                            <td><small class="mut">{{ it.line }}</small></td>
+                            <td>{% if it.parent %}{{ it.parent }}{% else %}<span class="mut">— principal</span>{% endif %}</td>
+                            <td>{% if it.kind == 'phase' %}<b>{{ it.name ?: '—' }}</b>{% else %}{{ it.name ?: '—' }}{% endif %}</td>
+                            <td>{{ it.type_label }}</td>
+                            <td>{{ it.start_label ?: '—' }}</td>
+                            <td>{{ it.end_label ?: '—' }}</td>
+                            <td>{% if it.content %}<small>{{ it.content|length > 80 ? it.content|slice(0, 80) ~ '…' : it.content }}</small>{% else %}<span class="mut">—</span>{% endif %}</td>
+                            <td>
+                                {% if it.result == 'skip' %}<span class="ac-impx-res is-red">Ignorada: {{ it.reason }}</span>
+                                {% else %}
+                                    <span class="ac-impx-res is-{{ it.result == 'warn' ? 'amber' : 'green' }}">{{ it.action == 'update' ? 'Atualiza a existente' : 'Nova' }}</span>
+                                    {% for w in it.warnings %}<div class="ac-impx-warn"><i class="ti ti-alert-triangle"></i> {{ w }}</div>{% endfor %}
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% else %}
+        <section class="ac-panel ac-impx-card ac-impx-done">
+            <i class="ti ti-circle-check"></i>
+            <h2>{{ done.created }} {{ done.created == 1 ? 'tarefa criada' : 'tarefas criadas' }} · {{ done.updated }} {{ done.updated == 1 ? 'atualizada' : 'atualizadas' }}</h2>
+            {% if done.failed is not empty %}
+                <div class="ac-impx-fail"><b>Não importadas ({{ done.failed|length }}):</b>{% for f in done.failed %}<div>{{ f }}</div>{% endfor %}</div>
+            {% endif %}
+            <div class="ac-impx-btns"><a class="ac-btn is-primary" href="{{ back }}"><i class="ti ti-list-check"></i> Ver tarefas do projeto</a><a class="ac-btn" href="{{ action }}"><i class="ti ti-upload"></i> Importar outra planilha</a></div>
+        </section>
+    {% endif %}
+</div>

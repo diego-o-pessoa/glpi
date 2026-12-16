@@ -110,12 +110,12 @@ final class ImprovementImport
     // ------------------------------------------------------------------
 
     /**
-     * Le a planilha e devolve cabecalho e linhas brutas (campo => valor).
+     * Abre a planilha (.xlsx/.xls/.csv; CSV com ; ou , e UTF-8 ou Windows-1252).
+     * Usado tambem pela importacao de tarefas de projeto.
      *
-     * @return array{sheet: string, header_row: int, columns: list<string>, rows: list<array<string, mixed>>}
      * @throws \InvalidArgumentException
      */
-    public static function read(string $path, string $name): array
+    public static function load(string $path, string $name): \PhpOffice\PhpSpreadsheet\Spreadsheet
     {
         $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
         if (!in_array($ext, ['xlsx', 'xls', 'csv'], true)) {
@@ -136,6 +136,23 @@ final class ImprovementImport
         } catch (\Throwable $e) {
             throw new \InvalidArgumentException('Não foi possível ler a planilha: ' . $e->getMessage());
         }
+
+        return $book;
+    }
+
+    /**
+     * Le a planilha e devolve cabecalho e linhas brutas (campo => valor).
+     *
+     * @return array{sheet: string, header_row: int, columns: list<string>, rows: list<array<string, mixed>>}
+     * @throws \InvalidArgumentException
+     */
+    public static function read(string $path, string $name): array
+    {
+        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        if (!in_array($ext, ['xlsx', 'xls', 'csv'], true)) {
+            throw new \InvalidArgumentException('Envie uma planilha .xlsx, .xls ou .csv.');
+        }
+        $book = self::load($path, $name);
 
         foreach ($book->getAllSheets() as $sheet) {
             $data = $sheet->toArray(null, true, false, false);
@@ -533,7 +550,7 @@ final class ImprovementImport
         return UserNames::find($name, $people, $many);
     }
 
-    private static function text(mixed $v): string
+    public static function text(mixed $v): string
     {
         if ($v === null) {
             return '';
@@ -565,7 +582,7 @@ final class ImprovementImport
     }
 
     /** Data em Y-m-d (numero do Excel, dd/mm/aaaa ou aaaa-mm-dd); vazio se nao der. */
-    private static function dateOf(mixed $v): string
+    public static function dateOf(mixed $v): string
     {
         if ($v === null || $v === '') {
             return '';
@@ -591,7 +608,7 @@ final class ImprovementImport
         return '';
     }
 
-    private static function br(string $ymd): string
+    public static function br(string $ymd): string
     {
         return $ymd !== '' ? date('d/m/Y', (int) strtotime($ymd)) : '';
     }
