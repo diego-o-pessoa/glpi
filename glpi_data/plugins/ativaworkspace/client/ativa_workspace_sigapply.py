@@ -363,11 +363,14 @@ def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, o
             owa.click("editrow", name)
         except Failed:
             pass
-    # o editor carrega a assinatura depois da tela: espera a imagem aparecer
+    # a imagem ja foi conferida no editor antes de salvar; ao reabrir o Outlook nem sempre
+    # mostra a imagem no editor, entao isso so vai para os detalhes, sem aviso
+    check = out.setdefault("check", {})
     try:
         owa.wait(lambda: int(owa.js("images()") or 0) >= 1, 20, "imagem")
+        check["image"] = True
     except Failed:
-        out["warning"] = (out.get("warning", "") + " imagem nao conferida").strip()
+        check["image"] = False
         out["check_html"] = len(str(owa.js("html()") or ""))
     out["step"] = "pronto"
 

@@ -189,6 +189,15 @@ class SigApplyTests(unittest.TestCase):
             sa.write_signature(owa, "Ativa", "<img>", self.dir, out)
         self.assertEqual(out["options"], ["Pessoal"])
 
+    def test_image_not_seen_on_reopen_no_warning(self) -> None:
+        owa = FakeOwa(["Pessoal"])
+        real = owa.js
+        owa.js = lambda call, timeout=20: 0 if call == "images()" else real(call, timeout)
+        out: dict = {}
+        sa.write_signature(owa, "Ativa", "<img>", self.dir, out)
+        self.assertNotIn("warning", out)
+        self.assertFalse(out["check"]["image"])
+
     def test_norm(self) -> None:
         self.assertEqual(sa.probe_norm("  Ativa  Locação "), "ativa locacao")
 
