@@ -1,0 +1,105 @@
+import base64
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import ativa_workspace_sigdesktop as sd  # noqa: E402
+
+PROF = r"Software\Microsoft\Office\16.0\Outlook\Profiles"
+IMG = base64.b64encode(b"\xff\xd8jpeg").decode()
+HTML = f'<p>Diego<br>T.I.</p><img src="data:image/jpeg;base64,{IMG}" width="600">'
+
+
+def utf16(text):
+    return (text + "\x00").encode("utf-16-le")
+
+
+class FakeReg:
+    def __init__(self, keys=None):
+        self.keys = keys or {}  # caminho -> {nome: valor}
+
+    def subkeys(self, path):
+        pre = path + "\\"
+        return sorted({k[len(pre):].split("\\")[0] for k in self.keys if k.startswith(pre)})
+
+    def get(self, path, name):
+        return self.keys.get(path, {}).get(name)
+
+    def set(self, path, name, value):
+        self.keys.setdefault(path, {})[name] = value
+
+
+def account(prof, sub, email):
+    return {rf"{PROF}\{prof}\{sd.ACCOUNTS_KEY}\{sub}": {"Account Name": utf16(email)}}
+
+
+class SigDesktopTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.appdata = Path(self.tmp.name) / "Roaming"
+        self.local = Path(self.tmp.name) / "Local"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_apply(self, reg, email="diego@ativa.com.br"):
+        return sd.apply("Ativa", HTML, email, reg=reg, appdata=self.appdata, local=self.local)
+
+    def test_without_classic_outlook_does_nothing(self):
+        res = self.run_apply(FakeReg())
+        self.assertFalse(res["found"])
+        self.assertFalse((self.appdata / "Microsoft").exists())
+        self.assertEqual(sd.summary(res), "")
+
+    def test_writes_files_and_sets_default_on_matching_account(self):
+        keys = {}
+        keys.update(account("Outlook", "00000002", "diego@ativa.com.br"))
+        keys.update(account("Outlook", "00000003", "outra@gmail.com"))
+        keys[r"Software\Microsoft\Office\16.0\Common\General"] = {"Signatures": "Assinaturas"}
+        reg = FakeReg(keys)
+        res = self.run_apply(reg)
+        folder = self.appdata / "Microsoft" / "Assinaturas"
+        htm = (folder / "Ativa.htm").read_text(encoding="utf-8")
+        self.assertIn('src="Ativa_files/image001.jpg"', htm)
+        self.assertNotIn("data:image", htm)
+        self.assertEqual((folder / "Ativa_files" / "image001.jpg").read_bytes(), b"\xff\xd8jpeg")
+        self.assertIn("Diego", (folder / "Ativa.txt").read_text(encoding="utf-16"))
+        mine = rf"{PROF}\Outlook\{sd.ACCOUNTS_KEY}\00000002"
+        other = rf"{PROF}\Outlook\{sd.ACCOUNTS_KEY}\00000003"
+        self.assertEqual(reg.keys[mine]["New Signature"], utf16("Ativa"))
+        self.assertEqual(reg.keys[mine]["Reply-Forward Signature"], utf16("Ativa"))
+        self.assertNotIn("New Signature", reg.keys[other])  # a outra conta nao muda
+        self.assertEqual(res["defaults"], 1)
+        self.assertIn("padrao", sd.summary(res))
+
+    def test_keeps_other_signatures_and_backs_up_previous(self):
+        folder = self.appdata / "Microsoft" / "Signatures"
+        folder.mkdir(parents=True)
+        (folder / "Pessoal.htm").write_text("pessoal", encoding="utf-8")
+        (folder / "Ativa.htm").write_text("antiga", encoding="utf-8")
+        res = self.run_apply(FakeReg(account("Outlook", "00000002", "diego@ativa.com.br")))
+        self.assertTrue(res["backup"])
+        self.assertEqual((folder / "Pessoal.htm").read_text(encoding="utf-8"), "pessoal")
+        saved = list((self.local / "AtivaLocacao" / sd.BACKUP_DIR).glob("*/Ativa.htm"))
+        self.assertEqual(saved[0].read_text(encoding="utf-8"), "antiga")
+
+    def test_single_account_without_matching_email(self):
+        reg = FakeReg(account("Outlook", "00000002", "diego.pessoa@ativa.com.br"))
+        res = self.run_apply(reg, email="outro@ativa.com.br")
+        self.assertEqual(res["defaults"], 1)
+
+    def test_several_accounts_none_matching_sets_no_default(self):
+        keys = {}
+        keys.update(account("Outlook", "00000002", "a@ativa.com.br"))
+        keys.update(account("Outlook", "00000003", "b@ativa.com.br"))
+        res = self.run_apply(FakeReg(keys), email="c@ativa.com.br")
+        self.assertTrue(res["written"])
+        self.assertEqual(res["defaults"], 0)
+        self.assertIn("nao achei a conta", sd.summary(res))
+
+
+if __name__ == "__main__":
+    unittest.main()

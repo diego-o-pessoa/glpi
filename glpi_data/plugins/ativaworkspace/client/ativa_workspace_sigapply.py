@@ -10,7 +10,9 @@ proprio exe com --sig-apply na sessao da pessoa. O filho:
      dos padroes em %LOCALAPPDATA%\\AtivaLocacao\\assinatura-backup.json;
   3. cola a assinatura nova (cria a "Ativa" se nao existir; as outras assinaturas
      da pessoa nao sao tocadas), salva e marca como padrao para novas e respostas;
-  4. abre a tela de novo para conferir e grava o resultado.
+  4. abre a tela de novo para conferir e grava o resultado;
+  5. se houver o Outlook classico (programa do Office), grava a "Ativa" la tambem
+     (ativa_workspace_sigdesktop), sem mudar o resultado do Outlook web.
 Nada do conteudo da caixa de e-mail e lido.
 """
 
@@ -26,6 +28,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import ativa_workspace_cdp as cdp
+import ativa_workspace_sigdesktop as desktop
 import ativa_workspace_sigprobe as probe
 
 RESULT_NAME = "sigapply.json"
@@ -434,12 +437,30 @@ def run(payload: dict[str, Any], backup_dir: Path) -> dict[str, Any]:
     return out
 
 
+def apply_desktop(payload: dict[str, Any]) -> dict[str, Any]:
+    """Outlook classico (programa do Office), se existir; nao muda o resultado do Outlook web."""
+    if not payload.get("html"):
+        return {}
+    try:
+        res = desktop.apply(str(payload.get("name", "Ativa")) or "Ativa", str(payload["html"]),
+                            str(payload.get("email", "")))
+    except Exception as exc:  # noqa: BLE001
+        res = {"found": True, "error": f"falha: {exc}"[:200]}
+    extra: dict[str, Any] = {"desktop": res}
+    note = desktop.summary(res)
+    if note:
+        extra["desktop_summary"] = note
+    return extra
+
+
 def child_main() -> int:
     """Entrada do --sig-apply (sessao do usuario): o JSON vem pelo stdin."""
     base = probe.result_path().parent
     try:
         payload = json.loads(sys.stdin.buffer.read(4 * 1024 * 1024).decode("utf-8", "replace"))
-        result = run(payload if isinstance(payload, dict) else {}, base)
+        payload = payload if isinstance(payload, dict) else {}
+        result = run(payload, base)
+        result.update(apply_desktop(payload))
     except Exception as exc:  # noqa: BLE001
         result = {"ok": False, "summary": f"Erro ao aplicar: {exc}"[:250]}
     try:
@@ -482,4 +503,7 @@ def apply(api, action: dict, sessions: list[int], service_exe: Path, logger: log
         probe.STATE_PATH.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     except OSError:
         pass
-    return bool(result.get("ok")), str(result.get("summary", ""))[:250]
+    message = str(result.get("summary", ""))
+    if result.get("desktop_summary"):
+        message = f"{message} {result['desktop_summary']}"
+    return bool(result.get("ok")), message[:255]

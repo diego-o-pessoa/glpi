@@ -1,0 +1,206 @@
+"""
+Ativa Workspace - assinatura no Outlook classico (o programa do Office).
+
+Roda no filho --sig-apply, na sessao da pessoa, depois do Outlook web. So age se
+o Outlook classico tiver perfil configurado (HKCU\\...\\Outlook\\Profiles):
+  1. acha a pasta de assinaturas (nome em HKCU\\...\\Common\\General\\Signatures,
+     que muda com o idioma: "Assinaturas" no Office em portugues);
+  2. guarda copia da "Ativa" anterior (htm/txt e imagens) em
+     %LOCALAPPDATA%\\AtivaLocacao\\assinatura-desktop-backup\\;
+  3. grava Ativa.htm (imagem como arquivo em Ativa_files, porque o Outlook
+     classico nao mostra imagem embutida em data URI) e Ativa.txt;
+  4. marca como padrao para novas e respostas so na conta com o e-mail da pessoa
+     (valores "New Signature" e "Reply-Forward Signature" da conta no perfil).
+As outras assinaturas e contas nao sao tocadas. Vale quando o Outlook for aberto
+de novo (aberto agora, pode pedir para fechar e abrir).
+"""
+
+from __future__ import annotations
+
+import base64
+import html as htmlmod
+import os
+import re
+import shutil
+import time
+from pathlib import Path
+from typing import Any
+
+try:
+    import winreg  # type: ignore
+except ImportError:  # Linux (testes)
+    winreg = None  # type: ignore
+
+OFFICE_VERSIONS = ("16.0", "15.0")
+# chave das contas de e-mail dentro de cada perfil do Outlook
+ACCOUNTS_KEY = "9375CFF0413111d3B88A00104B2A6676"
+BACKUP_DIR = "assinatura-desktop-backup"
+DATA_URI = re.compile(r"""src=(["'])data:image/(png|jpe?g|gif);base64,([A-Za-z0-9+/=\s]+)\1""", re.I)
+
+
+class WinReg:
+    """Acesso ao HKCU pelo winreg (so no Windows)."""
+
+    def subkeys(self, path: str) -> list[str]:
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+                out, i = [], 0
+                while True:
+                    try:
+                        out.append(winreg.EnumKey(key, i))
+                    except OSError:
+                        return out
+                    i += 1
+        except OSError:
+            return []
+
+    def get(self, path: str, name: str) -> Any:
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+                return winreg.QueryValueEx(key, name)[0]
+        except OSError:
+            return None
+
+    def set(self, path: str, name: str, value: Any) -> None:
+        kind = winreg.REG_BINARY if isinstance(value, bytes) else winreg.REG_SZ
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_SET_VALUE) as key:
+            winreg.SetValueEx(key, name, 0, kind, value)
+
+
+def reg_text(value: Any) -> str:
+    """Valor do registro como texto (o Outlook grava nomes em binario UTF-16)."""
+    if isinstance(value, bytes):
+        try:
+            return value.decode("utf-16-le").rstrip("\x00").strip()
+        except UnicodeDecodeError:
+            return ""
+    return str(value or "").strip()
+
+
+def outlook_profiles(reg) -> list[tuple[str, str]]:
+    """(versao, caminho do perfil) de cada perfil do Outlook classico."""
+    found = []
+    for ver in OFFICE_VERSIONS:
+        base = rf"Software\Microsoft\Office\{ver}\Outlook\Profiles"
+        for prof in reg.subkeys(base):
+            found.append((ver, rf"{base}\{prof}"))
+    return found
+
+
+def mail_accounts(reg, profiles: list[tuple[str, str]]) -> list[dict[str, str]]:
+    accounts = []
+    for _ver, prof in profiles:
+        base = rf"{prof}\{ACCOUNTS_KEY}"
+        for sub in reg.subkeys(base):
+            path = rf"{base}\{sub}"
+            name = reg_text(reg.get(path, "Account Name"))
+            email = reg_text(reg.get(path, "Email")) or name
+            if "@" in email or "@" in name:
+                accounts.append({"path": path, "name": name, "email": email.lower()})
+    return accounts
+
+
+def signatures_dir(reg, appdata: Path) -> Path:
+    for ver in OFFICE_VERSIONS:
+        folder = reg_text(reg.get(rf"Software\Microsoft\Office\{ver}\Common\General", "Signatures"))
+        if folder:
+            return appdata / "Microsoft" / folder
+    for folder in ("Assinaturas", "Signatures"):
+        if (appdata / "Microsoft" / folder).is_dir():
+            return appdata / "Microsoft" / folder
+    return appdata / "Microsoft" / "Signatures"
+
+
+def split_images(html: str, name: str) -> tuple[str, list[tuple[str, bytes]]]:
+    """Troca cada imagem em data URI por um arquivo em <nome>_files."""
+    files: list[tuple[str, bytes]] = []
+
+    def repl(match: re.Match) -> str:
+        ext = "jpg" if match.group(2).lower().startswith("jp") else match.group(2).lower()
+        fname = f"image{len(files) + 1:03d}.{ext}"
+        files.append((fname, base64.b64decode(re.sub(r"\s", "", match.group(3)))))
+        return f'src="{name}_files/{fname}"'
+
+    return DATA_URI.sub(repl, html), files
+
+
+def plain_text(html: str) -> str:
+    text = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</tr>", "\n", html)
+    text = htmlmod.unescape(re.sub(r"<[^>]+>", "", text))
+    return "\n".join(line.strip() for line in text.splitlines() if line.strip())
+
+
+def backup(sig_dir: Path, name: str, dest: Path) -> bool:
+    """Copia a assinatura anterior com esse nome (se houver) antes de trocar."""
+    olds = [p for p in sig_dir.glob(f"{name}.*") if p.is_file()]
+    folder = sig_dir / f"{name}_files"
+    if not olds and not folder.is_dir():
+        return False
+    target = dest / time.strftime("%Y%m%d-%H%M%S")
+    target.mkdir(parents=True, exist_ok=True)
+    for path in olds:
+        shutil.copy2(path, target / path.name)
+    if folder.is_dir():
+        shutil.copytree(folder, target / folder.name, dirs_exist_ok=True)
+    return True
+
+
+def apply(name: str, html: str, email: str, reg=None, appdata: Path | None = None,
+          local: Path | None = None) -> dict[str, Any]:
+    """Grava no Outlook classico. Devolve o resumo para os detalhes."""
+    out: dict[str, Any] = {"found": False}
+    if reg is None:
+        if winreg is None:
+            return out
+        reg = WinReg()
+    profiles = outlook_profiles(reg)
+    if not profiles:
+        return out  # sem Outlook classico configurado: nada a fazer
+    out["found"] = True
+    appdata = appdata or Path(os.environ.get("APPDATA", ""))
+    local = local or Path(os.environ.get("LOCALAPPDATA", ""))
+    try:
+        sig_dir = signatures_dir(reg, appdata)
+        sig_dir.mkdir(parents=True, exist_ok=True)
+        out["backup"] = backup(sig_dir, name, local / "AtivaLocacao" / BACKUP_DIR)
+        body, images = split_images(html, name)
+        files_dir = sig_dir / f"{name}_files"
+        files_dir.mkdir(exist_ok=True)
+        for fname, data in images:
+            (files_dir / fname).write_bytes(data)
+        page = ('<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head>'
+                f"<body>{body}</body></html>")
+        (sig_dir / f"{name}.htm").write_text(page, encoding="utf-8")
+        (sig_dir / f"{name}.txt").write_text(plain_text(body), encoding="utf-16")
+        out["written"] = True
+        out["images"] = len(images)
+    except OSError as exc:
+        out["error"] = f"nao consegui gravar os arquivos: {exc}"[:200]
+        return out
+
+    # padrao so na conta da pessoa; sem e-mail que bata e com uma conta so, nela
+    accounts = mail_accounts(reg, profiles)
+    email = email.strip().lower()
+    chosen = [a for a in accounts if email and email in (a["email"], a["name"].lower())]
+    if not chosen and len(accounts) == 1:
+        chosen = accounts
+    value = (name + "\x00").encode("utf-16-le")
+    try:
+        for acc in chosen:
+            reg.set(acc["path"], "New Signature", value)
+            reg.set(acc["path"], "Reply-Forward Signature", value)
+    except OSError as exc:
+        out["error"] = f"nao consegui marcar como padrao: {exc}"[:200]
+    out["accounts"] = len(accounts)
+    out["defaults"] = len(chosen) if "error" not in out else 0
+    return out
+
+
+def summary(result: dict[str, Any]) -> str:
+    if not result.get("found"):
+        return ""
+    if result.get("error"):
+        return f"Outlook do computador: {result['error']}."
+    if result.get("defaults"):
+        return "Outlook do computador: gravada e marcada como padrao (vale ao abrir o Outlook de novo)."
+    return "Outlook do computador: gravada, mas nao achei a conta do e-mail para marcar como padrao."
