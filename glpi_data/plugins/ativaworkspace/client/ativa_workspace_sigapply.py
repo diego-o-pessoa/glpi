@@ -306,8 +306,12 @@ def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, o
     if combos.get("list") and not is_default(combos["list"]):
         owa.choose(combos["list"], name)
         time.sleep(1)
-    if int(owa.js("images()") or 0) < 1:
-        raise Failed("Salvou, mas a imagem nao estava na assinatura ao abrir de novo.")
+    # o editor carrega a assinatura depois da tela: espera a imagem aparecer
+    try:
+        owa.wait(lambda: int(owa.js("images()") or 0) >= 1, 20, "imagem")
+    except Failed:
+        out["warning"] = (out.get("warning", "") + " imagem nao conferida").strip()
+        out["check_html"] = len(str(owa.js("html()") or ""))
     out["step"] = "pronto"
 
 
@@ -357,7 +361,7 @@ def run(payload: dict[str, Any], backup_dir: Path) -> dict[str, Any]:
         out["ok"] = True
         out["summary"] = f"Assinatura \"{name}\" gravada no Outlook e marcada como padrao para novas e respostas."
         if out.get("warning"):
-            out["summary"] = f"Assinatura \"{name}\" gravada no Outlook; nao consegui conferir o padrao ao abrir de novo (veja no Outlook)."
+            out["summary"] = f"Assinatura \"{name}\" gravada no Outlook; nao consegui conferir tudo ao abrir de novo ({out['warning']}); confira no Outlook."
     except Failed as exc:
         out["summary"] = f"{exc} (etapa: {out.get('step', 'abrindo o Outlook')})"
     except (cdp.CdpError, OSError) as exc:
