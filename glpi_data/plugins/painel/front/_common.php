@@ -1135,6 +1135,7 @@ if (!function_exists('painel_project_detail')) {
             $nodes[$tid] = [
                 'can_approve'  => $ownApprover > 0 ? $ownApprover === (int) $uid : !empty($project['can_approve']),
                 'approver_name' => $ownApprover > 0 ? \GlpiPlugin\Ativacentral\TaskApproval::userName($ownApprover) : '',
+                'no_dates'     => empty($t['plan_start_date']) && empty($t['plan_end_date']),
                 'done_raw'     => $doneRaw,
                 'done_date'    => $doneRaw !== '' ? date('d/m/Y', strtotime($doneRaw)) : '',
                 'id'           => $tid,

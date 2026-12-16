@@ -384,6 +384,7 @@ namespace AtivaAtendimento
         public string team { get; set; } = "";
         public string progress { get; set; } = "";
         public string url { get; set; } = "";
+        public bool folded { get; set; }
     }
 
     internal sealed class ProjectData

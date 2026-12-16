@@ -3,7 +3,9 @@
     {% import _self as m %}
     {% for t in nodes %}
         {% set phase = t.children is not empty %}
-        <div class="ac-ptask-node {{ t.stage ? 'is-stage' : '' }}" data-node data-id="{{ t.id }}">
+        {# Fase concluida (100%) ou sem datas abre recolhida #}
+        {% set folded = phase and ((t.leaf_total > 0 and t.leaf_done == t.leaf_total) or t.percent >= 100 or t.no_dates) %}
+        <div class="ac-ptask-node {{ t.stage ? 'is-stage' : '' }} {{ folded ? 'is-collapsed' : '' }}" data-node data-id="{{ t.id }}">
             <a href="{{ t.url }}" class="ac-ptask-row {{ phase ? 'is-phase' : '' }} kind-{{ t.kind }}" style="--depth: {{ depth }}">
                 <div class="ac-ptask-name">
                     {% if reorder %}

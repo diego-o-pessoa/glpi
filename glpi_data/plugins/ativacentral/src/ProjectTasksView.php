@@ -106,6 +106,8 @@ final class ProjectTasksView
                 'members'   => array_map(static fn (string $n): array => ['name' => $n, 'initials' => self::initials($n)], $members),
                 'children'  => [],
                 'stage'     => isset($stage[$id]),
+                // Sem inicio e fim planejados (fase assim abre recolhida)
+                'no_dates'  => empty($row['plan_start_date']) && empty($row['plan_end_date']),
                 'leaf_total' => 0,
                 'leaf_done' => 0,
             ];

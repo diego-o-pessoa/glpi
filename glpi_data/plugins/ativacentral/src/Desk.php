@@ -492,6 +492,8 @@ final class Desk
                     'end' => (string) $n['end'], 'due' => (string) $n['due'], 'finished' => (string) $n['finished'],
                     'team' => implode(', ', array_map(static fn ($m) => (string) $m['name'], $n['members'])),
                     'progress' => $n['children'] !== [] ? $n['leaf_done'] . ' de ' . $n['leaf_total'] : '',
+                    // Fase concluida (100%) ou sem datas abre recolhida
+                    'folded' => $n['children'] !== [] && (($n['leaf_total'] > 0 && $n['leaf_done'] === $n['leaf_total']) || $n['percent'] >= 100 || !empty($n['no_dates'])),
                     'url' => self::abs((string) $n['url']),
                 ];
                 $walk($n['children'], $depth + 1);

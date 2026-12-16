@@ -71,13 +71,16 @@ function painel_render_task_nodes(array $nodes, int $depth = 0): void
         $isMine = !empty($node['mine']);
         $notesCount = (int) ($node['notes_count'] ?? 0);
         $pad = 16 + ($depth * 26);
+        // Fase concluida (100%) ou sem datas abre recolhida
+        $folded = $hasChildren && (((int) ($node['leaf_total'] ?? 0) > 0 && (int) $node['leaf_done'] === (int) $node['leaf_total'])
+            || (int) ($node['percent'] ?? 0) >= 100 || !empty($node['no_dates']));
         [$iconTone, $iconClass] = painel_task_icon($node);
         ?>
-        <div class="tree-node" data-task-id="<?= (int) $node['id'] ?>" data-leaf="<?= $hasChildren ? '0' : '1' ?>" data-mine="<?= $isMine ? '1' : '0' ?>" data-done="<?= $isDone || $node['kind'] === 'cancelled' ? '1' : '0' ?>">
+        <div class="tree-node<?= $folded ? ' is-collapsed' : '' ?>" data-task-id="<?= (int) $node['id'] ?>" data-leaf="<?= $hasChildren ? '0' : '1' ?>" data-mine="<?= $isMine ? '1' : '0' ?>" data-done="<?= $isDone || $node['kind'] === 'cancelled' ? '1' : '0' ?>">
             <div class="tree-row <?= $hasChildren ? 'is-phase' : '' ?> <?= $isMine && !$hasChildren ? 'is-mine' : '' ?>" style="padding-left: <?= $pad ?>px;" role="button" tabindex="0">
                 <div class="tree-main">
                     <?php if ($hasChildren): ?>
-                        <button type="button" class="tree-toggle" aria-expanded="true" title="Expandir/recolher">
+                        <button type="button" class="tree-toggle" aria-expanded="<?= $folded ? 'false' : 'true' ?>" title="Expandir/recolher">
                             <i class="fa-solid fa-chevron-down"></i>
                         </button>
                     <?php else: ?>

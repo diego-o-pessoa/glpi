@@ -636,7 +636,12 @@ namespace AtivaAtendimento
                     return;
                 }
                 bool same = project != null && project.id == id;
-                if (!same) { projTaskFilter = "all"; projClosed.Clear(); }
+                if (!same)
+                {
+                    projTaskFilter = "all"; projClosed.Clear();
+                    // Fase concluida ou sem datas ja abre recolhida (depois vale o que a pessoa abrir/fechar)
+                    foreach (var pt in r.project.tasks ?? new List<ProjectTask>()) if (pt.phase && pt.folded) projClosed.Add(pt.id);
+                }
                 project = r.project;
                 if (!same) openTask = null;
                 if (ticket != null) { ticket = null; TicketView.Visibility = Visibility.Collapsed; }
