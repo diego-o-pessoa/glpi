@@ -193,6 +193,13 @@ class SigApplyTests(unittest.TestCase):
         owa = FakeOwa(["Pessoal"])
         real = owa.js
         owa.js = lambda call, timeout=20: 0 if call == "images()" else real(call, timeout)
+
+        def wait(check, seconds, what):  # como o real: sem resultado no prazo = Failed
+            result = check()
+            if not result:
+                raise sa.Failed(what)
+            return result
+        owa.wait = wait
         out: dict = {}
         sa.write_signature(owa, "Ativa", "<img>", self.dir, out)
         self.assertNotIn("warning", out)
