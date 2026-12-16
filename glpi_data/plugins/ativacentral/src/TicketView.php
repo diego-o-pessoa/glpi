@@ -36,10 +36,13 @@ final class TicketView
         'stats'     => ['Estatísticas', 'ti-chart-bar', 'Ticket$4'],
     ];
 
-    /** Melhoria finalizada por um gestor do T.I. (setor das melhorias) fecha sem o aceite do solicitante. */
+    /**
+     * Fechar sem o aceite do solicitante: desligado a pedido (toda melhoria, mesmo finalizada
+     * pelo gestor do T.I., volta a esperar a aprovacao da entrega). Mantido para religar se precisar.
+     */
     public static function closesDirect(int $ticketId, int $userId): bool
     {
-        return $userId > 0 && Improvements::isImprovement($ticketId) && in_array($userId, Managers::improvementApprovers(), true);
+        return false;
     }
 
     /** Situacoes que o atendente escolhe (Finalizado e pelo botao Finalizar). */

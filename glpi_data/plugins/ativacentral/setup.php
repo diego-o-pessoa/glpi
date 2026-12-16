@@ -97,6 +97,8 @@ function plugin_init_ativacentral(): void
             // Numero proprio dos chamados (numera os que ja existem 1x)
             \GlpiPlugin\Ativacentral\TicketNumbers::ensure();
             \GlpiPlugin\Ativacentral\People::ensure();
+            // Melhorias 219 e 220 fechadas sem o aceite: voltam para a aprovacao da entrega (1x)
+            \GlpiPlugin\Ativacentral\Improvements::reaskAcceptOnce();
             // Anexos: qualquer extensao, menos as que executam codigo (1x)
             \GlpiPlugin\Ativacentral\DocumentTypes::ensure();
             // Chamado que herdou o cancelamento de um excluido com o mesmo id (1x)

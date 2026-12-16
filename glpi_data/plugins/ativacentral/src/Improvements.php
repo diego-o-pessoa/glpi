@@ -1331,4 +1331,42 @@ final class Improvements
             return $ok = false;
         }
     }
+
+    /**
+     * Correcao unica: melhorias fechadas direto pelo gestor (sem o aceite) voltam para
+     * a aprovacao da entrega do solicitante. Numeros das melhorias, nao ids do GLPI.
+     */
+    public static function reaskAcceptOnce(): void
+    {
+        global $DB;
+        $mark = 'improvement_reaccept_219_220_v1';
+        $cfg = \Config::getConfigurationValues('plugin:ativacentral', [$mark]);
+        if (!empty($cfg[$mark]) || !$DB->tableExists(self::TABLE)) {
+            return;
+        }
+        \Config::setConfigurationValues('plugin:ativacentral', [$mark => date('Y-m-d H:i:s')]);
+        try {
+            foreach ($DB->request(['SELECT' => ['tickets_id'], 'FROM' => self::TABLE, 'WHERE' => ['number' => [219, 220]]]) as $r) {
+                $id = (int) $r['tickets_id'];
+                $ticket = new \Ticket();
+                if ($id <= 0 || !$ticket->getFromDB($id) || (int) $ticket->fields['status'] !== \Ticket::CLOSED) {
+                    continue;
+                }
+                // Solucionado = aguardando aceite; solvedate de agora para os 7 dias do fechamento automatico recomecarem
+                $now = date('Y-m-d H:i:s');
+                $DB->update('glpi_tickets', ['status' => \Ticket::SOLVED, 'closedate' => null, 'solvedate' => $now, 'date_mod' => $now], ['id' => $id]);
+                // Solucao recusada/aceita antes volta a aguardar
+                $DB->update('glpi_itilsolutions', ['status' => \CommonITILValidation::WAITING], [
+                    'itemtype' => 'Ticket', 'items_id' => $id, 'status' => \CommonITILValidation::ACCEPTED,
+                ]);
+                Statuses::logEvent($id, 'Voltou para a aprovação da entrega do solicitante');
+                if ($ticket->getFromDB($id)) {
+                    // E-mail de solucionado (botao Aprovar ou recusar) ao solicitante
+                    \NotificationEvent::raiseEvent('solved', $ticket);
+                }
+            }
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativacentral', 'Reabrir melhorias para aceite: ' . $e->getMessage() . "\n");
+        }
+    }
 }
