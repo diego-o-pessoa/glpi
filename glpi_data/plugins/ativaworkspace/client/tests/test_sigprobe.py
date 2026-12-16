@@ -70,6 +70,7 @@ class BrowserCheckTests(unittest.TestCase):
         self.assertEqual(sp.classify_tab("https://login.microsoftonline.com/common/oauth2/authorize?x=1", "Entrar na sua conta"), "login")
         self.assertEqual(sp.classify_tab("https://outlook.office.com/mail/", "Email - Fulano - Outlook"), "ok")
         self.assertEqual(sp.classify_tab("https://outlook.office.com/mail/", ""), "wait")
+        self.assertEqual(sp.classify_tab("https://outlook.cloud.microsoft/mail/", "Email – Fulano – Outlook"), "ok")
         self.assertEqual(sp.classify_tab("about:blank", ""), "wait")
 
     def test_short_url_drops_params(self) -> None:

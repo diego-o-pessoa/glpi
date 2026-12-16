@@ -68,6 +68,7 @@ def edge_path() -> str:
     return ""
 
 
+OWA_HOSTS = ("outlook.office.com", "outlook.office365.com", "outlook.cloud.microsoft")
 LOGIN_HOSTS = ("login.microsoftonline.com", "login.live.com", "login.microsoft.com", "device.login.microsoftonline.com")
 WAIT_SECONDS = 60
 
@@ -79,7 +80,8 @@ def classify_tab(url: str, title: str) -> str:
     host = (urlparse(url).hostname or "").lower()
     if host in LOGIN_HOSTS or host.endswith(".login.microsoftonline.com"):
         return "login"
-    if host in ("outlook.office.com", "outlook.office365.com") and "/mail" in url and title.strip():
+    # outlook.cloud.microsoft = endereco novo para onde a Microsoft redireciona
+    if host in OWA_HOSTS and "/mail" in url and title.strip():
         return "ok"
     return "wait"
 
