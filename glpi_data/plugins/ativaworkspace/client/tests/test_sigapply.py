@@ -263,6 +263,57 @@ class SigApplyTests(unittest.TestCase):
     def test_service_apply_waiting_has_empty_details(self) -> None:
         self.assertEqual(sa.apply(mock.Mock(), {"id": 1}, [], Path("x"), mock.Mock(), None, None, None)[2], {})
 
+    def read_owa(self, names, default):
+        owa = FakeOwa(names, default=default)
+        orig = owa.js
+
+        def js(call, timeout=20):
+            if call == "rows()":
+                return []
+            if call == "inlineHtml()":
+                return owa.saved.get(owa.current, "")
+            return orig(call, timeout)
+        owa.js = js
+        return owa
+
+    def test_read_current_picks_default(self) -> None:
+        owa = self.read_owa(["Pessoal", "Ativa \ue70d"], default="Ativa\n\ue70d")
+        out: dict = {}
+        sa.read_current(owa, out)
+        self.assertEqual(out["web"]["name"], "Ativa")
+        self.assertIn("Ativa", out["web"]["html"])
+        self.assertEqual(out["step"], "pronto")
+
+    def test_read_current_without_signature(self) -> None:
+        owa = self.read_owa([], default="(sem assinatura)")
+        out: dict = {}
+        sa.read_current(owa, out)
+        self.assertEqual(out["web"]["html"], "")
+        self.assertEqual(out["web"]["names"], [])
+
+    def test_service_read_uploads_and_hides_html(self) -> None:
+        api = mock.Mock()
+        api.signature_read.return_value = (True, "")
+        result = {"ok": True, "summary": "lida", "web": {"name": "Ativa", "html": "<p>x</p>"},
+                  "desktop": {"found": False}}
+        prof = self.dir / "perfil"
+        res_file = prof / "AppData" / "Local" / "AtivaLocacao" / sa.READ_NAME
+        res_file.parent.mkdir(parents=True)
+        res_file.write_text(json.dumps(result), encoding="utf-8")
+        with mock.patch.object(sa.probe, "profile_dir", return_value=str(prof)):
+            ok, msg, details = sa.read(api, {"id": 7, "params": {"email": "a@x.com"}}, [1], Path("x.exe"),
+                                       mock.Mock(), lambda exe, log: Path("h.exe"), lambda *a, **k: 0,
+                                       lambda s: "sid")
+        self.assertTrue(ok)
+        self.assertEqual(api.signature_read.call_args[0][1]["web"]["html"], "<p>x</p>")
+        self.assertNotIn("html", details["web"])
+        self.assertFalse(res_file.exists())
+
+    def test_service_read_waits_without_session(self) -> None:
+        ok, msg, _ = sa.read(mock.Mock(), {"id": 1}, [], Path("x"), mock.Mock(), None, None, None)
+        self.assertFalse(ok)
+        self.assertTrue(msg.startswith("AGUARDANDO"))
+
     def test_norm(self) -> None:
         self.assertEqual(sa.probe_norm("  Ativa  Locação "), "ativa locacao")
 

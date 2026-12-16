@@ -124,5 +124,28 @@ class SigDesktopTests(unittest.TestCase):
         self.assertIn("nao achei a conta", sd.summary(res))
 
 
+    def test_read_default_with_image(self):
+        acc = account("Outlook", "00000002", "diego@ativa.com.br")
+        path = next(iter(acc))
+        acc[path]["New Signature"] = utf16("Minha")
+        sig = self.appdata / "Microsoft" / "Signatures"
+        (sig / "Minha_files").mkdir(parents=True)
+        (sig / "Minha_files" / "image001.png").write_bytes(b"\x89PNG")
+        (sig / "Minha.htm").write_text('<html><head><meta charset="windows-1252"></head><body>'
+                                       '<p>Jos\xe9</p><img src="Minha_files/image001.png">'
+                                       '<img src="../../segredo.png"></body></html>', encoding="cp1252")
+        (sig / "Outra.htm").write_text("<p>x</p>", encoding="utf-8")
+        res = sd.read("diego@ativa.com.br", reg=FakeReg(acc), appdata=self.appdata, local=self.local,
+                      home=Path(self.tmp.name) / "Home")
+        self.assertTrue(res["found"])
+        self.assertEqual(res["name"], "Minha")
+        self.assertIn("Jos\xe9", res["html"])
+        self.assertIn("data:image/png;base64,", res["html"])
+        self.assertEqual(res["html"].count('src=""'), 1)  # fora da pasta nao e lido
+
+    def test_read_without_profile(self):
+        self.assertFalse(sd.read("a@x.com", reg=FakeReg(), appdata=self.appdata)["found"])
+
+
 if __name__ == "__main__":
     unittest.main()

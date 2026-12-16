@@ -31,6 +31,7 @@ final class MachineAction
     public const ACTION_PRINTER_SCAN = 'scan_printers';
     /** Ativa Assinatura: grava a assinatura de e-mail no Outlook da pessoa. */
     public const ACTION_SIGNATURE = 'apply_signature';
+    public const ACTION_SIGNATURE_READ = 'read_signature';
     /** Prefixo do cliente quando o usuario que pediu ainda nao esta logado: volta para a fila. */
     public const WAITING_PREFIX = 'AGUARDANDO:';
     public const CERT_MAX_WAIT_DAYS = 14;
@@ -156,6 +157,27 @@ final class MachineAction
             'action'       => self::ACTION_SIGNATURE,
             'target'       => mb_substr('Assinatura de e-mail: ' . $label, 0, 255),
             'params'       => json_encode(['job' => $jobId]),
+            'status'       => self::STATUS_QUEUED,
+            'users_id'     => $userId,
+            'requested_at' => $now,
+            'date_mod'     => $now,
+        ]);
+        return (int) $DB->insertId();
+    }
+
+    /** Ativa Assinatura: le a assinatura atual do Outlook (so leitura); um pedido por computador na fila. */
+    public static function queueSignatureRead(int $computersId, string $email, string $label, int $userId): int
+    {
+        global $DB;
+        $now = $_SESSION['glpi_currenttime'] ?? date('Y-m-d H:i:s');
+        $DB->update(self::TABLE, ['status' => self::STATUS_FAILED, 'message' => 'Substituído por um pedido mais novo.', 'date_mod' => $now], [
+            'computers_id' => $computersId, 'action' => self::ACTION_SIGNATURE_READ, 'status' => self::STATUS_QUEUED,
+        ]);
+        $DB->insert(self::TABLE, [
+            'computers_id' => $computersId,
+            'action'       => self::ACTION_SIGNATURE_READ,
+            'target'       => mb_substr('Ler assinatura de e-mail: ' . $label, 0, 255),
+            'params'       => json_encode(['email' => $email]),
             'status'       => self::STATUS_QUEUED,
             'users_id'     => $userId,
             'requested_at' => $now,
@@ -363,6 +385,10 @@ final class MachineAction
         }
         if ($row['action'] === self::ACTION_CERTIFICATE) {
             return self::reportCertificate($row, $ok, $message);
+        }
+        if ($row['action'] === self::ACTION_SIGNATURE_READ && !$ok && str_starts_with($message, self::WAITING_PREFIX)) {
+            $DB->update(self::TABLE, ['status' => self::STATUS_QUEUED, 'message' => mb_substr(trim(substr($message, strlen(self::WAITING_PREFIX))), 0, 255), 'date_mod' => date('Y-m-d H:i:s')], ['id' => $id]);
+            return true;
         }
         if ($row['action'] === self::ACTION_SIGNATURE) {
             // Ninguem logado: volta para a fila e tenta de novo no proximo ciclo.

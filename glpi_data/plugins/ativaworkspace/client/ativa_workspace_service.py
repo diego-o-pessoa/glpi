@@ -50,7 +50,7 @@ import ativa_workspace_uninstall as uninstall
 SERVICE_NAME = "AtivaWorkspace"
 SERVICE_DISPLAY_NAME = "Ativa Workspace"
 SERVICE_DESCRIPTION = "Provisionamento Ativa: conduz a etapa de ingresso no Microsoft Entra ID."
-WORKSPACE_AGENT_VERSION = "1.8.54"
+WORKSPACE_AGENT_VERSION = "1.8.55"
 
 PROGRAM_DATA = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
 PRODUCT_DIR = PROGRAM_DATA / "AtivaLocacao" / "Workspace"
@@ -530,6 +530,16 @@ class WorkspaceRuntime:
             api.report_action(action_id, ok, message, details)
             if not message.startswith("AGUARDANDO"):
                 INVENTORY_MARKER.unlink(missing_ok=True)  # Detalhes vao no proximo inventario
+            return
+        if kind == "read_signature":
+            # Ativa Assinatura: le a assinatura que a pessoa usa hoje (Outlook web e do computador).
+            exe = Path(sys.executable) if getattr(sys, "frozen", False) else SERVICE_EXE
+            ok, message, details = sigapply.read(
+                api, action, user_sessions(), exe, logger,
+                certinstall.prepare_helper, certinstall.run_import_in_session, logon.session_user_sid,
+            )
+            logger.info("Leitura da assinatura -> %s (%s)", "ok" if ok else "falhou/aguardando", message)
+            api.report_action(action_id, ok, message, details)
             return
         if kind == "signature_probe":
             # Teste da assinatura automatica (so leitura) na sessao de quem esta logado.
@@ -1576,6 +1586,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--cert-import", action="store_true", help="(sessao do usuario) importa certificado recebido pelo stdin")
     parser.add_argument("--sig-probe", action="store_true", help="(sessao do usuario) teste da assinatura de e-mail")
     parser.add_argument("--sig-apply", action="store_true", help="(sessao do usuario) grava a assinatura de e-mail")
+    parser.add_argument("--sig-read", action="store_true", help="(sessao do usuario) le a assinatura de e-mail atual")
     parser.add_argument("--configure", metavar="ARQUIVO", help="Grava config.json a partir de um JSON")
     parser.add_argument("--install-service", action="store_true")
     parser.add_argument("--uninstall-service", action="store_true")
@@ -1592,6 +1603,8 @@ def main(argv: list[str]) -> int:
         return sigprobe.child_main()
     if args.sig_apply:
         return sigapply.child_main()
+    if args.sig_read:
+        return sigapply.read_child_main()
     if args.open_workplace:
         return open_workplace_now()
     if args.configure_outlook_pwa is not None:

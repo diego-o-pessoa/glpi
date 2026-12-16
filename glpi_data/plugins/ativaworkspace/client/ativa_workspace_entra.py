@@ -237,6 +237,26 @@ class WorkspaceApi:
             return body, ""
         return None, "resposta sem assinatura"
 
+    def signature_read(self, action_id: int, result: dict) -> tuple[bool, str]:
+        """Manda ao GLPI a assinatura atual lida (com o HTML; endereco proprio, ate 6 MB)."""
+        data = json.dumps(result, ensure_ascii=False).encode("utf-8")
+        request = Request(f"{self.base_url}/machines/{self.machine_guid}/actions/{action_id}/signature-read",
+                          data=data, method="POST")
+        request.add_header("Authorization", f"Bearer {self.token}")
+        request.add_header("Accept", "application/json")
+        request.add_header("Content-Type", "application/json")
+        try:
+            with self.opener.open(request, timeout=60) as response:
+                response.read(4096)
+        except Exception as exc:  # noqa: BLE001
+            status = getattr(exc, "code", 0)
+            try:
+                body = json.loads(exc.read(4096).decode("utf-8")) if hasattr(exc, "read") else None
+            except Exception:  # noqa: BLE001
+                body = None
+            return False, describe_http_error(status, body)
+        return True, ""
+
     def vpn_credentials(self, step_id: int) -> tuple[dict | None, str]:
         """Usuario/senha da VPN da etapa OpenVPN (so para esta maquina). Nunca logar."""
         status, body = self._request("POST", f"/steps/{step_id}/vpn-credentials",

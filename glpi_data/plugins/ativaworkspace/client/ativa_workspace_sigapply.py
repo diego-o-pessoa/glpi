@@ -14,6 +14,9 @@ proprio exe com --sig-apply na sessao da pessoa. O filho:
   5. se houver o Outlook classico (programa do Office), grava a "Ativa" la tambem
      (ativa_workspace_sigdesktop), sem mudar o resultado do Outlook web.
 Nada do conteudo da caixa de e-mail e lido.
+
+Acao "read_signature" (--sig-read): so le a assinatura padrao atual da pessoa
+(Outlook web e Outlook classico), sem salvar nada, para o RH ver e editar.
 """
 
 from __future__ import annotations
@@ -32,6 +35,10 @@ import ativa_workspace_sigdesktop as desktop
 import ativa_workspace_sigprobe as probe
 
 RESULT_NAME = "sigapply.json"
+READ_NAME = "sigread.json"
+# assinatura lida: o HTML (com as imagens embutidas) vai inteiro ao GLPI ate este tamanho
+MAX_HTML = 2_500_000
+NO_SIGNATURE = ("(sem assinatura)", "sem assinatura", "(no signature)", "no signature", "nenhuma", "none")
 BACKUP_NAME = "assinatura-backup.json"
 CHILD_TIMEOUT_MS = 240_000
 BUDGET_SECONDS = 200
@@ -122,6 +129,25 @@ PAGE_JS = r"""
     },
     nativeOptions(i) { const s = combos()[i]; return s && s.tagName === 'SELECT' ? [...s.options].map(o => o.text.trim()) : []; },
     html() { const e = editors()[0]; return e ? e.innerHTML : ''; },
+    // assinatura aberta com as imagens embutidas (as do Outlook vem por endereco que so abre logado)
+    async inlineHtml() {
+      const e = editors()[0]; if (!e) return '';
+      const c = e.cloneNode(true);
+      const imgs = [...c.querySelectorAll('img')];
+      const orig = [...e.querySelectorAll('img')];
+      for (let i = 0; i < imgs.length; i++) {
+        const src = (orig[i] && orig[i].src) || imgs[i].getAttribute('src') || '';
+        if (!src || src.startsWith('data:')) continue;
+        try {
+          const r = await fetch(src, {credentials: 'include'});
+          const b = await r.blob();
+          if (!r.ok || b.size > 1500000 || !/^image\//.test(b.type)) continue;
+          imgs[i].setAttribute('src', await new Promise((ok, no) => { const f = new FileReader();
+            f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); }));
+        } catch (x) {}
+      }
+      return c.innerHTML;
+    },
     images() { const e = editors()[0]; return e ? e.querySelectorAll('img').length : 0; },
     selectAll() { const e = editors()[0]; if (!e) return false; e.focus(); const r = document.createRange(); r.selectNodeContents(e);
       const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; },
@@ -402,6 +428,56 @@ def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, o
     out["step"] = "pronto"
 
 
+def clean_text(value: str) -> str:
+    """Texto como aparece, sem os icones da fonte do Outlook e caracteres invisiveis."""
+    import unicodedata
+
+    text = "".join(" " if unicodedata.category(c) in ("Co", "Cf", "Cn") else c for c in str(value or ""))
+    return " ".join(text.split())
+
+
+def read_current(owa: OwaSignature, out: dict[str, Any]) -> None:
+    """So le: a assinatura padrao de novas mensagens (senao a unica/primeira). Nada e salvo."""
+    out["step"] = "abrindo a tela de assinaturas"
+    owa.open_settings()
+    combos = loaded_combos(owa)
+    out["combos"] = owa.js("state()")["combos"]
+    rows = [str(n) for n in (owa.js("rows()") or [])]
+    raw = [n for n in (rows or owa.names(combos.get("list"))) if clean_text(n)
+           and probe_norm(n) not in NO_SIGNATURE]  # nome como esta na tela (para abrir)
+    names = [clean_text(n) for n in raw]
+    default_new = clean_text(combos.get("new", {}).get("value", ""))
+    default_reply = clean_text(combos.get("reply", {}).get("value", ""))
+    web: dict[str, Any] = {"names": names[:25], "default_new": default_new, "default_reply": default_reply,
+                           "name": "", "html": ""}
+    out["web"] = web
+    pick = next((n for n in raw if probe_norm(n) == probe_norm(default_new)), "")
+    if not pick and raw:
+        pick = raw[0]
+    if not pick:
+        out["step"] = "pronto"
+        return
+    out["step"] = "abrindo a assinatura"
+    owa.ensure_open()
+    if any(probe_norm(n) == probe_norm(pick) for n in rows):
+        owa.click("editrow", pick, f"Nao consegui abrir a assinatura \"{pick}\".")
+    elif combos.get("list"):
+        if not owa.choose(combos["list"], pick):
+            raise Failed(f"Nao consegui abrir a assinatura \"{pick}\".")
+    else:
+        raise Failed("Nao achei a lista de assinaturas.")
+    owa.wait(lambda: owa.js("state()")["editor"], 25, "editor da assinatura nao apareceu")
+    time.sleep(1.5)
+    out["step"] = "lendo a assinatura"
+    html = str(owa.js("inlineHtml()", 90) or "")
+    web["name"] = clean_text(pick)
+    if len(html) > MAX_HTML:
+        html = desktop.DATA_URI.sub('src=""', html)[:MAX_HTML]  # grande demais: fica so o texto
+        web["truncated"] = True
+    web["html"] = html
+    out["step"] = "pronto"
+
+
 def probe_norm(value: str) -> str:
     import unicodedata
 
@@ -420,6 +496,18 @@ def run(payload: dict[str, Any], backup_dir: Path) -> dict[str, Any]:
     if not html:
         out["summary"] = "Assinatura nao recebida do GLPI."
         return out
+
+    def work(owa: OwaSignature) -> None:
+        write_signature(owa, name, html, backup_dir, out)
+        out["summary"] = f"Assinatura \"{name}\" gravada no Outlook e marcada como padrao para novas e respostas."
+        if out.get("warning"):
+            out["summary"] = f"Assinatura \"{name}\" gravada no Outlook; nao consegui conferir tudo ao abrir de novo ({out['warning']}); confira no Outlook."
+
+    return with_owa(email, out, work)
+
+
+def with_owa(email: str, out: dict[str, Any], work) -> dict[str, Any]:
+    """Abre o Outlook web no Edge escondido, roda work(owa) e fecha tudo."""
     if not probe.edge_path():
         out["summary"] = "Microsoft Edge nao encontrado no computador."
         return out
@@ -440,7 +528,7 @@ def run(payload: dict[str, Any], backup_dir: Path) -> dict[str, Any]:
         page = cdp.Cdp(str(tab["webSocketDebuggerUrl"]))
         owa = OwaSignature(page, urlparse(str(tab.get("url", ""))).hostname or "outlook.office.com", start + BUDGET_SECONDS)
         try:
-            write_signature(owa, name, html, backup_dir, out)
+            work(owa)
         except (Failed, cdp.CdpError):
             for key in ("diag", "controls"):
                 try:
@@ -449,9 +537,6 @@ def run(payload: dict[str, Any], backup_dir: Path) -> dict[str, Any]:
                     pass
             raise
         out["ok"] = True
-        out["summary"] = f"Assinatura \"{name}\" gravada no Outlook e marcada como padrao para novas e respostas."
-        if out.get("warning"):
-            out["summary"] = f"Assinatura \"{name}\" gravada no Outlook; nao consegui conferir tudo ao abrir de novo ({out['warning']}); confira no Outlook."
     except Failed as exc:
         out["summary"] = f"{exc} (etapa: {out.get('step', 'abrindo o Outlook')})"
     except (cdp.CdpError, OSError) as exc:
@@ -461,6 +546,34 @@ def run(payload: dict[str, Any], backup_dir: Path) -> dict[str, Any]:
             page.close()
         probe.stop_edge(proc, folder)
     out["seconds"] = round(time.time() - start, 1)
+    return out
+
+
+def run_read(payload: dict[str, Any]) -> dict[str, Any]:
+    """--sig-read: le a assinatura atual do Outlook web e do Outlook classico (sem gravar nada)."""
+    email = str(payload.get("email", "")).strip().lower()
+    out: dict[str, Any] = {"at": int(time.time()), "ok": False, "summary": "", "trail": [], "mode": "read"}
+    with_owa(email, out, lambda owa: read_current(owa, out))
+    web_error = "" if out["ok"] else out["summary"]
+    try:
+        out["desktop"] = desktop.read(email)
+    except Exception as exc:  # noqa: BLE001
+        out["desktop"] = {"found": True, "error": f"falha: {exc}"[:200]}
+    web = out.get("web") or {}
+    desk = out["desktop"]
+    parts = []
+    if web.get("html"):
+        parts.append(f"Outlook web: \"{web['name']}\"")
+    elif out["ok"]:
+        parts.append("Outlook web sem assinatura")
+    else:
+        parts.append(f"Outlook web: {web_error}")
+    if desk.get("html"):
+        parts.append(f"Outlook do computador: \"{desk['name']}\"")
+    elif desk.get("found") and desk.get("error"):
+        parts.append(f"Outlook do computador: {desk['error']}")
+    out["ok"] = bool(web.get("html") or desk.get("html") or out["ok"])
+    out["summary"] = ("Assinatura atual lida. " if out["ok"] else "") + "; ".join(parts) + "."
     return out
 
 
@@ -534,3 +647,56 @@ def apply(api, action: dict, sessions: list[int], service_exe: Path, logger: log
     if result.get("desktop_summary"):
         message = f"{message} {result['desktop_summary']}"
     return bool(result.get("ok")), message[:255], result
+
+
+def read_child_main() -> int:
+    """Entrada do --sig-read (sessao do usuario): o e-mail vem pelo stdin."""
+    base = probe.result_path().parent
+    try:
+        payload = json.loads(sys.stdin.buffer.read(65536).decode("utf-8", "replace"))
+        result = run_read(payload if isinstance(payload, dict) else {})
+    except Exception as exc:  # noqa: BLE001
+        result = {"ok": False, "summary": f"Erro ao ler: {exc}"[:250]}
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        (base / READ_NAME).write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        return 3
+    return 0 if result.get("ok") else 1
+
+
+def read(api, action: dict, sessions: list[int], service_exe: Path, logger: logging.Logger,
+         prepare_helper, run_in_session, session_sid) -> tuple[bool, str, dict]:
+    """Servico: le a assinatura atual na sessao da pessoa e manda ao GLPI (ok, mensagem, detalhes)."""
+    if not sessions:
+        return False, "AGUARDANDO: ninguem logado no computador", {}
+    params = action.get("params") if isinstance(action.get("params"), dict) else {}
+    helper = prepare_helper(service_exe, logger)
+    if helper is None:
+        return False, "Nao foi possivel preparar a leitura.", {}
+    data = {"email": str(params.get("email", ""))}
+    code = run_in_session(sessions[0], helper, json.dumps(data).encode("utf-8"), logger, "--sig-read",
+                          timeout_ms=CHILD_TIMEOUT_MS)
+    if code == -2:
+        return False, "Tempo esgotado lendo a assinatura.", {}
+    folder = probe.profile_dir(session_sid(sessions[0]))
+    path = Path(folder) / "AppData" / "Local" / "AtivaLocacao" / READ_NAME if folder else None
+    try:
+        result = json.loads(path.read_text(encoding="utf-8")) if path else None
+        if path:
+            path.unlink(missing_ok=True)
+    except (OSError, ValueError):
+        result = None
+    if not isinstance(result, dict):
+        return False, f"A leitura nao devolveu resultado (codigo {code}).", {}
+    sent, error = api.signature_read(int(action.get("id", 0)), {
+        "ok": bool(result.get("ok")), "summary": str(result.get("summary", ""))[:500],
+        "web": result.get("web") or {}, "desktop": result.get("desktop") or {},
+    })
+    # detalhes do log do T.I. sem o conteudo (o HTML ja foi pelo endereco proprio)
+    details = {k: v for k, v in result.items() if k not in ("web", "desktop")}
+    details["web"] = {k: v for k, v in (result.get("web") or {}).items() if k != "html"}
+    details["desktop"] = {k: v for k, v in (result.get("desktop") or {}).items() if k != "html"}
+    if not sent:
+        return False, ("Leitura feita, mas o GLPI nao recebeu: " + error)[:255], details
+    return bool(result.get("ok")), str(result.get("summary", ""))[:255], details

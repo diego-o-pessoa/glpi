@@ -447,6 +447,233 @@ final class Jobs
             : '';
     }
 
+    // ------------------------------------------------------------------
+    // Assinatura atual (Buscar assinatura atual): o Workspace le o que a
+    // pessoa usa hoje no Outlook web e no Outlook do computador (so leitura).
+    // ------------------------------------------------------------------
+
+    public const CURRENT = 'glpi_plugin_ativaassinatura_current';
+    public const READ_ACTION = 'read_signature';
+
+    private static function ensureCurrent(): bool
+    {
+        global $DB;
+        if ($DB->tableExists(self::CURRENT)) {
+            return true;
+        }
+        $sign = \DBConnection::getDefaultPrimaryKeySignOption();
+        $DB->doQuery("CREATE TABLE `" . self::CURRENT . "` (
+            `id` int {$sign} NOT NULL AUTO_INCREMENT,
+            `computers_id` int {$sign} NOT NULL DEFAULT 0,
+            `action_id` int {$sign} NOT NULL DEFAULT 0,
+            `ok` tinyint NOT NULL DEFAULT 0,
+            `summary` varchar(500) NOT NULL DEFAULT '',
+            `web_name` varchar(255) NOT NULL DEFAULT '',
+            `web_names` text,
+            `web_html` mediumtext,
+            `desktop_name` varchar(255) NOT NULL DEFAULT '',
+            `desktop_names` text,
+            `desktop_html` mediumtext,
+            `date_mod` timestamp NULL DEFAULT NULL,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `computers_id` (`computers_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC");
+        return $DB->tableExists(self::CURRENT);
+    }
+
+    /** Pede ao computador a assinatura que a pessoa usa hoje. Devolve o id da acao. */
+    public static function queueRead(int $computersId): int
+    {
+        if (($msg = self::missing()) !== '') {
+            throw new \RuntimeException($msg);
+        }
+        $row = null;
+        foreach (self::people()['rows'] as $r) {
+            if ($r['computers_id'] === $computersId) {
+                $row = $r;
+            }
+        }
+        if ($row === null) {
+            throw new \RuntimeException('Este computador não pode ser consultado agora.');
+        }
+        return \GlpiPlugin\Ativaworkspace\MachineAction::queueSignatureRead(
+            $computersId,
+            (string) $row['email'],
+            (string) $row['person'],
+            (int) \Session::getLoginUserID()
+        );
+    }
+
+    /** Workspace: guarda o que leu (so para a acao de leitura desta maquina). */
+    public static function storeCurrent(int $actionId, int $computersId, array $body): bool
+    {
+        global $DB;
+        if (!$DB->tableExists(self::ACTIONS) || !self::ensureCurrent()) {
+            return false;
+        }
+        $action = $DB->request(['SELECT' => ['id'], 'FROM' => self::ACTIONS, 'WHERE' => [
+            'id' => $actionId, 'computers_id' => $computersId, 'action' => self::READ_ACTION,
+        ], 'LIMIT' => 1])->current();
+        if (!is_array($action)) {
+            return false;
+        }
+        $web = is_array($body['web'] ?? null) ? $body['web'] : [];
+        $desk = is_array($body['desktop'] ?? null) ? $body['desktop'] : [];
+        if (empty($body['ok']) && ($web['html'] ?? '') === '' && ($desk['html'] ?? '') === ''
+            && $DB->request(['SELECT' => ['id'], 'FROM' => self::CURRENT, 'WHERE' => ['computers_id' => $computersId], 'LIMIT' => 1])->current()) {
+            return true; // leitura falhou: mantem a ultima que deu certo (o motivo fica na acao)
+        }
+        $names = static fn (array $part): string => json_encode(array_slice(array_values(array_filter(
+            array_map(static fn ($n): string => mb_substr(trim((string) $n), 0, 120), (array) ($part['names'] ?? [])),
+            static fn (string $n): bool => $n !== ''
+        )), 0, 25), JSON_UNESCAPED_UNICODE);
+        $values = [
+            'computers_id'  => $computersId,
+            'action_id'     => $actionId,
+            'ok'            => !empty($body['ok']) ? 1 : 0,
+            'summary'       => mb_substr((string) ($body['summary'] ?? ''), 0, 500),
+            'web_name'      => mb_substr((string) ($web['name'] ?? ''), 0, 255),
+            'web_names'     => $names($web),
+            'web_html'      => self::safeHtml((string) ($web['html'] ?? '')),
+            'desktop_name'  => mb_substr((string) ($desk['name'] ?? ''), 0, 255),
+            'desktop_names' => $names($desk),
+            'desktop_html'  => self::safeHtml((string) ($desk['html'] ?? '')),
+            'date_mod'      => date('Y-m-d H:i:s'),
+        ];
+        $DB->delete(self::CURRENT, ['computers_id' => $computersId]);
+        return (bool) $DB->insert(self::CURRENT, $values);
+    }
+
+    /** HTML da assinatura sem scripts, eventos e links javascript: (mostrado em iframe sandbox). */
+    public static function safeHtml(string $html): string
+    {
+        $html = mb_substr($html, 0, 4_000_000);
+        $html = (string) preg_replace('#<(script|iframe|object|embed|form|meta|link|base)\b[^>]*>.*?</\1\s*>#is', '', $html);
+        $html = (string) preg_replace('#<(script|iframe|object|embed|form|meta|link|base)\b[^>]*/?>#is', '', $html);
+        $html = (string) preg_replace('#\son[a-z]+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)#i', '', $html);
+        return (string) preg_replace('#(href|src)\s*=\s*(["\']?)\s*javascript:[^"\'>\s]*\2#i', '$1=""', $html);
+    }
+
+    /** Ultima leitura guardada do computador, com os campos que o texto deixa preencher. */
+    public static function current(int $computersId): ?array
+    {
+        global $DB;
+        if ($computersId <= 0 || !$DB->tableExists(self::CURRENT)) {
+            return null;
+        }
+        $row = $DB->request(['FROM' => self::CURRENT, 'WHERE' => ['computers_id' => $computersId], 'LIMIT' => 1])->current();
+        if (!is_array($row)) {
+            return null;
+        }
+        $parts = [];
+        foreach (['web' => 'Outlook web', 'desktop' => 'Outlook do computador'] as $key => $label) {
+            $html = (string) $row[$key . '_html'];
+            $names = json_decode((string) $row[$key . '_names'], true);
+            $parts[] = [
+                'key'     => $key,
+                'label'   => $label,
+                'name'    => (string) $row[$key . '_name'],
+                'names'   => is_array($names) ? $names : [],
+                'html'    => $html,
+                'text'    => $html !== '' ? self::plainText($html) : '',
+                'image'   => $html !== '' && self::plainText($html) === '' && stripos($html, '<img') !== false,
+                'guess'   => $html !== '' ? self::guess(self::plainText($html)) : [],
+            ];
+        }
+        return [
+            'ok'      => (bool) $row['ok'],
+            'summary' => (string) $row['summary'],
+            'when'    => !empty($row['date_mod']) ? date('d/m/Y H:i', strtotime((string) $row['date_mod'])) : '',
+            'parts'   => array_values(array_filter($parts, static fn (array $p): bool => $p['html'] !== '' || $p['names'] !== [])),
+        ];
+    }
+
+    private static function plainText(string $html): string
+    {
+        $text = (string) preg_replace('#<(br|/p|/div|/tr|/li|/h\d)\b[^>]*>#i', "\n", $html);
+        $text = (string) preg_replace('#<(td|th)\b[^>]*>#i', "\n", $text);
+        $text = (string) preg_replace('#<(style|script)\b.*?</\1>#is', '', $text);
+        $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $lines = array_filter(array_map(
+            static fn (string $l): string => trim((string) preg_replace('/[\s\x{00a0}\x{200b}]+/u', ' ', $l)),
+            explode("\n", $text)
+        ), static fn (string $l): bool => $l !== '');
+        return implode("\n", $lines);
+    }
+
+    /** Campos do formulario que o texto da assinatura deixa adivinhar (so os achados). */
+    public static function guess(string $text): array
+    {
+        $out = [];
+        if (preg_match('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', $text, $m)) {
+            $out['email'] = mb_strtolower($m[0]);
+        }
+        if (preg_match('/ramal\D{0,5}(\d{2,6})/iu', $text, $m)) {
+            $out['ramal'] = $m[1];
+        }
+        $digits = static fn (string $v): string => (string) preg_replace('/\D/', '', $v);
+        $branchPhones = [];
+        foreach (Signature::BRANCHES as $key => [$local, $phone]) {
+            if ($phone !== '') {
+                $branchPhones[$digits($phone)] ??= (string) $key;
+            }
+        }
+        if (preg_match_all('/(?:\+?55\s*)?\(?\d{2}\)?\s*9?\d{4}[\s.-]?\d{4}/', $text, $all)) {
+            foreach ($all[0] as $phone) {
+                $d = $digits($phone);
+                $d = strlen($d) > 11 && str_starts_with($d, '55') ? substr($d, 2) : $d;
+                if (isset($branchPhones[$d])) {
+                    $out['branch'] ??= $branchPhones[$d];
+                } elseif (strlen($d) === 11 && !isset($out['phone'])) {
+                    $out['phone'] = sprintf('(%s) %s-%s', substr($d, 0, 2), substr($d, 2, 5), substr($d, 7));
+                }
+            }
+        }
+        $lines = explode("\n", $text);
+        $plain = array_values(array_filter($lines, static fn (string $l): bool => !preg_match('/@|\d{4}|https?:|www\./i', $l)
+            && mb_strlen($l) <= 80));
+        if (isset($plain[0])) {
+            $out['name'] = $plain[0];
+        }
+        if (isset($plain[1])) {
+            $role = trim((string) preg_replace('/\s*[-|–]\s*[^-|–]*\/[A-Z]{2}\s*$/u', '', $plain[1]));
+            if ($role !== '') {
+                $out['role'] = $role;
+            }
+        }
+        $city = Signature::branchFor($text);
+        $cityName = mb_strtolower(explode('/', Signature::BRANCHES[$city][0] ?? '')[0]);
+        if ($city !== '1' || str_contains(mb_strtolower($text), 'matriz') || ($cityName !== '' && str_contains(mb_strtolower($text), $cityName))) {
+            $out['branch'] = $city;
+        }
+        return $out;
+    }
+
+    /** Andamento da leitura (?read=id na tela). */
+    public static function readStatus(int $actionId): array
+    {
+        global $DB;
+        if ($actionId <= 0 || !$DB->tableExists(self::ACTIONS)) {
+            return ['status' => 'unknown', 'final' => true, 'message' => ''];
+        }
+        $row = $DB->request(['SELECT' => ['status', 'message'], 'FROM' => self::ACTIONS, 'WHERE' => ['id' => $actionId, 'action' => self::READ_ACTION], 'LIMIT' => 1])->current();
+        if (!is_array($row)) {
+            return ['status' => 'unknown', 'final' => true, 'message' => ''];
+        }
+        $status = (string) $row['status'];
+        return [
+            'status'  => $status,
+            'final'   => in_array($status, ['done', 'failed', 'cancelled'], true),
+            'label'   => match ($status) {
+                'running' => 'Lendo a assinatura no computador…',
+                'done'    => 'Assinatura lida',
+                'failed'  => 'Não consegui ler',
+                default   => 'Aguardando o computador…',
+            },
+            'message' => (string) $row['message'],
+        ];
+    }
+
     public static function url(string $page = 'signatures.php'): string
     {
         global $CFG_GLPI;

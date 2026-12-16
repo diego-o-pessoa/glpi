@@ -26,6 +26,7 @@ import shutil
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 try:
     import winreg  # type: ignore
@@ -215,6 +216,90 @@ def apply(name: str, html: str, email: str, reg=None, appdata: Path | None = Non
         out["error"] = f"nao consegui marcar como padrao: {exc}"[:200]
     out["accounts"] = len(accounts)
     out["defaults"] = len(chosen) if "error" not in out else 0
+    return out
+
+
+MAX_IMAGE = 1_500_000
+MAX_READ = 2_500_000
+IMAGE_TYPES = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".gif": "gif", ".bmp": "bmp"}
+
+
+def load_htm(sig_dir: Path, name: str) -> str:
+    """Corpo da assinatura <nome>.htm com as imagens da pasta embutidas (data URI)."""
+    raw = (sig_dir / f"{name}.htm").read_bytes()
+    head = raw[:4096].decode("ascii", "ignore")
+    match = re.search(r"charset=[\"']?([\w-]+)", head, re.I)
+    charsets = [match.group(1)] if match else []
+    text = ""
+    for cs in charsets + ["utf-8", "cp1252"]:
+        try:
+            text = raw.decode(cs)
+            break
+        except (LookupError, UnicodeDecodeError):
+            continue
+    body = re.search(r"<body[^>]*>(.*)</body>", text, re.I | re.S)
+    text = body.group(1) if body else text
+    text = re.sub(r"(?is)<!--\[if.*?<!\[endif\]-->|<script.*?</script>|<style.*?</style>|<o:p>\s*</o:p>", "", text)
+    root = sig_dir.resolve()
+
+    def repl(match: re.Match) -> str:
+        src = htmlmod.unescape(match.group(2))
+        if src.lower().startswith(("data:", "http:", "https:", "cid:")):
+            return match.group(0)
+        try:
+            path = (sig_dir / unquote(src.replace("\\", "/"))).resolve()
+            path.relative_to(root)  # so arquivos dentro da pasta de assinaturas
+            kind = IMAGE_TYPES.get(path.suffix.lower())
+            if not kind or path.stat().st_size > MAX_IMAGE:
+                return 'src=""'
+            data = base64.b64encode(path.read_bytes()).decode("ascii")
+        except (OSError, ValueError):
+            return 'src=""'
+        return f'src="data:image/{kind};base64,{data}"'
+
+    text = re.sub(r"""src=(["'])(.*?)\1""", repl, text, flags=re.I | re.S)
+    if len(text) > MAX_READ:
+        text = DATA_URI.sub('src=""', text)[:MAX_READ]
+    return text.strip()
+
+
+def read(email: str, reg=None, appdata: Path | None = None, local: Path | None = None,
+         home: Path | None = None) -> dict[str, Any]:
+    """So le a assinatura do Outlook classico (padrao da conta da pessoa, senao a unica)."""
+    out: dict[str, Any] = {"found": False}
+    if reg is None:
+        if winreg is None:
+            return out
+        reg = WinReg()
+    profiles = outlook_profiles(reg)
+    if not profiles:
+        return out
+    appdata = appdata or Path(os.environ.get("APPDATA", ""))
+    local = local or Path(os.environ.get("LOCALAPPDATA", ""))
+    home = home or Path(os.environ.get("USERPROFILE", ""))
+    out["found"] = True
+    out["in_use"] = in_use(local, home)
+    sig_dir = signatures_dir(reg, appdata)
+    try:
+        names = sorted(p.stem for p in sig_dir.glob("*.htm") if p.is_file())
+    except OSError:
+        names = []
+    out["names"] = names[:25]
+    accounts = mail_accounts(reg, profiles)
+    email = email.strip().lower()
+    chosen = [a for a in accounts if email and email in (a["email"], a["name"].lower())]
+    if not chosen and len(accounts) == 1:
+        chosen = accounts
+    default = reg_text(reg.get(chosen[0]["path"], "New Signature")) if chosen else ""
+    out["default_new"] = default
+    pick = default if default in names else (names[0] if len(names) == 1 else "")
+    out["name"] = pick
+    out["html"] = ""
+    if pick:
+        try:
+            out["html"] = load_htm(sig_dir, pick)
+        except OSError as exc:
+            out["error"] = f"nao consegui ler a assinatura: {exc}"[:200]
     return out
 
 

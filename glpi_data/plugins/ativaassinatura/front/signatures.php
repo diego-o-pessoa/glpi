@@ -14,6 +14,21 @@ require __DIR__ . '/_page.php';
 // previa e Aplicar (o Workspace grava no Outlook da pessoa).
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $computer = (int) ($_POST['computers_id'] ?? 0);
+    if (isset($_POST['read_action'])) {
+        // Buscar assinatura atual: o Workspace le o que a pessoa usa hoje (nada e gravado)
+        try {
+            if (!PluginAtivaassinaturaProfile::canApply()) {
+                throw new RuntimeException('Sem permissão para buscar assinaturas.');
+            }
+            $read = Jobs::queueRead($computer);
+            Html::redirect(Jobs::url('signatures.php?c=' . $computer . '&read=' . $read));
+        } catch (RedirectException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            Session::addMessageAfterRedirect(htmlescape($e->getMessage()), false, ERROR);
+            Html::redirect(Jobs::url('signatures.php?c=' . $computer));
+        }
+    }
     try {
         if (!PluginAtivaassinaturaProfile::canApply()) {
             throw new RuntimeException('Sem permissão para aplicar assinaturas.');
@@ -38,6 +53,8 @@ foreach ($list['rows'] as $row) {
     }
 }
 $jobId = (int) ($_GET['job'] ?? 0);
+$readId = $current !== null ? (int) ($_GET['read'] ?? 0) : 0;
+$read = $readId > 0 ? Jobs::readStatus($readId) : null;
 $job = $jobId > 0 ? Jobs::find($jobId) : ($current['job'] ?? null);
 
 $GLOBALS['ATIVACENTRAL_SECTION'] = 'ativaassinatura';
@@ -53,6 +70,10 @@ TemplateRenderer::getInstance()->display('@ativaassinatura/signatures.html.twig'
     'branches'  => $missing === '' ? Signature::BRANCHES : [],
     'can_apply' => PluginAtivaassinaturaProfile::canApply(),
     'csrf'      => Session::getNewCSRFToken(),
+    'csrf_read' => Session::getNewCSRFToken(),
+    'cur_sig'   => $current !== null ? Jobs::current((int) $current['computers_id']) : null,
+    'read'      => $read,
+    'read_id'   => $readId,
     'self'      => Jobs::url('signatures.php'),
     'preview'   => Jobs::url('preview.php'),
     'status'    => Jobs::url('status.php'),

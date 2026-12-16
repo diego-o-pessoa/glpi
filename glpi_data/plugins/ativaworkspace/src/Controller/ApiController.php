@@ -467,6 +467,29 @@ final class ApiController extends AbstractController
         return $response;
     }
 
+    /** Assinatura atual lida no computador (Ativa Assinatura > Buscar assinatura atual). */
+    #[Route('/api/v1/machines/{guid}/actions/{id}/signature-read', name: 'ativaworkspace_api_action_signature_read', requirements: ['guid' => '[a-fA-F0-9-]{16,64}', 'id' => '\d+'], methods: ['POST'])]
+    public function actionSignatureRead(Request $request, string $guid, int $id): Response
+    {
+        if ($error = $this->checkAuth($request)) {
+            return $error;
+        }
+        $computersId = MachineIdentity::computerFromGuid($guid);
+        if ($computersId <= 0) {
+            return $this->error('MACHINE_UNKNOWN', 'Máquina não vinculada ao inventário.', 404);
+        }
+        $body = $this->json($request, 6 * 1024 * 1024);
+        if ($body === null) {
+            return $this->error('INVALID_PAYLOAD', 'Conteúdo inválido ou grande demais.', 400);
+        }
+        $stored = class_exists(\GlpiPlugin\Ativaassinatura\Jobs::class)
+            && \GlpiPlugin\Ativaassinatura\Jobs::storeCurrent($id, $computersId, $body);
+        if (!$stored) {
+            return $this->error('SIGNATURE_READ_UNKNOWN', 'Pedido de leitura não encontrado para esta máquina.', 404);
+        }
+        return new JsonResponse(['stored' => true], 202);
+    }
+
     private function jobForStep(int $stepId): int
     {
         global $DB;

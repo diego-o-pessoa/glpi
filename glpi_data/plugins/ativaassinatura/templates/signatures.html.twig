@@ -67,6 +67,11 @@
                 </div>
                 <div class="as-eact">
                     {% if can_apply %}
+                    <form method="post" action="{{ self }}" class="as-readf" data-ac-noguard>
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_read }}">
+                        <input type="hidden" name="computers_id" value="{{ current.computers_id }}">
+                        <button class="ac-btn as-readbtn" name="read_action" value="1" {{ read and not read.final ? 'disabled' : '' }} title="Lê a assinatura que a pessoa usa hoje no Outlook web e no Outlook do computador, sem mudar nada"><i class="ti ti-download"></i> <span>{{ read and not read.final ? 'Buscando…' : 'Buscar assinatura atual' }}</span></button>
+                    </form>
                     <button class="ac-btn is-primary as-apply" form="as-form" {{ job and not job.final ? 'disabled' : '' }}><i class="ti ti-send"></i> <span>{{ job and not job.final ? 'Aplicando…' : 'Aplicar no Outlook' }}</span></button>
                     {% endif %}
                     <a class="as-x" href="{{ self }}" title="Fechar"><i class="ti ti-x"></i></a>
@@ -102,6 +107,42 @@
                         <div class="as-prevbar"><span><i class="ti ti-eye"></i> Prévia</span><small>atualiza enquanto você digita</small></div>
                         <div class="as-canvas"><img id="as-img" alt="Prévia da assinatura"></div>
                     </div>
+
+                    {% if (read and not read.final) or (read and read.status == 'failed') or cur_sig %}
+                    <div class="as-cur" id="as-cur" {% if read and not read.final %}data-read="{{ read_id }}"{% endif %}>
+                        <div class="as-prevbar">
+                            <span><i class="ti ti-history"></i> Assinatura atual</span>
+                            {% if cur_sig and cur_sig.parts|length > 1 %}
+                            <span class="as-curtabs">{% for p in cur_sig.parts %}<button type="button" data-k="{{ p.key }}" class="{{ loop.first ? 'is-on' : '' }}">{{ p.label }}</button>{% endfor %}</span>
+                            {% endif %}
+                            <small>{{ cur_sig ? 'lida em ' ~ cur_sig.when : '' }}</small>
+                        </div>
+                        {% if read and not read.final %}
+                            <div class="as-curmsg is-live"><i class="ti ti-loader-2"></i> <span data-f="label">{{ read.label }}</span> <small data-f="message">{{ read.message ?: 'O computador precisa estar ligado e com a pessoa conectada. Nada é mudado no Outlook dela.' }}</small></div>
+                        {% elseif read and read.status == 'failed' %}
+                            <div class="as-curmsg is-failed"><i class="ti ti-alert-triangle"></i> <span>Não consegui ler.</span> <small>{{ read.message }}</small></div>
+                        {% endif %}
+                        {% if cur_sig %}
+                            {% if not cur_sig.parts %}
+                                <div class="as-curmsg"><i class="ti ti-info-circle"></i> <span>A pessoa não tem assinatura no Outlook.</span> <small>{{ cur_sig.summary }}</small></div>
+                            {% endif %}
+                            {% for p in cur_sig.parts %}
+                            <div class="as-curpart" data-k="{{ p.key }}" {{ loop.first ? '' : 'hidden' }}>
+                                {% if cur_sig.parts|length == 1 %}<div class="as-curlbl">{{ p.label }}</div>{% endif %}
+                                {% if p.html %}
+                                    <iframe class="as-curframe" sandbox srcdoc="{{ ('<!doctype html><meta charset=utf-8><base target=_blank><style>body{margin:8px;font:13px Arial,sans-serif;color:#222}img{max-width:100%;height:auto}</style>' ~ p.html)|e('html_attr') }}" title="Assinatura atual"></iframe>
+                                    <div class="as-curfoot">
+                                        <small>"{{ p.name }}"{{ p.names|length > 1 ? ' · ' ~ p.names|length ~ ' assinaturas no Outlook' : '' }}{{ p.image ? ' · só imagem: use como referência' : '' }}</small>
+                                        {% if can_apply and p.guess %}<button type="button" class="ac-btn as-usecur" data-guess="{{ p.guess|json_encode }}"><i class="ti ti-arrow-back-up"></i> Usar estes dados</button>{% endif %}
+                                    </div>
+                                {% else %}
+                                    <div class="as-curmsg"><i class="ti ti-info-circle"></i> <span>Sem assinatura aberta.</span> <small>{{ p.names ? 'Assinaturas: ' ~ p.names|join(', ') : '' }}</small></div>
+                                {% endif %}
+                            </div>
+                            {% endfor %}
+                        {% endif %}
+                    </div>
+                    {% endif %}
 
                     <div class="as-progress {{ job and job.status == 'failed' ? 'is-failed' : '' }} {{ job and not job.final ? 'is-live' : '' }} {{ job ? '' : 'is-idle' }}" id="as-progress" {% if job %}data-job="{{ job.id }}"{% endif %}>
                         <div class="as-steps">
@@ -219,6 +260,25 @@
 .as-canvas { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 14px; }
 .as-canvas img { max-width: 100%; max-height: 100%; object-fit: contain; transition: opacity .2s; }
 .as-canvas img.is-loading { opacity: .45; }
+
+/* Assinatura atual */
+.as-readf { margin: 0; }
+.as-readbtn { padding: 9px 14px; }
+.as-cur { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; background: #fff; border: 1px solid #e7eaf0; border-radius: 12px; overflow: hidden; }
+.as-curtabs { display: inline-flex; gap: 4px; margin-left: 8px; }
+.as-curtabs button { border: 1px solid #e4e7ec; background: #fff; border-radius: 7px; padding: 2px 8px; font-size: 11.5px; color: #475467; cursor: pointer; }
+.as-curtabs button.is-on { background: #0b457e; border-color: #0b457e; color: #fff; }
+.as-curpart { display: flex; flex-direction: column; min-height: 0; }
+.as-curlbl { font-size: 11.5px; color: #667085; padding: 6px 12px 0; }
+.as-curframe { width: 100%; height: 150px; border: 0; background: #fff; }
+.as-curfoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px 8px; border-top: 1px solid #f0f1f4; }
+.as-curfoot small { color: #667085; font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-usecur { padding: 5px 10px; font-size: 12.5px; white-space: nowrap; }
+.as-curmsg { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 10px 12px; font-size: 13px; color: #344054; }
+.as-curmsg small { color: #667085; flex-basis: 100%; }
+.as-curmsg.is-failed { color: #b42318; }
+.as-curmsg.is-live i { animation: as-spin 1s linear infinite; display: inline-block; }
+@keyframes as-spin { to { transform: rotate(360deg); } }
 
 /* Andamento */
 .as-progress { background: #fff; border: 1px solid #e7eaf0; border-radius: 12px; padding: 14px 16px 12px; }
@@ -368,5 +428,51 @@
             .catch(function () { setTimeout(tick, 6000); });
     };
     setTimeout(tick, 2000);
+})();
+</script>
+<script>
+(function () {
+    // Assinatura atual: abas Outlook web / do computador, "Usar estes dados" e andamento da busca
+    var box = document.getElementById('as-cur');
+    if (!box) { return; }
+    box.querySelectorAll('.as-curtabs button').forEach(function (b) {
+        b.addEventListener('click', function () {
+            box.querySelectorAll('.as-curtabs button').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+            box.querySelectorAll('.as-curpart').forEach(function (p) { p.hidden = p.dataset.k !== b.dataset.k; });
+        });
+    });
+    var form = document.getElementById('as-form');
+    box.querySelectorAll('.as-usecur').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var g = {};
+            try { g = JSON.parse(b.dataset.guess || '{}'); } catch (e) { return; }
+            if (!form) { return; }
+            Object.keys(g).forEach(function (k) {
+                var el = form.elements[k];
+                if (el && g[k]) { el.value = g[k]; }
+            });
+            form.dispatchEvent(new Event('change'));
+            b.innerHTML = '<i class="ti ti-check"></i> Dados usados';
+        });
+    });
+    var id = box.dataset.read;
+    if (!id) { return; }
+    var tick = function () {
+        fetch('{{ status }}?read=' + id, {credentials: 'same-origin', cache: 'no-store'})
+            .then(function (r) { return r.json(); })
+            .then(function (s) {
+                if (s.final) {
+                    var u = new URL(location.href);
+                    location.replace(u.toString());
+                    return;
+                }
+                var l = box.querySelector('[data-f="label"]'), m = box.querySelector('[data-f="message"]');
+                if (l && s.label) { l.textContent = s.label; }
+                if (m && s.message) { m.textContent = s.message; }
+                setTimeout(tick, 3000);
+            })
+            .catch(function () { setTimeout(tick, 5000); });
+    };
+    setTimeout(tick, 3000);
 })();
 </script>
