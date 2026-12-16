@@ -103,7 +103,11 @@
                     </label>
                     <div class="ac-pnew-field" id="ac-type-field">
                         <span class="ac-pnew-label">Tipo</span>
-                        <div class="ac-pnew-glpi">{{ type_html|raw }}</div>
+                        <select name="task_type" id="ac-task-type" class="ac-pnew-input">
+                            {% for o in type_options %}
+                                <option value="{{ o.key }}" data-approver="{{ o.approver ? 1 : 0 }}" title="{{ o.help }}" {{ o.key == type_key ? 'selected' : '' }}>{{ o.name }}</option>
+                            {% endfor %}
+                        </select>
                     </div>
                 </div>
 
@@ -161,6 +165,23 @@
                     {% else %}
                         <div class="ac-pnew-hint">O projeto ainda não tem equipe. Adicione pessoas ou grupos abaixo.</div>
                     {% endif %}
+                    {# Aprovador da tarefa: so em Validacao (obrigatorio para encerrar) e Marco (opcional) #}
+                    <div class="ac-tappr" id="ac-tappr" hidden>
+                        <div class="ac-tappr-head">
+                            <i class="ti ti-shield-check"></i>
+                            <b>Aprovador</b>
+                            <small id="ac-tappr-rule"></small>
+                        </div>
+                        {% if can_save and can_set_approver %}
+                            <div class="ac-pnew-glpi">{{ approver_html|raw }}</div>
+                            <div class="ac-pnew-hint">Quem aprova o encerramento desta tarefa. Pode ser definido depois de criar.</div>
+                        {% else %}
+                            <div class="ac-tappr-name">
+                                {% if approver_name %}<i class="ac-tteam-av">{{ approver_name|split(' ')|map(p => p|first)|slice(0, 2)|join|upper }}</i> {{ approver_name }}{% else %}<span class="ac-pnew-hint">Nenhum aprovador definido.</span>{% endif %}
+                            </div>
+                            <div class="ac-pnew-hint">Só o dono da tarefa{{ owner_name ? ' (' ~ owner_name ~ ')' : '' }} define o aprovador.</div>
+                        {% endif %}
+                    </div>
                     <details class="ac-tteam-more">
                         <summary><i class="ti ti-user-plus"></i> Adicionar outras pessoas ou grupos</summary>
                         <div class="ac-pnew-field">
@@ -274,9 +295,21 @@
         function syncKind() {
             var checked = form.querySelector('input[name="task_kind"]:checked');
             phaseField.hidden = !checked || checked.value !== 'task';
-            // Principal nao tem tipo (fica sempre como principal).
-            document.getElementById('ac-type-field').hidden = !!checked && checked.value === 'phase';
+            // Principal nao tem tipo (fica sempre como Fase).
+            var isPhase = !!checked && checked.value === 'phase';
+            document.getElementById('ac-type-field').hidden = isPhase;
+            // Aprovador so em Validacao e Marco
+            var typeSel = document.getElementById('ac-task-type');
+            var opt = typeSel ? typeSel.options[typeSel.selectedIndex] : null;
+            var appr = document.getElementById('ac-tappr');
+            if (appr) {
+                appr.hidden = isPhase || !opt || opt.getAttribute('data-approver') !== '1';
+                document.getElementById('ac-tappr-rule').textContent = opt && opt.value === 'validation'
+                    ? 'obrigatório para encerrar a validação' : 'opcional; sem aprovador, quem aprova é o gestor do projeto';
+            }
         }
+        var typeSelect = document.getElementById('ac-task-type');
+        if (typeSelect) { typeSelect.addEventListener('change', syncKind); }
         form.querySelectorAll('input[name="task_kind"]').forEach(function (r) { r.addEventListener('change', syncKind); });
         syncKind();
 
@@ -295,14 +328,10 @@
                 var kind = form.querySelector('input[name="task_kind"][value="' + (tpl && !tpl.is_phase ? 'task' : 'phase') + '"]');
                 if (kind && !kind.disabled) { kind.checked = true; }
                 syncKind();
-                var type = $('select[name="projecttasktypes_id"]');
-                if (tpl && tpl.type_id > 0) {
-                    if (!type.find('option[value="' + tpl.type_id + '"]').length) {
-                        type.append(new Option(tpl.type, tpl.type_id, true, true));
-                    }
-                    type.val(String(tpl.type_id)).trigger('change');
-                } else {
-                    type.val('0').trigger('change');
+                var typeSel = document.getElementById('ac-task-type');
+                if (typeSel) {
+                    typeSel.value = tpl && tpl.type_key ? tpl.type_key : 'task';
+                    syncKind();
                 }
                 if (window.tinymce && tinymce.get('ac_task_content')) {
                     tinymce.get('ac_task_content').setContent(tpl ? tpl.description : '');

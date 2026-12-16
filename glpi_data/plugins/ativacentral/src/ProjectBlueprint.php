@@ -20,12 +20,12 @@ final class ProjectBlueprint
     /** fase => [nome, [[tarefa, tipo, [itens da descricao]], ...]] */
     public const PHASES = [
         'preparacao' => ['Preparação', [
-            ['Reunião de entendimento com o solicitante', 'Reunião', [
+            ['Reunião de entendimento com o solicitante', 'Tarefa', [
                 'Entender o problema atual',
                 'Definir o objetivo do projeto',
                 'Identificar as áreas envolvidas',
             ]],
-            ['Definir escopo, responsáveis, prazo e custo', 'Levantamento', [
+            ['Definir escopo, responsáveis, prazo e custo', 'Tarefa', [
                 'Escopo: o que entra e o que não entra',
                 'Responsáveis: TI, usuário-chave e fornecedor',
                 'Prazo previsto',
@@ -37,7 +37,7 @@ final class ProjectBlueprint
             ]],
         ]],
         'execucao' => ['Execução', [
-            ['Testes e homologação com o usuário', 'Teste / Homologação', [
+            ['Testes e homologação com o usuário', 'Tarefa', [
                 'Testes internos do TI',
                 'Testes do usuário-chave',
                 'Corrigir os ajustes apontados',
@@ -136,7 +136,7 @@ final class ProjectBlueprint
                 $phaseId = (int) $phase->add($base + [
                     'name'                => $phaseName,
                     'projecttasks_id'     => 0,
-                    'projecttasktypes_id' => TaskTemplates::phaseTypeId(true),
+                    'projecttasktypes_id' => TaskTypes::id('phase'),
                 ]);
                 if ($phaseId <= 0) {
                     continue;
@@ -173,16 +173,9 @@ final class ProjectBlueprint
         return [];
     }
 
-    /** Tipo de tarefa do GLPI pelo nome (criado se ainda nao existir). */
+    /** Tipo de tarefa pelo nome: so Tarefa, Validacao ou Marco (TaskTypes). */
     private static function typeId(string $name): int
     {
-        global $DB;
-        static $cache = [];
-        if (isset($cache[$name])) {
-            return $cache[$name];
-        }
-        $row = $DB->request(['SELECT' => 'id', 'FROM' => 'glpi_projecttasktypes', 'WHERE' => ['name' => $name], 'LIMIT' => 1])->current();
-        $id = $row ? (int) $row['id'] : (int) (new ProjectTaskType())->add(['name' => $name, 'entities_id' => 0, 'is_recursive' => 1]);
-        return $cache[$name] = $id;
+        return TaskTypes::id(['Validação' => 'validation', 'Marco' => 'milestone'][$name] ?? 'task');
     }
 }

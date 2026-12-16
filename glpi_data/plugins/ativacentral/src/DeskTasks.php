@@ -65,7 +65,7 @@ final class DeskTasks
                 'text' => trim(html_entity_decode(strip_tags(str_replace('<br />', '', (string) $n['html'])), ENT_QUOTES | ENT_HTML5, 'UTF-8'))];
         }
         $card = TaskApproval::card($id);
-        $canApprove = $status === 'approval' && TaskApproval::canApprove($project, $uid);
+        $canApprove = $status === 'approval' && TaskApproval::canApprove($project, $uid, $task);
         return [
             'id'          => $id,
             'name'        => (string) $f['name'],
@@ -134,7 +134,7 @@ final class DeskTasks
                 }
                 $done = TaskApproval::finish($task, $project, $uid);
                 self::recalc($project);
-                return $done ? 'Tarefa concluída.' : 'Aprovação pedida de novo ao gestor.';
+                return $done ? 'Tarefa concluída.' : 'Aprovação pedida de novo.';
             case 'start':
             case 'todo':
             case 'finish':
@@ -160,7 +160,7 @@ final class DeskTasks
             }
             $finished = TaskApproval::finish($task, $project, $uid);
             self::recalc($project);
-            return $finished ? 'Tarefa concluída!' : 'Tarefa finalizada! Ela fica aguardando a aprovação do gestor.';
+            return $finished ? 'Tarefa concluída!' : 'Tarefa finalizada! Ela fica aguardando a aprovação.';
         }
         // Mesmo estado que o Self-Service usa em cada botao
         $state = function_exists('painel_state_for_kind') ? (int) (painel_state_for_kind($status) ?? -1) : -1;

@@ -110,7 +110,9 @@ final class MyApprovals
             'WHERE'      => ['a.status' => 'pending', 'p.is_deleted' => 0, 'pt.projectstates_id' => TaskApproval::stateId()],
         ]) as $r) {
             $project = new Project();
-            if (!$project->getFromDB((int) $r['projects_id']) || !TaskApproval::canApprove($project, $uid)) {
+            $ptask = new \ProjectTask();
+            if (!$project->getFromDB((int) $r['projects_id']) || !$ptask->getFromDB((int) $r['projecttasks_id'])
+                || !TaskApproval::canApprove($project, $uid, $ptask)) {
                 continue;
             }
             $out[] = self::item('task', (int) $r['projecttasks_id'], 'Projeto', (string) $r['task'],

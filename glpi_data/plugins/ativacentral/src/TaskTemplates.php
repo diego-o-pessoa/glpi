@@ -64,6 +64,7 @@ final class TaskTemplates
                 'is_phase'    => $phaseType > 0 && $typeId === $phaseType,
                 'type_id'     => $typeId,
                 'type'        => $types[$typeId] ?? '',
+                'type_key'    => TaskTypes::keyForId($typeId),
                 'description' => (string) $row['description'],
                 'summary'     => mb_strimwidth((string) preg_replace('/\s+/u', ' ', $text), 0, 110, '…'),
             ];

@@ -6523,3 +6523,11 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tk-layout) { margin-top:
 .ac-tv-bubble-body th { background: #F9FAFB; font-weight: 600; }
 .ac-tv-bubble-body table:not(:has(td + td)):not(:has(th + th)) { display: block; border: 1px solid rgba(15,23,42,.07) !important; background: rgba(15,23,42,.035); border-radius: 10px; padding: 12px 14px !important; margin: 6px 0; width: auto !important; }
 .ac-tv-bubble-body table:not(:has(td + td)):not(:has(th + th)) td { border: 0 !important; padding: 0 !important; background: transparent !important; }
+
+/* Aprovador da tarefa (Validacao/Marco), dentro do card Equipe da tarefa */
+.ac-tappr { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--ac-line, #e5e7eb); border-radius: 10px; background: var(--ac-soft, #f8fafc); display: grid; gap: 6px; }
+.ac-tappr[hidden] { display: none; }
+.ac-tappr-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+.ac-tappr-head .ti { color: #6366f1; }
+.ac-tappr-head small { color: var(--ac-muted, #64748b); font-weight: 400; }
+.ac-tappr-name { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }

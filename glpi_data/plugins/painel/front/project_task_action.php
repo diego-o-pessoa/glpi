@@ -109,13 +109,19 @@ try {
                 $respond(['ok' => false, 'message' => 'Esta tarefa já está aguardando a aprovação do gestor.', 'csrf' => Session::getNewCSRFToken()], 400);
                 return;
             }
-            $finished = \GlpiPlugin\Ativacentral\TaskApproval::finish($task, $project, $uid);
+            try {
+                $finished = \GlpiPlugin\Ativacentral\TaskApproval::finish($task, $project, $uid);
+            } catch (InvalidArgumentException $e) {
+                // Ex.: Validacao sem aprovador definido
+                $respond(['ok' => false, 'message' => $e->getMessage(), 'csrf' => Session::getNewCSRFToken()], 400);
+                return;
+            }
             painel_project_recalc($projectId);
             $fresh = painel_project_detail($projectId, $uid, $myGroups);
             $payload = painel_project_client_payload($fresh);
             $respond([
                 'ok'       => true,
-                'message'  => $finished ? 'Tarefa concluída!' : 'Tarefa encerrada! Ela fica aguardando a aprovação do gestor.',
+                'message'  => $finished ? 'Tarefa concluída!' : 'Tarefa encerrada! Ela fica aguardando a aprovação.',
                 'approval' => !$finished,
                 'project'  => $payload,
                 'task'     => $payload['tasks'][(string) $taskId] ?? null,

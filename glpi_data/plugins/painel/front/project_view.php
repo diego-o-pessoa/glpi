@@ -816,6 +816,8 @@ $client_payload = painel_project_client_payload($project);
         if (!payloadEl || !drawer) return;
 
         let projectData = JSON.parse(payloadEl.textContent || '{}');
+        // Aprovador proprio da tarefa (Validacao/Marco) vale mais que o gestor do projeto
+        const taskCanApprove = (task) => task && typeof task.can_approve === 'boolean' ? task.can_approve : !!projectData.can_approve;
         let csrfToken = <?= json_encode($csrf_token) ?>;
         const actionUrl = <?= json_encode($action_url) ?>;
         let currentTaskId = 0;
@@ -919,9 +921,9 @@ $client_payload = painel_project_client_payload($project);
         function setStatusUI(kind, task) {
             task = task || (projectData.tasks || {})[String(currentTaskId)] || {};
             stepBox.className = 'step-box' + (kind === 'running' ? ' is-running' : (kind === 'done' ? ' is-done' : (kind === 'approval' ? ' is-approval' : '')));
-            approvalBox.hidden = !(kind === 'approval' && projectData.can_approve);
+            approvalBox.hidden = !(kind === 'approval' && taskCanApprove(task));
             // Reprovada: quem fez a tarefa ve o motivo e pede a aprovacao de novo
-            const rejected = !!task.rejected_by && (kind === 'running' || kind === 'todo') && !projectData.can_approve;
+            const rejected = !!task.rejected_by && (kind === 'running' || kind === 'todo') && !taskCanApprove(task);
             $('drawer-rejected').hidden = !rejected;
             if (rejected) {
                 $('drawer-rejected-who').textContent = (task.rejected_by ? 'por ' + task.rejected_by : '') + (task.rejected_at ? ' em ' + task.rejected_at : '');
@@ -940,7 +942,7 @@ $client_payload = painel_project_client_payload($project);
             if (kind === 'approval') {
                 line('fa-solid fa-hourglass-half', 'Aguardando aprovação do gestor', '');
                 if (task.approval_by || task.approval_at) line('fa-regular fa-flag', '', 'Encerrada' + (task.approval_by ? ' por ' + task.approval_by : '') + (task.approval_at ? ' em ' + task.approval_at : ''));
-                if (!projectData.can_approve) line('fa-regular fa-envelope', '', 'O gestor foi avisado por e-mail. Se ele reprovar, a tarefa volta para Em andamento.');
+                if (!taskCanApprove(task)) line('fa-regular fa-envelope', '', (task.approver_name ? task.approver_name + ' (aprovador da tarefa)' : 'O gestor') + ' foi avisado por e-mail. Se reprovar, a tarefa volta para Em andamento.');
                 stepBtn.hidden = true;
             } else if (kind === 'done') {
                 line('fa-solid fa-circle-check', 'Tarefa concluída', '');
@@ -1064,7 +1066,7 @@ $client_payload = painel_project_client_payload($project);
             if (task.type) metaEl.appendChild(chip('fa-solid fa-tag', task.type));
 
             // Status: so tarefas (fase e calculada) e so as do proprio usuario.
-            const approver = !!projectData.can_approve && task.kind === 'approval';
+            const approver = taskCanApprove(task) && task.kind === 'approval';
             statusWrap.style.display = (!phase && (canEdit || approver) && task.kind !== 'cancelled') ? '' : 'none';
             readonlyHint.style.display = (!phase && !canEdit && !approver) ? '' : 'none';
             if (task.kind === 'cancelled' && !phase) {
@@ -1182,9 +1184,9 @@ $client_payload = painel_project_client_payload($project);
             const task = (projectData.tasks || {})[String(currentTaskId)];
             const status = stepBtn.getAttribute('data-status');
             if (!task || !status) return;
-            if (status === 'done' && task.rejected_by && !projectData.can_approve) {
+            if (status === 'done' && task.rejected_by && !taskCanApprove(task)) {
                 if (!confirm('Pedir a aprovação do gestor de novo? Ele recebe um e-mail para conferir a correção.')) return;
-            } else if (status === 'done' && !confirm(projectData.can_approve ? 'Finalizar esta tarefa? Ela será marcada como concluída agora.' : 'Finalizar esta tarefa? Ela vai para a aprovação do gestor do projeto e fica concluída quando ele aprovar.')) return;
+            } else if (status === 'done' && !confirm(taskCanApprove(task) ? 'Finalizar esta tarefa? Ela será marcada como concluída agora.' : (task.approver_name ? 'Finalizar esta tarefa? Ela vai para a aprovação de ' + task.approver_name + ' e fica concluída quando for aprovada.' : 'Finalizar esta tarefa? Ela vai para a aprovação do gestor do projeto e fica concluída quando ele aprovar.'))) return;
             stepBtn.disabled = true;
             statusFeedback.className = 'drawer-feedback';
             statusFeedback.textContent = 'Salvando...';

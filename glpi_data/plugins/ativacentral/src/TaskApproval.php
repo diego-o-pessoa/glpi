@@ -66,8 +66,18 @@ final class TaskApproval
         return [];
     }
 
-    public static function canApprove(Project $project, int $userId): bool
+    /** Quem decide a tarefa: o aprovador dela (Validacao/Marco) ou o gestor do projeto. */
+    public static function approversForTask(ProjectTask $task, Project $project): array
     {
+        $own = TaskTypes::approverFor($task);
+        return $own > 0 ? [$own] : self::approvers($project);
+    }
+
+    public static function canApprove(Project $project, int $userId, ?ProjectTask $task = null): bool
+    {
+        if ($task !== null && ($own = TaskTypes::approverFor($task)) > 0) {
+            return $userId > 0 && $userId === $own;
+        }
         $approvers = self::approvers($project);
         if ($approvers !== []) {
             return in_array($userId, $approvers, true);
@@ -84,9 +94,13 @@ final class TaskApproval
     {
         // Tarefa de aceite do projeto: so pelo fluxo do solicitante (ProjectClosure).
         ProjectClosure::guardFinish($task);
-        if (self::canApprove($project, $userId)) {
+        // Validacao so encerra com o aprovador da tarefa definido
+        if (TaskTypes::kindOf($task) === 'validation' && TaskTypes::approver((int) $task->getID()) <= 0) {
+            throw new \InvalidArgumentException('Esta tarefa é de Validação: defina o aprovador (em Equipe da tarefa) antes de encerrar.');
+        }
+        if (self::canApprove($project, $userId, $task)) {
             self::markDone($task);
-            self::record((int) $task->getID(), $userId, 'approved', $userId, 'Concluída pelo gestor.');
+            self::record((int) $task->getID(), $userId, 'approved', $userId, TaskTypes::approverFor($task) > 0 ? 'Concluída pelo aprovador.' : 'Concluída pelo gestor.');
             return true;
         }
         $now = date('Y-m-d H:i:s');
@@ -101,7 +115,7 @@ final class TaskApproval
         }
         $task->update($fields);
         self::record((int) $task->getID(), $userId, 'pending');
-        foreach (self::approvers($project) as $approver) {
+        foreach (self::approversForTask($task, $project) as $approver) {
             if ($approver !== $userId) {
                 Mail::taskNotice($project, $task, $approver, 'request', self::userName($userId));
                 DesktopAlerts::taskRequested($task, $project, $approver, $userId);
@@ -235,8 +249,10 @@ final class TaskApproval
 
     private static function guard(ProjectTask $task, Project $project, int $userId): void
     {
-        if (!self::canApprove($project, $userId)) {
-            throw new \InvalidArgumentException('Só o gestor do projeto pode aprovar ou reprovar tarefas.');
+        if (!self::canApprove($project, $userId, $task)) {
+            throw new \InvalidArgumentException(TaskTypes::approverFor($task) > 0
+                ? 'Só o aprovador desta tarefa (' . self::userName(TaskTypes::approverFor($task)) . ') pode aprovar ou reprovar.'
+                : 'Só o gestor do projeto pode aprovar ou reprovar tarefas.');
         }
         if (!self::isPending($task)) {
             throw new \InvalidArgumentException('Esta tarefa não está aguardando aprovação.');

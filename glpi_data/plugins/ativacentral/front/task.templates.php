@@ -63,9 +63,15 @@ TemplateRenderer::getInstance()->display('@ativacentral/task_templates.html.twig
         'name'     => (string) ($old['name'] ?? ($current['name'] ?? '')),
         'is_phase' => isset($old['tpl_kind']) ? $old['tpl_kind'] === 'phase' : (bool) ($current['is_phase'] ?? false),
     ],
-    'type_html' => $editing ? ProjectTaskType::dropdown([
-        'name' => 'projecttasktypes_id', 'value' => $typeId, 'display' => false, 'width' => '100%',
-    ]) : '',
+    // So Tarefa, Validacao e Marco (a Fase e o tipo "Principal" do modelo)
+    'type_html' => $editing ? (static function (int $typeId): string {
+        $cur = GlpiPlugin\Ativacentral\TaskTypes::keyForId($typeId);
+        $html = '<select name="projecttasktypes_id" class="ac-pnew-input">';
+        foreach (GlpiPlugin\Ativacentral\TaskTypes::CHOICES as $key => [$name]) {
+            $html .= '<option value="' . GlpiPlugin\Ativacentral\TaskTypes::id($key) . '"' . ($key === $cur ? ' selected' : '') . '>' . htmlspecialchars($name) . '</option>';
+        }
+        return $html . '</select>';
+    })($typeId) : '',
     'desc_html' => $editing ? Html::textarea([
         'name' => 'description', 'value' => (string) ($old['description'] ?? ($current['description'] ?? '')),
         'enable_richtext' => true, 'enable_images' => false, 'rows' => 10, 'display' => false,

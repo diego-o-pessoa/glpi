@@ -81,9 +81,20 @@ final class TaskForm
             'notes'        => $task !== null ? self::notes((int) $task->getID()) : [],
             // Anexos da tarefa (mesmo painel da aba Documentos de qualquer item).
             'docs_panel'   => $task !== null ? DocumentsPanel::data($task) : null,
-            'can_approve'  => $task !== null && TaskApproval::canApprove($project, (int) Session::getLoginUserID()),
+            'can_approve'  => $task !== null && TaskApproval::canApprove($project, (int) Session::getLoginUserID(), $task),
             'can_resubmit' => $task !== null && self::canResubmit($task, $project),
-            'approvers'    => implode(', ', array_filter(array_map([TaskApproval::class, 'userName'], TaskApproval::approvers($project)))),
+            'approvers'    => implode(', ', array_filter(array_map([TaskApproval::class, 'userName'], $task !== null ? TaskApproval::approversForTask($task, $project) : TaskApproval::approvers($project)))),
+            // Tipo (Tarefa, Validacao, Marco; a Fase e automatica na principal) e aprovador da tarefa
+            'type_key'     => (string) $value('task_type', $task !== null ? TaskTypes::keyForId((int) ($f['projecttasktypes_id'] ?? 0)) : 'task'),
+            'type_options' => TaskTypes::options(),
+            'approver_id'  => $approverId = (int) $value('approver_id', $task !== null ? TaskTypes::approver((int) $task->getID()) : 0),
+            'approver_name' => $approverId > 0 ? TaskApproval::userName($approverId) : '',
+            'can_set_approver' => $task === null || TaskTypes::isOwner($task, (int) Session::getLoginUserID()),
+            'owner_name'   => $task !== null ? TaskApproval::userName((int) ($f['users_id'] ?? 0)) : '',
+            'approver_html' => User::dropdown([
+                'name' => 'approver_id', 'value' => $approverId, 'right' => 'all',
+                'used' => PeoplePicker::hidden(), 'display' => false, 'width' => '100%', 'rand' => 'acappr',
+            ]),
             'statuses'     => self::STATUSES,
             'team'         => array_values($team),
             'template_id'  => (int) $value('projecttasktemplates_id', $f['projecttasktemplates_id'] ?? 0),
@@ -93,10 +104,6 @@ final class TaskForm
             'can_delete'   => $task !== null && $task->can((int) $task->getID(), DELETE) && !ProjectClosure::isStageTask((int) $task->getID()),
             'closing_task' => $task !== null && ProjectClosure::isClosingTask((int) $task->getID()),
             'css_url'      => Shell::assetUrl('css/app.css'),
-            'type_html'    => ProjectTaskType::dropdown([
-                'name' => 'projecttasktypes_id', 'value' => (int) $value('projecttasktypes_id', $f['projecttasktypes_id'] ?? 0),
-                'display' => false, 'width' => '100%', 'rand' => 'actype',
-            ]),
             'users_html'   => User::dropdown([
                 'name' => 'extra_users[]', 'value' => [], 'multiple' => true, 'right' => 'all',
                 'used' => PeoplePicker::hidden(),
@@ -161,6 +168,11 @@ final class TaskForm
             ProjectClosure::guardFinish($task);
         }
         self::$notice = '';
+        $typeKey = ($input['task_kind'] ?? 'task') === 'phase' ? 'phase' : (isset(TaskTypes::CHOICES[(string) ($input['task_type'] ?? '')]) ? (string) $input['task_type'] : 'task');
+        $newApprover = TaskTypes::allowsApprover($typeKey) && array_key_exists('approver_id', $input) ? max(0, (int) $input['approver_id']) : null;
+        if ($needsApproval && $typeKey === 'validation' && ($newApprover ?? TaskTypes::approver((int) $task->getID())) <= 0) {
+            throw new \InvalidArgumentException('Esta tarefa é de Validação: defina o aprovador (em Equipe da tarefa) antes de encerrar.');
+        }
 
         $fields = [
             'name'                    => $name,
@@ -170,8 +182,8 @@ final class TaskForm
             // principal mesmo antes de ter tarefas dentro (outro tipo a fazia
             // voltar a ser tarefa comum).
             'projecttasktypes_id'     => ($input['task_kind'] ?? 'task') === 'phase'
-                ? TaskTemplates::phaseTypeId(true)
-                : self::nonPhaseType((int) ($input['projecttasktypes_id'] ?? 0)),
+                ? TaskTypes::id('phase')
+                : TaskTypes::choiceId((string) ($input['task_type'] ?? (isset($input['projecttasktypes_id']) ? TaskTypes::keyForId((int) $input['projecttasktypes_id']) : 'task'))),
             'content'                 => (string) ($input['content'] ?? ''),
             'plan_start_date'         => $start !== null ? $start . ' 00:00:00' : 'NULL',
             'plan_end_date'           => $end !== null ? $end . ' 00:00:00' : 'NULL',
@@ -219,11 +231,19 @@ final class TaskForm
         }
 
         self::saveTeam($id, $input);
+        // Aprovador da tarefa (Validacao/Marco): so o dono muda; quem nao e dono nao manda o campo
+        if ($newApprover !== null) {
+            $task->getFromDB($id);
+            if (TaskTypes::isOwner($task, (int) Session::getLoginUserID())) {
+                TaskTypes::setApprover($task, $newApprover, (int) Session::getLoginUserID());
+            }
+        }
         self::replaceBusyWarnings($id, $warningsBefore);
         if ($needsApproval) {
             $task->getFromDB($id);
             $done = TaskApproval::finish($task, $project, (int) Session::getLoginUserID());
-            self::$notice = $done ? 'Tarefa concluída.' : 'Tarefa encerrada e enviada para aprovação do gestor. Ela fica "Aguardando aprovação" até ele aprovar.';
+            $who = TaskTypes::approverFor($task) > 0 ? TaskApproval::userName(TaskTypes::approverFor($task)) . ' (aprovador da tarefa)' : 'do gestor';
+            self::$notice = $done ? 'Tarefa concluída.' : 'Tarefa encerrada e enviada para aprovação ' . (str_starts_with($who, 'do ') ? $who : 'de ' . $who) . '. Ela fica "Aguardando aprovação" até ser aprovada.';
         }
         return $id;
     }
@@ -487,7 +507,7 @@ final class TaskForm
     {
         global $DB;
         $uid = (int) Session::getLoginUserID();
-        if ($uid <= 0 || TaskApproval::canApprove($project, $uid)) {
+        if ($uid <= 0 || TaskApproval::canApprove($project, $uid, $task)) {
             return false;
         }
         $last = $DB->request(['FROM' => 'glpi_plugin_ativacentral_taskapprovals', 'WHERE' => ['projecttasks_id' => (int) $task->getID()], 'ORDER' => 'id DESC', 'LIMIT' => 1])->current();

@@ -1128,7 +1128,13 @@ if (!function_exists('painel_project_detail')) {
 
             // Data em que a tarefa foi concluida (fim real), se ja terminou.
             $doneRaw = $done && !empty($t['real_end_date']) ? (string) $t['real_end_date'] : '';
+            // Validacao/Marco com aprovador proprio: so ele aprova (Ativa Central, TaskTypes)
+            $ownApprover = class_exists(\GlpiPlugin\Ativacentral\TaskTypes::class)
+                && \GlpiPlugin\Ativacentral\TaskTypes::allowsApprover(\GlpiPlugin\Ativacentral\TaskTypes::keyForId((int) $t['projecttasktypes_id']))
+                ? \GlpiPlugin\Ativacentral\TaskTypes::approver($tid) : 0;
             $nodes[$tid] = [
+                'can_approve'  => $ownApprover > 0 ? $ownApprover === (int) $uid : !empty($project['can_approve']),
+                'approver_name' => $ownApprover > 0 ? \GlpiPlugin\Ativacentral\TaskApproval::userName($ownApprover) : '',
                 'done_raw'     => $doneRaw,
                 'done_date'    => $doneRaw !== '' ? date('d/m/Y', strtotime($doneRaw)) : '',
                 'id'           => $tid,
