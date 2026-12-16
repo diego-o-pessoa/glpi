@@ -147,8 +147,10 @@ final class SignatureReady
     /**
      * Pede o teste (so leitura) ao Workspace do computador: token do app da
      * empresa sem janela e leitura das assinaturas. Nada e gravado.
+     * $mode 'browser' = abre o Outlook web num Edge escondido com perfil vazio
+     * e ve se entra sem pedir senha (login unico pela conta do Windows).
      */
-    public static function queueTest(int $computersId, string $email): int
+    public static function queueTest(int $computersId, string $email, string $mode = ''): int
     {
         if (!class_exists(\GlpiPlugin\Ativaworkspace\MachineAction::class)) {
             throw new \RuntimeException('Ativa Workspace não está instalado.');
@@ -158,6 +160,7 @@ final class SignatureReady
             throw new \RuntimeException('Configure o app da Microsoft em Ativa Usuários › Configurações.');
         }
         $email = strtolower(trim($email));
-        return \GlpiPlugin\Ativaworkspace\MachineAction::queueSystem($computersId, self::PROBE, $tenant . '|' . $client . '|' . $email);
+        return \GlpiPlugin\Ativaworkspace\MachineAction::queueSystem($computersId, self::PROBE, $tenant . '|' . $client . '|' . $email
+            . ($mode === 'browser' ? '|browser' : ''));
     }
 }

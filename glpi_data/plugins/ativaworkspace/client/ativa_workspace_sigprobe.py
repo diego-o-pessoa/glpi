@@ -39,9 +39,107 @@ MAX_SAMPLE = 6000
 
 
 def parse_target(target: str) -> dict[str, str]:
-    """target = "tenant|client_id|email" (nada secreto)."""
-    parts = (target.split("|") + ["", "", ""])[:3]
-    return {"tenant": parts[0].strip(), "client_id": parts[1].strip(), "email": parts[2].strip().lower()}
+    """target = "tenant|client_id|email[|browser]" (nada secreto)."""
+    parts = (target.split("|") + ["", "", "", ""])[:4]
+    return {
+        "tenant": parts[0].strip(), "client_id": parts[1].strip(),
+        "email": parts[2].strip().lower(), "mode": parts[3].strip().lower(),
+    }
+
+
+# Teste do navegador (modo "browser"): abre o Outlook web num Edge escondido,
+# com perfil temporario e vazio (sem cookies de ninguem), e ve se ele entra
+# sozinho com a conta de trabalho do Windows ou se para na tela de login.
+# So le a pagina; guarda apenas o titulo e quais marcas achou (nada do conteudo
+# da caixa de e-mail).
+OWA_URL = "https://outlook.office.com/mail/"
+EDGE_PATHS = [
+    r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe",
+    r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe",
+    r"%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe",
+]
+LOGIN_MARKS = {
+    "loginfmt": "pediu o e-mail",
+    "i0116": "pediu o e-mail",
+    "passwd": "pediu a senha",
+    "i0118": "pediu a senha",
+    "tilesHolder": "pediu para escolher a conta",
+    "otherTileText": "pediu para escolher a conta",
+    "idDiv_SAOTCAS": "pediu aprovacao no celular (MFA)",
+    "idTxtBx_SAOTCC": "pediu codigo (MFA)",
+    "KmsiCheckboxField": "perguntou se quer continuar conectado",
+    "login.microsoftonline.com": "ficou no site de login da Microsoft",
+}
+OWA_MARKS = ("owa", "outlook.office", "Outlook")
+
+
+def classify(dom: str) -> dict[str, Any]:
+    """Resultado da pagina final. Puro (testavel); nao guarda o conteudo."""
+    import re
+
+    title_match = re.search(r"<title[^>]*>(.*?)</title>", dom, re.I | re.S)
+    title = (title_match.group(1).strip() if title_match else "")[:120]
+    login = sorted({why for mark, why in LOGIN_MARKS.items() if mark in dom})
+    owa = [m for m in OWA_MARKS if m in dom]
+    if login:
+        state = "login"
+    elif owa and len(dom) > 2000:
+        state = "ok"
+    else:
+        state = "unknown"
+    return {"state": state, "title": title, "login": login, "owa": owa, "size": len(dom)}
+
+
+def edge_path() -> str:
+    for raw in EDGE_PATHS:
+        path = os.path.expandvars(raw)
+        if os.path.isfile(path):
+            return path
+    return ""
+
+
+def browser_check(params: dict[str, str]) -> dict[str, Any]:
+    import shutil
+    import subprocess
+    import tempfile
+
+    out: dict[str, Any] = {"at": int(time.time()), "email": params["email"], "mode": "browser", "ok": False}
+    edge = edge_path()
+    if not edge:
+        out["summary"] = "Microsoft Edge nao encontrado no computador."
+        return out
+    url = OWA_URL + (f"?login_hint={params['email']}" if params["email"] else "")
+    folder = tempfile.mkdtemp(prefix="ativa-sigbrowser-")
+    cmd = [
+        edge, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+        "--disable-extensions", f"--user-data-dir={folder}", "--virtual-time-budget=40000", "--dump-dom", url,
+    ]
+    try:
+        proc = subprocess.run(
+            cmd, capture_output=True, timeout=80,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        dom = proc.stdout.decode("utf-8", "replace")
+        out["exit"] = proc.returncode
+    except subprocess.TimeoutExpired:
+        out["summary"] = "O Edge demorou demais para abrir o Outlook (80 s)."
+        return out
+    except OSError as exc:
+        out["summary"] = f"Nao consegui abrir o Edge: {exc}"[:250]
+        return out
+    finally:
+        time.sleep(2)
+        shutil.rmtree(folder, ignore_errors=True)
+    found = classify(dom)
+    out.update(found)
+    if found["state"] == "ok":
+        out["ok"] = True
+        out["summary"] = "Entrou no Outlook web sozinho, sem pedir senha. A gravacao pela tela e possivel."
+    elif found["state"] == "login":
+        out["summary"] = "Parou no login da Microsoft: " + ", ".join(found["login"]) + "."
+    else:
+        out["summary"] = f"Nao deu para saber se entrou (pagina \"{found['title'] or 'sem titulo'}\", {found['size']} caracteres)."
+    return out
 
 
 def shape(value: Any, depth: int = 0, limit: int = 80) -> Any:
@@ -146,6 +244,8 @@ def _get(url: str, token: str, email: str) -> tuple[int, str]:
 
 
 def run(params: dict[str, str]) -> dict[str, Any]:
+    if params.get("mode") == "browser":
+        return browser_check(params)
     out: dict[str, Any] = {"at": int(time.time()), "email": params["email"], "attempts": [], "ok": False}
     if not params["client_id"]:
         out["summary"] = "App da empresa nao configurado no GLPI (Ativa Usuarios > Configuracoes)."

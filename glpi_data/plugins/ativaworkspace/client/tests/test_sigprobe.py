@@ -9,8 +9,8 @@ import ativa_workspace_sigprobe as sp  # noqa: E402
 
 class SigProbeTests(unittest.TestCase):
     def test_parse_target(self) -> None:
-        self.assertEqual(sp.parse_target("t1| c1 |Diego@X.com"), {"tenant": "t1", "client_id": "c1", "email": "diego@x.com"})
-        self.assertEqual(sp.parse_target(""), {"tenant": "", "client_id": "", "email": ""})
+        self.assertEqual(sp.parse_target("t1| c1 |Diego@X.com"), {"tenant": "t1", "client_id": "c1", "email": "diego@x.com", "mode": ""})
+        self.assertEqual(sp.parse_target(""), {"tenant": "", "client_id": "", "email": "", "mode": ""})
 
     def test_shape_truncates(self) -> None:
         out = sp.shape({"a": "x" * 100, "b": list(range(8))})
@@ -59,3 +59,34 @@ class SigProbeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BrowserCheckTests(unittest.TestCase):
+    def test_mode_in_target(self) -> None:
+        self.assertEqual(sp.parse_target("t|c|a@b.com|browser")["mode"], "browser")
+        self.assertEqual(sp.parse_target("t|c|a@b.com")["mode"], "")
+
+    def test_classify_login_page(self) -> None:
+        dom = "<html><title>Entrar na sua conta</title><input name=\"loginfmt\" id=\"i0116\"></html>"
+        found = sp.classify(dom)
+        self.assertEqual(found["state"], "login")
+        self.assertIn("pediu o e-mail", found["login"])
+
+    def test_classify_outlook(self) -> None:
+        dom = "<html><title>Email - Fulano - Outlook</title><script src='owa.boot.js'></script>" + "x" * 3000 + "</html>"
+        found = sp.classify(dom)
+        self.assertEqual(found["state"], "ok")
+        self.assertNotIn("x" * 50, str(found))  # nao guarda o conteudo da pagina
+
+    def test_browser_mode_skips_token(self) -> None:
+        with mock.patch.object(sp, "browser_check", return_value={"ok": True}) as check, \
+                mock.patch.object(sp, "_token") as token:
+            self.assertTrue(sp.run(sp.parse_target("t|c|a@b.com|browser"))["ok"])
+        check.assert_called_once()
+        token.assert_not_called()
+
+    def test_no_edge(self) -> None:
+        with mock.patch.object(sp, "edge_path", return_value=""):
+            out = sp.browser_check(sp.parse_target("t|c|a@b.com|browser"))
+        self.assertFalse(out["ok"])
+        self.assertIn("Edge", out["summary"])

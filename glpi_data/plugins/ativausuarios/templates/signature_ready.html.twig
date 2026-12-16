@@ -30,7 +30,7 @@
                         <td>{{ r.version ?: '—' }}<small>{{ r.seen }}</small></td>
                         <td class="au-sr-test">
                             {% if r.test %}
-                                <span class="au-sr-pill is-{{ r.test.status == 'done' ? 'ready' : (r.test.status == 'failed' ? 'no' : 'maybe') }}">{{ {queued: 'Na fila', running: 'Testando', done: 'Leu', failed: 'Não leu'}[r.test.status] ?? r.test.status }}</span>
+                                <span class="au-sr-pill is-{{ r.test.status == 'done' ? 'ready' : (r.test.status == 'failed' ? 'no' : 'maybe') }}">{{ {queued: 'Na fila', running: 'Testando', done: 'Deu certo', failed: 'Não deu'}[r.test.status] ?? r.test.status }}</span>
                                 <small>{{ r.test.message ?: 'Aguardando o computador' }} · {{ r.test.when }}</small>
                             {% endif %}
                             {% if r.probe_json %}<details><summary>Detalhes</summary><pre>{{ r.probe_json }}</pre></details>{% endif %}
@@ -40,6 +40,7 @@
                                 <input type="hidden" name="computers_id" value="{{ r.id }}">
                                 <input type="hidden" name="email" value="{{ r.email }}">
                                 <button class="ac-btn" title="Só lê, não muda nada"><i class="ti ti-flask"></i> Testar</button>
+                                <button class="ac-btn" name="mode" value="browser" title="Abre o Outlook web escondido, com um navegador vazio, e vê se entra sem pedir senha. Não muda nada."><i class="ti ti-world"></i> Testar navegador</button>
                             </form>
                         </td>
                     </tr>
