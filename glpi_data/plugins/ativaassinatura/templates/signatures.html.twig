@@ -132,7 +132,7 @@
                                 {% if p.html %}
                                     <iframe class="as-curframe" sandbox srcdoc="{{ ('<!doctype html><meta charset=utf-8><base target=_blank><style>body{margin:8px;font:13px Arial,sans-serif;color:#222}img{max-width:100%;height:auto}</style>' ~ p.html)|e('html_attr') }}" title="Assinatura atual"></iframe>
                                     <div class="as-curfoot">
-                                        <small>"{{ p.name }}"{{ p.names|length > 1 ? ' · ' ~ p.names|length ~ ' assinaturas no Outlook' : '' }}{{ p.image ? ' · só imagem: use como referência' : '' }}</small>
+                                        <small>"{{ p.name }}"{{ p.names|length > 1 ? ' · ' ~ p.names|length ~ ' assinaturas no Outlook' : '' }}{{ p.ocr ? ' · texto lido da imagem' : (p.image ? ' · só imagem: use como referência' : '') }}</small>
                                         {% if can_apply and p.guess %}<button type="button" class="ac-btn as-usecur" data-guess="{{ p.guess|json_encode }}"><i class="ti ti-arrow-back-up"></i> Usar estes dados</button>{% endif %}
                                     </div>
                                 {% else %}
@@ -447,9 +447,10 @@
             var g = {};
             try { g = JSON.parse(b.dataset.guess || '{}'); } catch (e) { return; }
             if (!form) { return; }
-            Object.keys(g).forEach(function (k) {
+            Object.keys(g).concat(g.complete ? ['phone', 'ramal'] : []).forEach(function (k) {
                 var el = form.elements[k];
-                if (el && g[k]) { el.value = g[k]; }
+                // leitura completa: telefone/ramal que nao aparecem na assinatura ficam vazios
+                if (el && (g[k] || (g.complete && (k === 'phone' || k === 'ramal')))) { el.value = g[k] || ''; }
             });
             form.dispatchEvent(new Event('change'));
             b.innerHTML = '<i class="ti ti-check"></i> Dados usados';

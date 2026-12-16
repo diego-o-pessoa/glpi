@@ -465,6 +465,12 @@ final class Jobs
     {
         global $DB;
         if ($DB->tableExists(self::CURRENT)) {
+            // Texto lido da imagem (OCR do Windows, Workspace 1.8.56)
+            foreach (['web_ocr', 'desktop_ocr'] as $col) {
+                if (!$DB->fieldExists(self::CURRENT, $col)) {
+                    $DB->doQuery("ALTER TABLE `" . self::CURRENT . "` ADD `{$col}` text");
+                }
+            }
             return true;
         }
         $sign = \DBConnection::getDefaultPrimaryKeySignOption();
@@ -480,6 +486,8 @@ final class Jobs
             `desktop_name` varchar(255) NOT NULL DEFAULT '',
             `desktop_names` text,
             `desktop_html` mediumtext,
+            `web_ocr` text,
+            `desktop_ocr` text,
             `date_mod` timestamp NULL DEFAULT NULL,
             PRIMARY KEY (`id`),
             UNIQUE KEY `computers_id` (`computers_id`)
@@ -544,6 +552,8 @@ final class Jobs
             'desktop_name'  => mb_substr((string) ($desk['name'] ?? ''), 0, 255),
             'desktop_names' => $names($desk),
             'desktop_html'  => self::safeHtml((string) ($desk['html'] ?? '')),
+            'web_ocr'       => mb_substr((string) ($web['ocr'] ?? ''), 0, 4000),
+            'desktop_ocr'   => mb_substr((string) ($desk['ocr'] ?? ''), 0, 4000),
             'date_mod'      => date('Y-m-d H:i:s'),
         ];
         $DB->delete(self::CURRENT, ['computers_id' => $computersId]);
@@ -575,15 +585,19 @@ final class Jobs
         foreach (['web' => 'Outlook web', 'desktop' => 'Outlook do computador'] as $key => $label) {
             $html = (string) $row[$key . '_html'];
             $names = json_decode((string) $row[$key . '_names'], true);
+            $plain = $html !== '' ? self::plainText($html) : '';
+            // So imagem: vale o texto lido da imagem no computador (OCR do Windows)
+            $ocr = $plain === '' ? self::plainText(htmlspecialchars((string) ($row[$key . '_ocr'] ?? ''), ENT_NOQUOTES)) : '';
             $parts[] = [
                 'key'     => $key,
                 'label'   => $label,
                 'name'    => (string) $row[$key . '_name'],
                 'names'   => is_array($names) ? $names : [],
                 'html'    => $html,
-                'text'    => $html !== '' ? self::plainText($html) : '',
-                'image'   => $html !== '' && self::plainText($html) === '' && stripos($html, '<img') !== false,
-                'guess'   => $html !== '' ? self::guess(self::plainText($html)) : [],
+                'text'    => $plain !== '' ? $plain : $ocr,
+                'image'   => $html !== '' && $plain === '' && stripos($html, '<img') !== false,
+                'ocr'     => $ocr !== '',
+                'guess'   => $plain !== '' || $ocr !== '' ? self::guess($plain !== '' ? $plain : $ocr) : [],
             ];
         }
         return [
@@ -617,6 +631,13 @@ final class Jobs
         if (preg_match('/ramal\D{0,5}(\d{2,6})/iu', $text, $m)) {
             $out['ramal'] = $m[1];
         }
+        // WhatsApp vai no campo Ramal (mais de 5 numeros) e sai da busca de telefones
+        if (preg_match('/whats\s*app\s*:?\s*([+(\d][\d\s().-]{7,20}\d)/iu', $text, $m)) {
+            $out['ramal'] = trim($m[1]);
+            $text = str_replace($m[0], '', $text);
+        }
+        // Leitura completa (achou o e-mail): o que nao apareceu nao existe na assinatura
+        $out['complete'] = isset($out['email']);
         $digits = static fn (string $v): string => (string) preg_replace('/\D/', '', $v);
         $branchPhones = [];
         foreach (Signature::BRANCHES as $key => [$local, $phone]) {
@@ -636,7 +657,8 @@ final class Jobs
             }
         }
         $lines = explode("\n", $text);
-        $plain = array_values(array_filter($lines, static fn (string $l): bool => !preg_match('/@|\d{4}|https?:|www\./i', $l)
+        $plain = array_values(array_filter($lines, static fn (string $l): bool => !preg_match('/@|\d{4}|https?:|www\.|\.com\b|\bacesse\b|^\W*(ativa|loca[cç][aã]o|ativa\s+loca[cç][aã]o)\W*$/iu', $l)
+            && preg_match('/\pL{2}/u', $l)
             && !preg_match('/^(atenciosamente|att\.?|abra[cç]os?|obrigad[oa]|cordialmente|grato|grata)\b/iu', $l)
             && mb_strlen($l) <= 80));
         if (isset($plain[0])) {

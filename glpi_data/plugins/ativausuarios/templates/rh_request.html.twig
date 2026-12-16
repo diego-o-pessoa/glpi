@@ -79,7 +79,7 @@
                         {% for x in (p.current.parts ?? []) %}{% if part is null and x.html %}{% set part = x %}{% endif %}{% endfor %}
                         {% if part %}
                             <iframe class="rh-frame" sandbox srcdoc="{{ ('<!doctype html><meta charset=utf-8><style>body{margin:8px;font:13px Arial,sans-serif;color:#222}img{max-width:100%;height:auto}</style>' ~ part.html)|e('html_attr') }}" title="Assinatura atual"></iframe>
-                            <small class="rh-note">{{ part.label }} · "{{ part.name }}"{{ part.image ? ' · só imagem' : '' }}</small>
+                            <small class="rh-note">{{ part.label }} · "{{ part.name }}"{{ part.ocr ? ' · texto lido da imagem' : (part.image ? ' · só imagem' : '') }}</small>
                         {% else %}
                             <div class="rh-empty">
                                 {% if p.read and not p.read.final %}Buscando no computador… precisa estar ligado e com a pessoa conectada.

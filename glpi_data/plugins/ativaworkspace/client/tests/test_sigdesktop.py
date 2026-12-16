@@ -149,3 +149,24 @@ class SigDesktopTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OcrTests(__import__("unittest").TestCase):
+    def test_fill_only_image_signatures(self):
+        import base64
+        import ativa_workspace_ocr as ocr
+        img = base64.b64encode(b"x" * 5000).decode()
+        part = {"html": f'<div><img src="data:image/jpeg;base64,{img}"></div>'}
+        ocr.fill(part)
+        self.assertIn("ocr", part)  # fora do Windows: texto vazio com o motivo
+        texto = {"html": f'<p>Diego Pessoa</p><img src="data:image/png;base64,{img}">'}
+        ocr.fill(texto)
+        self.assertNotIn("ocr", texto)
+
+    def test_images_skip_icons(self):
+        import base64
+        import ativa_workspace_ocr as ocr
+        big = base64.b64encode(b"a" * 9000).decode()
+        small = base64.b64encode(b"b" * 100).decode()
+        html = f'<img src="data:image/png;base64,{small}"><img src=\'data:image/jpeg;base64,{big}\'>'
+        self.assertEqual([len(x) for x in ocr.images(html)], [9000])

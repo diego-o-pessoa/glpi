@@ -339,11 +339,16 @@ final class RhRequests
         foreach (['branch', 'phone', 'ramal', 'email'] as $k) {
             if (($guess[$k] ?? '') !== '') {
                 $fields[$k] = $guess[$k];
+            } elseif (!empty($guess['complete']) && in_array($k, ['phone', 'ramal'], true)) {
+                $fields[$k] = ''; // a assinatura atual nao tem: nao herda de um envio antigo
             }
         }
-        // Nome lido so vale se bater com o cadastro (a 1a linha pode ser outra coisa)
-        if (($guess['name'] ?? '') !== '' && self::sameName((string) $guess['name'], (string) ($fields['name'] ?? ''))) {
+        // Nome lido so vale se bater com o cadastro do GLPI (a 1a linha pode ser outra coisa)
+        $glpiName = self::userName((int) $it['users_id']);
+        if (($guess['name'] ?? '') !== '' && self::sameName((string) $guess['name'], $glpiName !== '' ? $glpiName : (string) ($fields['name'] ?? ''))) {
             $fields['name'] = $guess['name'];
+        } elseif ($glpiName !== '' && !self::sameName((string) ($fields['name'] ?? ''), $glpiName)) {
+            $fields['name'] = $glpiName; // envio antigo com outro nome (teste): volta ao cadastro
         }
         if (trim($role) !== '') {
             $fields['role'] = trim($role);

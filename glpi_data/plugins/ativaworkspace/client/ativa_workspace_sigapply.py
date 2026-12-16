@@ -31,6 +31,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import ativa_workspace_cdp as cdp
+import ativa_workspace_ocr as ocr
 import ativa_workspace_sigdesktop as desktop
 import ativa_workspace_sigprobe as probe
 
@@ -561,6 +562,10 @@ def run_read(payload: dict[str, Any]) -> dict[str, Any]:
         out["desktop"] = {"found": True, "error": f"falha: {exc}"[:200]}
     web = out.get("web") or {}
     desk = out["desktop"]
+    # assinatura so com imagem: le o texto da imagem (OCR do Windows) para preencher os campos
+    for part in (web, desk):
+        if isinstance(part, dict):
+            ocr.fill(part)
     parts = []
     if web.get("html"):
         parts.append(f"Outlook web: \"{web['name']}\"")
