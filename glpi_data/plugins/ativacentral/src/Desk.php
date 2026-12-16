@@ -286,6 +286,8 @@ final class Desk
                 'id'        => $t['id'],
                 'number'    => $t['number'],
                 'name'      => $t['name'],
+                // Assunto sem o que repete categoria/subcategoria/modulo, como no navegador
+                'short'     => (string) ($t['short'] ?? ''),
                 'category'  => $t['category'],
                 'cat'       => $t['cat_root'],
                 'module'    => $t['module'],

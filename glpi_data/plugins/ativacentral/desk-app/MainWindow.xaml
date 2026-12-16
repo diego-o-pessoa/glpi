@@ -240,8 +240,8 @@
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel>
-                                                <TextBlock Text="{Binding name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding name}"/>
-                                                <TextBlock Text="{Binding module}" Foreground="#6B7490" FontSize="11.5"/>
+                                                <TextBlock Text="{Binding TitleText}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding name}"/>
+                                                <TextBlock Text="{Binding SubLine}" Foreground="#6B7490" FontSize="11.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding SubLine}"/>
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>

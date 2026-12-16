@@ -62,10 +62,25 @@ namespace AtivaAtendimento
 
         public int id { get; set; }
         public string name { get; set; } = "";
+        public string @short { get; set; } = "";
         public string category { get; set; } = "";
         public string cat { get; set; } = "";
         public string module { get; set; } = "";
         public int prio { get; set; }
+        /// <summary>Assunto real em cima (sem categoria/modulo repetidos), como no navegador.</summary>
+        public string TitleText => string.IsNullOrWhiteSpace(@short) ? name : @short;
+        /// <summary>Linha de baixo: categoria › subcategoria · modulo.</summary>
+        public string SubLine
+        {
+            get
+            {
+                var parts = new List<string>();
+                var c = (category ?? "").Replace(" > ", " › ").Trim();
+                if (c != "") parts.Add(c);
+                if (!string.IsNullOrWhiteSpace(module) && !c.EndsWith(module)) parts.Add(module);
+                return string.Join(" · ", parts);
+            }
+        }
         public string prio_label { get; set; } = "";
         public string requester { get; set; } = "";
         public string techs { get; set; } = "";
