@@ -50,7 +50,7 @@ import ativa_workspace_uninstall as uninstall
 SERVICE_NAME = "AtivaWorkspace"
 SERVICE_DISPLAY_NAME = "Ativa Workspace"
 SERVICE_DESCRIPTION = "Provisionamento Ativa: conduz a etapa de ingresso no Microsoft Entra ID."
-WORKSPACE_AGENT_VERSION = "1.8.40"
+WORKSPACE_AGENT_VERSION = "1.8.41"
 
 PROGRAM_DATA = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
 PRODUCT_DIR = PROGRAM_DATA / "AtivaLocacao" / "Workspace"
@@ -527,6 +527,8 @@ class WorkspaceRuntime:
             )
             logger.info("Assinatura de e-mail -> %s (%s)", "ok" if ok else "falhou/aguardando", message)
             api.report_action(action_id, ok, message)
+            if not message.startswith("AGUARDANDO"):
+                INVENTORY_MARKER.unlink(missing_ok=True)  # Detalhes vao no proximo inventario
             return
         if kind == "signature_probe":
             # Teste da assinatura automatica (so leitura) na sessao de quem esta logado.

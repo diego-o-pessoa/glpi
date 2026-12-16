@@ -50,7 +50,8 @@ PAGE_JS = r"""
   const label = e => [e.getAttribute('aria-label'), byIds(e.getAttribute('aria-labelledby')), e.getAttribute('placeholder'), e.getAttribute('title')].filter(Boolean).join(' ');
   const text = e => (e.tagName === 'SELECT' ? (e.options[e.selectedIndex] || {}).text : (e.value || e.innerText)) || '';
   const at = e => { e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; };
-  const editors = () => [...document.querySelectorAll('[contenteditable="true"]')].filter(vis);
+  const EDIT = '[contenteditable]:not([contenteditable="false"]), [role="textbox"][aria-multiline="true"]';
+  const editors = () => [...document.querySelectorAll(EDIT)].filter(e => vis(e) && e.tagName !== 'INPUT');
   const combos = () => [...document.querySelectorAll('[role="combobox"], button[aria-haspopup="listbox"], select')].filter(vis);
   const buttons = () => [...document.querySelectorAll('button, [role="button"], a[role="link"], a')].filter(vis);
   const inputs = () => [...document.querySelectorAll('input[type="text"], input:not([type])')].filter(vis);
@@ -103,6 +104,13 @@ PAGE_JS = r"""
       await new Promise(r => setTimeout(r, 1500));
       if (!e.querySelector('img')) { this.selectAll(); document.execCommand('insertHTML', false, html); await new Promise(r => setTimeout(r, 800)); }
       return e.querySelectorAll('img').length;
+    },
+    diag() {
+      const frames = [...document.querySelectorAll('iframe')].map(f => (f.src || '').split('?')[0].slice(0, 80) + (vis(f) ? '' : ' (escondido)'));
+      const heads = [...document.querySelectorAll('h1, h2, h3, [role="heading"], [role="tab"][aria-selected="true"]')].filter(vis).map(h => (h.innerText || '').trim().slice(0, 50)).filter(Boolean).slice(0, 15);
+      return {url: location.href.split('?')[0], title: document.title.slice(0, 80), frames: frames.slice(0, 10),
+        editable_all: document.querySelectorAll(EDIT).length, editable_visible: editors().length,
+        dialogs: document.querySelectorAll('[role="dialog"]').length, headings: heads};
     },
     controls() {
       const pick = e => ({tag: e.tagName.toLowerCase(), role: e.getAttribute('role') || '', label: label(e).slice(0, 60), text: (e.innerText || e.value || '').trim().slice(0, 40)});
@@ -225,7 +233,7 @@ def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, o
     else:
         if owa.js("state()")["add"]:
             owa.click("add")
-        owa.wait(lambda: owa.js("state()")["editor"], 15, "editor da assinatura nao apareceu")
+        owa.wait(lambda: owa.js("state()")["editor"], 25, "editor da assinatura nao apareceu")
         owa.click("name", what="campo do nome da assinatura nao encontrado")
         owa.page.eval("document.activeElement && document.activeElement.select && document.activeElement.select()")
         owa.page.type_text(name)
@@ -308,10 +316,11 @@ def run(payload: dict[str, Any], backup_dir: Path) -> dict[str, Any]:
         try:
             write_signature(owa, name, html, backup_dir, out)
         except (Failed, cdp.CdpError):
-            try:
-                out["controls"] = owa.js("controls()", 10)
-            except (cdp.CdpError, OSError):
-                pass
+            for key in ("diag", "controls"):
+                try:
+                    out[key] = owa.js(key + "()", 10)
+                except (cdp.CdpError, OSError):
+                    pass
             raise
         out["ok"] = True
         out["summary"] = f"Assinatura \"{name}\" gravada no Outlook e marcada como padrao para novas e respostas."
@@ -368,4 +377,11 @@ def apply(api, action: dict, sessions: list[int], service_exe: Path, logger: log
         result = None
     if not isinstance(result, dict):
         return False, f"A gravacao nao devolveu resultado (codigo {code})."
+    result["mode"] = "apply"
+    try:
+        # Detalhes na tela Assinatura automatica (bloco sigprobe do inventario)
+        probe.STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        probe.STATE_PATH.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
     return bool(result.get("ok")), str(result.get("summary", ""))[:250]
