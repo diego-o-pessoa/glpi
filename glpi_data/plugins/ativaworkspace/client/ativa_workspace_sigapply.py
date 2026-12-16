@@ -219,7 +219,7 @@ class OwaSignature:
             return bool(self.js(f"selectNative({combo['i']}, {json.dumps(value)})"))
         self.click("combo", combo["i"])
         point = None
-        deadline = time.time() + 6  # a lista pode demorar a montar as opcoes
+        deadline = time.time() + 10  # a lista pode demorar a montar as opcoes
         while not point and time.time() < deadline:
             point = self.js(f"point('option', {json.dumps(value)})")
             if not point:
@@ -260,6 +260,18 @@ class OwaSignature:
     def save(self) -> None:
         self.click("save", what="botao Salvar nao encontrado")
         time.sleep(3)
+
+
+def loaded_combos(owa: OwaSignature, seconds: float = 10) -> dict[str, dict[str, Any]]:
+    """Combos do padrao depois de carregarem: logo apos abrir ou salvar o valor pode vir vazio."""
+    def ready():
+        found = owa.combos()
+        new, reply = found.get("new"), found.get("reply")
+        return found if new and reply and new.get("value", "").strip() and reply.get("value", "").strip() else None
+    try:
+        return owa.wait(ready, seconds, "padrao nao carregou")
+    except Failed:
+        return owa.combos()
 
 
 def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, out: dict[str, Any]) -> None:
@@ -316,7 +328,7 @@ def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, o
         if attempt:
             time.sleep(3)
             owa.open_settings()
-        combos = owa.combos()
+        combos = loaded_combos(owa)
         changed = False
         missing = False
         for role in ("new", "reply"):
@@ -325,6 +337,10 @@ def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, o
                 raise Failed("Nao achei a escolha da assinatura padrao.")
             if probe_norm(combo["value"]) != probe_norm(name):
                 if not owa.choose(combo, name):
+                    # a lista pode ter falhado mas o padrao ja estar certo (ex.: carregou depois)
+                    again = owa.combos().get(role) or {}
+                    if probe_norm(again.get("value", "")) == probe_norm(name):
+                        continue
                     missing = True
                     break
                 changed = True

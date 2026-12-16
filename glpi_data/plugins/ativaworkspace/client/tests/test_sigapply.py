@@ -189,6 +189,18 @@ class SigApplyTests(unittest.TestCase):
             sa.write_signature(owa, "Ativa", "<img>", self.dir, out)
         self.assertEqual(out["options"], ["Pessoal"])
 
+    def test_choose_fails_but_default_already_set(self) -> None:
+        owa = FakeOwa(["Pessoal"])
+        def fail_but_set(combo, value):  # a lista nao mostrou a opcao, mas o padrao ja ficou certo
+            owa.defaults = {"new": "Ativa\n", "reply": "Ativa\n"}
+            return False
+        owa.choose = fail_but_set
+        out: dict = {}
+        with mock.patch.object(sa.time, "sleep"):
+            sa.write_signature(owa, "Ativa", "<img>", self.dir, out)
+        self.assertEqual(out["step"], "pronto")
+        self.assertNotIn("options", out)
+
     def test_image_not_seen_on_reopen_no_warning(self) -> None:
         owa = FakeOwa(["Pessoal"])
         real = owa.js
