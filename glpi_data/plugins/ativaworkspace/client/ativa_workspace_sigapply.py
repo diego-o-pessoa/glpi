@@ -230,9 +230,11 @@ class OwaSignature:
 def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, out: dict[str, Any]) -> None:
     out["step"] = "abrindo a tela de assinaturas"
     owa.open_settings()
+    out["combos"] = owa.js("state()")["combos"]  # rotulos e valores, para conferir qual e qual
     combos = owa.combos()
     existing = owa.names(combos.get("list"))
     out["existing"] = len(existing)
+    out["names"] = [str(n)[:40] for n in existing[:25]]
     has_ours = any(probe_norm(n) == probe_norm(name) for n in existing)
     backup: dict[str, Any] = {"at": int(time.time()), "signatures": existing,
                               "default_new": combos.get("new", {}).get("value", ""),
