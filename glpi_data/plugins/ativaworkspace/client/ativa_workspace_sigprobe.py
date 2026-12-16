@@ -50,44 +50,14 @@ def parse_target(target: str) -> dict[str, str]:
 # Teste do navegador (modo "browser"): abre o Outlook web num Edge escondido,
 # com perfil temporario e vazio (sem cookies de ninguem), e ve se ele entra
 # sozinho com a conta de trabalho do Windows ou se para na tela de login.
-# So le a pagina; guarda apenas o titulo e quais marcas achou (nada do conteudo
-# da caixa de e-mail).
+# Pergunta ao Edge (depuracao local, so 127.0.0.1) o endereco e o titulo da aba;
+# guarda so isso, sem parametros da URL e nada do conteudo da caixa de e-mail.
 OWA_URL = "https://outlook.office.com/mail/"
 EDGE_PATHS = [
     r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe",
     r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe",
     r"%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe",
 ]
-LOGIN_MARKS = {
-    "loginfmt": "pediu o e-mail",
-    "i0116": "pediu o e-mail",
-    "passwd": "pediu a senha",
-    "i0118": "pediu a senha",
-    "tilesHolder": "pediu para escolher a conta",
-    "otherTileText": "pediu para escolher a conta",
-    "idDiv_SAOTCAS": "pediu aprovacao no celular (MFA)",
-    "idTxtBx_SAOTCC": "pediu codigo (MFA)",
-    "KmsiCheckboxField": "perguntou se quer continuar conectado",
-    "login.microsoftonline.com": "ficou no site de login da Microsoft",
-}
-OWA_MARKS = ("owa", "outlook.office", "Outlook")
-
-
-def classify(dom: str) -> dict[str, Any]:
-    """Resultado da pagina final. Puro (testavel); nao guarda o conteudo."""
-    import re
-
-    title_match = re.search(r"<title[^>]*>(.*?)</title>", dom, re.I | re.S)
-    title = (title_match.group(1).strip() if title_match else "")[:120]
-    login = sorted({why for mark, why in LOGIN_MARKS.items() if mark in dom})
-    owa = [m for m in OWA_MARKS if m in dom]
-    if login:
-        state = "login"
-    elif owa and len(dom) > 2000:
-        state = "ok"
-    else:
-        state = "unknown"
-    return {"state": state, "title": title, "login": login, "owa": owa, "size": len(dom)}
 
 
 def edge_path() -> str:
@@ -98,47 +68,116 @@ def edge_path() -> str:
     return ""
 
 
+LOGIN_HOSTS = ("login.microsoftonline.com", "login.live.com", "login.microsoft.com", "device.login.microsoftonline.com")
+WAIT_SECONDS = 60
+
+
+def classify_tab(url: str, title: str) -> str:
+    """Onde a aba parou: ok (Outlook aberto), login (tela da Microsoft) ou wait. Puro (testavel)."""
+    from urllib.parse import urlparse
+
+    host = (urlparse(url).hostname or "").lower()
+    if host in LOGIN_HOSTS or host.endswith(".login.microsoftonline.com"):
+        return "login"
+    if host in ("outlook.office.com", "outlook.office365.com") and "/mail" in url and title.strip():
+        return "ok"
+    return "wait"
+
+
+def _devtools_port(folder: str, deadline: float) -> int:
+    """Porta da depuracao local gravada pelo Edge em DevToolsActivePort."""
+    path = Path(folder) / "DevToolsActivePort"
+    while time.time() < deadline:
+        try:
+            return int(path.read_text(encoding="utf-8").splitlines()[0].strip())
+        except (OSError, ValueError, IndexError):
+            time.sleep(0.5)
+    return 0
+
+
+def _tabs(port: int) -> list[dict[str, Any]]:
+    from urllib.request import ProxyHandler, build_opener
+
+    try:
+        opener = build_opener(ProxyHandler({}))  # localhost, sem proxy
+        with opener.open(f"http://127.0.0.1:{port}/json/list", timeout=5) as resp:
+            data = json.loads(resp.read(200_000).decode("utf-8", "replace"))
+        return [t for t in data if isinstance(t, dict) and t.get("type") == "page"]
+    except (OSError, ValueError):
+        return []
+
+
+def _short(url: str) -> str:
+    """Endereco sem parametros (nao guarda codigos nem e-mail da URL)."""
+    return url.split("?", 1)[0].split("#", 1)[0][:160]
+
+
 def browser_check(params: dict[str, str]) -> dict[str, Any]:
     import shutil
     import subprocess
     import tempfile
 
-    out: dict[str, Any] = {"at": int(time.time()), "email": params["email"], "mode": "browser", "ok": False}
+    out: dict[str, Any] = {"at": int(time.time()), "email": params["email"], "mode": "browser", "ok": False, "trail": []}
     edge = edge_path()
     if not edge:
         out["summary"] = "Microsoft Edge nao encontrado no computador."
         return out
+    out["edge"] = edge
     url = OWA_URL + (f"?login_hint={params['email']}" if params["email"] else "")
     folder = tempfile.mkdtemp(prefix="ativa-sigbrowser-")
     cmd = [
         edge, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-        "--disable-extensions", f"--user-data-dir={folder}", "--virtual-time-budget=40000", "--dump-dom", url,
+        "--disable-extensions", f"--user-data-dir={folder}", "--remote-debugging-port=0",
+        "--remote-debugging-address=127.0.0.1", url,
     ]
+    proc = None
+    state = "wait"
     try:
-        proc = subprocess.run(
-            cmd, capture_output=True, timeout=80,
+        proc = subprocess.Popen(
+            cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        dom = proc.stdout.decode("utf-8", "replace")
-        out["exit"] = proc.returncode
-    except subprocess.TimeoutExpired:
-        out["summary"] = "O Edge demorou demais para abrir o Outlook (80 s)."
-        return out
+        start = time.time()
+        port = _devtools_port(folder, start + 20)
+        if not port:
+            out["summary"] = "O Edge nao abriu escondido (sem porta de depuracao)."
+            out["exit"] = proc.poll()
+            return out
+        last = ("", "")
+        while time.time() - start < WAIT_SECONDS:
+            tabs = _tabs(port)
+            if tabs:
+                tab = tabs[0]
+                cur = (_short(str(tab.get("url", ""))), str(tab.get("title", ""))[:120])
+                if cur != last:
+                    out["trail"].append({"s": round(time.time() - start, 1), "url": cur[0], "title": cur[1]})
+                    last = cur
+                prev, state = state, classify_tab(str(tab.get("url", "")), cur[1])
+                if state == "ok" and prev == "ok":  # ficou no Outlook (nao foi so de passagem)
+                    break
+            time.sleep(2)
+        out["url"], out["title"] = last
     except OSError as exc:
         out["summary"] = f"Nao consegui abrir o Edge: {exc}"[:250]
         return out
     finally:
+        if proc is not None and proc.poll() is None:
+            try:
+                subprocess.run(
+                    ["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=20,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                proc.kill()
         time.sleep(2)
         shutil.rmtree(folder, ignore_errors=True)
-    found = classify(dom)
-    out.update(found)
-    if found["state"] == "ok":
+    if state == "ok":
         out["ok"] = True
-        out["summary"] = "Entrou no Outlook web sozinho, sem pedir senha. A gravacao pela tela e possivel."
-    elif found["state"] == "login":
-        out["summary"] = "Parou no login da Microsoft: " + ", ".join(found["login"]) + "."
+        out["summary"] = f"Entrou no Outlook web sozinho, sem pedir senha (\"{out['title']}\"). A gravacao pela tela e possivel."
+    elif state == "login":
+        out["summary"] = f"Parou no login da Microsoft (\"{out['title'] or out['url']}\"): o Edge nao entrou sozinho."
     else:
-        out["summary"] = f"Nao deu para saber se entrou (pagina \"{found['title'] or 'sem titulo'}\", {found['size']} caracteres)."
+        out["summary"] = f"Em {WAIT_SECONDS} s nao chegou no Outlook nem no login: parou em {out['url'] or 'nenhuma pagina'}."
     return out
 
 
