@@ -36,6 +36,36 @@
     </section>
     {% endif %}
 
+    {% if rh_list is not empty %}
+    <section class="ac-panel au-rh">
+        <div class="au-rh-head"><b><i class="ti ti-inbox"></i> Pedidos do RH</b><small>Chamados Administrativo › Assinatura de e-mail: confira e aprove para atualizar no Outlook de cada pessoa.</small></div>
+        <div class="au-rh-list">
+        {% for r in rh_list %}
+            <a class="au-rh-row is-{{ r.status }}" href="{{ action }}?req={{ r.id }}">
+                <span class="au-rh-n">#{{ r.number }}</span>
+                <span class="au-rh-who"><b>{{ r.names|join(', ') }}</b><small>Novo cargo: {{ r.role ?: '—' }} · pedido por {{ r.by }} em {{ r.when }}</small></span>
+                <span class="au-rh-st">{{ r.label }}</span>
+                <i class="ti ti-chevron-right"></i>
+            </a>
+        {% endfor %}
+        </div>
+    </section>
+    <style>
+    .au-rh { padding: 14px 16px; margin-bottom: 14px; }
+    .au-rh-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .au-rh-head b { font-size: 14px; color: #101828; } .au-rh-head small { color: #667085; }
+    .au-rh-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; }
+    .au-rh-row { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid #e7eaf0; border-radius: 10px; color: inherit; text-decoration: none; }
+    .au-rh-row:hover { border-color: #b9c7d8; background: #f7f9fc; }
+    .au-rh-n { font-weight: 700; color: #0b457e; min-width: 44px; }
+    .au-rh-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .au-rh-who b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .au-rh-who small { color: #667085; }
+    .au-rh-st { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #f2f4f7; color: #475467; white-space: nowrap; }
+    .is-waiting .au-rh-st { background: #f3e8ff; color: #6b21a8; } .is-approved .au-rh-st, .is-closing .au-rh-st { background: #e0f2fe; color: #075985; }
+    .is-done .au-rh-st { background: #dcfce7; color: #166534; } .is-failed .au-rh-st { background: #ffedd5; color: #9a3412; } .is-refused .au-rh-st { background: #fee2e2; color: #991b1b; }
+    </style>
+    {% endif %}
+
     <section class="ac-panel">
         <div class="au-tools">
             <span class="au-count">{{ items|length }} assinatura(s)</span>

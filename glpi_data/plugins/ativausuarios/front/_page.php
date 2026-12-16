@@ -31,7 +31,7 @@ function ativausuarios_render(string $title, string $tab, string $template, arra
             'accounts'   => ['Contas Microsoft', 'ti ti-brand-office', UsersConfig::url('accounts.php'), Requests::waiting()],
             'admitted'   => ['Admitidos', 'ti ti-user-plus', UsersConfig::url('admitted.php'), 0],
             'dismissed'  => ['Desligados', 'ti ti-user-off', UsersConfig::url('dismissed.php'), 0],
-            'signatures' => ['Assinaturas de e-mail', 'ti ti-signature', UsersConfig::url('signatures.php'), 0],
+            'signatures' => ['Assinaturas de e-mail', 'ti ti-signature', UsersConfig::url('signatures.php'), class_exists(\GlpiPlugin\Ativaassinatura\RhRequests::class) && Plugin::isPluginActive('ativaassinatura') ? \GlpiPlugin\Ativaassinatura\RhRequests::waiting() : 0],
             'backups'    => ['Backup do OneDrive', 'ti ti-cloud-upload', UsersConfig::url('backups.php'), 0],
         ] + (UsersConfig::canConfigure() ? ['config' => ['Configurações', 'ti ti-settings', UsersConfig::url('config.php'), 0]] : []),
     ]);

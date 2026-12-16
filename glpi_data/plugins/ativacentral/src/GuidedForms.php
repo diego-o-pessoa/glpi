@@ -465,6 +465,20 @@ final class GuidedForms
                 'notes' => ['type' => 'textarea', 'label' => 'Observação'],
             ],
         ],
+        'adm-assinatura' => [
+            'cat' => 'Administrativo', 'sub' => 'Assinatura de e-mail',
+            'notice' => ['info', 'Escolha as pessoas e o novo cargo. O pedido passa pela aprovação do T.I. e, aprovado, a assinatura de cada uma é atualizada sozinha no Outlook.'],
+            'subject' => '[Assinatura] {people:6} – {role}',
+            // RhRequests (Ativa Assinatura): o Jarbas assume e o T.I. aprova em Contas Microsoft
+            'signature_request' => true,
+            'kind' => ['default' => 'service'],
+            'prio' => ['default' => 3],
+            'fields' => [
+                'people' => ['type' => 'multi', 'source' => 'people', 'search' => true, 'label' => 'Pessoas', 'msg' => 'Pessoas', 'required' => true, 'hint' => 'Pode escolher várias pessoas: o mesmo cargo vale para todas.'],
+                'role' => ['type' => 'text', 'label' => 'Novo cargo', 'msg' => 'Novo cargo', 'required' => true, 'placeholder' => 'Ex.: Analista Financeiro'],
+                'notes' => ['type' => 'textarea', 'label' => 'Observação'],
+            ],
+        ],
         'infra-redes' => [
             'cat' => 'Infraestrutura', 'sub' => 'Redes e Servidores',
             'notice' => ['warn', 'Acesso a pasta compartilhada depende da aprovação do gestor do setor dono da pasta. Recuperação de arquivo depende do backup: informe o caminho e a data aproximada.'],
@@ -531,6 +545,8 @@ final class GuidedForms
             return array_map(static fn (array $p): string => $p['label'], self::printerList());
         } elseif (($field['source'] ?? '') === 'sectors') {
             $list = self::sectors();
+        } elseif (($field['source'] ?? '') === 'people') {
+            return self::people();
         } elseif (($field['source'] ?? '') === 'branches') {
             try {
                 $list = Vault::branchOptions();
@@ -652,6 +668,42 @@ final class GuidedForms
             }
         }
         return '';
+    }
+
+    /**
+     * Pessoas da Ativa (id => nome sem o "- Ativa Locacao"), ativas, em ordem.
+     * Quando o cadastro usa o sufixo da empresa, so entram as que tem.
+     */
+    public static function people(): array
+    {
+        global $DB;
+        static $cache = null;
+        if ($cache !== null) {
+            return $cache;
+        }
+        $all = [];
+        $company = [];
+        $jarbas = (int) (\Config::getConfigurationValues('plugin:ativacentral', ['jarbas_user'])['jarbas_user'] ?? 0);
+        try {
+            foreach ($DB->request([
+                'SELECT' => ['id', 'name', 'firstname', 'realname'], 'FROM' => 'glpi_users',
+                'WHERE'  => ['is_active' => 1, 'is_deleted' => 0, ['NOT' => ['id' => $jarbas > 0 ? $jarbas : -1]]],
+            ]) as $u) {
+                $full = trim((string) $u['firstname'] . ' ' . (string) $u['realname']);
+                if ($full === '') {
+                    continue;
+                }
+                $all[(int) $u['id']] = UserNames::clean($full);
+                if (UserNames::isCompany($full)) {
+                    $company[(int) $u['id']] = $all[(int) $u['id']];
+                }
+            }
+        } catch (\Throwable $e) {
+            $all = [];
+        }
+        $list = $company !== [] ? $company : $all;
+        uasort($list, static fn (string $a, string $b): int => strcoll($a, $b) ?: strcasecmp($a, $b));
+        return $cache = $list;
     }
 
     /** Setores (grupos do GLPI), nome curto, em ordem. */
@@ -873,6 +925,14 @@ final class GuidedForms
         if ($approval !== null) {
             OpenApproval::request($id, $approval, (string) $form['approval']['what']);
         }
+        // Assinatura de e-mail: o Jarbas assume e pede a aprovacao do T.I.
+        if (!empty($form['signature_request']) && class_exists(\GlpiPlugin\Ativaassinatura\RhRequests::class) && \Plugin::isPluginActive('ativaassinatura')) {
+            try {
+                \GlpiPlugin\Ativaassinatura\RhRequests::open($id, (array) ($values['people'] ?? []), (string) ($values['role'] ?? ''), $uid);
+            } catch (\Throwable $e) {
+                Toolbox::logInFile('ativacentral', 'Pedido de assinatura: ' . $e->getMessage() . "\n");
+            }
+        }
         return $id;
     }
 
@@ -998,7 +1058,9 @@ final class GuidedForms
     public static function display(array $f, $v): string
     {
         if (is_array($v)) {
-            return $v !== [] ? implode(', ', $v) : '';
+            // Lista com chave diferente do nome (ex.: pessoas por id): mostra o nome
+            $opts = ($f['source'] ?? '') === 'people' ? self::options($f) : [];
+            return $v !== [] ? implode(', ', array_map(static fn ($x): string => (string) ($opts[$x] ?? $x), $v)) : '';
         }
         $v = (string) $v;
         if ($v === '') {

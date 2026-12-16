@@ -25,7 +25,7 @@ final class TicketCategories
         'Infraestrutura'    => ['fa-server', 'ti-server', ['Computador e Notebook', 'Impressoras', 'Internet e Wifi', 'Periféricos', 'Telefonia']],
         'Dados / BI'        => ['fa-chart-pie', 'ti-chart-pie', ['Acessos e Senhas', 'Melhorias', 'Novo']],
         'Software Diversos' => ['fa-laptop-code', 'ti-device-laptop', ['E-mail', 'Microsoft 365', 'VPN', 'Outros']],
-        'Administrativo'    => ['fa-briefcase', 'ti-briefcase', ['Onboarding de Colaborador', 'Solicitar certificado', 'Compras']],
+        'Administrativo'    => ['fa-briefcase', 'ti-briefcase', ['Onboarding de Colaborador', 'Solicitar certificado', 'Compras', 'Assinatura de e-mail']],
     ];
 
     /** Visao Geral do Self-Service: cor da categoria e [icone, descricao] de cada subcategoria. */
@@ -64,6 +64,7 @@ final class TicketCategories
             'Onboarding de Colaborador' => ['fa-solid fa-user-plus', 'Acessos e equipamentos para quem está chegando.'],
             'Solicitar certificado'     => ['fa-solid fa-certificate', 'Certificado digital na sua máquina.'],
             'Compras'                   => ['fa-solid fa-cart-shopping', 'Equipamento ou licença.'],
+            'Assinatura de e-mail'      => ['fa-solid fa-signature', 'Novo cargo na assinatura de uma ou mais pessoas.'],
         ],
     ];
 
@@ -96,7 +97,7 @@ final class TicketCategories
     public const KIND_BY_SUB = [
         'Protheus'       => ['Acessos e Senhas' => 'service', 'Dúvidas' => 'service', 'Erro Operacional' => 'service', 'Erro Sistema' => 'incident', 'Melhorias' => 'improvement'],
         'Dados / BI'     => ['Acessos e Senhas' => 'service', 'Melhorias' => 'improvement', 'Novo' => 'project'],
-        'Administrativo' => ['Onboarding de Colaborador' => 'service', 'Solicitar certificado' => 'service', 'Compras' => 'service'],
+        'Administrativo' => ['Onboarding de Colaborador' => 'service', 'Solicitar certificado' => 'service', 'Compras' => 'service', 'Assinatura de e-mail' => 'service'],
     ];
 
     /** Tipo fixo da subcategoria ('' = livre). */
@@ -210,8 +211,13 @@ final class TicketCategories
         }
         $done = true;
         self::ensureModuleTable();
-        $cfg = \Config::getConfigurationValues('plugin:ativacentral', [self::MARK, self::MARK_V2, 'cert_ticket_category_v1', 'ticket_categories_v3']);
+        $cfg = \Config::getConfigurationValues('plugin:ativacentral', [self::MARK, self::MARK_V2, 'cert_ticket_category_v1', 'ticket_categories_v3', 'ticket_categories_v4']);
         if (!empty($cfg[self::MARK])) {
+            // v4: Administrativo > Assinatura de e-mail (o upgradeV2 cria as que faltam)
+            if (!empty($cfg[self::MARK_V2]) && empty($cfg['ticket_categories_v4'])) {
+                \Config::setConfigurationValues('plugin:ativacentral', ['ticket_categories_v4' => date('Y-m-d H:i:s')]);
+                self::upgradeV2();
+            }
             if (empty($cfg[self::MARK_V2])) {
                 self::upgradeV2();
             }
@@ -223,7 +229,7 @@ final class TicketCategories
             }
             return;
         }
-        \Config::setConfigurationValues('plugin:ativacentral', [self::MARK_V2 => date('Y-m-d H:i:s')]);
+        \Config::setConfigurationValues('plugin:ativacentral', [self::MARK_V2 => date('Y-m-d H:i:s'), 'ticket_categories_v4' => date('Y-m-d H:i:s')]);
         try {
             // Marca antes: duas paginas ao mesmo tempo nao recriam a lista.
             \Config::setConfigurationValues('plugin:ativacentral', [self::MARK => date('Y-m-d H:i:s')]);

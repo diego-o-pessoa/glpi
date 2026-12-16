@@ -1,0 +1,206 @@
+{# Pedido do RH (chamado Administrativo > Assinatura de e-mail): conferir, editar e aprovar #}
+<div class="ac-app ac-pnew au">
+    {% set subtitle = 'Novo cargo: ' ~ (req.role ?: '—') ~ ' · pedido por ' ~ req.by ~ ' em ' ~ req.when %}
+    {% set head_actions %}
+        <a class="ac-btn" href="{{ action }}"><i class="ti ti-arrow-left"></i> Assinaturas</a>
+        <a class="ac-btn" href="{{ ticket_url }}"><i class="ti ti-ticket"></i> Chamado #{{ req.number }}</a>
+        {% if req.status == 'waiting' %}
+        <form method="post" action="{{ action }}" class="au-inline">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="sig_action" value="rh_reread">
+            <input type="hidden" name="req" value="{{ req.id }}">
+            <button class="ac-btn" title="Lê de novo a assinatura que cada pessoa usa hoje"><i class="ti ti-refresh"></i> Buscar de novo</button>
+        </form>
+        {% endif %}
+    {% endset %}
+    {% include '@ativausuarios/_head.html.twig' %}
+
+    <div class="rh-state is-{{ req.status }}">
+        <span class="rh-pill">{{ req.label }}</span>
+        {% if req.status == 'waiting' %}
+            <span>{{ req.reading ? 'Buscando a assinatura atual de ' ~ req.reading ~ ' pessoa(s)… a tela atualiza sozinha.' : 'Os dados já vêm da assinatura atual com o cargo novo. Confira, ajuste se precisar e aprove.' }}</span>
+        {% elseif req.status == 'refused' %}
+            <span>Não aprovado por {{ req.approver }}: {{ req.reason }}</span>
+        {% elseif req.status in ['approved', 'closing'] %}
+            <span>Aprovado por {{ req.approver }}. O Workspace de cada computador está gravando a assinatura; a tela atualiza sozinha.</span>
+        {% elseif req.status == 'done' %}
+            <span>Aprovado por {{ req.approver }}. Todas atualizadas e o chamado foi encerrado pelo Jarbas.</span>
+        {% else %}
+            <span>Aprovado por {{ req.approver }}. Alguma assinatura não foi gravada sozinha: o chamado voltou para a fila do T.I. para atualizar à mão.</span>
+        {% endif %}
+    </div>
+
+    {% set editable = req.status == 'waiting' %}
+    <form method="post" action="{{ action }}" id="rh-form" autocomplete="off">
+        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="sig_action" value="rh_approve">
+        <input type="hidden" name="req" value="{{ req.id }}">
+
+        {% for p in req.people %}
+        {% set f = p.fields %}
+        <section class="ac-panel rh-card" data-item="{{ p.id }}">
+            <div class="rh-ch">
+                <span class="rh-av">{{ p.person|slice(0, 1)|upper }}</span>
+                <div class="rh-id">
+                    <b>{{ p.person }}</b>
+                    <small>
+                        {% if p.computer %}<span><i class="ti ti-device-laptop"></i>{{ p.computer }}</span>{% else %}<span class="rh-warn"><i class="ti ti-alert-triangle"></i>Sem computador pronto: aprovada, o T.I. atualiza à mão</span>{% endif %}
+                        <span><i class="ti ti-mail"></i>{{ p.email ?: 'sem e-mail' }}</span>
+                    </small>
+                </div>
+                {% if not editable %}
+                    {% set st = {waiting: 'Aguardando', running: (p.job ? p.job.label : 'Atualizando'), done: 'Atualizada', failed: 'Falhou', manual: 'Atualizar à mão'} %}
+                    <span class="rh-st is-{{ p.status }}" title="{{ p.message }}">{{ st[p.status] ?? p.status }}</span>
+                {% endif %}
+            </div>
+            <div class="rh-body">
+                <div class="rh-fields">
+                    <label class="is-span2"><span>Nome</span><input type="text" name="f[{{ p.id }}][name]" value="{{ f.name ?? '' }}" maxlength="60" {{ editable ? 'required' : 'readonly' }}></label>
+                    <label class="is-span2 rh-role"><span>Cargo <em>pedido pelo RH</em></span><input type="text" name="f[{{ p.id }}][role]" value="{{ f.role ?? '' }}" maxlength="80" {{ editable ? '' : 'readonly' }}></label>
+                    <label class="is-span2"><span>Filial</span>
+                        <select name="f[{{ p.id }}][branch]" data-k="branch" {{ editable ? '' : 'disabled' }}>{% for k, b in branches %}<option value="{{ k }}" {{ (f.branch ?? '1') == k ? 'selected' : '' }}>{{ b[0] }}{{ b[1] ? ' · ' ~ b[1] : '' }}</option>{% endfor %}</select>
+                    </label>
+                    <label data-custom><span>Local (cidade/UF)</span><input type="text" name="f[{{ p.id }}][local]" value="{{ f.local ?? '' }}" maxlength="60" {{ editable ? '' : 'readonly' }}></label>
+                    <label data-custom><span>Telefone da filial</span><input type="text" name="f[{{ p.id }}][branch_phone]" value="{{ f.branch_phone ?? '' }}" maxlength="30" {{ editable ? '' : 'readonly' }}></label>
+                    <label class="is-span2"><span>E-mail</span><input type="email" name="f[{{ p.id }}][email]" value="{{ f.email ?? p.email }}" maxlength="120" {{ editable ? 'required' : 'readonly' }}></label>
+                    <label><span>Telefone</span><input type="text" name="f[{{ p.id }}][phone]" value="{{ f.phone ?? '' }}" maxlength="30" {{ editable ? '' : 'readonly' }}></label>
+                    <label><span>Ramal ou WhatsApp</span><input type="text" name="f[{{ p.id }}][ramal]" value="{{ f.ramal ?? '' }}" maxlength="30" {{ editable ? '' : 'readonly' }}></label>
+                </div>
+                <div class="rh-sigs">
+                    <div class="rh-box">
+                        <div class="rh-bar"><span><i class="ti ti-history"></i> Assinatura atual</span>
+                            <small>
+                            {% if p.read and not p.read.final %}<i class="ti ti-loader-2 rh-spin"></i> {{ p.read.label }}
+                            {% elseif p.current %}lida em {{ p.current.when }}
+                            {% elseif p.read and p.read.status == 'failed' %}não consegui ler{% endif %}
+                            </small>
+                        </div>
+                        {% set part = null %}
+                        {% for x in (p.current.parts ?? []) %}{% if part is null and x.html %}{% set part = x %}{% endif %}{% endfor %}
+                        {% if part %}
+                            <iframe class="rh-frame" sandbox srcdoc="{{ ('<!doctype html><meta charset=utf-8><style>body{margin:8px;font:13px Arial,sans-serif;color:#222}img{max-width:100%;height:auto}</style>' ~ part.html)|e('html_attr') }}" title="Assinatura atual"></iframe>
+                            <small class="rh-note">{{ part.label }} · "{{ part.name }}"{{ part.image ? ' · só imagem' : '' }}</small>
+                        {% else %}
+                            <div class="rh-empty">
+                                {% if p.read and not p.read.final %}Buscando no computador… precisa estar ligado e com a pessoa conectada.
+                                {% elseif p.read and p.read.status == 'failed' %}{{ p.read.message ?: 'Não consegui ler a assinatura.' }}
+                                {% elseif p.current %}A pessoa não tem assinatura no Outlook.
+                                {% else %}Sem assinatura atual.{% endif %}
+                            </div>
+                        {% endif %}
+                    </div>
+                    <div class="rh-box">
+                        <div class="rh-bar"><span><i class="ti ti-eye"></i> Nova assinatura</span><small>{{ editable ? 'atualiza enquanto você digita' : '' }}</small></div>
+                        <div class="rh-prev"><img data-prev alt="Prévia da nova assinatura"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        {% endfor %}
+
+        {% if editable %}
+        <div class="rh-actions">
+            <details class="rh-refuse">
+                <summary class="ac-btn"><i class="ti ti-x"></i> Não aprovar</summary>
+                <div>
+                    <textarea name="reason" form="rh-refuse" rows="2" placeholder="Motivo (vai para o chamado)"></textarea>
+                    <button class="ac-btn is-danger" form="rh-refuse">Confirmar</button>
+                </div>
+            </details>
+            <button class="ac-btn is-primary rh-go"><i class="ti ti-check"></i> Aprovar e atualizar {{ req.people|length > 1 ? 'as ' ~ req.people|length ~ ' assinaturas' : 'a assinatura' }}</button>
+        </div>
+        {% endif %}
+    </form>
+    {% if editable %}
+    <form method="post" action="{{ action }}" id="rh-refuse" onsubmit="return this.reason.value.trim() !== '' || (alert('Informe o motivo.'), false);">
+        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="sig_action" value="rh_refuse">
+        <input type="hidden" name="req" value="{{ req.id }}">
+    </form>
+    {% endif %}
+</div>
+<style>
+.au-inline { display: inline; margin: 0; }
+.rh-state { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; border-radius: 12px; background: #f7f9fc; border: 1px solid #e7eaf0; font-size: 13.5px; color: #344054; }
+.rh-pill { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #f2f4f7; color: #475467; }
+.rh-state.is-waiting .rh-pill { background: #f3e8ff; color: #6b21a8; }
+.rh-state.is-approved .rh-pill, .rh-state.is-closing .rh-pill { background: #e0f2fe; color: #075985; }
+.rh-state.is-done .rh-pill { background: #dcfce7; color: #166534; }
+.rh-state.is-failed .rh-pill { background: #ffedd5; color: #9a3412; }
+.rh-state.is-refused .rh-pill { background: #fee2e2; color: #991b1b; }
+.rh-card { padding: 14px 16px; margin-bottom: 12px; }
+.rh-ch { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.rh-av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: #0b457e; color: #fff; font-weight: 700; }
+.rh-id { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rh-id small { display: flex; flex-wrap: wrap; gap: 4px 14px; color: #667085; font-size: 12.5px; }
+.rh-id small i { margin-right: 4px; }
+.rh-warn { color: #b54708; }
+.rh-st { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #e0f2fe; color: #075985; }
+.rh-st.is-done { background: #dcfce7; color: #166534; } .rh-st.is-failed, .rh-st.is-manual { background: #ffedd5; color: #9a3412; }
+.rh-body { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.3fr); gap: 16px; }
+.rh-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; }
+.rh-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #475467; min-width: 0; }
+.rh-fields .is-span2 { grid-column: span 2; }
+.rh-fields label em { font-style: normal; font-weight: 600; color: #6b21a8; margin-left: 4px; }
+.rh-fields .rh-role input { border-color: #c4b5fd; background: #faf5ff; }
+.rh-fields input, .rh-fields select { border: 1px solid #e4e7ec; border-radius: 9px; padding: 8px 10px; font-size: 14px; color: #101828; font-weight: 400; background: #fff; width: 100%; box-sizing: border-box; }
+.rh-fields input[readonly], .rh-fields select:disabled { background: #f9fafb; }
+.rh-sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rh-box { display: flex; flex-direction: column; border: 1px solid #e7eaf0; border-radius: 12px; overflow: hidden; background: #fff; min-width: 0; }
+.rh-bar { display: flex; justify-content: space-between; gap: 8px; padding: 7px 12px; border-bottom: 1px solid #f0f1f4; font-size: 12.5px; font-weight: 600; color: #344054; }
+.rh-bar small { color: #98a2b3; font-weight: 400; text-align: right; }
+.rh-frame { width: 100%; height: 190px; border: 0; }
+.rh-note { padding: 6px 12px; color: #667085; font-size: 12px; border-top: 1px solid #f0f1f4; }
+.rh-empty { padding: 18px 12px; color: #667085; font-size: 13px; }
+.rh-prev { display: flex; align-items: center; justify-content: center; padding: 10px; min-height: 190px; }
+.rh-prev img { max-width: 100%; max-height: 220px; object-fit: contain; }
+.rh-spin { display: inline-block; animation: rh-spin 1s linear infinite; }
+@keyframes rh-spin { to { transform: rotate(360deg); } }
+.rh-actions { display: flex; justify-content: flex-end; align-items: flex-start; gap: 10px; position: sticky; bottom: 0; padding: 12px 0; background: linear-gradient(transparent, #f5f7fb 30%); }
+.rh-refuse summary { list-style: none; cursor: pointer; }
+.rh-refuse summary::-webkit-details-marker { display: none; }
+.rh-refuse[open] > div { display: flex; gap: 8px; margin-top: 8px; }
+.rh-refuse textarea { min-width: 280px; border: 1px solid #e4e7ec; border-radius: 9px; padding: 8px 10px; font-size: 13.5px; }
+.rh-go { padding: 10px 18px; font-weight: 600; }
+@media (max-width: 1100px) { .rh-body, .rh-sigs { grid-template-columns: 1fr; } }
+</style>
+<script>
+(function () {
+    var base = {{ png_url|json_encode|raw }};
+    // Previa de cada pessoa (mesmo desenho do Ativa Usuarios)
+    document.querySelectorAll('.rh-card').forEach(function (card) {
+        var img = card.querySelector('[data-prev]'), timer = null;
+        var val = function (k) { var el = card.querySelector('[name$="[' + k + ']"]'); return el ? el.value : ''; };
+        var custom = function () { var on = val('branch') === '9'; card.querySelectorAll('[data-custom]').forEach(function (l) { l.hidden = !on; }); };
+        var draw = function () {
+            if (!val('name').trim()) { return; }
+            var p = new URLSearchParams();
+            ['name', 'role', 'branch', 'local', 'branch_phone', 'email', 'phone', 'ramal'].forEach(function (k) { p.set(k, val(k)); });
+            img.src = base + '?' + p.toString();
+        };
+        card.addEventListener('input', function () { custom(); clearTimeout(timer); timer = setTimeout(draw, 400); });
+        card.addEventListener('change', function () { custom(); draw(); });
+        custom(); draw();
+    });
+
+    // Atualiza sozinha enquanto busca a assinatura atual ou grava (sem perder o que foi editado)
+    var live = {{ (req.reading > 0 or req.status in ['approved', 'closing']) ? 'true' : 'false' }};
+    if (!live) { return; }
+    var form = document.getElementById('rh-form'), dirty = false, stamp = null;
+    form.addEventListener('input', function () { dirty = true; });
+    var url = location.pathname + '?req={{ req.id }}&poll=1';
+    var tick = function () {
+        fetch(url, {credentials: 'same-origin', cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (d) {
+            if (stamp === null) { stamp = d.stamp; }
+            else if (d.stamp !== stamp) {
+                if (!dirty) { location.reload(); return; }
+                var st = document.querySelector('.rh-state span:last-child');
+                if (st) { st.innerHTML = 'Chegou a assinatura atual de mais alguém. <a href="">Recarregar</a> (o que você editou será perdido).'; }
+                return;
+            }
+            setTimeout(tick, 4000);
+        }).catch(function () { setTimeout(tick, 8000); });
+    };
+    tick();
+})();
+</script>

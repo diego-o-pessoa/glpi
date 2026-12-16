@@ -293,6 +293,12 @@ final class Jobs
             self::notifyDone($job);
             $DB->update(self::TABLE, ['notified' => 1], ['id' => (int) $job['id']]);
         }
+        // Pedido do RH pelo chamado: confere se todas ja foram gravadas
+        try {
+            RhRequests::onJob((int) $job['id']);
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativaassinatura', 'Pedido do RH: ' . $e->getMessage() . "\n");
+        }
     }
 
     /** Assinatura gravada: aviso no sino/Windows e e-mail, pedindo para sair e entrar no Outlook. */
@@ -631,6 +637,7 @@ final class Jobs
         }
         $lines = explode("\n", $text);
         $plain = array_values(array_filter($lines, static fn (string $l): bool => !preg_match('/@|\d{4}|https?:|www\./i', $l)
+            && !preg_match('/^(atenciosamente|att\.?|abra[cç]os?|obrigad[oa]|cordialmente|grato|grata)\b/iu', $l)
             && mb_strlen($l) <= 80));
         if (isset($plain[0])) {
             $out['name'] = $plain[0];

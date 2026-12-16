@@ -1118,7 +1118,7 @@ class CertRequests
      * O chamado e todo do Jarbas: quem abriu (a mensagem aparece em nome dele,
      * nao do gestor logado) e o atendente; fica "Em atendimento".
      */
-    private static function jarbasOwns(int $ticketId, int $jarbas): void
+    public static function jarbasOwns(int $ticketId, int $jarbas): void
     {
         global $DB;
         $DB->update('glpi_tickets', ['users_id_recipient' => $jarbas, 'status' => Ticket::ASSIGNED], ['id' => $ticketId]);
@@ -1128,7 +1128,7 @@ class CertRequests
         }
     }
 
-    private static function jarbasFollowup(int $ticketId, string $text): void
+    public static function jarbasFollowup(int $ticketId, string $text): void
     {
         if ($ticketId <= 0) {
             return;
@@ -1138,7 +1138,8 @@ class CertRequests
                 'itemtype'   => Ticket::class,
                 'items_id'   => $ticketId,
                 'users_id'   => self::jarbasId(),
-                'content'    => htmlspecialchars($text, ENT_QUOTES, 'UTF-8'),
+                // Marca de atendente: aberto pelo Self-Service o gancho do painel marcaria como do solicitante
+                'content'    => htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . "\n<!-- ATENDENTE_REPLY -->",
                 'is_private' => 0,
             ]);
         } catch (\Throwable $e) {
@@ -1147,7 +1148,7 @@ class CertRequests
     }
 
     /** O Jarbas soluciona e fecha o chamado (sem esperar aprovacao da solucao). */
-    private static function jarbasClose(int $ticketId, string $text): void
+    public static function jarbasClose(int $ticketId, string $text): void
     {
         $ticket = new Ticket();
         if ($ticketId <= 0 || !$ticket->getFromDB($ticketId) || in_array((int) $ticket->fields['status'], [Ticket::SOLVED, Ticket::CLOSED], true)) {

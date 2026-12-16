@@ -31,6 +31,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $early = class_exists(\GlpiPlugin\Ativacentral\OpenApproval::class) && \GlpiPlugin\Ativacentral\OpenApproval::has($id);
         Session::addMessageAfterRedirect(htmlescape(match (true) {
             $kind === 'improvement' => 'Melhoria #' . $id . ' enviada para análise do gestor.',
+            !empty($form['signature_request']) => 'Chamado #' . \GlpiPlugin\Ativacentral\TicketNumbers::of((int) $id) . ' aberto e enviado para a aprovação do T.I. Aprovado, a assinatura é atualizada sozinha.',
             $early                  => 'Chamado #' . \GlpiPlugin\Ativacentral\TicketNumbers::of((int) $id) . ' aberto e enviado para a aprovação do gestor do módulo. Depois de aprovado, segue para o T.I.',
             default                 => 'Chamado #' . \GlpiPlugin\Ativacentral\TicketNumbers::of((int) $id) . ' aberto. O T.I. já foi avisado.',
         }));
@@ -139,6 +140,17 @@ $renderField = static function (string $key, array $f) use ($h, $v, $ctx): strin
             break;
         case 'multi':
             $sel = array_map('strval', (array) ($_POST[$key] ?? []));
+            if (!empty($f['search'])) {
+                // Lista grande (pessoas): busca + lista que rola + escolhidas em cima
+                $out .= $label . '<div class="ms" data-ms><div class="ms-sel" data-ms-sel><span class="ms-none">Ninguém escolhido</span></div>'
+                    . '<input class="in ms-q" type="search" placeholder="Buscar pelo nome…" data-ms-q>'
+                    . '<div class="ms-list">';
+                foreach (GuidedForms::options($f) as $ov => $ol) {
+                    $out .= '<label data-n="' . $h(mb_strtolower((string) $ol)) . '"><input type="checkbox" name="' . $h($key) . '[]" value="' . $h($ov) . '"' . (in_array((string) $ov, $sel, true) ? ' checked' : '') . '><span>' . $h($ol) . '</span></label>';
+                }
+                $out .= '</div></div>' . (isset($f['hint']) ? '<div class="hint">' . $h($f['hint']) . '</div>' : '');
+                break;
+            }
             $out .= $label . '<div class="chips">';
             foreach (GuidedForms::options($f) as $ov => $ol) {
                 $out .= '<label><input type="checkbox" name="' . $h($key) . '[]" value="' . $h($ov) . '"' . (in_array((string) $ov, $sel, true) ? ' checked' : '') . '><span>' . $h($ol) . '</span></label>';
@@ -220,6 +232,14 @@ $renderField = static function (string $key, array $f) use ($h, $v, $ctx): strin
         .chips input { position: absolute; opacity: 0; pointer-events: none; }
         .chips span { display: block; padding: 6px 12px; border: 1px solid #E5E7EB; border-radius: 999px; color: #4b5563; font-size: 12.5px; font-weight: 700; }
         .chips input:checked + span { border-color: #0b457e; background: #eaf1f9; color: #0b457e; }
+        .ms { border: 1px solid #E5E7EB; border-radius: 10px; padding: 10px; background: #fff; }
+        .ms-sel { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+        .ms-sel .ms-none { color: #9ca3af; font-size: 12.5px; }
+        .ms-sel button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 0; border-radius: 999px; background: #eaf1f9; color: #0b457e; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+        .ms-list { max-height: 220px; overflow: auto; margin-top: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 10px; }
+        .ms-list label { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; color: #374151; font-size: 13px; cursor: pointer; }
+        .ms-list label:hover { background: #f4f8fc; }
+        .ms-list input { accent-color: #0b457e; }
         .prio { display: flex; align-items: center; gap: 12px; }
         .pval { flex: none; padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 800; background: #eaf1f9; color: #0b457e; }
         .pval.p5 { background: #fee2e2; color: #991b1b; } .pval.p4 { background: #ffedd5; color: #9a3412; } .pval.p2 { background: #f3f4f6; color: #4b5563; }
@@ -319,6 +339,31 @@ $renderField = static function (string $key, array $f) use ($h, $v, $ctx): strin
                 document.getElementById('prio-txt').textContent = C.prios[pv][1];
             }
         }
+        // Lista com busca (pessoas): filtra pelo nome e mostra as escolhidas em cima
+        form.querySelectorAll('[data-ms]').forEach(function (ms) {
+            var q = ms.querySelector('[data-ms-q]'), sel = ms.querySelector('[data-ms-sel]');
+            var norm = function (t) { return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+            function chips() {
+                sel.innerHTML = '';
+                var on = ms.querySelectorAll('.ms-list input:checked');
+                if (!on.length) { sel.innerHTML = '<span class="ms-none">Ninguém escolhido</span>'; }
+                Array.prototype.forEach.call(on, function (i) {
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.textContent = i.nextElementSibling.textContent;
+                    var x = document.createElement('i'); x.className = 'fa-solid fa-xmark'; b.appendChild(x);
+                    b.onclick = function () { i.checked = false; chips(); refresh(); };
+                    sel.appendChild(b);
+                });
+            }
+            q.addEventListener('input', function () {
+                var t = norm(q.value.trim());
+                ms.querySelectorAll('.ms-list label').forEach(function (l) { l.hidden = t !== '' && norm(l.dataset.n).indexOf(t) < 0; });
+            });
+            q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } });
+            ms.addEventListener('change', chips);
+            chips();
+        });
         form.addEventListener('input', refresh);
         form.addEventListener('change', refresh);
 
