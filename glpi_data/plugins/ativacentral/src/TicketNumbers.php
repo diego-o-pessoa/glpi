@@ -226,5 +226,19 @@ class TicketNumbers
         $id = (int) $item->getID();
         $target->data['##ticket.glpiid##'] = (string) $id;
         $target->data['##ticket.id##'] = (string) self::of($id);
+        // Marcas de lado da conversa (USER_REPLY/ATENDENTE_REPLY) nunca aparecem no e-mail
+        foreach (['followups', 'solutions', 'tasks'] as $list) {
+            foreach ((array) ($target->data[$list] ?? []) as $i => $row) {
+                foreach ((array) $row as $tag => $value) {
+                    if (is_string($value) && stripos($value, '_REPLY') !== false) {
+                        $target->data[$list][$i][$tag] = trim((string) preg_replace(
+                            '/(?:<|&(?:amp;)*lt;)!--\s*(?:USER|ATENDENTE)_REPLY\s*--(?:>|&(?:amp;)*gt;)/i',
+                            '',
+                            $value
+                        ));
+                    }
+                }
+            }
+        }
     }
 }

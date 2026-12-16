@@ -1139,12 +1139,19 @@ class CertRequests
                 'items_id'   => $ticketId,
                 'users_id'   => self::jarbasId(),
                 // Marca de atendente: aberto pelo Self-Service o gancho do painel marcaria como do solicitante
-                'content'    => htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . "\n<!-- ATENDENTE_REPLY -->",
+                // Em <p> para o e-mail tratar como HTML (texto puro seria escapado e mostraria a marca)
+                'content'    => self::jarbasHtml($text) . "\n<!-- ATENDENTE_REPLY -->",
                 'is_private' => 0,
             ]);
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Acompanhamento do Jarbas: ' . $e->getMessage() . "\n");
         }
+    }
+
+    /** Texto do Jarbas em HTML: paragrafo, sem escapar aspas (evita &quot; no e-mail). */
+    public static function jarbasHtml(string $text): string
+    {
+        return '<p>' . nl2br(htmlspecialchars(trim($text), ENT_NOQUOTES, 'UTF-8'), false) . '</p>';
     }
 
     /** O Jarbas soluciona e fecha o chamado (sem esperar aprovacao da solucao). */
@@ -1159,7 +1166,7 @@ class CertRequests
                 'itemtype' => Ticket::class,
                 'items_id' => $ticketId,
                 'users_id' => self::jarbasId(),
-                'content'  => htmlspecialchars($text, ENT_QUOTES, 'UTF-8'),
+                'content'  => self::jarbasHtml($text),
                 'status'   => \CommonITILValidation::ACCEPTED,
             ]);
         } catch (\Throwable $e) {

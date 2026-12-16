@@ -133,10 +133,10 @@ final class RhRequests
         self::setWaitingApproval($ticketId);
         $plural = count($roles) > 1;
         $who = $same !== ''
-            ? self::namesText(array_keys($roles)) . ' com o cargo "' . $same . '"'
-            : self::listText(array_map(static fn (int $uid, string $role): string => self::userName($uid) . ' ("' . $role . '")', array_keys($roles), $roles));
+            ? self::namesText(array_keys($roles)) . ' com o novo cargo de ' . rtrim($same, '.')
+            : self::listText(array_map(static fn (int $uid, string $role): string => self::userName($uid) . ' (novo cargo: ' . $role . ')', array_keys($roles), $roles));
         CertRequests::jarbasFollowup($ticketId, 'Olá! Recebi o pedido para atualizar a assinatura de e-mail de ' . $who
-            . '. O pedido foi para a aprovação do T.I.: assim que for aprovado, '
+            . '. O pedido foi enviado para a aprovação do T.I. e, assim que for aprovado, '
             . ($plural ? 'as assinaturas serão atualizadas' : 'a assinatura será atualizada') . ' automaticamente.');
 
         // Aviso no sino para quem aprova no T.I.
@@ -411,7 +411,7 @@ final class RhRequests
         $ticketId = (int) $r['tickets_id'];
         self::setRunning($ticketId);
         $plural = count(self::itemRows($reqId)) > 1;
-        CertRequests::jarbasFollowup($ticketId, 'Aprovado pelo T.I. (' . self::userName($me) . '). '
+        CertRequests::jarbasFollowup($ticketId, 'O pedido foi aprovado pelo T.I. (' . self::userName($me) . '). '
             . ($plural ? 'As assinaturas estão sendo atualizadas.' : 'A assinatura está sendo atualizada.'));
         self::refresh($reqId);
     }
@@ -431,7 +431,7 @@ final class RhRequests
             throw new \RuntimeException('Este pedido já foi decidido.');
         }
         $r = self::row($reqId);
-        CertRequests::jarbasClose((int) $r['tickets_id'], 'O pedido não foi aprovado pelo T.I.: ' . $reason);
+        CertRequests::jarbasClose((int) $r['tickets_id'], 'O T.I. não aprovou o pedido de atualização da assinatura de e-mail. Motivo: ' . $reason);
     }
 
     // ------------------------------------------------------------------
@@ -564,7 +564,7 @@ final class RhRequests
                 'itemtype'   => Ticket::class,
                 'items_id'   => $ticketId,
                 'users_id'   => CertRequests::jarbasId(),
-                'content'    => nl2br(htmlspecialchars($text, ENT_QUOTES, 'UTF-8')) . "\n<!-- ATENDENTE_REPLY -->",
+                'content'    => CertRequests::jarbasHtml($text) . "\n<!-- ATENDENTE_REPLY -->",
                 'is_private' => 1,
             ]);
         } catch (\Throwable $e) {
