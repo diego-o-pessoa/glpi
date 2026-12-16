@@ -138,6 +138,23 @@ $renderField = static function (string $key, array $f) use ($h, $v, $ctx): strin
             }
             $out .= '</select>';
             break;
+        case 'people_roles':
+            // Uma linha por pessoa com o cargo novo; as pessoas entram pela busca
+            $people = [];
+            foreach (GuidedForms::options($f) as $pid => $pname) {
+                $people[] = [(int) $pid, (string) $pname];
+            }
+            $old = [];
+            foreach ((array) ($_POST[$key] ?? []) as $pid => $prole) {
+                $old[(string) (int) $pid] = (string) $prole;
+            }
+            $out .= $label . '<div class="pr" data-pr="' . $h($key) . '" data-people="' . $h(json_encode($people, JSON_UNESCAPED_UNICODE)) . '" data-old="' . $h(json_encode((object) $old, JSON_UNESCAPED_UNICODE)) . '">'
+                . '<div class="pr-find"><i class="fa-solid fa-magnifying-glass"></i><input class="in" type="search" placeholder="Digite o nome da pessoa para adicionar…" data-pr-q autocomplete="off"><div class="pr-sug" data-pr-sug hidden></div></div>'
+                . '<div class="pr-all" data-pr-all hidden><span>Mesmo cargo para todas:</span><input class="in" type="text" maxlength="80" placeholder="Ex.: Analista Financeiro" data-pr-allv><button type="button" class="pr-btn" data-pr-apply>Aplicar</button></div>'
+                . '<div class="pr-table" data-pr-table hidden><div class="pr-head"><span>Pessoa</span><span>Novo cargo</span><span></span></div><div data-pr-rows></div></div>'
+                . '<div class="pr-empty" data-pr-empty><i class="fa-solid fa-user-plus"></i> Nenhuma pessoa adicionada. Busque pelo nome acima: cada pessoa entra numa linha com o cargo novo dela.</div>'
+                . '</div>';
+            break;
         case 'multi':
             $sel = array_map('strval', (array) ($_POST[$key] ?? []));
             if (!empty($f['search'])) {
@@ -240,6 +257,31 @@ $renderField = static function (string $key, array $f) use ($h, $v, $ctx): strin
         .ms-list label { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; color: #374151; font-size: 13px; cursor: pointer; }
         .ms-list label:hover { background: #f4f8fc; }
         .ms-list input { accent-color: #0b457e; }
+        .pr { border: 1px solid #E5E7EB; border-radius: 12px; background: #fff; }
+        .pr-find { position: relative; padding: 12px; border-bottom: 1px solid #f0f1f4; }
+        .pr-find > i { position: absolute; left: 25px; top: 25px; color: #9ca3af; font-size: 13px; }
+        .pr-find .in { padding-left: 36px; }
+        .pr-sug { position: absolute; left: 12px; right: 12px; top: 54px; z-index: 20; max-height: 260px; overflow: auto; background: #fff; border: 1px solid #E5E7EB; border-radius: 10px; box-shadow: 0 10px 24px rgba(16,24,40,.12); padding: 4px; }
+        .pr-sug button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: #1f2937; font-size: 13.5px; text-align: left; cursor: pointer; }
+        .pr-sug button:hover, .pr-sug button.on { background: #eaf1f9; color: #0b457e; }
+        .pr-sug .av, .pr-row .av { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #0b457e; color: #fff; font-size: 11.5px; font-weight: 800; }
+        .pr-sug .none { padding: 10px; color: #6b7280; font-size: 13px; }
+        .pr-all { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #f0f1f4; background: #f9fafb; font-size: 12.5px; font-weight: 700; color: #4b5563; }
+        .pr-all .in { flex: 1; height: 36px; }
+        .pr-btn { flex: none; height: 36px; padding: 0 14px; border: 1px solid #0b457e; border-radius: 8px; background: #fff; color: #0b457e; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+        .pr-btn:hover { background: #0b457e; color: #fff; }
+        .pr-head, .pr-row { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(200px, 1.2fr) 36px; gap: 12px; align-items: center; padding: 8px 12px; }
+        .pr-head { color: #6b7280; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; }
+        .pr-row { border-top: 1px solid #f0f1f4; }
+        .pr-row .who { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13.5px; font-weight: 600; color: #1f2937; }
+        .pr-row .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pr-row .in { height: 36px; }
+        .pr-row .in.bad { border-color: #dc2626; background: #fef2f2; }
+        .pr-row .x { width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: #9ca3af; cursor: pointer; }
+        .pr-row .x:hover { background: #fee2e2; color: #dc2626; }
+        .pr-empty { padding: 18px 14px; color: #6b7280; font-size: 13px; text-align: center; }
+        .pr-empty i { margin-right: 6px; color: #9ca3af; }
+        @media (max-width: 800px) { .pr-head { display: none; } .pr-row { grid-template-columns: 1fr 36px; } .pr-row .in { grid-column: 1 / 2; } .pr-all { flex-wrap: wrap; } }
         .prio { display: flex; align-items: center; gap: 12px; }
         .pval { flex: none; padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 800; background: #eaf1f9; color: #0b457e; }
         .pval.p5 { background: #fee2e2; color: #991b1b; } .pval.p4 { background: #ffedd5; color: #9a3412; } .pval.p2 { background: #f3f4f6; color: #4b5563; }
@@ -293,6 +335,7 @@ $renderField = static function (string $key, array $f) use ($h, $v, $ctx): strin
             if (f.type === 'choice' || f.type === 'seg') { var c = form.querySelector('input[name="' + k + '"]:checked'); return c ? c.value : ''; }
             if (f.type === 'multi') { return Array.prototype.map.call(form.querySelectorAll('input[name="' + k + '[]"]:checked'), function (i) { return i.value; }); }
             if (f.type === 'files') { return dt.files.length ? 'x' : ''; }
+            if (f.type === 'people_roles') { return form.querySelectorAll('[data-pr="' + k + '"] .pr-row').length ? 'x' : ''; }
             var el = form.elements[k]; return el ? el.value.trim() : '';
         }
         function match(cond) { if (!cond) { return true; } for (var k in cond) { if (cond[k].indexOf(value(k)) < 0) { return false; } } return true; }
@@ -339,6 +382,88 @@ $renderField = static function (string $key, array $f) use ($h, $v, $ctx): strin
                 document.getElementById('prio-txt').textContent = C.prios[pv][1];
             }
         }
+        // Pessoas e cargos: busca com sugestoes; cada pessoa vira uma linha com o cargo dela
+        form.querySelectorAll('[data-pr]').forEach(function (pr) {
+            var key = pr.dataset.pr, people = JSON.parse(pr.dataset.people || '[]'), old = JSON.parse(pr.dataset.old || '{}');
+            var q = pr.querySelector('[data-pr-q]'), sug = pr.querySelector('[data-pr-sug]'), rows = pr.querySelector('[data-pr-rows]');
+            var norm = function (t) { return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+            var initials = function (n) { var w = n.split(/\s+/); return ((w[0] || '')[0] + ((w.length > 1 ? w[w.length - 1] : '')[0] || '')).toUpperCase(); };
+            var esc = function (t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
+            var added = function (id) { return !!rows.querySelector('.pr-row[data-id="' + id + '"]'); };
+            var pos = 0;
+            function sync() {
+                var n = rows.children.length;
+                pr.querySelector('[data-pr-table]').hidden = !n;
+                pr.querySelector('[data-pr-empty]').hidden = !!n;
+                pr.querySelector('[data-pr-all]').hidden = n < 2;
+                refresh();
+            }
+            function add(id, name, role) {
+                if (added(id)) { return; }
+                var row = document.createElement('div');
+                row.className = 'pr-row'; row.dataset.id = id;
+                row.innerHTML = '<div class="who"><span class="av">' + esc(initials(name)) + '</span><span title="' + esc(name) + '">' + esc(name) + '</span></div>'
+                    + '<input class="in" type="text" maxlength="80" name="' + key + '[' + id + ']" placeholder="Novo cargo de ' + esc(name.split(' ')[0]) + '">'
+                    + '<button type="button" class="x" title="Tirar"><i class="fa-solid fa-xmark"></i></button>';
+                var input = row.querySelector('input');
+                input.value = role || '';
+                input.addEventListener('input', function () { input.classList.remove('bad'); });
+                row.querySelector('.x').onclick = function () { row.remove(); sync(); q.focus(); };
+                rows.appendChild(row);
+                sync();
+                return input;
+            }
+            function show() {
+                var t = norm(q.value.trim());
+                if (!t) { sug.hidden = true; return; }
+                // Comeca com o que foi digitado primeiro, depois palavra que comeca, depois o resto
+                var rank = function (n) { n = norm(n); return n.indexOf(t) === 0 ? 0 : (n.indexOf(' ' + t) >= 0 ? 1 : 2); };
+                var list = people.filter(function (p) { return !added(p[0]) && norm(p[1]).indexOf(t) >= 0; })
+                    .sort(function (a, b) { return rank(a[1]) - rank(b[1]); }).slice(0, 8);
+                pos = 0;
+                sug.innerHTML = list.length ? '' : '<div class="none">Ninguém com esse nome.</div>';
+                list.forEach(function (p, i) {
+                    var b = document.createElement('button');
+                    b.type = 'button'; b.className = i === 0 ? 'on' : '';
+                    b.innerHTML = '<span class="av">' + esc(initials(p[1])) + '</span>' + esc(p[1]);
+                    b.onmousedown = function (e) { e.preventDefault(); pick(p); };
+                    sug.appendChild(b);
+                });
+                sug.hidden = false;
+            }
+            function pick(p) {
+                var input = add(p[0], p[1], pr.querySelector('[data-pr-allv]').value.trim());
+                q.value = ''; sug.hidden = true;
+                if (input && !input.value) { input.focus(); } else { q.focus(); }
+            }
+            q.addEventListener('input', show);
+            q.addEventListener('focus', show);
+            q.addEventListener('blur', function () { setTimeout(function () { sug.hidden = true; }, 150); });
+            q.addEventListener('keydown', function (e) {
+                var items = sug.querySelectorAll('button');
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (!items.length) { return; }
+                    pos = (pos + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+                    items.forEach(function (b, i) { b.classList.toggle('on', i === pos); });
+                } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (items[pos]) { items[pos].dispatchEvent(new MouseEvent('mousedown')); }
+                } else if (e.key === 'Escape') { sug.hidden = true; }
+            });
+            // Enter no cargo volta para a busca (adicionar a proxima pessoa)
+            rows.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); q.focus(); } });
+            pr.querySelector('[data-pr-apply]').onclick = function () {
+                var v = pr.querySelector('[data-pr-allv]').value.trim();
+                if (!v) { return; }
+                rows.querySelectorAll('input').forEach(function (i) { i.value = v; i.classList.remove('bad'); });
+            };
+            pr.querySelector('[data-pr-allv]').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); pr.querySelector('[data-pr-apply]').click(); } });
+            // Volta o que estava preenchido quando o envio deu erro
+            people.forEach(function (p) { if (Object.prototype.hasOwnProperty.call(old, String(p[0]))) { add(p[0], p[1], old[String(p[0])]); } });
+            sync();
+        });
+
         // Lista com busca (pessoas): filtra pelo nome e mostra as escolhidas em cima
         form.querySelectorAll('[data-ms]').forEach(function (ms) {
             var q = ms.querySelector('[data-ms-q]'), sel = ms.querySelector('[data-ms-sel]');
@@ -407,6 +532,14 @@ $renderField = static function (string $key, array $f) use ($h, $v, $ctx): strin
                     miss.push(f.label);
                     var box = form.querySelector('.fld[data-key="' + k + '"]'); first = first || box;
                     if (f.type === 'files' && drop) { drop.classList.add('bad'); }
+                }
+            });
+            // Cada pessoa precisa do cargo novo
+            form.querySelectorAll('.pr-row input').forEach(function (i) {
+                if (!i.value.trim()) {
+                    i.classList.add('bad');
+                    if (miss.indexOf('Cargo de cada pessoa') < 0) { miss.push('Cargo de cada pessoa'); }
+                    first = first || i;
                 }
             });
             if (miss.length) {

@@ -63,12 +63,17 @@ final class RhRequests
                 `read_action_id` int {$sign} NOT NULL DEFAULT 0,
                 `fields` text,
                 `jobs_id` int {$sign} NOT NULL DEFAULT 0,
+                `role` varchar(80) NOT NULL DEFAULT '',
                 `status` varchar(16) NOT NULL DEFAULT 'waiting',
                 `message` varchar(255) NOT NULL DEFAULT '',
                 PRIMARY KEY (`id`),
                 KEY `requests_id` (`requests_id`),
                 KEY `jobs_id` (`jobs_id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC");
+        }
+        // Cargo por pessoa (tabelas criadas antes so tinham o cargo do pedido)
+        if ($DB->tableExists(self::ITEMS) && !$DB->fieldExists(self::ITEMS, 'role')) {
+            $DB->doQuery("ALTER TABLE `" . self::ITEMS . "` ADD `role` varchar(80) NOT NULL DEFAULT '' AFTER `fields`");
         }
         return $DB->tableExists(self::TABLE) && $DB->tableExists(self::ITEMS);
     }
@@ -78,32 +83,43 @@ final class RhRequests
     // ------------------------------------------------------------------
 
     /**
-     * Chamado aberto pela abertura guiada: grava o pedido, o Jarbas assume e
-     * pede a aprovacao do T.I.; a assinatura atual de cada um ja e buscada.
+     * Chamado aberto pela abertura guiada: grava o pedido (cada pessoa com o
+     * seu cargo novo), o Jarbas assume e pede a aprovacao do T.I.; a
+     * assinatura atual de cada um ja e buscada.
      *
-     * @param list<int> $userIds
+     * @param array<int, string> $people id do usuario => cargo novo
      */
-    public static function open(int $ticketId, array $userIds, string $role, int $requestedBy): void
+    public static function open(int $ticketId, array $people, int $requestedBy): void
     {
         global $DB;
         if ($ticketId <= 0 || !self::ensureTables()) {
             return;
         }
-        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
+        $roles = [];
+        foreach ($people as $uid => $role) {
+            if ((int) $uid > 0) {
+                $roles[(int) $uid] = mb_substr(trim((string) $role), 0, 80);
+            }
+        }
+        if ($roles === []) {
+            return;
+        }
+        $same = count(array_unique($roles)) === 1 ? (string) reset($roles) : '';
         $now = date('Y-m-d H:i:s');
         $DB->insert(self::TABLE, [
             'tickets_id'    => $ticketId,
-            'role'          => mb_substr(trim($role), 0, 80),
+            'role'          => $same,
             'requested_by'  => $requestedBy,
             'status'        => 'waiting',
             'date_creation' => $now,
             'date_mod'      => $now,
         ]);
         $reqId = (int) $DB->insertId();
-        foreach ($userIds as $uid) {
+        foreach ($roles as $uid => $role) {
             $DB->insert(self::ITEMS, [
                 'requests_id' => $reqId,
                 'users_id'    => $uid,
+                'role'        => $role,
                 'email'       => mb_strtolower(trim((string) \UserEmail::getDefaultForUser($uid))),
                 'status'      => 'waiting',
             ]);
@@ -115,15 +131,17 @@ final class RhRequests
         $jarbas = CertRequests::jarbasId();
         CertRequests::jarbasOwns($ticketId, $jarbas);
         self::setWaitingApproval($ticketId);
-        $names = self::namesText($userIds);
-        $plural = count($userIds) > 1;
-        CertRequests::jarbasFollowup($ticketId, 'Olá! Recebi o pedido para atualizar a assinatura de e-mail de ' . $names
-            . ($role !== '' ? ' com o cargo "' . trim($role) . '"' : '') . '. O pedido foi para a aprovação do T.I.: assim que for aprovado, '
+        $plural = count($roles) > 1;
+        $who = $same !== ''
+            ? self::namesText(array_keys($roles)) . ' com o cargo "' . $same . '"'
+            : self::listText(array_map(static fn (int $uid, string $role): string => self::userName($uid) . ' ("' . $role . '")', array_keys($roles), $roles));
+        CertRequests::jarbasFollowup($ticketId, 'Olá! Recebi o pedido para atualizar a assinatura de e-mail de ' . $who
+            . '. O pedido foi para a aprovação do T.I.: assim que for aprovado, '
             . ($plural ? 'as assinaturas serão atualizadas' : 'a assinatura será atualizada') . ' automaticamente.');
 
         // Aviso no sino para quem aprova no T.I.
         $title = 'Assinatura de e-mail para aprovar · Chamado #' . TicketNumbers::of($ticketId);
-        $sub = $names . ($role !== '' ? ' → ' . trim($role) : '');
+        $sub = self::namesText(array_keys($roles)) . ($same !== '' ? ' → ' . $same : ' · cargos diferentes');
         foreach (self::approvers() as $uid) {
             NotificationsMenu::pushFeed($uid, 'approval', $title, mb_substr($sub, 0, 200), self::url($reqId));
         }
@@ -223,11 +241,13 @@ final class RhRequests
     private static function summary(array $r, array $items): array
     {
         $names = array_map(static fn (array $it): string => self::userName((int) $it['users_id']), $items);
+        $roles = array_values(array_unique(array_filter(array_map(static fn (array $it): string => (string) ($it['role'] ?? ''), $items))));
+        $role = (string) $r['role'] !== '' ? (string) $r['role'] : (count($roles) === 1 ? $roles[0] : (count($roles) > 1 ? 'cargos diferentes' : ''));
         return [
             'id'      => (int) $r['id'],
             'ticket'  => (int) $r['tickets_id'],
             'number'  => TicketNumbers::of((int) $r['tickets_id']),
-            'role'    => (string) $r['role'],
+            'role'    => $role,
             'status'  => (string) $r['status'],
             'label'   => self::statusLabel((string) $r['status']),
             'by'      => self::userName((int) $r['requested_by']),
@@ -291,7 +311,8 @@ final class RhRequests
                 'computers_id' => $pc,
                 'read'     => $read,
                 'current'  => $current,
-                'fields'   => is_array($saved) ? $saved : self::prefill($it, $current, (string) $r['role']),
+                'fields'   => is_array($saved) ? $saved : self::prefill($it, $current, (string) (($it['role'] ?? '') !== '' ? $it['role'] : $r['role'])),
+                'role'     => (string) (($it['role'] ?? '') !== '' ? $it['role'] : $r['role']),
                 'status'   => (string) $it['status'],
                 'message'  => (string) $it['message'],
                 'job'      => $job,
@@ -609,9 +630,13 @@ final class RhRequests
     /** "Ana", "Ana e Bruno", "Ana, Bruno e Carla". */
     private static function namesText(array $userIds): string
     {
-        $names = array_map([self::class, 'userName'], array_map('intval', $userIds));
-        $last = array_pop($names);
-        return $names === [] ? (string) $last : implode(', ', $names) . ' e ' . $last;
+        return self::listText(array_map([self::class, 'userName'], array_map('intval', $userIds)));
+    }
+
+    private static function listText(array $parts): string
+    {
+        $last = array_pop($parts);
+        return $parts === [] ? (string) $last : implode(', ', $parts) . ' e ' . $last;
     }
 
     public static function url(int $reqId = 0): string

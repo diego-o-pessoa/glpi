@@ -467,15 +467,15 @@ final class GuidedForms
         ],
         'adm-assinatura' => [
             'cat' => 'Administrativo', 'sub' => 'Assinatura de e-mail',
-            'notice' => ['info', 'Escolha as pessoas e o novo cargo. O pedido passa pela aprovação do T.I. e, aprovado, a assinatura de cada uma é atualizada sozinha no Outlook.'],
-            'subject' => '[Assinatura] {people:6} – {role}',
+            'notice' => ['info', 'Adicione as pessoas e o novo cargo de cada uma. O pedido passa pela aprovação do T.I. e, aprovado, a assinatura de cada uma é atualizada sozinha no Outlook.'],
+            'subject' => '[Assinatura] {_people}',
             // RhRequests (Ativa Assinatura): o Jarbas assume e o T.I. aprova em Contas Microsoft
             'signature_request' => true,
             'kind' => ['default' => 'service'],
             'prio' => ['default' => 3],
             'fields' => [
-                'people' => ['type' => 'multi', 'source' => 'people', 'search' => true, 'label' => 'Pessoas', 'msg' => 'Pessoas', 'required' => true, 'hint' => 'Pode escolher várias pessoas: o mesmo cargo vale para todas.'],
-                'role' => ['type' => 'text', 'label' => 'Novo cargo', 'msg' => 'Novo cargo', 'required' => true, 'placeholder' => 'Ex.: Analista Financeiro'],
+                // Uma linha por pessoa com o cargo novo dela (id do usuario => cargo)
+                'people' => ['type' => 'people_roles', 'source' => 'people', 'label' => 'Pessoas e novos cargos', 'msg' => 'Pessoas e novos cargos', 'required' => true],
                 'notes' => ['type' => 'textarea', 'label' => 'Observação'],
             ],
         ],
@@ -785,6 +785,19 @@ final class GuidedForms
         foreach ($form['fields'] as $key => $f) {
             if ($f['type'] === 'multi') {
                 $values[$key] = array_values(array_intersect(array_keys(self::options($f)), array_map('strval', (array) ($p[$key] ?? []))));
+            } elseif ($f['type'] === 'people_roles') {
+                // id da pessoa => cargo; so pessoas da lista, cargo obrigatorio em cada uma
+                $opts = self::options($f);
+                $values[$key] = [];
+                foreach ((array) ($p[$key] ?? []) as $uid => $role) {
+                    if (isset($opts[(int) $uid])) {
+                        $values[$key][(int) $uid] = mb_substr(trim((string) $role), 0, 80);
+                    }
+                }
+                $noRole = array_keys(array_filter($values[$key], static fn (string $r): bool => $r === ''));
+                if ($noRole !== []) {
+                    throw new \InvalidArgumentException('Informe o novo cargo de ' . implode(', ', array_map(static fn (int $u): string => $opts[$u], $noRole)) . '.');
+                }
             } elseif (!in_array($f['type'], ['files', 'note'], true)) {
                 $values[$key] = trim((string) ($p[$key] ?? ($f['default'] ?? '')));
             }
@@ -801,7 +814,7 @@ final class GuidedForms
         foreach ($form['fields'] as $key => $f) {
             if (!self::visible($f, $values)) {
                 // Escondido: nao vai para o chamado nem para o modulo
-                $values[$key] = $f['type'] === 'multi' ? [] : '';
+                $values[$key] = in_array($f['type'], ['multi', 'people_roles'], true) ? [] : '';
                 continue;
             }
             $v = $values[$key] ?? null;
@@ -839,6 +852,13 @@ final class GuidedForms
         $kind = (string) self::rule($form['kind'], $values);
         // Nome de quem abre, para o assunto ({_user})
         $values['_user'] = TaskApproval::userName($uid);
+        // Nomes das pessoas (assunto do pedido de assinatura)
+        foreach ($shown as $key => $f) {
+            if ($f['type'] === 'people_roles') {
+                $names = array_map(static fn (int $u): string => (string) (self::options($f)[$u] ?? ''), array_keys((array) $values[$key]));
+                $values['_people'] = count($names) > 3 ? implode(', ', array_slice($names, 0, 3)) . ' e mais ' . (count($names) - 3) : implode(', ', $names);
+            }
+        }
         // Prioridade fixa pela regra (o usuario nao escolhe)
         $priority = (int) self::rule($form['prio'], $values);
 
@@ -928,7 +948,7 @@ final class GuidedForms
         // Assinatura de e-mail: o Jarbas assume e pede a aprovacao do T.I.
         if (!empty($form['signature_request']) && class_exists(\GlpiPlugin\Ativaassinatura\RhRequests::class) && \Plugin::isPluginActive('ativaassinatura')) {
             try {
-                \GlpiPlugin\Ativaassinatura\RhRequests::open($id, (array) ($values['people'] ?? []), (string) ($values['role'] ?? ''), $uid);
+                \GlpiPlugin\Ativaassinatura\RhRequests::open($id, (array) ($values['people'] ?? []), $uid);
             } catch (\Throwable $e) {
                 Toolbox::logInFile('ativacentral', 'Pedido de assinatura: ' . $e->getMessage() . "\n");
             }
@@ -1057,6 +1077,11 @@ final class GuidedForms
     /** Valor como o usuario viu (nome da opcao, data dd/mm/aaaa). */
     public static function display(array $f, $v): string
     {
+        if (is_array($v) && $f['type'] === 'people_roles') {
+            // Uma linha por pessoa: "Nome → cargo"
+            $opts = self::options($f);
+            return implode("\n", array_map(static fn ($u, $r): string => ($opts[(int) $u] ?? '#' . $u) . ' → ' . $r, array_keys($v), $v));
+        }
         if (is_array($v)) {
             // Lista com chave diferente do nome (ex.: pessoas por id): mostra o nome
             $opts = ($f['source'] ?? '') === 'people' ? self::options($f) : [];
