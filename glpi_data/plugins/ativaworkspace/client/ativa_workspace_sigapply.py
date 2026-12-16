@@ -46,7 +46,8 @@ SETTINGS_PATHS = [
 PAGE_JS = r"""
 (() => {
   if (window.__ativa) return true;
-  const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  // tira acentos e caracteres invisiveis/de icone (a seta e o check do Outlook sao letras da fonte de icones)
+  const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u200b-\u200f\u2060\ufeff\ue000-\uf8ff]|[\udb80-\udbff][\udc00-\udfff]/g, ' ').toLowerCase().replace(/\s+/g, ' ').trim();
   const vis = e => { if (!e) return false; const r = e.getBoundingClientRect(); const c = getComputedStyle(e);
     return r.width > 2 && r.height > 2 && c.visibility !== 'hidden' && c.display !== 'none'; };
   const byIds = ids => (ids || '').split(/\s+/).map(i => document.getElementById(i)).filter(Boolean).map(e => e.innerText || '').join(' ');
@@ -405,7 +406,10 @@ def probe_norm(value: str) -> str:
     import unicodedata
 
     text = unicodedata.normalize("NFD", value or "")
-    return " ".join("".join(c for c in text if not unicodedata.combining(c)).lower().split())
+    # icones da fonte do Outlook (area privada) e caracteres invisiveis viram espaco
+    text = "".join(" " if unicodedata.category(c) in ("Co", "Cf", "Cn") else c
+                   for c in text if not unicodedata.combining(c))
+    return " ".join(text.lower().split())
 
 
 def run(payload: dict[str, Any], backup_dir: Path) -> dict[str, Any]:

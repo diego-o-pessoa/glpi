@@ -202,7 +202,7 @@ class SigApplyTests(unittest.TestCase):
         self.assertNotIn("options", out)
 
     def test_existing_default_skips_marking(self) -> None:
-        owa = FakeOwa(["Ativa", "Pessoal"], default="Ativa\n")
+        owa = FakeOwa(["Ativa", "Pessoal"], default="Ativa\n\ue70d")  # seta da fonte de icones
         def never(combo, value):
             if combo["i"] in (1, 2):
                 raise AssertionError("nao devia escolher o padrao de novo")
@@ -214,6 +214,10 @@ class SigApplyTests(unittest.TestCase):
             sa.write_signature(owa, "Ativa", "<img>", self.dir, out)
         self.assertEqual(out["step"], "pronto")
         self.assertNotIn("padrao_combos", out)
+
+    def test_norm_ignores_icon_glyphs(self) -> None:
+        self.assertEqual(sa.probe_norm("Ativa\n\ue70d"), "ativa")
+        self.assertEqual(sa.probe_norm("\u200bAtiva"), "ativa")
 
     def test_image_not_seen_on_reopen_no_warning(self) -> None:
         owa = FakeOwa(["Pessoal"])
