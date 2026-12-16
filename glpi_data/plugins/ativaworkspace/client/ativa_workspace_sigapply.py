@@ -191,7 +191,7 @@ class OwaSignature:
         self.click("combo", combo["i"])
         point = self.js(f"point('option', {json.dumps(value)})")
         if not point:
-            self.page.key("Escape", 27)
+            self.close_list(combo)
             return False
         self.page.click(point["x"], point["y"])
         time.sleep(1.2)
@@ -204,9 +204,23 @@ class OwaSignature:
             return list(self.js(f"nativeOptions({combo['i']})") or [])
         self.click("combo", combo["i"])
         found = list(self.js("options()") or [])
-        self.page.key("Escape", 27)
-        time.sleep(0.5)
+        self.close_list(combo)
         return found
+
+    def close_list(self, combo: dict[str, Any]) -> None:
+        """Fecha a lista aberta clicando de novo no combo. Nunca Esc: fecha as Configuracoes inteiras."""
+        self.click("combo", combo["i"])
+        if self.js("options()"):
+            point = self.js("point('name', null)")
+            if point:
+                self.page.click(point["x"], point["y"])
+                time.sleep(0.8)
+
+    def ensure_open(self) -> None:
+        """Reabre as Configuracoes se a janela fechou no meio do caminho."""
+        st = self.js("state()")
+        if not (st and (st["editor"] or st["add"])):
+            self.open_settings()
 
     def save(self) -> None:
         self.click("save", what="botao Salvar nao encontrado")
@@ -225,6 +239,7 @@ def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, o
                               "default_reply": combos.get("reply", {}).get("value", "")}
 
     out["step"] = "abrindo a assinatura"
+    owa.ensure_open()
     if has_ours:
         if not owa.choose(combos["list"], name):
             raise Failed(f"Nao consegui abrir a assinatura \"{name}\".")

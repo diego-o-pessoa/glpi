@@ -77,6 +77,9 @@ class FakeOwa:
     def click(self, kind, arg=None, what=""):
         pass
 
+    def ensure_open(self):
+        pass
+
     def wait(self, check, seconds, what):
         return check()
 
