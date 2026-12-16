@@ -60,6 +60,21 @@ final class ProjectTaskImport
 
     private const TYPES = ['tarefa' => 'task', 'validacao' => 'validation', 'marco' => 'milestone'];
 
+    /**
+     * Tarefa Pai da linha: vazio quando a celula diz que a linha e a propria
+     * principal ("Tarefa Pai", "Principal", "Fase", "-", mesmo nome da tarefa).
+     */
+    private static function parentOf(mixed $parent, mixed $name): string
+    {
+        $p = ImprovementImport::text($parent);
+        $n = ImprovementImport::norm($p);
+        if ($n === '' || in_array($n, ['tarefa pai', 'pai', 'principal', 'tarefa principal', 'fase', 'sim', 'x', '-', '--', '---', '—', 'n/a', 'na', 'nenhuma', 'nenhum'], true)
+            || $n === ImprovementImport::norm(ImprovementImport::text($name))) {
+            return '';
+        }
+        return $p;
+    }
+
     private static function headerKey(string $label): ?string
     {
         $n = ImprovementImport::norm($label);
@@ -157,14 +172,14 @@ final class ProjectTaskImport
         // 1a passada: principais da planilha (para achar o pai mesmo se vier depois da filha)
         foreach ($read['rows'] as $row) {
             $name = ImprovementImport::text($row['name'] ?? null);
-            if ($name !== '' && ImprovementImport::text($row['parent'] ?? null) === '') {
+            if ($name !== '' && self::parentOf($row['parent'] ?? null, $name) === '') {
                 $roots[ImprovementImport::norm($name)] = true;
             }
         }
 
         foreach ($read['rows'] as $row) {
-            $parent = ImprovementImport::text($row['parent'] ?? null);
             $name = ImprovementImport::text($row['name'] ?? null);
+            $parent = self::parentOf($row['parent'] ?? null, $name);
             $typeRaw = ImprovementImport::text($row['type'] ?? null);
             $content = ImprovementImport::text($row['content'] ?? null);
             $startRaw = $row['start'] ?? null;

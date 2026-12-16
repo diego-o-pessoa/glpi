@@ -52,7 +52,7 @@
             <div class="ac-impx-help">
                 <b>Colunas reconhecidas</b>
                 <div class="ac-impx-chips">{% for l in labels %}<span>{{ l }}</span>{% endfor %}</div>
-                <small>Só "Nome" é obrigatória. Linha sem Tarefa Pai vira tarefa principal (tipo Fase); com Tarefa Pai vira tarefa dentro dessa principal, com o tipo Tarefa, Validação ou Marco (vazio = Tarefa). A principal é achada na planilha ou no projeto; se não existir, é criada. Tarefa que já existe no projeto (mesmo nome na mesma principal) só recebe o que vier preenchido.</small>
+                <small>Só "Nome" é obrigatória. Linha sem Tarefa Pai (vazia, ou escrito "Tarefa Pai", "Principal" ou "-") vira tarefa principal (tipo Fase); com Tarefa Pai vira tarefa dentro dessa principal, com o tipo Tarefa, Validação ou Marco (vazio = Tarefa). A principal é achada na planilha ou no projeto; se não existir, é criada. Tarefa que já existe no projeto (mesmo nome na mesma principal) só recebe o que vier preenchido.</small>
                 <a class="ac-btn is-small" href="{{ model_url }}" style="margin-top:8px"><i class="ti ti-download"></i> Baixar planilha modelo</a>
             </div>
         </section>
