@@ -76,11 +76,36 @@ PAGE_JS = r"""
       else if (kind === 'save') e = findBtn(W.save);
       else if (kind === 'add') e = findBtn(W.add);
       else if (kind === 'combo') e = combos()[arg];
+      else if (kind === 'editrow') return this.editRow(arg);
       else if (kind === 'option') {
         const all = [...document.querySelectorAll('[role="option"], [role="menuitemradio"], [role="menuitem"]')].filter(vis);
         e = all.find(o => norm(o.innerText) === norm(arg)) || all.find(o => norm(o.innerText).startsWith(norm(arg) + ' '));
       }
       return e ? at(e) : null;
+    },
+    editButtons() {
+      return buttons().filter(b => { const t = norm(label(b) + ' ' + (b.innerText || ''));
+        return /(^| )(editar|edit)( |$)/.test(t) || t.startsWith('editar ') || t.startsWith('edit '); });
+    },
+    rowName(b) {
+      // sobe ate o bloco da linha e pega o primeiro texto que nao esta dentro de um botao
+      let r = b;
+      for (let i = 0; i < 6 && r.parentElement; i++) {
+        r = r.parentElement;
+        if (r.querySelectorAll('button').length > 4) break;
+        const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
+        let n;
+        while ((n = w.nextNode())) {
+          const t = (n.nodeValue || '').trim();
+          if (t && !n.parentElement.closest('button')) return t.slice(0, 80);
+        }
+      }
+      return '';
+    },
+    rows() { return this.editButtons().map(b => this.rowName(b)).filter(Boolean).slice(0, 40); },
+    editRow(name) {
+      const b = this.editButtons().find(b => norm(this.rowName(b)) === norm(name));
+      return b ? at(b) : null;
     },
     options() {
       return [...document.querySelectorAll('[role="option"], [role="menuitemradio"]')].filter(vis).map(o => (o.innerText || '').trim()).slice(0, 40);
@@ -232,7 +257,8 @@ def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, o
     owa.open_settings()
     out["combos"] = owa.js("state()")["combos"]  # rotulos e valores, para conferir qual e qual
     combos = owa.combos()
-    existing = owa.names(combos.get("list"))
+    rows = [str(n) for n in (owa.js("rows()") or [])]  # Outlook novo: uma linha por assinatura com lapis
+    existing = rows or owa.names(combos.get("list"))
     out["existing"] = len(existing)
     out["names"] = [str(n)[:40] for n in existing[:25]]
     has_ours = any(probe_norm(n) == probe_norm(name) for n in existing)
@@ -242,7 +268,13 @@ def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, o
 
     out["step"] = "abrindo a assinatura"
     owa.ensure_open()
-    if has_ours:
+    in_rows = any(probe_norm(n) == probe_norm(name) for n in rows)
+    if has_ours and in_rows:
+        owa.click("editrow", name, f"Nao consegui abrir a assinatura \"{name}\".")
+        owa.wait(lambda: owa.js("state()")["editor"], 25, "editor da assinatura nao apareceu")
+        time.sleep(1)
+        backup["previous_html"] = str(owa.js("html()") or "")[:500_000]
+    elif has_ours:
         if not owa.choose(combos["list"], name):
             raise Failed(f"Nao consegui abrir a assinatura \"{name}\".")
         time.sleep(1)
@@ -306,6 +338,12 @@ def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, o
     if combos.get("list") and not is_default(combos["list"]):
         owa.choose(combos["list"], name)
         time.sleep(1)
+    # Outlook novo: o editor so aparece depois do lapis da assinatura
+    if any(probe_norm(n) == probe_norm(name) for n in (owa.js("rows()") or [])):
+        try:
+            owa.click("editrow", name)
+        except Failed:
+            pass
     # o editor carrega a assinatura depois da tela: espera a imagem aparecer
     try:
         owa.wait(lambda: int(owa.js("images()") or 0) >= 1, 20, "imagem")
