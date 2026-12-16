@@ -93,6 +93,13 @@ final class SignatureReady
             }
             $counts[$ev['state']]++;
             $probe = is_array($data) && is_array($data['sigprobe'] ?? null) ? $data['sigprobe'] : [];
+            // a gravacao da Ativa Assinatura manda os detalhes junto com o resultado: vale o mais novo
+            if (class_exists(\GlpiPlugin\Ativaassinatura\Jobs::class)) {
+                $applied = \GlpiPlugin\Ativaassinatura\Jobs::lastDetails($id);
+                if ($applied !== [] && (int) ($applied['at'] ?? 0) >= (int) ($probe['at'] ?? 0)) {
+                    $probe = $applied + ['mode' => 'apply'];
+                }
+            }
             $rows[] = [
                 'id'       => $id,
                 'name'     => $name,

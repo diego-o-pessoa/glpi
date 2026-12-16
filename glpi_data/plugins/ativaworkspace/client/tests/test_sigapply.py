@@ -205,6 +205,34 @@ class SigApplyTests(unittest.TestCase):
         self.assertNotIn("warning", out)
         self.assertFalse(out["check"]["image"])
 
+    def test_fit_details_drops_big_parts_first(self) -> None:
+        import ativa_workspace_entra as entra
+        big = {"ok": False, "summary": "x", "controls": [{"label": "b" * 200}] * 400, "names": ["Ativa"]}
+        fitted = entra.fit_details(big)
+        self.assertNotIn("controls", fitted)
+        self.assertEqual(fitted["names"], ["Ativa"])
+        self.assertEqual(entra.fit_details({"ok": True}), {"ok": True})
+
+    def test_service_apply_returns_details(self) -> None:
+        api = mock.Mock()
+        api.signature_payload.return_value = ({"html": "<img>"}, "")
+        result = {"ok": False, "summary": "falhou", "options": ["Pessoal"]}
+        prof = self.dir / "perfil"
+        res_file = prof / "AppData" / "Local" / "AtivaLocacao" / sa.RESULT_NAME
+        res_file.parent.mkdir(parents=True)
+        res_file.write_text(json.dumps(result), encoding="utf-8")
+        with mock.patch.object(sa.probe, "profile_dir", return_value=str(prof)), \
+                mock.patch.object(sa.probe, "STATE_PATH", self.dir / "state.json"):
+            ok, msg, details = sa.apply(api, {"id": 5}, [1], Path("x.exe"), mock.Mock(),
+                                        lambda exe, log: Path("h.exe"), lambda *a, **k: 0, lambda s: "sid")
+        self.assertFalse(ok)
+        self.assertEqual(msg, "falhou")
+        self.assertEqual(details["options"], ["Pessoal"])
+        self.assertEqual(details["mode"], "apply")
+
+    def test_service_apply_waiting_has_empty_details(self) -> None:
+        self.assertEqual(sa.apply(mock.Mock(), {"id": 1}, [], Path("x"), mock.Mock(), None, None, None)[2], {})
+
     def test_norm(self) -> None:
         self.assertEqual(sa.probe_norm("  Ativa  Locação "), "ativa locacao")
 

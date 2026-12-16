@@ -56,9 +56,9 @@ final class ApiController extends AbstractController
     }
 
     /** Body JSON limitado (o executor nunca manda muito). */
-    private function json(Request $request): ?array
+    private function json(Request $request, int $maxBytes = 16384): ?array
     {
-        if (strlen($request->getContent()) > 16384) {
+        if (strlen($request->getContent()) > $maxBytes) {
             return null;
         }
         try {
@@ -406,11 +406,13 @@ final class ApiController extends AbstractController
         if ($computersId <= 0) {
             return $this->error('MACHINE_UNKNOWN', 'Máquina não vinculada ao inventário.', 404);
         }
-        $body = $this->json($request);
+        // o resultado pode trazer os detalhes da acao (ex.: gravacao da assinatura)
+        $body = $this->json($request, 65536);
         if ($body === null) {
             return $this->error('INVALID_JSON', 'Corpo inválido.', 400);
         }
-        if (!MachineAction::report($id, $computersId, ($body['ok'] ?? null) === true, (string) ($body['message'] ?? ''))) {
+        $details = is_array($body['details'] ?? null) ? $body['details'] : [];
+        if (!MachineAction::report($id, $computersId, ($body['ok'] ?? null) === true, (string) ($body['message'] ?? ''), $details)) {
             return $this->error('ACTION_NOT_FOUND', 'Ação não encontrada para esta máquina.', 404);
         }
         return new JsonResponse(['ok' => true], 202);

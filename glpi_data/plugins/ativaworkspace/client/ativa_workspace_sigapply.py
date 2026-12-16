@@ -472,20 +472,20 @@ def child_main() -> int:
 
 
 def apply(api, action: dict, sessions: list[int], service_exe: Path, logger: logging.Logger,
-          prepare_helper, run_in_session, session_sid) -> tuple[bool, str]:
-    """Servico: busca o conteudo, roda o filho na sessao e devolve (ok, mensagem)."""
+          prepare_helper, run_in_session, session_sid) -> tuple[bool, str, dict]:
+    """Servico: busca o conteudo, roda o filho na sessao e devolve (ok, mensagem, detalhes)."""
     if not sessions:
-        return False, "AGUARDANDO: ninguem logado no computador"
+        return False, "AGUARDANDO: ninguem logado no computador", {}
     data, error = api.signature_payload(int(action.get("id", 0)))
     if data is None:
-        return False, "Assinatura nao entregue pelo servidor: " + error
+        return False, "Assinatura nao entregue pelo servidor: " + error, {}
     helper = prepare_helper(service_exe, logger)
     if helper is None:
-        return False, "Nao foi possivel preparar a gravacao."
+        return False, "Nao foi possivel preparar a gravacao.", {}
     code = run_in_session(sessions[0], helper, json.dumps(data).encode("utf-8"), logger, "--sig-apply",
                           timeout_ms=CHILD_TIMEOUT_MS)
     if code == -2:
-        return False, "Tempo esgotado gravando a assinatura."
+        return False, "Tempo esgotado gravando a assinatura.", {}
     folder = probe.profile_dir(session_sid(sessions[0]))
     path = Path(folder) / "AppData" / "Local" / "AtivaLocacao" / RESULT_NAME if folder else None
     try:
@@ -495,7 +495,7 @@ def apply(api, action: dict, sessions: list[int], service_exe: Path, logger: log
     except (OSError, ValueError):
         result = None
     if not isinstance(result, dict):
-        return False, f"A gravacao nao devolveu resultado (codigo {code})."
+        return False, f"A gravacao nao devolveu resultado (codigo {code}).", {}
     result["mode"] = "apply"
     try:
         # Detalhes na tela Assinatura automatica (bloco sigprobe do inventario)
@@ -506,4 +506,4 @@ def apply(api, action: dict, sessions: list[int], service_exe: Path, logger: log
     message = str(result.get("summary", ""))
     if result.get("desktop_summary"):
         message = f"{message} {result['desktop_summary']}"
-    return bool(result.get("ok")), message[:255]
+    return bool(result.get("ok")), message[:255], result

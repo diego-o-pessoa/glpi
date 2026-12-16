@@ -54,6 +54,39 @@ final class Jobs
         return $DB->tableExists(self::TABLE);
     }
 
+    /** Coluna dos detalhes da gravacao (criada na hora). */
+    private static function ensureDetails(): bool
+    {
+        global $DB;
+        if (!self::ensureTable()) {
+            return false;
+        }
+        if (!$DB->fieldExists(self::TABLE, 'details')) {
+            $DB->doQuery('ALTER TABLE `' . self::TABLE . '` ADD `details` mediumtext NULL');
+        }
+        return $DB->fieldExists(self::TABLE, 'details', false);
+    }
+
+    /**
+     * Ultimos detalhes de gravacao do computador (para a tela Assinatura automatica).
+     *
+     * @return array<string, mixed>
+     */
+    public static function lastDetails(int $computersId): array
+    {
+        global $DB;
+        if ($computersId <= 0 || !$DB->tableExists(self::TABLE) || !$DB->fieldExists(self::TABLE, 'details')) {
+            return [];
+        }
+        $row = $DB->request([
+            'SELECT' => ['details'], 'FROM' => self::TABLE,
+            'WHERE'  => ['computers_id' => $computersId, 'NOT' => ['details' => null]],
+            'ORDER'  => ['id DESC'], 'LIMIT' => 1,
+        ])->current();
+        $data = is_array($row) ? json_decode((string) $row['details'], true) : null;
+        return is_array($data) ? $data : [];
+    }
+
     /** O que falta para funcionar (mensagem para a tela) ou "" se esta tudo pronto. */
     public static function missing(): string
     {
@@ -236,18 +269,26 @@ final class Jobs
     }
 
     /** Resultado do agente (chamado pelo MachineAction::report): avisa a pessoa. */
-    public static function onReport(int $actionId, bool $ok, string $message): void
+    public static function onReport(int $actionId, bool $ok, string $message, array $details = []): void
     {
         global $DB;
         $job = $DB->request(['FROM' => self::TABLE, 'WHERE' => ['action_id' => $actionId], 'LIMIT' => 1])->current();
         if (!is_array($job)) {
             return;
         }
-        $DB->update(self::TABLE, [
+        $row = [
             'status'   => $ok ? 'done' : 'failed',
             'message'  => mb_substr($message, 0, 255),
             'date_mod' => date('Y-m-d H:i:s'),
-        ], ['id' => (int) $job['id']]);
+        ];
+        // Detalhes da gravacao chegam junto com o resultado (sem esperar o inventario)
+        if ($details !== [] && self::ensureDetails()) {
+            $json = json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if ($json !== false && strlen($json) <= 65536) {
+                $row['details'] = $json;
+            }
+        }
+        $DB->update(self::TABLE, $row, ['id' => (int) $job['id']]);
         if ($ok && !(int) $job['notified']) {
             self::notifyDone($job);
             $DB->update(self::TABLE, ['notified' => 1], ['id' => (int) $job['id']]);
@@ -341,11 +382,21 @@ final class Jobs
                 default   => 'Falhou',
             },
             'message' => $message,
+            'details' => self::detailsText($job),
             'name'    => is_array($fields) ? (string) ($fields['name'] ?? '') : '',
             'by'      => (int) $job['requested_by'] > 0 ? getUserName((int) $job['requested_by']) : '',
             'when'    => date('d/m/Y H:i', strtotime((string) ($job['date_mod'] ?: $job['date_creation']))),
             'since'   => date('d/m/Y H:i', strtotime((string) $job['date_creation'])),
         ];
+    }
+
+    /** Detalhes da gravacao em texto legivel (vazio sem detalhes). */
+    private static function detailsText(array $job): string
+    {
+        $data = json_decode((string) ($job['details'] ?? ''), true);
+        return is_array($data) && $data !== []
+            ? (string) json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+            : '';
     }
 
     public static function url(string $page = 'signatures.php'): string

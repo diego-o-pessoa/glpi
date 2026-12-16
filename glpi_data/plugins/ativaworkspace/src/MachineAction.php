@@ -353,7 +353,7 @@ final class MachineAction
     }
 
     /** Registra o resultado reportado pelo cliente. */
-    public static function report(int $id, int $computersId, bool $ok, string $message): bool
+    public static function report(int $id, int $computersId, bool $ok, string $message, array $details = []): bool
     {
         global $DB;
 
@@ -371,7 +371,7 @@ final class MachineAction
                 return true;
             }
             if (class_exists(\GlpiPlugin\Ativaassinatura\Jobs::class)) {
-                \GlpiPlugin\Ativaassinatura\Jobs::onReport($id, $ok, $message);
+                \GlpiPlugin\Ativaassinatura\Jobs::onReport($id, $ok, $message, $details);
             }
         }
         // Desinstalou: some da lista de programas na hora (nao espera o proximo inventario).

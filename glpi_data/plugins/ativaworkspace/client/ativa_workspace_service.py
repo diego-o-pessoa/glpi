@@ -50,7 +50,7 @@ import ativa_workspace_uninstall as uninstall
 SERVICE_NAME = "AtivaWorkspace"
 SERVICE_DISPLAY_NAME = "Ativa Workspace"
 SERVICE_DESCRIPTION = "Provisionamento Ativa: conduz a etapa de ingresso no Microsoft Entra ID."
-WORKSPACE_AGENT_VERSION = "1.8.50"
+WORKSPACE_AGENT_VERSION = "1.8.51"
 
 PROGRAM_DATA = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
 PRODUCT_DIR = PROGRAM_DATA / "AtivaLocacao" / "Workspace"
@@ -521,12 +521,13 @@ class WorkspaceRuntime:
         if kind == "apply_signature":
             # Ativa Assinatura: grava a assinatura no Outlook de quem esta logado.
             exe = Path(sys.executable) if getattr(sys, "frozen", False) else SERVICE_EXE
-            ok, message = sigapply.apply(
+            ok, message, details = sigapply.apply(
                 api, action, user_sessions(), exe, logger,
                 certinstall.prepare_helper, certinstall.run_import_in_session, logon.session_user_sid,
             )
             logger.info("Assinatura de e-mail -> %s (%s)", "ok" if ok else "falhou/aguardando", message)
-            api.report_action(action_id, ok, message)
+            # detalhes vao junto com o resultado (a tela mostra na hora, sem esperar o inventario)
+            api.report_action(action_id, ok, message, details)
             if not message.startswith("AGUARDANDO"):
                 INVENTORY_MARKER.unlink(missing_ok=True)  # Detalhes vao no proximo inventario
             return

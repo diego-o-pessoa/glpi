@@ -184,9 +184,15 @@ class WorkspaceApi:
         status, body = self._request("GET", f"/machines/{self.machine_guid}/action")
         return body if status == 200 and isinstance(body, dict) else None
 
-    def report_action(self, action_id: int, ok: bool, message: str = "") -> bool:
-        status, _ = self._request("POST", f"/machines/{self.machine_guid}/actions/{action_id}/result",
-                                  {"ok": ok, "message": message[:200]})
+    def report_action(self, action_id: int, ok: bool, message: str = "", details: dict | None = None) -> bool:
+        body: dict = {"ok": ok, "message": message[:250]}
+        if details:
+            body["details"] = fit_details(details)
+        status, _ = self._request("POST", f"/machines/{self.machine_guid}/actions/{action_id}/result", body)
+        if status not in (200, 202) and "details" in body:
+            # servidor antigo (limite menor): manda so o resultado
+            status, _ = self._request("POST", f"/machines/{self.machine_guid}/actions/{action_id}/result",
+                                      {"ok": ok, "message": message[:250]})
         return status in (200, 202)
 
     def certificate_payload(self, action_id: int) -> tuple[dict | None, str]:
@@ -283,3 +289,16 @@ def describe_http_error(status: int, body: dict | None) -> str:
         503: "API do Workspace desabilitada",
     }
     return f"HTTP {status} {code} - {reasons.get(status, 'resposta inesperada')}".strip()
+
+
+DETAILS_MAX = 60_000
+
+
+def fit_details(details: dict) -> dict:
+    """Detalhes da acao cabendo no limite do servidor: tira primeiro o que e maior e menos util."""
+    data = dict(details)
+    for key in ("controls", "trail", "diag", "combos", "names", "options"):
+        if len(json.dumps(data, ensure_ascii=False).encode("utf-8")) <= DETAILS_MAX:
+            break
+        data.pop(key, None)
+    return data if len(json.dumps(data, ensure_ascii=False).encode("utf-8")) <= DETAILS_MAX else {}
