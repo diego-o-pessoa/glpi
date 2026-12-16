@@ -98,6 +98,17 @@ final class ClientsView
                 $client['person'] = $people[strtolower(trim((string) $client['machine_guid']))] ?? '';
             }
             unset($client);
+            // Ordem fixa (pessoa, depois computador): pela ultima consulta as
+            // linhas trocavam de lugar a cada atualizacao e o clique errava.
+            usort($clients, static function (array $a, array $b): int {
+                $pa = mb_strtolower(trim((string) $a['person']));
+                $pb = mb_strtolower(trim((string) $b['person']));
+                if (($pa === '') !== ($pb === '')) {
+                    return $pa === '' ? 1 : -1;
+                }
+                return [$pa, mb_strtolower((string) $a['hostname']), (int) $a['id']]
+                    <=> [$pb, mb_strtolower((string) $b['hostname']), (int) $b['id']];
+            });
         }
         return [
             'clients'  => $clients,

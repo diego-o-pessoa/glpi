@@ -11,6 +11,7 @@
                 <button type="button" class="is-on" data-s="">Todos <b>{{ rows|length }}</b></button>
                 {% for k, l in labels %}{% if counts[k] > 0 %}<button type="button" data-s="{{ k }}" title="{{ l[1] }}">{{ l[0] }} <b>{{ counts[k] }}</b></button>{% endif %}{% endfor %}
             </div>
+            <span class="au-sr-live" id="au-sr-live" title="A tela se atualiza sozinha"><i></i> Ao vivo</span>
             <label class="au-search"><i class="ti ti-search"></i><input type="search" id="au-sr-q" placeholder="Buscar computador, pessoa ou e-mail"></label>
         </div>
         <div class="au-sr-legend">
@@ -21,7 +22,7 @@
                 <thead><tr><th>Computador</th><th>Pessoa</th><th>Conta da Microsoft no Windows</th><th>Situação</th><th>Workspace</th><th>Teste de leitura</th></tr></thead>
                 <tbody>
                 {% for r in rows %}
-                    <tr data-s="{{ r.state }}" data-q="{{ r.q }}">
+                    <tr data-s="{{ r.state }}" data-q="{{ r.q }}" data-id="{{ r.id }}" {% if r.test and r.test.status in ['queued', 'running'] %}data-busy{% endif %}>
                         <td><b>{{ r.name }}</b>{% if r.accounts %}<small>Windows: {{ r.accounts }}</small>{% endif %}</td>
                         <td>{{ r.person ?: '—' }}</td>
                         <td>{{ r.emails ?: '—' }}</td>
@@ -51,6 +52,11 @@
     </section>
 </div>
 <style>
+.au-sr-live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #667085; margin-left: auto; margin-right: 10px; }
+.au-sr-live i { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; }
+.au-sr-live.is-off i { background: #dc2626; }
+.au-sr-flash { animation: au-sr-flash 1.6s ease; }
+@keyframes au-sr-flash { 0% { background: #fff6d6; } 100% { background: transparent; } }
 .au-sr-test form { margin-top: 6px; } .au-sr-test pre { max-height: 260px; overflow: auto; font-size: 11px; background: #f7f8fa; padding: 8px; border-radius: 8px; white-space: pre-wrap; }
 .au-sr-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 12px; font-size: 12px; color: var(--ac-muted, #667085); }
 .au-sr-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #98a2b3; vertical-align: middle; }
@@ -74,5 +80,34 @@
         });
     });
     q.addEventListener('input', apply);
+
+    // Ao vivo: busca a propria pagina e troca so as linhas que mudaram (teste,
+    // detalhes, situacao), sem F5. Com teste na fila/rodando, a cada 5 s; senao 20 s.
+    var live = document.getElementById('au-sr-live');
+    function tick() {
+        if (document.hidden) { return setTimeout(tick, 5000); }
+        fetch(location.pathname, {credentials: 'same-origin', cache: 'no-store'})
+            .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
+            .then(function (html) {
+                var doc = new DOMParser().parseFromString(html, 'text/html');
+                doc.querySelectorAll('tr[data-id]').forEach(function (nr) {
+                    var tr = document.querySelector('tr[data-id="' + nr.dataset.id + '"]');
+                    if (!tr || tr.innerHTML === nr.innerHTML) { return; }
+                    // Mantem aberto o Detalhes que a pessoa estava lendo
+                    var open = tr.querySelector('details[open]');
+                    tr.innerHTML = nr.innerHTML;
+                    tr.dataset.s = nr.dataset.s; tr.dataset.q = nr.dataset.q;
+                    if (nr.hasAttribute('data-busy')) { tr.setAttribute('data-busy', ''); } else { tr.removeAttribute('data-busy'); }
+                    if (open) { var d = tr.querySelector('details'); if (d) { d.open = true; } }
+                    tr.classList.remove('au-sr-flash'); void tr.offsetWidth; tr.classList.add('au-sr-flash');
+                });
+                apply();
+                live.classList.remove('is-off');
+                live.lastChild.textContent = ' Ao vivo · ' + new Date().toLocaleTimeString('pt-BR');
+            })
+            .catch(function () { live.classList.add('is-off'); live.lastChild.textContent = ' Sem conexão; tentando de novo'; })
+            .then(function () { setTimeout(tick, document.querySelector('tr[data-busy]') ? 5000 : 20000); });
+    }
+    setTimeout(tick, document.querySelector('tr[data-busy]') ? 4000 : 20000);
 })();
 </script>

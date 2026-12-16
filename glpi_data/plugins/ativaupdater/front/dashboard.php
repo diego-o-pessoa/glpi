@@ -85,7 +85,9 @@ echo "<header class='aw-card-header'><div class='aw-status-head'><h2 class='aw-c
     . "<div class='aw-progress-summary'><span><b data-aw-progress='updated'>{$metrics['updated']}</b> de <b data-aw-progress='total'>{$metrics['total']}</b> computadores na versão atual</span>"
     . "<div class='aw-progress'><span data-aw-progress='bar' style='width: {$metrics['progress']}%'>{$metrics['progress']}%</span></div>"
     . "<strong data-aw-progress='percent'>{$metrics['progress']}%</strong></div></div></header>";
-echo "<div class='aw-card-body'><div id='ativaupdater-live-message'></div><div id='ativaupdater-clients-body'>"
+echo "<div class='aw-card-body'><div id='ativaupdater-live-message'></div>"
+    . "<label class='aw-search'><i class='fas fa-search'></i><input type='search' id='ativaupdater-search' placeholder='Buscar pessoa ou computador' autocomplete='off'></label>"
+    . "<div id='ativaupdater-clients-body'>"
     . ClientsView::render($clientsData, $canManage, $clientsNow) . '</div></div></section>';
 
 $setActiveForm = static function (int $id, bool $allowDowngrade, string $label, string $buttonClass, string $icon, ?string $confirm = null): string {
@@ -193,6 +195,17 @@ echo <<<'HTML'
         alert.textContent = text;
         messageBox.append(alert);
     };
+    const search = document.getElementById('ativaupdater-search');
+    const applySearch = () => {
+        const term = (search?.value || '').trim().toLowerCase();
+        let hideDetails = false;
+        body.querySelectorAll('tbody > tr').forEach((row) => {
+            if (row.classList.contains('aw-details-row')) { row.hidden = hideDetails; return; }
+            hideDetails = term !== '' && !row.textContent.toLowerCase().includes(term);
+            row.hidden = hideDetails;
+        });
+    };
+    search?.addEventListener('input', applySearch);
     const refresh = async (force = false) => {
         if (refreshing || (document.hidden && !force)) return;
         refreshing = true;
@@ -217,10 +230,16 @@ echo <<<'HTML'
                 }
                 if (progressPercent) progressPercent.textContent = data.metrics.progress + '%';
             }
+            // Nao troca a lista com o mouse sobre os botoes de acao (o clique errava);
+            // a assinatura antiga fica e a proxima consulta tenta de novo.
+            if (data.changed && typeof data.html === 'string' && !force && body.querySelector('.aw-actions:hover, .aw-actions button:focus')) {
+                return;
+            }
             if (data.changed && typeof data.html === 'string') {
                 const opened = Array.from(body.querySelectorAll('details[open][data-key]')).map((item) => item.dataset.key);
                 body.innerHTML = data.html;
                 opened.forEach((key) => body.querySelector('details[data-key="' + CSS.escape(key) + '"]')?.setAttribute('open', ''));
+                applySearch();
             }
             signature = data.signature || signature;
             failures = 0;
