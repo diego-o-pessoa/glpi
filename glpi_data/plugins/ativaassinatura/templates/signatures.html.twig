@@ -14,6 +14,7 @@
                 <h1>Assinaturas de e-mail</h1>
             </div>
         </div>
+        {% if logs_url %}<a class="btn btn-sm btn-outline-secondary as-logs" href="{{ logs_url }}"><i class="ti ti-list-details"></i> Logs do T.I.</a>{% endif %}
         {% if not missing %}
         <nav class="as-kpis" id="as-seg">
             <button type="button" data-st="" class="is-on"><b>{{ cnt.all }}</b><span>Todas</span></button>
@@ -117,7 +118,7 @@
                                 <b data-f="label">{{ job.label }}</b>
                                 <span data-f="message">{{ job.message ?: (job.status == 'queued' ? 'Assim que o computador estiver ligado e a pessoa conectada, a assinatura é gravada.' : '') }}</span>
                                 <small>Enviado por {{ job.by }} em {{ job.since }}</small>
-                                <details class="as-det" data-f="det" {{ job.details ? '' : 'hidden' }}><summary>Detalhes</summary><pre data-f="details">{{ job.details }}</pre></details>
+                                {% if logs_url %}<a class="as-det" href="{{ logs_url }}?job={{ job.id }}">Ver no log do T.I.</a>{% endif %}
                             {% else %}
                                 <b>Ainda não enviada</b><span>Confira a prévia e clique em Aplicar no Outlook. O andamento aparece aqui sozinho.</span>
                             {% endif %}
@@ -147,6 +148,7 @@
 <style>
 .as { display: flex; flex-direction: column; gap: 14px; min-height: 560px; }
 .as-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.as-logs { margin-left: auto; }
 .as-ttl { display: flex; align-items: center; gap: 12px; }
 .as-ttl h1 { margin: 0; font-size: 22px; font-weight: 800; color: #101828; letter-spacing: -.01em; }
 .as-ttl .ac-eyebrow { margin: 0; }
@@ -237,9 +239,7 @@
 .as-msg { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #e4e7ec; font-size: 13px; color: #344054; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
 .as-msg b { color: #101828; }
 .as-msg small { flex-basis: 100%; color: #98a2b3; font-size: 12px; }
-.as-det { flex-basis: 100%; font-size: 12px; }
-.as-det summary { cursor: pointer; color: #475467; }
-.as-det pre { max-height: 260px; overflow: auto; margin: 6px 0 0; padding: 8px; background: #f8fafc; border: 1px solid #e4e7ec; border-radius: 6px; font-size: 11px; white-space: pre-wrap; word-break: break-word; }
+.as-det { flex-basis: 100%; font-size: 12px; color: #475467; text-decoration: underline; }
 .as-progress.is-idle .as-msg b { color: #667085; }
 
 /* Sem pessoa escolhida */
@@ -356,8 +356,6 @@
                         box.querySelector('.as-line b').style.width = (j.status === 'done' ? 100 : (j.step - 1) * 33.33) + '%';
                         box.querySelector('[data-f=label]').textContent = j.label;
                         box.querySelector('[data-f=message]').textContent = j.message || '';
-                        var det = box.querySelector('[data-f=det]');
-                        if (det) { det.hidden = !j.details; det.querySelector('pre').textContent = j.details || ''; }
                         if (j.final) {
                             box.classList.remove('is-live');
                             var b = document.querySelector('.as-apply');

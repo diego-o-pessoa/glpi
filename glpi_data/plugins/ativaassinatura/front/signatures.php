@@ -56,6 +56,7 @@ TemplateRenderer::getInstance()->display('@ativaassinatura/signatures.html.twig'
     'self'      => Jobs::url('signatures.php'),
     'preview'   => Jobs::url('preview.php'),
     'status'    => Jobs::url('status.php'),
+    'logs_url'  => Jobs::isTI() ? Jobs::url('logs.php') : '',
     'app_css'   => class_exists(\GlpiPlugin\Ativacentral\Shell::class) ? \GlpiPlugin\Ativacentral\Shell::assetUrl('css/app.css') : '',
 ]);
 Html::footer();

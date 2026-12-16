@@ -382,12 +382,60 @@ final class Jobs
                 default   => 'Falhou',
             },
             'message' => $message,
-            'details' => self::detailsText($job),
             'name'    => is_array($fields) ? (string) ($fields['name'] ?? '') : '',
             'by'      => (int) $job['requested_by'] > 0 ? getUserName((int) $job['requested_by']) : '',
             'when'    => date('d/m/Y H:i', strtotime((string) ($job['date_mod'] ?: $job['date_creation']))),
             'since'   => date('d/m/Y H:i', strtotime((string) $job['date_creation'])),
         ];
+    }
+
+    /** Logs com os detalhes da gravacao: so o T.I. (ou quem administra o GLPI). */
+    public static function isTI(): bool
+    {
+        if (\Session::haveRight('config', UPDATE)) {
+            return true;
+        }
+        return class_exists(\GlpiPlugin\Ativacentral\Vault::class) && \GlpiPlugin\Ativacentral\Vault::isTI();
+    }
+
+    /**
+     * Envios mais novos primeiro, com pessoa, computador, situacao e detalhes.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function logs(int $jobId = 0, int $computersId = 0, int $limit = 200): array
+    {
+        global $DB;
+        if (!self::ensureTable()) {
+            return [];
+        }
+        self::ensureDetails();
+        $where = [];
+        if ($jobId > 0) {
+            $where['id'] = $jobId;
+        }
+        if ($computersId > 0) {
+            $where['computers_id'] = $computersId;
+        }
+        $out = [];
+        $names = [];
+        foreach ($DB->request(['FROM' => self::TABLE, 'WHERE' => $where, 'ORDER' => 'id DESC', 'LIMIT' => $limit]) as $row) {
+            $view = self::view($row);
+            $pc = (int) $row['computers_id'];
+            if (!isset($names[$pc])) {
+                $c = new \Computer();
+                $names[$pc] = $pc > 0 && $c->getFromDB($pc) ? (string) $c->fields['name'] : '';
+            }
+            $out[] = $view + [
+                'person'       => (int) $row['users_id'] > 0 ? getUserName((int) $row['users_id']) : (string) $row['email'],
+                'email'        => (string) $row['email'],
+                'computer'     => $names[$pc],
+                'computers_id' => $pc,
+                'action_id'    => (int) $row['action_id'],
+                'details'      => self::detailsText($row),
+            ];
+        }
+        return $out;
     }
 
     /** Detalhes da gravacao em texto legivel (vazio sem detalhes). */
