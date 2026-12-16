@@ -168,6 +168,27 @@ class SigApplyTests(unittest.TestCase):
         sa.write_signature(owa, "Ativa", "<img>", self.dir, out)
         self.assertNotIn("warning", out)
 
+    def test_new_option_after_reopen(self) -> None:
+        owa = FakeOwa(["Pessoal"])
+        real = owa.choose
+        def late(combo, value):  # a escolha do padrao so ve a nova depois de reabrir a tela
+            return owa.opened >= 2 and real(combo, value)
+        owa.choose = late
+        out: dict = {}
+        with mock.patch.object(sa.time, "sleep"):
+            sa.write_signature(owa, "Ativa", "<img>", self.dir, out)
+        self.assertEqual(out["step"], "pronto")
+        self.assertEqual(owa.defaults, {"new": "Ativa", "reply": "Ativa"})
+
+    def test_option_never_appears(self) -> None:
+        owa = FakeOwa(["Pessoal"])
+        owa.choose = lambda combo, value: False
+        owa.seen_options = ["Pessoal"]
+        out: dict = {}
+        with mock.patch.object(sa.time, "sleep"), self.assertRaises(sa.Failed):
+            sa.write_signature(owa, "Ativa", "<img>", self.dir, out)
+        self.assertEqual(out["options"], ["Pessoal"])
+
     def test_norm(self) -> None:
         self.assertEqual(sa.probe_norm("  Ativa  Locação "), "ativa locacao")
 

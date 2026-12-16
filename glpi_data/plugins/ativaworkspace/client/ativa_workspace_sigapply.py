@@ -169,6 +169,7 @@ class OwaSignature:
         self.page = page
         self.host = host
         self.deadline = deadline
+        self.seen_options: list[str] = []
 
     def js(self, call: str, timeout: float = 20.0) -> Any:
         self.page.eval(PAGE_JS, timeout)
@@ -214,8 +215,14 @@ class OwaSignature:
         if combo["select"]:
             return bool(self.js(f"selectNative({combo['i']}, {json.dumps(value)})"))
         self.click("combo", combo["i"])
-        point = self.js(f"point('option', {json.dumps(value)})")
+        point = None
+        deadline = time.time() + 6  # a lista pode demorar a montar as opcoes
+        while not point and time.time() < deadline:
+            point = self.js(f"point('option', {json.dumps(value)})")
+            if not point:
+                time.sleep(0.5)
         if not point:
+            self.seen_options = [str(o)[:40] for o in (self.js("options()") or [])[:25]]
             self.close_list(combo)
             return False
         self.page.click(point["x"], point["y"])
@@ -301,18 +308,30 @@ def write_signature(owa: OwaSignature, name: str, html: str, backup_dir: Path, o
     owa.save()
 
     out["step"] = "marcando como padrao"
-    combos = owa.combos()
-    changed = False
-    for role in ("new", "reply"):
-        combo = combos.get(role)
-        if combo is None:
-            raise Failed("Nao achei a escolha da assinatura padrao.")
-        if probe_norm(combo["value"]) != probe_norm(name):
-            if not owa.choose(combo, name):
-                raise Failed(f"A assinatura \"{name}\" nao apareceu na escolha do padrao.")
-            changed = True
-    if changed:
-        owa.save()
+    # assinatura recem-criada pode so aparecer na escolha do padrao depois de reabrir a tela
+    for attempt in range(3):
+        if attempt:
+            time.sleep(3)
+            owa.open_settings()
+        combos = owa.combos()
+        changed = False
+        missing = False
+        for role in ("new", "reply"):
+            combo = combos.get(role)
+            if combo is None:
+                raise Failed("Nao achei a escolha da assinatura padrao.")
+            if probe_norm(combo["value"]) != probe_norm(name):
+                if not owa.choose(combo, name):
+                    missing = True
+                    break
+                changed = True
+        if changed:
+            owa.save()
+        if not missing:
+            break
+    else:
+        out["options"] = getattr(owa, "seen_options", [])
+        raise Failed(f"A assinatura \"{name}\" nao apareceu na escolha do padrao.")
 
     out["step"] = "conferindo"
     owa.open_settings()
