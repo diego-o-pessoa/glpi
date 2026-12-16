@@ -47,5 +47,15 @@ class SigProbeTests(unittest.TestCase):
         self.assertEqual(sp.index({"a": 1}), {})
 
 
+    def test_explore_only_reads_and_hides_token(self) -> None:
+        listing = '[{"name": "roaming_signature_list", "value": "assinatura", "type": "BlobArray"}]'
+        with mock.patch.object(sp, "_token", return_value=("SEGREDO123", "")), \
+             mock.patch.object(sp, "_get", return_value=(200, listing)) as get:
+            out = sp.run(sp.parse_target("t|c|e@x.com"))
+        self.assertEqual(get.call_count, 1 + len(sp.EXPLORE))
+        self.assertEqual(len(out["attempts"][0]["explore"]), len(sp.EXPLORE))
+        self.assertNotIn("SEGREDO123", str(out))
+
+
 if __name__ == "__main__":
     unittest.main()

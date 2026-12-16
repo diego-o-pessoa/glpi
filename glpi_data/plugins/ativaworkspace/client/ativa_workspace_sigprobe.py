@@ -44,17 +44,43 @@ def parse_target(target: str) -> dict[str, str]:
     return {"tenant": parts[0].strip(), "client_id": parts[1].strip(), "email": parts[2].strip().lower()}
 
 
-def shape(value: Any, depth: int = 0) -> Any:
+def shape(value: Any, depth: int = 0, limit: int = 80) -> Any:
     """Estrutura do JSON (chaves e tipos) com textos curtos, para entender o formato."""
     if depth > 6:
         return "..."
     if isinstance(value, dict):
-        return {str(k)[:60]: shape(v, depth + 1) for k, v in list(value.items())[:40]}
+        return {str(k)[:60]: shape(v, depth + 1, limit) for k, v in list(value.items())[:40]}
     if isinstance(value, list):
-        return [shape(v, depth + 1) for v in value[:5]] + (["+%d" % (len(value) - 5)] if len(value) > 5 else [])
+        return [shape(v, depth + 1, limit) for v in value[:5]] + (["+%d" % (len(value) - 5)] if len(value) > 5 else [])
     if isinstance(value, str):
-        return value if len(value) <= 80 else value[:80] + "...(%d)" % len(value)
+        return value if len(value) <= limit else value[:limit] + "...(%d)" % len(value)
     return value
+
+
+# Onde fica o conteudo das assinaturas: a lista so traz os nomes
+# (roaming_signature_list = BlobArray). Enderecos so de LEITURA (GET) para achar
+# o HTML; o resultado vai nos Detalhes do teste.
+EXPLORE = [
+    "{base}?settingname=roaming_signature_list",
+    "{base}/roaming_signature_list",
+    "{base}('roaming_signature_list')",
+    "{base}/roaming_signature_list/blobs",
+    "https://outlook.office.com/ows/v1.0/OutlookCloudSettings/settings/account?settingname=roaming_signature_list",
+]
+
+
+def explore(base: str, token: str, email: str) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for pattern in EXPLORE:
+        url = pattern.format(base=base)
+        status, body = _get(url, token, email)
+        entry: dict[str, Any] = {"url": url, "status": status}
+        try:
+            entry["shape"] = shape(json.loads(body), limit=MAX_SIG_VALUE)
+        except ValueError:
+            entry["sample"] = body[:1500]
+        out.append(entry)
+    return out
 
 
 def index(value: Any) -> dict[str, Any]:
@@ -134,17 +160,19 @@ def run(params: dict[str, str]) -> dict[str, Any]:
             continue
         step["token"] = "ok"
         status, body = _get(url, token, params["email"])
-        token = ""
         step["status"] = status
         try:
             data = json.loads(body)
             found = index(data)
             if found:
                 step.update(found)
+                if found.get("signature_settings") and 200 <= status < 300:
+                    step["explore"] = explore(url, token, params["email"])
             else:
                 step["shape"] = shape(data)
         except ValueError:
             step["sample"] = body[:MAX_SAMPLE]
+        token = ""
         out["attempts"].append(step)
         if 200 <= status < 300:
             out["ok"] = True
