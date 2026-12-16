@@ -98,7 +98,8 @@ class BrowserCheckTests(unittest.TestCase):
                 last[0] = next(seq)
             except StopIteration:
                 pass
-            return [{"type": "page", "url": last[0][0], "title": last[0][1]}]
+            return [{"type": "page", "url": "edge://sync-confirmation-dialog/", "title": "Sincronizando"},
+                    {"type": "page", "url": last[0][0], "title": last[0][1]}]
 
         proc = mock.Mock()
         proc.poll.return_value = 0

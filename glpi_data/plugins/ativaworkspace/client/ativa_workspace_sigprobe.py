@@ -147,7 +147,11 @@ def browser_check(params: dict[str, str]) -> dict[str, Any]:
         while time.time() - start < WAIT_SECONDS:
             tabs = _tabs(port)
             if tabs:
-                tab = tabs[0]
+                # O Edge pode abrir paginas proprias (edge://sync-confirmation...) ao
+                # entrar sozinho com a conta: segue a aba da web (Outlook/login).
+                web = [t for t in tabs if str(t.get("url", "")).startswith("http")]
+                tab = web[0] if web else tabs[0]
+                out["tabs"] = len(tabs)
                 cur = (_short(str(tab.get("url", ""))), str(tab.get("title", ""))[:120])
                 if cur != last:
                     out["trail"].append({"s": round(time.time() - start, 1), "url": cur[0], "title": cur[1]})
