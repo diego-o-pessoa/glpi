@@ -167,7 +167,8 @@ final class Janet
             $name = UserNames::clean($full !== '' ? $full : (string) $u['name']);
             $words = self::words($name);
             if ($words !== []) {
-                $cache[(int) $u['id']] = ['name' => $name, 'words' => $words];
+                // login ("fernando.marques") = cadastro sem nome e sobrenome
+                $cache[(int) $u['id']] = ['name' => $name, 'words' => $words, 'login' => $full === ''];
             }
         }
         return $cache;
@@ -197,6 +198,11 @@ final class Janet
                     $hits[$id] = $p;
                 }
             }
+        }
+        // Com nome de verdade na lista, os cadastros so com login saem
+        $proper = array_filter($hits, static fn ($p) => empty($p['login']));
+        if ($proper !== [] && count($proper) < count($hits)) {
+            $hits = $proper;
         }
         if (count($hits) === 1) {
             return ['id' => (int) array_key_first($hits), 'many' => []];
@@ -470,6 +476,22 @@ final class Janet
         }
 
         return self::known($text, $n, $me) ?? self::unknown($text, $me);
+    }
+
+    /** Lista do Ativa Ramal (uma vez por pergunta). */
+    private static function ramalData(): array
+    {
+        static $data = null;
+        return $data ??= \GlpiPlugin\Ativaramal\Directory::payload();
+    }
+
+    private static function ramalList(): array
+    {
+        try {
+            return (array) (self::ramalData()['ramais'] ?? []);
+        } catch (\Throwable $e) {
+            return [];
+        }
     }
 
     /** "Achei 3 pessoas chamadas Alexandre. Qual delas?" */
@@ -856,6 +878,26 @@ final class Janet
                         }
                     }
                 }
+                if ($hit['id'] <= 0 && $many !== [] && $source === 'ramais') {
+                    // Ramais: so contam as pessoas que tem ramal
+                    $list = self::ramalList();
+                    $many = array_filter($many, static function ($name) use ($list) {
+                        $pw = self::words((string) $name);
+                        foreach ($list as $x) {
+                            $rw = self::words((string) ($x['pessoa'] ?? '') . ' ' . (string) ($x['nome'] ?? ''));
+                            if ($pw !== [] && in_array($pw[0], $rw, true) && (count($pw) === 1 || array_intersect(array_slice($pw, 1), $rw) !== [])) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    });
+                    if (count($many) === 1) {
+                        $hit = ['id' => (int) array_key_first($many), 'many' => []];
+                        $many = [];
+                    } elseif ($many === []) {
+                        return ['lead' => '<p>Não achei ramal de <b>' . self::e($manyWord) . '</b> no Ativa Ramal.</p>', 'html' => ''];
+                    }
+                }
                 if ($hit['id'] <= 0 && $many !== []) {
                     // Mais de uma pessoa: a Janet pergunta qual (botoes com os nomes)
                     return ['lead' => '', 'html' => self::pickHtml($manyWord, $many), 'pick' => $many];
@@ -869,7 +911,7 @@ final class Janet
                     $userId = $hit['id'];
                 }
             }
-            $who = $byName ? $value : UserNames::clean((string) getUserName($userId));
+            $who = $byName ? $value : (self::people()[$userId]['name'] ?? UserNames::clean((string) getUserName($userId)));
         }
 
         $now = date('Y-m-d H:i:s');
@@ -960,7 +1002,7 @@ final class Janet
             $statusWord = '';
         } elseif ($source === 'ramais') {
             try {
-                $data = \GlpiPlugin\Ativaramal\Directory::payload();
+                $data = self::ramalData();
             } catch (\Throwable $e) {
                 return ['lead' => '', 'html' => '<div class="jn-note">Não consegui ler o Ativa Ramal agora: ' . self::e($e->getMessage()) . '</div>'];
             }
