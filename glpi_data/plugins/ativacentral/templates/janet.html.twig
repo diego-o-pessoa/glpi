@@ -1,0 +1,230 @@
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<style>
+.jn{--jn1:#6d5cf6;--jn2:#3d8bfd;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;height:calc(100vh - 150px);min-height:480px;color:var(--ac-ink)}
+.jn-grad{background:linear-gradient(135deg,var(--jn1),var(--jn2));color:#fff}
+.jn-card{background:var(--ac-surface);border:1px solid var(--ac-line);border-radius:16px;box-shadow:var(--ac-shadow);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.jn-head{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--ac-line)}
+.jn-av{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-weight:700;flex:none}
+.jn-head b{display:block;font-size:15px}
+.jn-head small{color:var(--ac-muted);font-size:12px}
+.jn-tag{font-size:10.5px;font-weight:700;letter-spacing:.04em;padding:2px 8px;border-radius:20px;background:#fff4e5;color:#b86e10;margin-left:6px}
+.jn-head .jn-tools{margin-left:auto}
+.jn-btn{border:1px solid var(--ac-line);background:var(--ac-surface);color:var(--ac-ink);border-radius:9px;padding:6px 11px;font-size:12.5px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.jn-btn:hover{border-color:#cfc6fd}
+.jn-msgs{flex:1;min-height:0;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:16px;scrollbar-width:thin}
+.jn-me{align-self:flex-end;max-width:75%;background:#1a2340;color:#fff;padding:10px 14px;border-radius:16px 16px 4px 16px;line-height:1.45}
+.jn-me small,.jn-bot small.jn-at{display:block;font-size:10.5px;opacity:.6;margin-top:4px;text-align:right}
+.jn-bot{display:flex;gap:10px;align-items:flex-start;max-width:92%}
+.jn-bot .jn-av{width:30px;height:30px;border-radius:9px;font-size:13px}
+.jn-bub{background:var(--ac-surface);border:1px solid var(--ac-line);border-radius:4px 16px 16px 16px;padding:11px 14px;line-height:1.5;min-width:0}
+.jn-bub p{margin:0 0 6px}
+.jn-bub code{background:#f3f1ff;color:#5a48e0;border-radius:5px;padding:1px 6px;font-size:12.5px}
+.jn-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.jn-chip{border:1px solid #dcd5fe;background:#faf9ff;color:#4d3fd0;border-radius:20px;padding:4px 11px;font-size:12.5px;cursor:pointer}
+.jn-chip:hover{background:#f1eeff}
+.jn-file,.jn-src{display:inline-flex;gap:6px;align-items:center;margin-top:8px;font-size:11.8px;color:#5a48e0;background:#f3f1ff;border-radius:7px;padding:3px 9px}
+.jn-src{color:var(--ac-muted);background:transparent;padding:0}
+.jn-note{border:1px solid #fde2c4;background:#fffaf2;border-radius:10px;padding:8px 11px;margin:6px 0;font-size:12.8px}
+.jn-sub{font-size:12px;color:var(--ac-muted);margin:8px 0 2px}
+.jn-teach{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:12.5px}
+.jn-teach span{color:var(--ac-muted)}
+.jn-vocab{margin-top:10px;font-size:12.5px;color:var(--ac-muted)}
+.jn-vocab ul{margin:4px 0 0;padding-left:18px}
+.jn-res{border:1px solid var(--ac-line);border-radius:12px;margin:6px 0 8px;overflow:hidden}
+.jn-num{display:flex;align-items:baseline;gap:10px;padding:10px 14px}
+.jn-num b{font-size:26px;line-height:1}
+.jn-num span{color:var(--ac-muted);font-size:12.5px}
+.jn-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--ac-line);max-height:260px;overflow-y:auto}
+.jn-list li{padding:7px 14px;border-bottom:1px solid var(--ac-line);font-size:12.8px}
+.jn-list li:last-child{border-bottom:0}
+.jn-list small{display:block;color:var(--ac-muted);font-size:11.5px}
+.jn-list.is-fold{display:none}
+.jn-res .jn-toggle{display:block;width:100%;border:0;border-top:1px solid var(--ac-line);background:transparent;padding:6px;font-size:12px;color:var(--ac-muted);cursor:pointer}
+.jn-more{font-size:11.5px;color:var(--ac-muted);padding:5px 14px}
+.jn-help{margin:4px 0;padding-left:18px}
+.jn-help li{margin:3px 0}
+.jn-help small{display:block;color:var(--ac-muted);font-size:11.5px}
+.jn-typing{display:inline-flex;gap:4px;padding:4px 0}
+.jn-typing i{width:6px;height:6px;border-radius:50%;background:#b9b0fb;animation:jnt 1s infinite}
+.jn-typing i:nth-child(2){animation-delay:.15s}.jn-typing i:nth-child(3){animation-delay:.3s}
+@keyframes jnt{40%{opacity:1;transform:translateY(-3px)}0%,80%,100%{opacity:.35}}
+.jn-empty{margin:auto;text-align:center;color:var(--ac-muted);max-width:420px;line-height:1.55}
+.jn-empty .jn-av{width:52px;height:52px;border-radius:15px;font-size:22px;margin:0 auto 12px}
+.jn-comp{border-top:1px solid var(--ac-line);padding:12px 14px}
+.jn-box{display:flex;gap:10px;align-items:flex-end;border:1.5px solid #dcd5fe;border-radius:13px;padding:8px 8px 8px 12px}
+.jn-box textarea{flex:1;border:0;outline:0;resize:none;background:transparent;color:var(--ac-ink);font:inherit;font-size:14px;height:22px;max-height:120px}
+.jn-send{width:34px;height:34px;border-radius:10px;border:0;display:grid;place-items:center;font-size:17px;cursor:pointer}
+.jn-hint{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ac-muted);margin-top:6px}
+.jn-mem{padding:0}
+.jn-mem h4{margin:0;padding:14px 16px;border-bottom:1px solid var(--ac-line);font-size:14px;display:flex;gap:8px;align-items:center}
+.jn-mem h4 i{color:var(--jn1)}
+.jn-tree{flex:1;min-height:0;overflow-y:auto;padding:10px 10px 14px;font-size:12.8px;scrollbar-width:thin}
+.jn-dir{margin-bottom:6px}
+.jn-dir>summary{list-style:none;cursor:pointer;display:flex;gap:7px;align-items:center;padding:6px 8px;border-radius:8px;font-weight:600}
+.jn-dir>summary::-webkit-details-marker{display:none}
+.jn-dir>summary:hover{background:var(--ac-track)}
+.jn-dir>summary i{color:#f0a020;font-size:16px}
+.jn-dir>summary small{margin-left:auto;color:var(--ac-muted);font-weight:500}
+.jn-f{display:flex;gap:7px;align-items:center;padding:5px 8px 5px 24px;border-radius:8px;cursor:pointer}
+.jn-root>.jn-f{padding-left:8px}
+.jn-f:hover{background:var(--ac-track)}
+.jn-f i{color:var(--ac-muted);font-size:15px}
+.jn-f span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jn-f small{color:var(--ac-muted);font-size:11px}
+.jn-none{color:var(--ac-muted);font-size:12px;padding:4px 8px 4px 24px}
+.jn-modal{position:fixed;inset:0;background:rgba(16,24,40,.45);display:none;align-items:center;justify-content:center;z-index:1060;padding:16px}
+.jn-modal.on{display:flex}
+.jn-mbox{background:var(--ac-surface);border-radius:14px;width:min(640px,100%);max-height:80vh;display:flex;flex-direction:column;overflow:hidden}
+.jn-mbox header{display:flex;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--ac-line);font-weight:600}
+.jn-mbox header .jn-btn:first-of-type{margin-left:auto}
+.jn-mbox pre{margin:0;padding:16px;overflow:auto;white-space:pre-wrap;font-size:12.8px;line-height:1.55;background:transparent;color:var(--ac-ink)}
+@media (max-width:1000px){.jn{grid-template-columns:1fr;height:auto}.jn-chat{height:75vh}.jn-mem{max-height:420px}}
+</style>
+
+<div class="jn" id="jn" data-action="{{ action }}">
+    <section class="jn-card jn-chat">
+        <div class="jn-head">
+            <div class="jn-av jn-grad">J</div>
+            <div><b>Janet <span class="jn-tag">TESTE</span></b><small>Sem IA: aprende com o que vocês ensinam e guarda na pasta Memória</small></div>
+            <div class="jn-tools"><button class="jn-btn" type="button" id="jn-clear" title="Limpar a conversa (a memória fica)"><i class="ti ti-eraser"></i> Limpar conversa</button></div>
+        </div>
+        <div class="jn-msgs" id="jn-msgs">
+            <div class="jn-empty" id="jn-empty" {{ log is empty ? '' : 'hidden' }}>
+                <div class="jn-av jn-grad">J</div>
+                Olá, {{ nickname }}! Pergunte algo como <i>"quantos projetos o solicitante Fulano abriu"</i>. Se eu não souber, você me ensina e eu guardo.
+                <div class="jn-chips" style="justify-content:center">
+                    <button class="jn-chip" type="button">Ajuda</button>
+                    <button class="jn-chip" type="button">O que você aprendeu?</button>
+                    <button class="jn-chip" type="button">O que você sabe sobre mim?</button>
+                </div>
+            </div>
+            {% for m in log %}
+                {% if m.who == 'me' %}
+                    <div class="jn-me">{{ m.html|raw }}<small>{{ m.at }}</small></div>
+                {% else %}
+                    <div class="jn-bot"><div class="jn-av jn-grad">J</div><div class="jn-bub">{{ m.html|raw }}
+                        {% if loop.last and m.chips is not empty %}<div class="jn-chips">{% for c in m.chips %}<button class="jn-chip" type="button">{{ c }}</button>{% endfor %}</div>{% endif %}
+                        <small class="jn-at">{{ m.at }}</small></div></div>
+                {% endif %}
+            {% endfor %}
+        </div>
+        <div class="jn-comp">
+            <div class="jn-box">
+                <textarea id="jn-text" rows="1" placeholder="Pergunte ou ensine algo para a Janet…" maxlength="500"></textarea>
+                <button class="jn-send jn-grad" type="button" id="jn-send" title="Enviar"><i class="ti ti-arrow-up"></i></button>
+            </div>
+            <div class="jn-hint"><span>Enter envia · Shift+Enter quebra linha</span><span>Só lê o GLPI, não altera nada</span></div>
+        </div>
+    </section>
+
+    <aside class="jn-card jn-mem">
+        <h4><i class="ti ti-folder"></i> Memória</h4>
+        <div class="jn-tree" id="jn-tree"></div>
+    </aside>
+</div>
+
+<div class="jn-modal" id="jn-modal">
+    <div class="jn-mbox">
+        <header><i class="ti ti-file-text"></i> <span id="jn-mname"></span>
+            <button class="jn-btn" type="button" id="jn-mdel"><i class="ti ti-trash"></i> Esquecer</button>
+            <button class="jn-btn" type="button" id="jn-mclose"><i class="ti ti-x"></i></button></header>
+        <pre id="jn-mtext"></pre>
+    </div>
+</div>
+
+<script>
+(function () {
+    var root = document.getElementById('jn');
+    var url = root.dataset.action;
+    var msgs = document.getElementById('jn-msgs');
+    var text = document.getElementById('jn-text');
+    var tree = {{ tree|json_encode|raw }};
+    var busy = false, openRel = '';
+
+    function csrf() { var t = document.querySelector('meta[property="glpi:csrf_token"]'); return t ? t.getAttribute('content') : ''; }
+    function post(data) {
+        var body = new FormData();
+        Object.keys(data).forEach(function (k) { body.append(k, data[k]); });
+        return fetch(url, { method: 'POST', credentials: 'same-origin', body: body,
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Glpi-Csrf-Token': csrf() } })
+            .then(function (r) { return r.json(); });
+    }
+    function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+    function bottom() { msgs.scrollTop = msgs.scrollHeight; }
+    function hideEmpty() { var e = document.getElementById('jn-empty'); if (e) e.hidden = true; }
+    function dropChips() { msgs.querySelectorAll('.jn-bub .jn-chips').forEach(function (c) { c.remove(); }); }
+    function addMe(t) {
+        var d = document.createElement('div'); d.className = 'jn-me';
+        d.innerHTML = esc(t).replace(/\n/g, '<br>') + '<small>' + new Date().toTimeString().slice(0, 5) + '</small>';
+        msgs.appendChild(d);
+    }
+    function addBot(html, chips, at) {
+        var d = document.createElement('div'); d.className = 'jn-bot';
+        var c = (chips || []).map(function (x) { return '<button class="jn-chip" type="button">' + esc(x) + '</button>'; }).join('');
+        d.innerHTML = '<div class="jn-av jn-grad">J</div><div class="jn-bub">' + html + (c ? '<div class="jn-chips">' + c + '</div>' : '') + '<small class="jn-at">' + (at || '') + '</small></div>';
+        msgs.appendChild(d); folds(d); return d;
+    }
+    // Resultado no modo "contar": lista recolhida com botao
+    function folds(scope) {
+        scope.querySelectorAll('.jn-list.is-fold').forEach(function (ul) {
+            if (ul.nextElementSibling && ul.nextElementSibling.classList.contains('jn-toggle')) return;
+            var b = document.createElement('button'); b.type = 'button'; b.className = 'jn-toggle'; b.textContent = 'Ver os itens';
+            b.addEventListener('click', function () { ul.classList.toggle('is-fold'); b.textContent = ul.classList.contains('is-fold') ? 'Ver os itens' : 'Esconder'; });
+            ul.after(b);
+        });
+    }
+    function send(t) {
+        t = (t || '').trim();
+        if (!t || busy) return;
+        busy = true; hideEmpty(); dropChips(); addMe(t); text.value = ''; grow();
+        var wait = addBot('<span class="jn-typing"><i></i><i></i><i></i></span>');
+        bottom();
+        post({ janet_action: 'ask', text: t }).then(function (r) {
+            wait.remove();
+            if (r && r.msg) { addBot(r.msg.html, r.msg.chips, r.msg.at); }
+            if (r && r.tree) { tree = r.tree; drawTree(); }
+        }).catch(function () { wait.remove(); addBot('Não consegui responder agora. Tente de novo.'); })
+          .finally(function () { busy = false; bottom(); text.focus(); });
+    }
+    function grow() { text.style.height = '22px'; text.style.height = Math.min(text.scrollHeight, 120) + 'px'; }
+
+    text.addEventListener('input', grow);
+    text.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text.value); } });
+    document.getElementById('jn-send').addEventListener('click', function () { send(text.value); });
+    msgs.addEventListener('click', function (e) { var c = e.target.closest('.jn-chip'); if (c) send(c.textContent); });
+    document.getElementById('jn-clear').addEventListener('click', function () {
+        post({ janet_action: 'clear' }).then(function () { location.reload(); });
+    });
+
+    // Arvore da Memoria
+    function fileRow(f) { return '<div class="jn-f" data-rel="' + esc(f.rel) + '"><i class="ti ti-markdown"></i><span title="' + esc(f.name) + '">' + esc(f.name) + '</span><small>' + esc(f.at) + '</small></div>'; }
+    function drawTree() {
+        var h = '<details class="jn-dir" open><summary><i class="ti ti-folder-open"></i> Memória</summary><div class="jn-root">';
+        tree.folders.forEach(function (d) {
+            h += '<details class="jn-dir"' + (d.mine ? ' open' : '') + '><summary style="padding-left:16px"><i class="ti ti-folder"></i> ' + esc(d.name) + '<small>' + d.files.length + '</small></summary>'
+                + (d.files.length ? d.files.map(fileRow).join('') : '<div class="jn-none">vazia</div>') + '</details>';
+        });
+        h += tree.files.length ? tree.files.map(fileRow).join('') : '<div class="jn-none" style="padding-left:8px">Nada aprendido ainda</div>';
+        document.getElementById('jn-tree').innerHTML = h + '</div></details>';
+    }
+    var modal = document.getElementById('jn-modal');
+    document.getElementById('jn-tree').addEventListener('click', function (e) {
+        var f = e.target.closest('.jn-f'); if (!f) return;
+        openRel = f.dataset.rel;
+        post({ janet_action: 'view', rel: openRel }).then(function (r) {
+            if (!r.ok) return;
+            document.getElementById('jn-mname').textContent = r.name;
+            document.getElementById('jn-mtext').textContent = r.content;
+            modal.classList.add('on');
+        });
+    });
+    document.getElementById('jn-mclose').addEventListener('click', function () { modal.classList.remove('on'); });
+    modal.addEventListener('click', function (e) { if (e.target === modal) modal.classList.remove('on'); });
+    document.getElementById('jn-mdel').addEventListener('click', function () {
+        if (!confirm('A Janet vai esquecer o que está neste arquivo. Continuar?')) return;
+        post({ janet_action: 'forget', rel: openRel }).then(function (r) { if (r.tree) { tree = r.tree; drawTree(); } modal.classList.remove('on'); });
+    });
+
+    drawTree(); folds(msgs); bottom(); text.focus();
+})();
+</script>

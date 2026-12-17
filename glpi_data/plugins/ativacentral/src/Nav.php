@@ -123,6 +123,10 @@ final class Nav
                 $attend['ac_kb'] = self::link('Base de conhecimento', 'ti ti-book', KnowledgeBase::url());
             }
         }
+        // Janet (teste): chat que aprende sem IA, so para o T.I.
+        if (Janet::canUse()) {
+            $attend['ac_janet'] = self::link('Janet (teste)', 'ti ti-sparkles', Janet::url());
+        }
 
         // --- Ativos
         $assetsHub = null;
