@@ -6,6 +6,7 @@ use GlpiPlugin\Ativawallpaper\Audit;
 use GlpiPlugin\Ativawallpaper\ClientRepository;
 use GlpiPlugin\Ativawallpaper\ConfigService;
 use GlpiPlugin\Ativawallpaper\DashboardService;
+use GlpiPlugin\Ativawallpaper\Groups;
 use GlpiPlugin\Ativawallpaper\MonitorCycle;
 use GlpiPlugin\Ativawallpaper\Security;
 use GlpiPlugin\Ativawallpaper\UpdateManager;
@@ -25,7 +26,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 global $CFG_GLPI;
 $base = $CFG_GLPI['root_doc'] . '/plugins/ativawallpaper/front';
 $action = (string) ($_POST['action'] ?? '');
-$redirect = $base . '/dashboard.php';
+$group = Groups::normalize((string) ($_POST['g'] ?? ''));
+$redirect = $base . '/dashboard.php' . ($group === Groups::COM ? '?g=com' : '');
 $expectsJson = str_contains(strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json')
     || strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
 $jsonPayload = null;
@@ -50,9 +52,10 @@ try {
                 // "1" from the "Aplicar bloqueio" select (or the former checkbox).
                 $locked ? PluginAtivawallpaperProfile::PUBLISH_LOCK : ($_POST['lock_change'] ?? '') === '1',
                 (int) Session::getLoginUserID(),
-                Security::cleanText($_POST['version_name'] ?? '', 64)
+                Security::cleanText($_POST['version_name'] ?? '', 64),
+                $group
             );
-            Session::addMessageAfterRedirect('Wallpaper ' . $wallpaper['version'] . ' publicado.', true, INFO);
+            Session::addMessageAfterRedirect('Wallpaper ' . $wallpaper['version'] . ' publicado no ' . Groups::LABELS[$group] . '.', true, INFO);
             break;
 
         case 'rollback':
@@ -80,7 +83,7 @@ try {
 
         case 'force_all':
             Session::checkRight(PluginAtivawallpaperProfile::RIGHT_PUBLISH, UPDATE);
-            if ((new WallpaperManager())->current() === null) {
+            if ((new WallpaperManager())->effective($group) === null) {
                 throw new RuntimeException('Publique um wallpaper antes de aplicar em todos os computadores.');
             }
             $wasEnabled = ConfigService::getBool('enabled');
@@ -88,16 +91,16 @@ try {
                 ConfigService::set(['enabled' => true]);
                 Audit::record('enable', 'configuration', null, false, true);
             }
-            $rollout = (new ClientRepository())->startRollout();
+            $rollout = (new ClientRepository())->startRollout($group);
             if ($rollout['count'] === 0) {
                 throw new RuntimeException(
-                    'Nenhum cliente Ativa Wallpaper esta registrado. Implante o AtivaWallpaperClient nas maquinas antes de aplicar.'
+                    'Nenhum computador do ' . Groups::LABELS[$group] . ' esta registrado no Ativa Wallpaper.'
                 );
             }
             ConfigService::set([
                 'active_rollout_id'         => $rollout['id'],
                 'active_rollout_started_at' => $rollout['started_at'],
-                'active_rollout_version'    => (string) (new WallpaperManager())->current()['version'],
+                'active_rollout_version'    => (string) (new WallpaperManager())->effective($group)['version'],
             ]);
             // Cancel the current cycle (including its waiting time) and analyze everything again.
             MonitorCycle::restart();
@@ -109,11 +112,42 @@ try {
                 $jsonPayload = [
                     'ok'      => true,
                     'message' => $message,
-                    'rollout' => (new DashboardService())->rolloutProgress(),
+                    'rollout' => (new DashboardService())->rolloutProgress($group),
                 ];
             } else {
                 Session::addMessageAfterRedirect($message, true, INFO);
             }
+            break;
+
+        case 'group_add':
+            Session::checkRight(PluginAtivawallpaperProfile::RIGHT_PUBLISH, UPDATE);
+            $added = 0;
+            foreach ((array) ($_POST['names'] ?? []) as $name) {
+                if (Groups::add(Security::cleanText((string) $name, 128), (int) Session::getLoginUserID())) {
+                    $added++;
+                }
+            }
+            Groups::sync(true, false);
+            Audit::record('commercial_add', 'configuration', null, null, $added);
+            Session::addMessageAfterRedirect($added . ' pessoa(s) adicionada(s) ao Comercial.', true, INFO);
+            $redirect = $base . '/dashboard.php?g=com#awp-commercial';
+            break;
+
+        case 'group_remove':
+            Session::checkRight(PluginAtivawallpaperProfile::RIGHT_PUBLISH, UPDATE);
+            Groups::remove((int) ($_POST['id'] ?? 0));
+            Groups::sync(true, false);
+            Audit::record('commercial_remove', 'configuration', (int) ($_POST['id'] ?? 0), null, null);
+            Session::addMessageAfterRedirect('Pessoa tirada do Comercial. O Ativa Ramal não a traz de volta.', true, INFO);
+            $redirect = $base . '/dashboard.php?g=com#awp-commercial';
+            break;
+
+        case 'group_ramal':
+            Session::checkRight(PluginAtivawallpaperProfile::RIGHT_PUBLISH, UPDATE);
+            $added = Groups::pullRamal(true);
+            Groups::sync(true, false);
+            Session::addMessageAfterRedirect($added > 0 ? $added . ' pessoa(s) nova(s) do Ativa Ramal.' : 'Nenhuma pessoa nova no Ativa Ramal.', true, INFO);
+            $redirect = $base . '/dashboard.php?g=com#awp-commercial';
             break;
 
         case 'revoke':

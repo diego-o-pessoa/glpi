@@ -11,16 +11,32 @@ final class WallpaperManager
 {
     private const STYLES = ['fill', 'fit', 'stretch', 'center', 'tile', 'span'];
 
-    public function current(): ?array
+    /** Wallpaper atual do grupo (sem o do Comercial = null). */
+    public function current(string $group = Groups::ADM): ?array
     {
         global $DB;
+        Groups::ensureSchema();
         $iterator = $DB->request([
             'FROM'  => 'glpi_plugin_ativawallpaper_wallpapers',
-            'WHERE' => ['is_current' => 1],
+            'WHERE' => ['is_current' => 1, 'wp_group' => Groups::normalize($group)],
+            'ORDER' => ['id DESC'],
             'LIMIT' => 1,
         ]);
         $row = $iterator->current();
         return is_array($row) ? $row : null;
+    }
+
+    /** O que o grupo recebe: o proprio ou, no Comercial sem wallpaper, o do Administrativo. */
+    public function effective(string $group): ?array
+    {
+        $group = Groups::normalize($group);
+        return $this->current($group) ?? ($group === Groups::COM ? $this->current(Groups::ADM) : null);
+    }
+
+    /** Wallpaper que o cliente deve ter, pelo grupo gravado nele. */
+    public function forClient(?array $client): ?array
+    {
+        return $this->effective((string) ($client['wp_group'] ?? Groups::ADM));
     }
 
     public function findById(int $id): ?array
@@ -71,9 +87,11 @@ final class WallpaperManager
         return countElementsInTable('glpi_plugin_ativawallpaper_wallpapers');
     }
 
-    public function publishUploaded(array $upload, string $style, bool $lockChange, int $userId, string $requestedVersion = ''): array
+    public function publishUploaded(array $upload, string $style, bool $lockChange, int $userId, string $requestedVersion = '', string $group = Groups::ADM): array
     {
         global $DB;
+        Groups::ensureSchema();
+        $group = Groups::normalize($group);
 
         if (!in_array($style, self::STYLES, true)) {
             throw new RuntimeException('Modo de ajuste invalido.');
@@ -173,7 +191,7 @@ final class WallpaperManager
 
             $DB->beginTransaction();
             $transactionStarted = true;
-            $DB->update('glpi_plugin_ativawallpaper_wallpapers', ['is_current' => 0], ['is_current' => 1]);
+            $DB->update('glpi_plugin_ativawallpaper_wallpapers', ['is_current' => 0], ['is_current' => 1, 'wp_group' => $group]);
             $DB->insert('glpi_plugin_ativawallpaper_wallpapers', [
                 'version'            => $version,
                 'filename'           => $internal,
@@ -187,6 +205,7 @@ final class WallpaperManager
                 'style'              => $style,
                 'lock_change'        => $lockChange ? 1 : 0,
                 'is_current'         => 1,
+                'wp_group'           => $group,
                 'created_at'         => $now,
                 'created_by'         => $userId,
                 'published_at'       => $now,
@@ -197,6 +216,7 @@ final class WallpaperManager
                 'version' => $version,
                 'sha256'  => $sha256,
                 'style'   => $style,
+                'group'   => $group,
             ]);
             $DB->commit();
             $transactionStarted = false;
@@ -233,11 +253,12 @@ final class WallpaperManager
         if ($target === null) {
             throw new RuntimeException('Wallpaper nao encontrado.');
         }
-        $previous = $this->current();
+        $group = Groups::normalize((string) ($target['wp_group'] ?? Groups::ADM));
+        $previous = $this->current($group);
 
         $DB->beginTransaction();
         try {
-            $DB->update('glpi_plugin_ativawallpaper_wallpapers', ['is_current' => 0], ['is_current' => 1]);
+            $DB->update('glpi_plugin_ativawallpaper_wallpapers', ['is_current' => 0], ['is_current' => 1, 'wp_group' => $group]);
             $DB->update(
                 'glpi_plugin_ativawallpaper_wallpapers',
                 ['is_current' => 1],

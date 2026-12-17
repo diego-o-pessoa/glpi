@@ -1,0 +1,188 @@
+{# Quem e do Comercial: lista do Ativa Ramal + adicionados a mao, ligada ao computador pelo nome da VPN. #}
+{% set cm = commercial %}
+<section class="awp-card awp-cm" id="awp-commercial" data-awp-cm>
+  <div class="awp-card-header">
+    <h2 class="awp-card-title"><i class="ti ti-address-book"></i>Quem é do Comercial</h2>
+    <div class="awp-cm-tools">
+      <div class="awp-cm-seg" role="tablist">
+        <button type="button" class="is-on" data-cm-f="all">Todos <span class="c">{{ cm.total }}</span></button>
+        <button type="button" data-cm-f="ok">Ligados <span class="c">{{ cm.linked }}</span></button>
+        <button type="button" data-cm-f="bad">Sem computador <span class="c">{{ cm.total - cm.linked }}</span></button>
+        <button type="button" data-cm-f="man">Adicionados à mão <span class="c">{{ cm.manual }}</span></button>
+      </div>
+      {% if rights.publish %}
+        <form method="post" action="{{ urls.action }}" class="d-inline">
+          <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="group_ramal">
+          <input type="hidden" name="g" value="com">
+          <button type="submit" class="btn awp-btn-light" title="Ler o setor Comercial do Ativa Ramal agora"><i class="ti ti-refresh"></i>Ler o Ramal</button>
+        </form>
+        <button type="button" class="btn awp-btn-primary" data-cm-open><i class="ti ti-user-plus"></i>Adicionar pessoas</button>
+      {% endif %}
+    </div>
+  </div>
+  <div class="awp-cm-search">
+    <i class="ti ti-search"></i><input class="form-control" placeholder="Pesquisar por pessoa ou computador…" data-cm-q aria-label="Pesquisar no Comercial">
+  </div>
+  {% if cm.rows is empty %}
+    <div class="awp-empty">
+      <i class="ti ti-users"></i>
+      <p>Ninguém no Comercial ainda.</p>
+      <small>As pessoas do setor Comercial do Ativa Ramal entram sozinhas; também dá para adicionar à mão.</small>
+    </div>
+  {% else %}
+    <div class="awp-cm-wrap">
+      <table class="awp-cm-table">
+        <thead><tr><th>Pessoa</th><th>Computador (pelo nome da VPN)</th><th>Situação</th><th></th></tr></thead>
+        <tbody>
+          {% for p in cm.rows %}
+            {% set st = p.linked ? 'ok' : 'bad' %}
+            <tr data-cm-s="{{ st }}{{ p.source == 'manual' ? ' man' : '' }}" data-cm-text="{{ (p.name ~ ' ' ~ (p.computers|column('hostname')|join(' ')))|lower }}">
+              <td>
+                <div class="awp-cm-who">
+                  <span class="awp-cm-av {{ p.linked ? '' : 'is-off' }}">{{ p.name|split(' ')|map(w => w|first)|join|slice(0, 2)|upper }}</span>
+                  <div>{{ p.name }}<small>{{ p.source == 'manual' ? 'Adicionado à mão' : 'Ativa Ramal' ~ (p.ramal ? ' · Ramal ' ~ p.ramal : '') }}</small></div>
+                </div>
+              </td>
+              <td>
+                {% for pc in p.computers %}
+                  <span class="awp-cm-pc"><i class="ti ti-device-desktop"></i>{{ pc.hostname }}{% if pc.online %}<span class="awp-cm-on" title="Ligado agora"></span>{% endif %}</span>
+                {% else %}
+                  <span class="awp-cm-pc is-muted"><i class="ti ti-device-desktop-off"></i>Nenhum computador com esse nome na VPN</span>
+                {% endfor %}
+              </td>
+              <td>
+                {% if p.source == 'manual' %}
+                  <span class="awp-cm-st is-man"><i class="ti ti-hand-finger"></i>Adicionado à mão</span>
+                {% elseif p.linked %}
+                  <span class="awp-cm-st is-ok"><i class="ti ti-check"></i>Ligado</span>
+                {% else %}
+                  <span class="awp-cm-st is-bad"><i class="ti ti-x"></i>Sem computador</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                {% if rights.publish %}
+                  <form method="post" action="{{ urls.action }}" data-ativa-confirm="Tirar {{ p.name }} do Comercial? Ela volta a receber o wallpaper do Administrativo e o Ativa Ramal não a traz de volta.">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="action" value="group_remove">
+                    <input type="hidden" name="g" value="com">
+                    <input type="hidden" name="id" value="{{ p.id }}">
+                    <button type="submit" class="awp-cm-rm"><i class="ti ti-x"></i>Remover</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="awp-cm-none" hidden data-cm-none>Nenhuma pessoa neste filtro.</div>
+  {% endif %}
+
+  {% if rights.publish %}
+    <div class="awp-modal-layer" hidden data-cm-modal>
+      <form class="awp-modal awp-cm-modal" method="post" action="{{ urls.action }}" role="dialog" aria-modal="true" aria-labelledby="awp-cm-add-t">
+        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="group_add">
+        <input type="hidden" name="g" value="com">
+        <div class="awp-modal-header">
+          <div class="awp-modal-heading">
+            <span class="awp-modal-icon"><i class="ti ti-user-plus"></i></span>
+            <div>
+              <h2 id="awp-cm-add-t">Adicionar pessoas ao Comercial</h2>
+              <p>Escolha quantas pessoas quiser. Elas passam a receber o wallpaper do Comercial.</p>
+            </div>
+          </div>
+          <button type="button" class="awp-modal-close" data-cm-close aria-label="Fechar"><i class="ti ti-x"></i></button>
+        </div>
+        <div class="awp-cm-mtools">
+          <div class="awp-cm-search is-in"><i class="ti ti-search"></i><input class="form-control" placeholder="Pesquisar por nome ou computador…" data-cm-mq></div>
+          <label class="awp-cm-only"><input type="checkbox" data-cm-only> Só as marcadas</label>
+        </div>
+        <div class="awp-cm-mlist" data-cm-mlist>
+          {% set letter = '' %}
+          {% for c in candidates %}
+            {% set l = c.key|first|upper %}
+            {% if l != letter %}{% set letter = l %}<div class="awp-cm-msec" data-cm-sec="{{ l }}">{{ l }}</div>{% endif %}
+            <label class="awp-cm-mrow {{ c.in ? 'is-dis' : '' }}" data-cm-l="{{ l }}" data-cm-text="{{ (c.name ~ ' ' ~ c.pc)|lower }}">
+              <input type="checkbox" name="names[]" value="{{ c.name }}" {{ c.in ? 'disabled' : '' }}>
+              <span>{{ c.name }}<small>{{ c.pc ? 'Computador ' ~ c.pc : 'Sem computador na VPN' }}</small></span>
+              {% if c.in %}<em>Já no Comercial</em>{% endif %}
+            </label>
+          {% endfor %}
+        </div>
+        <div class="awp-cm-mfoot">
+          <span data-cm-sel>Nenhuma pessoa marcada</span>
+          <div>
+            <button type="button" class="btn awp-btn-light" data-cm-close>Cancelar</button>
+            <button type="submit" class="btn awp-btn-primary" data-cm-add disabled><i class="ti ti-user-plus"></i>Adicionar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  {% endif %}
+
+  <script>
+  (() => {
+    const box = document.querySelector('[data-awp-cm]');
+    if (!box || box.dataset.ready) return;
+    box.dataset.ready = '1';
+    // Abas e busca da lista.
+    let f = 'all';
+    const apply = () => {
+      const q = (box.querySelector('[data-cm-q]')?.value || '').trim().toLowerCase();
+      let shown = 0;
+      box.querySelectorAll('tr[data-cm-s]').forEach((tr) => {
+        const s = tr.dataset.cmS.split(' ');
+        const ok = (f === 'all' || s.includes(f)) && (!q || tr.dataset.cmText.includes(q));
+        tr.hidden = !ok;
+        if (ok) shown++;
+      });
+      const none = box.querySelector('[data-cm-none]');
+      if (none) none.hidden = shown > 0;
+    };
+    box.querySelectorAll('[data-cm-f]').forEach((b) => b.addEventListener('click', () => {
+      f = b.dataset.cmF;
+      box.querySelectorAll('[data-cm-f]').forEach((x) => x.classList.toggle('is-on', x === b));
+      apply();
+    }));
+    box.querySelector('[data-cm-q]')?.addEventListener('input', apply);
+
+    // Janela de adicionar varias pessoas.
+    const modal = box.querySelector('[data-cm-modal]');
+    if (!modal) return;
+    const list = modal.querySelector('[data-cm-mlist]');
+    const add = modal.querySelector('[data-cm-add]');
+    const sel = modal.querySelector('[data-cm-sel]');
+    const filter = () => {
+      const q = modal.querySelector('[data-cm-mq]').value.trim().toLowerCase();
+      const only = modal.querySelector('[data-cm-only]').checked;
+      const seen = {};
+      list.querySelectorAll('.awp-cm-mrow').forEach((r) => {
+        const on = r.querySelector('input').checked;
+        r.classList.toggle('is-on', on);
+        const vis = (!q || r.dataset.cmText.includes(q)) && (!only || on);
+        r.hidden = !vis;
+        if (vis) seen[r.dataset.cmL] = true;
+      });
+      list.querySelectorAll('[data-cm-sec]').forEach((s) => { s.hidden = !seen[s.dataset.cmSec]; });
+      const n = list.querySelectorAll('input:checked').length;
+      add.disabled = n === 0;
+      add.innerHTML = '<i class="ti ti-user-plus"></i>Adicionar' + (n ? ' (' + n + ')' : '');
+      sel.textContent = n === 0 ? 'Nenhuma pessoa marcada' : (n === 1 ? '1 pessoa marcada' : n + ' pessoas marcadas');
+    };
+    const close = () => { modal.hidden = true; document.body.classList.remove('awp-modal-open'); };
+    box.querySelector('[data-cm-open]')?.addEventListener('click', () => {
+      modal.hidden = false;
+      filter();
+      modal.querySelector('[data-cm-mq]').focus();
+    });
+    modal.querySelectorAll('[data-cm-close]').forEach((b) => b.addEventListener('click', close));
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) close(); });
+    list.addEventListener('change', filter);
+    modal.querySelector('[data-cm-mq]').addEventListener('input', filter);
+    modal.querySelector('[data-cm-only]').addEventListener('change', filter);
+  })();
+  </script>
+</section>

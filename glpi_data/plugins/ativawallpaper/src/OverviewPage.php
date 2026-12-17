@@ -40,22 +40,27 @@ final class OverviewPage
             'status'    => array_key_exists((string) ($query['status'] ?? ''), self::STATUSES) ? (string) $query['status'] : 'all',
             'sort'      => $sort,
             'direction' => in_array($direction, ['asc', 'desc'], true) ? $direction : self::SORTS[$sort][1],
+            'g'         => Groups::normalize((string) ($query['g'] ?? '')),
         ];
     }
 
     public static function context(array $query, string $rootDoc): array
     {
         $base = $rootDoc . '/plugins/ativawallpaper';
+        // Grupo do computador (Ramal + nome da VPN), no maximo a cada 10 min.
+        Groups::sync();
+        $filters = self::filters($query);
+        $group = $filters['g'];
         $wallpaperManager = new WallpaperManager();
-        $current = $wallpaperManager->current();
+        $own = $wallpaperManager->current($group);
+        $current = $wallpaperManager->effective($group);
         if ($current !== null) {
             $current['created_by_name'] = getUserName((int) $current['created_by']);
         }
 
-        $filters = self::filters($query);
         $dashboard = new DashboardService();
-        $summary = $dashboard->summary($current);
-        $rollout = $dashboard->rolloutProgress();
+        $summary = $dashboard->summary($current, $group);
+        $rollout = $dashboard->rolloutProgress($group);
         $lastCheckAge = $dashboard->lastCheckAgeSeconds();
 
         $limited = PluginAtivawallpaperProfile::overviewOnly();
@@ -63,6 +68,13 @@ final class OverviewPage
             'limited'        => $limited,
             'outdated_percentage' => $summary['managed'] > 0 ? round(($summary['outdated'] / $summary['managed']) * 100, 1) : 0.0,
             'current'        => $current,
+            // Comercial sem wallpaper proprio recebe o do Administrativo.
+            'inherits'       => $group === Groups::COM && $own === null && $current !== null,
+            'group'          => $group,
+            'group_labels'   => Groups::LABELS,
+            'group_counts'   => Groups::counts(),
+            'commercial'     => Groups::panel(),
+            'candidates'     => Groups::candidates(),
             'enabled'        => ConfigService::getBool('enabled'),
             'summary'        => $summary,
             'error_percentage' => $summary['managed'] > 0 ? round(($summary['errors'] / $summary['managed']) * 100, 1) : 0.0,

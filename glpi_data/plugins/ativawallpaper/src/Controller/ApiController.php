@@ -15,6 +15,7 @@ use GlpiPlugin\Ativawallpaper\Security;
 use GlpiPlugin\Ativawallpaper\Storage;
 use GlpiPlugin\Ativawallpaper\TunnelGate;
 use GlpiPlugin\Ativawallpaper\UpdateManager;
+use GlpiPlugin\Ativawallpaper\Groups;
 use GlpiPlugin\Ativawallpaper\WallpaperManager;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -69,12 +70,14 @@ final class ApiController extends AbstractController
     {
         return $this->guard(function () use ($request): Response {
             $this->requireHttps($request);
+            // Grupo de cada computador (Administrativo/Comercial), no maximo a cada 10 min.
+            Groups::sync(false, false);
             $client = $this->authenticatedClient($request);
             (new RateLimiter())->consume('client:' . $client['id'], 180, 300);
 
             $repository = new ClientRepository();
             $repository->touchCheck((int) $client['id'], ClientIp::of($request));
-            $config = ApiConfigBuilder::build((new WallpaperManager())->current(), $client);
+            $config = ApiConfigBuilder::build((new WallpaperManager())->forClient($client), $client);
             $etag = ApiConfigBuilder::etag($config);
 
             if ($this->etagMatches($request, $etag)) {

@@ -8,7 +8,7 @@
   </span>
   {% if not limited %}<i class="ti ti-chevron-right awp-kpi-arrow"></i>{% endif %}
 </{{ limited ? 'div' : 'a' }}>
-<a class="awp-kpi" href="{{ urls.dashboard }}?status=all#awp-computers">
+<a class="awp-kpi" href="{{ urls.dashboard }}?{{ group == 'com' ? 'g=com&' : '' }}status=all#awp-computers">
   <span class="awp-kpi-icon"><i class="ti ti-device-desktop"></i></span>
   <span class="awp-kpi-text">
     <span class="awp-kpi-label">Computadores gerenciados</span>
@@ -16,7 +16,7 @@
   </span>
   <i class="ti ti-chevron-right awp-kpi-arrow"></i>
 </a>
-<a class="awp-kpi is-green" href="{{ urls.dashboard }}?status=updated#awp-computers">
+<a class="awp-kpi is-green" href="{{ urls.dashboard }}?{{ group == 'com' ? 'g=com&' : '' }}status=updated#awp-computers">
   <span class="awp-kpi-icon"><i class="ti ti-circle-check-filled"></i></span>
   <span class="awp-kpi-text">
     <span class="awp-kpi-label">Atualizados</span>
@@ -26,7 +26,7 @@
   <span class="awp-kpi-percent">{{ summary.percentage|number_format(0, ',', '.') }}%</span>
   <i class="ti ti-chevron-right awp-kpi-arrow"></i>
 </a>
-<a class="awp-kpi {{ summary.outdated > 0 ? 'is-orange' : 'is-gray' }}" href="{{ urls.dashboard }}?status=outdated#awp-computers">
+<a class="awp-kpi {{ summary.outdated > 0 ? 'is-orange' : 'is-gray' }}" href="{{ urls.dashboard }}?{{ group == 'com' ? 'g=com&' : '' }}status=outdated#awp-computers">
   <span class="awp-kpi-icon"><i class="ti ti-refresh-alert"></i></span>
   <span class="awp-kpi-text">
     <span class="awp-kpi-label">Desatualizados</span>

@@ -49,7 +49,7 @@ $cycleLabels = [
     'error'                 => 'falha durante a verificação',
 ];
 $value = static fn(mixed $item): string => ($item === null || $item === '') ? '—' : (string) $item;
-$status = (new DashboardService())->computeStatus($client, (new WallpaperManager())->current());
+$status = (new DashboardService())->computeStatus($client, (new WallpaperManager())->forClient($client));
 
 // 1. What the server knows.
 $summary = [

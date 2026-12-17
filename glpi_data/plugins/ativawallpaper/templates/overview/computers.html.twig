@@ -1,5 +1,5 @@
 {% set badges = {'updated': ['Atualizado', 'is-green'], 'pending': ['Pendente', 'is-yellow'], 'offline': ['Offline', 'is-gray'], 'error': ['Erro', 'is-red'], 'revoked': ['Revogado', 'is-red']} %}
-{% set query = {q: filters.q, status: filters.status, sort: filters.sort, direction: filters.direction} %}
+{% set query = {q: filters.q, status: filters.status, sort: filters.sort, direction: filters.direction}|merge(filters.g == 'com' ? {g: 'com'} : {}) %}
 {# Quem so ve a Visao geral (Ativa - Gestor) nao precisa do aviso de revogados nem das acoes. #}
 {% if revoked_count > 0 and filters.status != 'revoked' and not limited %}
   <div class="awp-alert is-warning awp-table-alert" role="status">
@@ -7,7 +7,7 @@
     <span>
       {{ revoked_count }} computador(es) revogado(s) no Ativa Wallpaper: não recebem wallpaper nem aparecem nos indicadores até serem registrados de novo
       (<strong>Reinstalar</strong> no Ativa Updater).
-      <a href="{{ urls.dashboard }}?status=revoked#awp-computers">Ver revogados</a>
+      <a href="{{ urls.dashboard }}?{{ group == 'com' ? 'g=com&' : '' }}status=revoked#awp-computers">Ver revogados</a>
     </span>
   </div>
 {% endif %}

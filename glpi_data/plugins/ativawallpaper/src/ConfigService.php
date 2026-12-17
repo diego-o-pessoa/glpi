@@ -27,6 +27,10 @@ final class ConfigService
             'registration_secret_hash'   => '',
             'registration_secret_rotated_at' => '',
             'publication_revision'       => '',
+            // Grupos Administrativo/Comercial (Groups).
+            'groups_v1'                  => '0',
+            'groups_ramal_at'            => '0',
+            'groups_sync_at'             => '0',
             'active_rollout_id'          => '',
             'active_rollout_started_at'  => '',
             'active_rollout_version'     => '',

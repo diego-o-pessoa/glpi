@@ -10,9 +10,13 @@ final class DashboardService
 {
     private const TABLE = 'glpi_plugin_ativawallpaper_clients';
 
-    public function summary(?array $current): array
+    public function summary(?array $current, ?string $group = null): array
     {
         global $DB;
+        $scope = ['revoked_at' => null];
+        if ($group !== null) {
+            $scope['wp_group'] = Groups::normalize($group);
+        }
         $currentVersion = $DB->quoteValue((string) ($current['version'] ?? ''));
         $online = self::onlineCondition();
         $offlineSql = "NOT {$online}";
@@ -28,7 +32,7 @@ final class DashboardService
                 new QueryExpression("SUM(CASE WHEN {$online} AND status <> 'error' AND (status <> 'success' OR wallpaper_version IS NULL OR wallpaper_version <> {$currentVersion}) THEN 1 ELSE 0 END) AS pending"),
             ],
             'FROM'  => self::TABLE,
-            'WHERE' => ['revoked_at' => null],
+            'WHERE' => $scope,
         ]);
         $row = $iterator->current();
         $summary = is_array($row) ? $row : [];
@@ -59,6 +63,9 @@ final class DashboardService
             'revoked' => ['NOT' => ['revoked_at' => null]],
             default   => ['revoked_at' => null],
         };
+        if (isset($filters['g'])) {
+            $where['wp_group'] = Groups::normalize((string) $filters['g']);
+        }
 
         $query = Security::cleanText($filters['q'] ?? '', 255);
         if ($query !== '') {
@@ -195,7 +202,7 @@ final class DashboardService
         return $rows;
     }
 
-    public function rolloutProgress(): ?array
+    public function rolloutProgress(?string $group = null): ?array
     {
         global $DB;
 
@@ -220,7 +227,8 @@ final class DashboardService
                 'next_check_at', 'check_interval_seconds', 'last_cycle_action', 'last_cycle_at',
             ],
             'FROM'   => self::TABLE,
-            'WHERE'  => ['rollout_id' => $rolloutId, 'revoked_at' => null],
+            'WHERE'  => ['rollout_id' => $rolloutId, 'revoked_at' => null]
+                + ($group !== null ? ['wp_group' => Groups::normalize($group)] : []),
             'ORDER'  => ['hostname ASC'],
         ]);
         foreach ($iterator as $row) {

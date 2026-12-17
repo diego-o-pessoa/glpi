@@ -32,7 +32,7 @@ class PluginAtivawallpaperClient extends CommonDBTM
         }
         Session::checkRight(self::$rightname, READ);
         $client = (new ClientRepository())->findByComputer((int) $item->getID());
-        $current = (new WallpaperManager())->current();
+        $current = $client === null ? (new WallpaperManager())->current() : (new WallpaperManager())->forClient($client);
         $computedStatus = $client === null ? 'unregistered' : (new DashboardService())->computeStatus($client, $current);
         if ($client !== null) {
             $client['person'] = DashboardService::personName($client);

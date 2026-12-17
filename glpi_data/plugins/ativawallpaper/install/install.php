@@ -30,6 +30,9 @@ function plugin_ativawallpaper_do_install(): bool
         $migration->addField($clientsTable, 'rollout_finished_at', 'datetime DEFAULT NULL', ['after' => 'rollout_started_at']);
         $migration->addKey($clientsTable, ['rollout_id', 'rollout_status'], 'rollout');
         $migration->executeMigration();
+        // Grupos Administrativo/Comercial (colunas e lista criadas na hora).
+        ConfigService::set(['groups_v1' => '0']);
+        \GlpiPlugin\Ativawallpaper\Groups::ensureSchema();
 
         $DB->doQuery(
             "UPDATE `glpi_plugin_ativawallpaper_update_installations` AS `installation` "

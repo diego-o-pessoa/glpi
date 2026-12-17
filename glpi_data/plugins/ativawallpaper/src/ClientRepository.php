@@ -266,7 +266,7 @@ final class ClientRepository
         }
 
         if ($status === 'success') {
-            $current = (new WallpaperManager())->current();
+            $current = (new WallpaperManager())->forClient($client);
             if ($current !== null) {
                 if ($wallpaperVersion !== (string) $current['version']) {
                     $status = 'error';
@@ -336,11 +336,14 @@ final class ClientRepository
     }
 
     /** @return array{id:string,count:int,started_at:string} */
-    public function startRollout(): array
+    public function startRollout(?string $group = null): array
     {
         global $DB;
 
         $where = ['revoked_at' => null];
+        if ($group !== null) {
+            $where['wp_group'] = Groups::normalize($group);
+        }
         $count = (int) countElementsInTable(self::TABLE, $where);
         if ($count === 0) {
             return ['id' => '', 'count' => 0, 'started_at' => ''];

@@ -14,6 +14,16 @@
   {% endif %}
   <div class="awp-alert d-none" role="status" data-awp-message></div>
 
+  {# Grupo: cada um tem o seu wallpaper; tudo abaixo segue o grupo escolhido. #}
+  <div class="awp-gbar">
+    <span class="awp-gbar-l"><i class="ti ti-users-group"></i>Grupo</span>
+    <nav class="awp-gseg">
+      <a class="is-adm {{ group == 'adm' ? 'is-on' : '' }}" href="{{ urls.dashboard }}"><i class="ti ti-building"></i>Administrativo <span class="c">{{ group_counts.adm }}</span></a>
+      <a class="is-com {{ group == 'com' ? 'is-on' : '' }}" href="{{ urls.dashboard }}?g=com"><i class="ti ti-phone-call"></i>Comercial <span class="c">{{ group_counts.com }}</span></a>
+    </nav>
+    <span class="awp-gbar-h">{{ group == 'com' ? 'Wallpaper das pessoas do Comercial (lista abaixo).' : 'Wallpaper padrão: vale para todos os computadores que não são do Comercial.' }}</span>
+  </div>
+
   <section class="awp-kpis" data-awp-section="kpis">
     {{ include('@ativawallpaper/overview/kpis.html.twig') }}
   </section>
@@ -21,10 +31,13 @@
   <div class="awp-main-grid {{ rights.publish ? '' : 'without-publish' }}">
     <section class="awp-card awp-current">
       <div class="awp-card-header">
-        <h2 class="awp-card-title"><i class="ti ti-photo"></i>Wallpaper atual</h2>
+        <h2 class="awp-card-title"><i class="ti ti-photo"></i>Wallpaper atual <span class="awp-grpchip is-{{ group }}">{{ group_labels[group] }}</span></h2>
         <span class="awp-badge {{ enabled ? 'is-green' : 'is-gray' }}"><i class="ti ti-point-filled"></i>{{ enabled ? 'Ativo' : 'Inativo' }}</span>
       </div>
       <div class="awp-card-body">
+        {% if inherits %}
+          <div class="awp-inherit"><i class="ti ti-info-circle"></i>O Comercial ainda não tem wallpaper próprio e recebe o do Administrativo. Publique um ao lado.</div>
+        {% endif %}
         {% if current %}
           <div class="awp-current-grid">
             <a class="awp-current-preview" href="{{ urls.image }}?id={{ current.id }}" target="_blank" rel="noopener" title="Abrir imagem em tamanho original">
@@ -64,6 +77,7 @@
             <form method="post" action="{{ urls.action }}" data-awp-force-all>
               <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="action" value="force_all">
+              <input type="hidden" name="g" value="{{ group }}">
               {# Always available: it cancels the current cycle and starts a new one. #}
               <button class="btn awp-btn-success" type="submit">
                 <i class="ti ti-device-desktop-check"></i>{{ enabled ? 'Aplicar novamente' : 'Ativar e aplicar' }}
@@ -94,6 +108,7 @@
               data-ativa-upload-form data-max-bytes="{{ max_upload_mb * 1048576 }}">
           <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="action" value="publish">
+          <input type="hidden" name="g" value="{{ group }}">
 
           <label class="awp-dropzone" data-awp-dropzone>
             <input class="awp-file-input" name="wallpaper" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" required data-ativa-image-input>
@@ -151,7 +166,7 @@
             <small class="text-muted d-block mb-2"><i class="ti ti-lock"></i> Modo de exibição e bloqueio definidos pela T.I.</small>
           {% endif %}
 
-          <button type="submit" class="btn awp-btn-primary w-100"><i class="ti ti-upload"></i>Enviar e publicar</button>
+          <button type="submit" class="btn awp-btn-primary w-100"><i class="ti ti-upload"></i>Enviar e publicar no {{ group_labels[group] }}</button>
         </form>
       </section>
     {% endif %}
@@ -166,11 +181,14 @@
     </div>
   </div>
 
+  {{ include('@ativawallpaper/overview/commercial.html.twig') }}
+
   <section class="awp-card" id="awp-computers">
     <div class="awp-card-header">
-      <h2 class="awp-card-title"><i class="ti ti-device-desktop"></i>Computadores</h2>
+      <h2 class="awp-card-title"><i class="ti ti-device-desktop"></i>Computadores <span class="awp-grpchip is-{{ group }}">{{ group_labels[group] }}</span></h2>
     </div>
     <form class="awp-filters" method="get" action="{{ urls.dashboard }}#awp-computers">
+      {% if group == 'com' %}<input type="hidden" name="g" value="com">{% endif %}
       <div class="awp-search">
         <i class="ti ti-search"></i>
         <input class="form-control" name="q" value="{{ filters.q }}" placeholder="Pesquisar por computador, usuário ou versão..." aria-label="Pesquisar computadores">
