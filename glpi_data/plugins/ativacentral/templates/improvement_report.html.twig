@@ -14,7 +14,7 @@
 .ac-imr .i-flt select{appearance:auto;-webkit-appearance:menulist}
 .ac-imr h2{font-size:17px;font-weight:600;margin:6px 0 4px;color:#111827}
 .ac-imr .i-sub{font-size:13px;color:var(--i-mut);margin:0 0 12px}
-.ac-imr .i-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-bottom:22px}
+.ac-imr .i-kpis{display:grid;grid-template-columns:repeat(7,1fr);gap:14px;margin-bottom:22px}
 .ac-imr .i-kpis.is-4{grid-template-columns:repeat(4,1fr)}
 .ac-imr .i-kpi{background:#fff;border:1px solid var(--i-line);border-radius:12px;padding:16px 18px}
 .ac-imr .i-kpi small{font-size:12.5px;color:var(--i-mut)}
@@ -86,7 +86,14 @@
         <label>Ano dos gráficos
             <select name="year" onchange="this.form.submit()">{% for y in years %}<option value="{{ y }}" {{ y == year ? 'selected' }}>{{ y }}</option>{% endfor %}</select>
         </label>
-        {% if not is_today %}<a class="ac-btn" href="{{ action }}">Voltar para hoje</a>{% endif %}
+        <label>Atendente
+            <select name="agent" onchange="this.form.submit()">
+                <option value="0">Toda a equipe</option>
+                {% for id, n in agents %}<option value="{{ id }}" {{ agent == id ? 'selected' }}>{{ n }}</option>{% endfor %}
+                <option value="-1" {{ agent == -1 ? 'selected' }}>Sem responsável</option>
+            </select>
+        </label>
+        {% if not is_today %}<a class="ac-btn" href="{{ action }}{{ agent ? '?agent=' ~ agent }}">Voltar para hoje</a>{% endif %}
         <button type="button" class="ac-btn" onclick="window.print()"><i class="ti ti-printer"></i> Imprimir</button>
     </form>
 
@@ -94,6 +101,7 @@
     <div class="i-sub">Como estava a fila de melhorias no fim do dia selecionado.</div>
     <div class="i-kpis">
         <div class="i-kpi"><small>Pendentes</small><b>{{ position.pending }}</b></div>
+        <div class="i-kpi" title="Entregues no mês até a data, até o prazo"><small>Entregas antes do prazo</small><b>{{ position.early }}</b></div>
         <div class="i-kpi"><small>Atrasadas (prazo vencido)</small><b class="{{ position.late ? 'is-red' }}">{{ position.late }}</b></div>
         <div class="i-kpi"><small>Pendentes planejadas</small><b>{{ position.planned }}</b></div>
         <div class="i-kpi"><small>Pendentes não previstas</small><b>{{ position.unplanned }}</b></div>

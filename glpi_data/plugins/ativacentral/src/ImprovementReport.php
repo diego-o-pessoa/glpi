@@ -67,6 +67,13 @@ final class ImprovementReport
             ];
         }
         if ($rows !== []) {
+            // Atendente = primeiro responsavel (tecnico) do chamado
+            foreach ($DB->request(['SELECT' => ['tickets_id', 'users_id'], 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => array_keys($rows), 'type' => 2], 'ORDER' => 'id']) as $u) {
+                $tid = (int) $u['tickets_id'];
+                if (isset($rows[$tid]) && !isset($rows[$tid]['tech'])) {
+                    $rows[$tid]['tech'] = (int) $u['users_id'];
+                }
+            }
             foreach (array_keys(Statuses::cancelled(array_keys($rows))) as $id) {
                 unset($rows[(int) $id]);
             }
@@ -107,6 +114,22 @@ final class ImprovementReport
         $pos = preg_match('/^\d{4}-\d{2}-\d{2}$/', $pos) && checkdate((int) substr($pos, 5, 2), (int) substr($pos, 8, 2), (int) substr($pos, 0, 4)) && $pos <= $today ? $pos : $today;
         $items = self::items();
 
+        // Atendentes com melhorias (para o filtro) e filtro aplicado em tudo
+        $agents = [];
+        foreach ($items as $r) {
+            $t = (int) ($r['tech'] ?? 0);
+            if ($t > 0 && !isset($agents[$t])) {
+                $agents[$t] = UserNames::clean((string) getUserName($t));
+            }
+        }
+        asort($agents, SORT_NATURAL | SORT_FLAG_CASE);
+        $agent = (int) ($get['agent'] ?? 0);
+        if ($agent === -1) {
+            $items = array_values(array_filter($items, static fn ($r) => (int) ($r['tech'] ?? 0) === 0));
+        } elseif ($agent > 0) {
+            $items = array_values(array_filter($items, static fn ($r) => (int) ($r['tech'] ?? 0) === $agent));
+        }
+
         $firstYear = (int) date('Y');
         foreach ($items as $r) {
             $firstYear = min($firstYear, (int) substr($r['open'], 0, 4));
@@ -122,6 +145,7 @@ final class ImprovementReport
         $pending = array_values(array_filter($items, static fn ($r) => self::pendingAt($r, $pos)));
         $position = [
             'pending'   => count($pending),
+            'early'     => count(array_filter($items, static fn ($r) => $r['done'] !== '' && $r['done'] >= $monthStart && $r['done'] <= $pos && $r['due'] !== '' && $r['done'] <= $r['due'])),
             'late'      => count(array_filter($pending, static fn ($r) => $r['due'] !== '' && $r['due'] < $pos)),
             'planned'   => count(array_filter($pending, static fn ($r) => $r['planned'])),
             'unplanned' => count(array_filter($pending, static fn ($r) => !$r['planned'])),
@@ -216,6 +240,8 @@ final class ImprovementReport
             'today'      => $today,
             'is_today'   => $pos === $today,
             'year'       => $year,
+            'agent'      => $agent,
+            'agents'     => $agents,
             'years'      => $years,
             'position'   => $position,
             'list'       => $list,
