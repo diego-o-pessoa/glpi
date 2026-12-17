@@ -665,7 +665,7 @@ final class Janet
         $html = '<b>Entendi assim:</b> ' . self::describe($recipe)
             . '<div class="jn-teach"><span>Pergunta</span><code>' . self::e($pattern) . '</code></div>'
             . ($note !== '' ? '<div class="jn-note">' . $note . '</div>' : '')
-            . ($result['html'] !== '' ? '<div class="jn-sub">Resultado agora:</div>' . $result['html'] : '')
+            . ($result['html'] !== '' ? '<div class="jn-sub">Resultado agora:</div>' . $result['html'] : ($pick === [] ? $result['lead'] : ''))
             . '<b>Está certo?</b> Se sim, eu guardo na memória.';
         return ['ok' => true, 'html' => $html, 'recipe' => $recipe, 'pattern' => $pattern, 'pick' => $pick, 'pick_word' => $value];
     }
@@ -988,8 +988,13 @@ final class Janet
             };
             $hits = array_values(array_filter($list, static fn ($x) => $test($x, false)));
             if ($hits === [] && $field === 'pessoa') {
-                // Ramal cadastrado so com o primeiro nome
-                $hits = array_values(array_filter($list, static fn ($x) => $test($x, true)));
+                // Ramal cadastrado so com o primeiro nome: so vale se o ramal tem so esse nome
+                // e so uma pessoa do GLPI tem esse primeiro nome (senao seria de outra pessoa)
+                $first = $pw[0] ?? '';
+                $same = count(array_filter(self::people(), static fn ($p) => $p['words'][0] === $first));
+                if ($first !== '' && ($byName || $same === 1)) {
+                    $hits = array_values(array_filter($list, static fn ($x) => $nameOf($x) === [$first]));
+                }
             }
             if ($status === 'online') {
                 $hits = array_values(array_filter($hits, static fn ($x) => !empty($x['online'])));
@@ -1007,6 +1012,10 @@ final class Janet
                 $nums = array_map(static fn ($x) => '<b>' . self::e((string) $x['ramal']) . '</b>', $hits);
                 $whoTxt = $userId === $me && !$byName ? 'Seu ramal' : 'O ramal de <b>' . self::e($who) . '</b>';
                 $lead = '<p>' . ($count === 1 ? $whoTxt . ' é ' . $nums[0] : str_replace('O ramal', 'Os ramais', str_replace('Seu ramal', 'Seus ramais', $whoTxt)) . ' são ' . implode(', ', $nums)) . '.</p>';
+            }
+            if ($field === 'pessoa' && $count === 0 && $status === '') {
+                $lead = '<p>' . ($userId === $me && !$byName ? 'Não achei ramal seu' : 'Não achei ramal de <b>' . self::e($who) . '</b>') . ' no Ativa Ramal.</p>';
+                return ['lead' => $lead, 'html' => ''];
             }
             if ($field === 'numero' && $count === 1) {
                 $x = $hits[0];
