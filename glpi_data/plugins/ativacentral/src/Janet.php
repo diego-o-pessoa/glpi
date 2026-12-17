@@ -100,6 +100,9 @@ final class Janet
     /** Verbos de explicacao ("va nos projetos", "filtre por", "busque") */
     private const TEACH_WORDS = ['va', 'vai', 'ir', 'entre', 'entra', 'abra', 'abre', 'filtre', 'filtra', 'filtrar', 'filtrando', 'busque', 'busca', 'buscar', 'procure', 'procura', 'procurar', 'pesquise', 'pesquisa', 'pesquisar', 'conte', 'contar', 'liste', 'listar', 'veja', 'olhe', 'olha', 'pegue', 'pega', 'use', 'usa', 'traga', 'traz'];
     private const COUNT_WORDS = ['numero', 'quantos', 'quantas', 'quantidade', 'contar', 'conta', 'total', 'contagem'];
+    /** Media da nota da entrega (chamados e melhorias) */
+    private const AVG_WORDS = ['media', 'medias', 'nota', 'notas', 'avaliacao', 'avaliacoes', 'satisfacao', 'estrela', 'estrelas'];
+    private const RATING_TABLE = 'glpi_plugin_ativacentral_ticketratings';
     private const LIST_WORDS = ['listar', 'lista', 'liste', 'mostrar', 'mostre', 'mostra', 'quais', 'nomes', 'relacao'];
     /** Palavras ignoradas ao comparar perguntas (artigos, preposicoes) */
     private const ARTICLES = ['o', 'a', 'os', 'as', 'do', 'da', 'dos', 'das', 'de', 'um', 'uma', 'e', 'janet', 'por', 'favor', 'pfv'];
@@ -225,7 +228,7 @@ final class Janet
     {
         static $v = null;
         if ($v === null) {
-            $v = array_merge(self::COUNT_WORDS, self::LIST_WORDS, self::VALUE_END, self::ME_WORDS, self::ASK_FIRST, self::TEACH_WORDS,
+            $v = array_merge(self::COUNT_WORDS, self::AVG_WORDS, self::LIST_WORDS, self::VALUE_END, self::ME_WORDS, self::ASK_FIRST, self::TEACH_WORDS,
                 ['ativa', 'locacao', 'glpi', 'plugin', 'sistema', 'veja', 'ver', 'qual', 'voce', 'quero', 'pelo', 'pela', 'nele', 'nela']);
             foreach (self::SOURCES as $s) {
                 $v = array_merge($v, $s['words']);
@@ -478,6 +481,54 @@ final class Janet
         return self::known($text, $n, $me) ?? self::unknown($text, $me);
     }
 
+    /**
+     * Media das notas (1 a 5) que os solicitantes deram ao aprovar a entrega.
+     * @return array{lead:string, html:string}
+     */
+    private static function ratingAverage(array $where, string $source, string $what, string $filterTxt): array
+    {
+        global $DB;
+        if (!$DB->tableExists(self::RATING_TABLE)) {
+            return ['lead' => '<p>Ainda não há notas de entrega.</p>', 'html' => ''];
+        }
+        $where['r.rating'] = ['>', 0];
+        $all = iterator_to_array($DB->request([
+            'SELECT' => ['t.id', 't.name', 'r.rating', 'r.date'],
+            'FROM' => 'glpi_tickets AS t',
+            'INNER JOIN' => [self::RATING_TABLE . ' AS r' => ['ON' => ['r' => 'tickets_id', 't' => 'id']]],
+            'WHERE' => $where,
+            'ORDER' => 'r.date DESC',
+        ]), false);
+        $what = mb_strtolower($what);
+        if ($all === []) {
+            return ['lead' => '<p>' . ($source === 'melhorias' ? 'Nenhuma das ' : 'Nenhum dos ') . self::e($what) . $filterTxt . ' tem nota ainda.</p>', 'html' => ''];
+        }
+        $n = count($all);
+        $avg = array_sum(array_map(static fn ($x) => (int) $x['rating'], $all)) / $n;
+        $low = count(array_filter($all, static fn ($x) => (int) $x['rating'] <= 3));
+        $avgTxt = number_format($avg, 1, ',', '');
+        $stars = str_repeat('★', (int) round($avg)) . str_repeat('☆', 5 - (int) round($avg));
+        $lead = '<p>A nota média ' . ($source === 'melhorias' ? 'das ' : 'dos ') . self::e($what) . $filterTxt . ' é <b>' . $avgTxt . '</b> de 5, em ' . $n . ' ' . ($n === 1 ? 'avaliação' : 'avaliações')
+            . ($low > 0 ? ' (' . $low . ' com nota até 3)' : '') . '.</p>';
+        $ids = array_map(static fn ($x) => (int) $x['id'], $all);
+        $numbers = [];
+        if ($source === 'melhorias') {
+            foreach ($DB->request(['SELECT' => ['tickets_id', 'number'], 'FROM' => Improvements::TABLE, 'WHERE' => ['tickets_id' => array_slice($ids, 0, 15)]]) as $i) {
+                $numbers[(int) $i['tickets_id']] = (int) $i['number'];
+            }
+        } else {
+            $numbers = TicketNumbers::map(array_slice($ids, 0, 15));
+        }
+        $html = '<div class="jn-res"><div class="jn-num"><b>' . $avgTxt . '</b><span>' . $stars . ' · nota média · ' . $n . ' ' . ($n === 1 ? 'avaliação' : 'avaliações') . '</span></div><ul class="jn-list is-fold">';
+        foreach (array_slice($all, 0, 15) as $x) {
+            $id = (int) $x['id'];
+            $html .= '<li><a href="' . self::e(TicketView::url($id)) . '">#' . ($numbers[$id] ?? $id) . ' ' . self::e((string) $x['name']) . '</a><small>nota ' . (int) $x['rating']
+                . ($x['date'] ? ' · ' . date('d/m/Y', (int) strtotime((string) $x['date'])) : '') . '</small></li>';
+        }
+        $html .= '</ul>' . ($n > 15 ? '<div class="jn-more">mostrando as 15 mais recentes</div>' : '') . '</div>';
+        return ['lead' => $lead, 'html' => $html];
+    }
+
     /** Lista do Ativa Ramal (uma vez por pergunta). */
     private static function ramalData(): array
     {
@@ -650,8 +701,13 @@ final class Janet
         $status = self::firstOf($lw, $stWords) ?? self::firstOf($qw, $stWords);
         // "pelo numero" do ramal e filtro, nao "contar"
         $countWords = $field === 'numero' ? array_diff(self::COUNT_WORDS, ['numero']) : self::COUNT_WORDS;
-        $op = self::firstOf($lw, ['contar' => $countWords, 'listar' => self::LIST_WORDS])
+        $op = self::firstOf($lw, ['media' => self::AVG_WORDS, 'contar' => $countWords, 'listar' => self::LIST_WORDS])
+            ?? (array_intersect($qw, self::AVG_WORDS) !== [] ? 'media' : null)
             ?? (in_array($qw[0] ?? '', ['quantos', 'quantas'], true) ? 'contar' : 'listar');
+        if ($op === 'media' && !in_array($source, ['chamados', 'melhorias'], true)) {
+            // So chamados e melhorias tem nota
+            $op = in_array($qw[0] ?? '', ['quantos', 'quantas'], true) ? 'contar' : 'listar';
+        }
 
         $recipe = ['fonte' => $source, 'filtro' => (string) $field, 'valor' => '', 'situacao' => (string) $status, 'resultado' => $op];
         $patternWords = $qw;
@@ -714,7 +770,7 @@ final class Janet
         $st = ($r['situacao'] ?? '') !== '' ? ' ' . self::statusLabel((string) $r['fonte'], (string) $r['situacao']) : '';
         $f = ($r['filtro'] ?? '') !== '' ? ' por ' . mb_strtolower(self::FIELDS[$r['fonte']][$r['filtro']][0] ?? $r['filtro']) : '';
         $me = ($r['valor'] ?? '') === 'eu' ? ' (eu)' : '';
-        return $src . $st . $f . $me . ' - ' . (($r['resultado'] ?? '') === 'listar' ? 'listar' : 'contar');
+        return $src . $st . $f . $me . ' - ' . match ($r['resultado'] ?? '') { 'listar' => 'listar', 'media' => 'media da nota', default => 'contar' };
     }
 
     private static function describe(array $r): string
@@ -730,7 +786,11 @@ final class Janet
         if (($r['situacao'] ?? '') !== '') {
             $parts[] = 'só os <b>' . self::statusLabel((string) $r['fonte'], (string) $r['situacao']) . '</b>';
         }
-        $parts[] = ($r['resultado'] ?? '') === 'listar' ? '<b>listar</b> os itens' : 'mostrar o <b>número</b>';
+        $parts[] = match ($r['resultado'] ?? '') {
+            'listar' => '<b>listar</b> os itens',
+            'media'  => 'mostrar a <b>média das notas</b> que os solicitantes deram na entrega',
+            default  => 'mostrar o <b>número</b>',
+        };
         return implode(', ', $parts) . '.';
     }
 
@@ -750,7 +810,7 @@ final class Janet
             $fields[] = $line;
         }
         return '<div class="jn-vocab"><div>Eu reconheço estas palavras:</div><ul><li>' . implode('</li><li>', $fields)
-            . '</li><li><b>Resultado</b>: número/quantos ou listar/quais</li></ul></div>';
+            . '</li><li><b>Resultado</b>: número/quantos, listar/quais ou média da nota (chamados e melhorias)</li></ul></div>';
     }
 
     // --------------------------------------------------------------- perguntas
@@ -767,21 +827,67 @@ final class Janet
                 if ($value === null) {
                     continue;
                 }
-                $recipe = $item['recipe'];
-                $val = $recipe['valor'] === 'eu' ? 'eu' : $value;
-                $res = self::run($recipe, $val, $me);
-                $file = JanetMemory::rel($item['file']);
-                if (!empty($res['pick'])) {
-                    // Mais de uma pessoa com o nome: pergunta qual (botoes com os nomes)
-                    $st = &self::state();
-                    $st['pending'] = ['step' => 'pick', 'recipe' => $recipe, 'options' => $res['pick'], 'file' => $file];
-                    return [$res['lead'] . $res['html'], self::pickChips($res['pick'])];
+                return self::answerRecipe($item['recipe'], $value, $me, JanetMemory::rel($item['file']), '');
+            }
+        }
+        // Mesma pergunta aprendida em outro lugar ("media da nota dos chamados" vale para melhorias):
+        // troca so a palavra de onde procurar e usa a mesma receita nessa fonte
+        $qSrc = self::firstOf($q, array_map(static fn ($x) => $x['words'], self::readySources()));
+        if ($qSrc === null) {
+            return null;
+        }
+        foreach (JanetMemory::questions() as $item) {
+            $recipe = $item['recipe'];
+            $rf = (string) ($recipe['fonte'] ?? '');
+            if ($rf === $qSrc || !isset(self::SOURCES[$rf])
+                || (($recipe['filtro'] ?? '') !== '' && !isset(self::FIELDS[$qSrc][$recipe['filtro']]))
+                || (($recipe['resultado'] ?? '') === 'media' && !in_array($qSrc, ['chamados', 'melhorias'], true))) {
+                continue;
+            }
+            foreach ($item['patterns'] as $pattern) {
+                $pw = self::canon(explode(' ', self::norm($pattern)));
+                $srcWord = null;
+                foreach ($pw as $w) {
+                    if (in_array($w, self::SOURCES[$rf]['words'], true)) {
+                        $srcWord = $w;
+                        break;
+                    }
                 }
-                return [$res['lead'] . $res['html']
-                    . '<div class="jn-src"><i class="ti ti-brain"></i> Aprendido em Memória/' . self::e($file) . '</div>', []];
+                if ($srcWord === null) {
+                    continue;
+                }
+                $q2 = $q;
+                foreach ($q2 as $i => $w) {
+                    if (in_array($w, self::SOURCES[$qSrc]['words'], true)) {
+                        $q2[$i] = $srcWord;
+                        break;
+                    }
+                }
+                $value = self::matchPattern($q2, $pattern);
+                if ($value === null) {
+                    continue;
+                }
+                $recipe['fonte'] = $qSrc;
+                return self::answerRecipe($recipe, $value, $me, JanetMemory::rel($item['file']),
+                    'Usei o que aprendi sobre ' . self::SOURCES[$rf]['label'] . ', agora em ' . self::SOURCES[$qSrc]['label'] . '.');
             }
         }
         return null;
+    }
+
+    /** Roda a receita aprendida; nome com varias pessoas = "Qual delas?". */
+    private static function answerRecipe(array $recipe, string $value, int $me, string $file, string $note): array
+    {
+        $val = ($recipe['valor'] ?? '') === 'eu' ? 'eu' : $value;
+        $res = self::run($recipe, $val, $me);
+        if (!empty($res['pick'])) {
+            // Mais de uma pessoa com o nome: pergunta qual (botoes com os nomes)
+            $st = &self::state();
+            $st['pending'] = ['step' => 'pick', 'recipe' => $recipe, 'options' => $res['pick'], 'file' => $file];
+            return [$res['lead'] . $res['html'], self::pickChips($res['pick'])];
+        }
+        return [$res['lead'] . $res['html']
+            . '<div class="jn-src"><i class="ti ti-brain"></i> ' . ($note !== '' ? self::e($note) . ' ' : 'Aprendido em ') . 'Memória/' . self::e($file) . '</div>', []];
     }
 
     /** Casa a pergunta com um jeito guardado; devolve o valor do marcador ('' sem marcador) ou null. */
@@ -971,6 +1077,11 @@ final class Janet
             } elseif ($status === 'atrasado') {
                 $where['t.status'] = [1, 2, 3, 4];
                 $where['t.time_to_resolve'] = ['<', $now];
+            }
+            if (($r['resultado'] ?? '') === 'media') {
+                return self::ratingAverage($where, $source, $label . $statusWord, $field === '' ? '' : ($type === 'pessoa'
+                    ? ' com ' . ($userId === $me ? 'você' : '<b>' . self::e($who) . '</b>') . ' como ' . mb_strtolower(self::FIELDS[$source][$field][0])
+                    : ' com ' . mb_strtolower(self::FIELDS[$source][$field][0]) . ' "' . self::e($value) . '"'));
             }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_tickets AS t', 'WHERE' => $where])->current()['n'] ?? 0);
             $found = iterator_to_array($DB->request(['SELECT' => ['t.id', 't.name', 't.date', 't.status'], 'FROM' => 'glpi_tickets AS t', 'WHERE' => $where, 'ORDER' => 't.id DESC', 'LIMIT' => 15]), false);
