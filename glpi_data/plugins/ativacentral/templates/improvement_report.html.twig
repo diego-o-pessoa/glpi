@@ -44,11 +44,6 @@
 .ac-imr .i-tag.ok{color:#15803d;border-color:#9fd4b0;background:#f0fdf4}
 .ac-imr .i-tag.none{color:#4b5563;border-color:#d1d5db;background:#f6f7f9}
 .ac-imr .i-scroll{overflow-x:auto}
-.ac-imr details{margin:18px 0 10px;font-size:13px}
-.ac-imr details summary{cursor:pointer;font-weight:600;color:#111827;font-size:14px}
-.ac-imr details dl{margin:10px 0 0}
-.ac-imr details dt{font-weight:600;color:#111827;margin-top:10px}
-.ac-imr details dd{margin:2px 0 0;color:var(--i-mut)}
 @media (max-width:1300px){.ac-imr .i-kpis{grid-template-columns:repeat(3,1fr)}.ac-imr .i-charts{grid-template-columns:1fr 1fr}}
 @media (max-width:800px){.ac-imr .i-kpis,.ac-imr .i-kpis.is-4,.ac-imr .i-charts{grid-template-columns:1fr 1fr}}
 @media print{.ac-imr .i-flt{display:none}}
@@ -188,17 +183,4 @@
             </tbody>
         </table></div>
     </div>
-
-    <details open>
-        <summary>Como cada número é calculado</summary>
-        <dl>
-            <dt>Melhorias consideradas</dt><dd>Só as aprovadas; aguardando aprovação, reprovadas e canceladas ficam de fora. Entrada = data de abertura da melhoria.</dd>
-            <dt>Pendente</dt><dd>Aberta até a data e ainda sem entrega (data de solução) naquela data.</dd>
-            <dt>Atrasada</dt><dd>Pendente cujo prazo já passou. Prazo = Previsão T.I.; sem ela, o "Tempo para solução" do chamado.</dd>
-            <dt>Planejada × não prevista</dt><dd>Planejada = tem Previsão T.I. definida; não prevista = sem Previsão T.I.</dd>
-            <dt>Plano do mês e % do plano</dt><dd>Planejadas com Previsão T.I. naquele mês; o plano é cumprido quando a melhoria foi entregue até o fim do mês do prazo. No ano, o plano conta só os prazos que já venceram.</dd>
-            <dt>No prazo</dt><dd>Entregue com data de solução até o prazo.</dd>
-            <dt>Mês atual</dt><dd>Os números de "fim do mês" do mês corrente mostram a posição de hoje; meses futuros ficam vazios.</dd>
-        </dl>
-    </details>
 </div>
