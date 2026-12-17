@@ -29,6 +29,33 @@
 .ac-imr svg text{font-size:16px;fill:#6b7280;font-family:inherit}
 .ac-imr svg .v{font-size:14px;fill:#6b7280}
 .ac-imr svg .g{stroke:#eceef2;stroke-width:1}
+.ac-imr .i-charts .i-card{position:relative}
+.ac-imr .i-leg [data-s]{cursor:pointer;user-select:none;transition:opacity .2s}
+.ac-imr .i-leg [data-s].off{opacity:.4;text-decoration:line-through}
+.ac-imr svg .hit{fill:transparent;cursor:crosshair}
+.ac-imr svg .band{fill:#eef2fb;transition:x .15s ease}
+.ac-imr svg .bar,.ac-imr svg .pt{transition:opacity .2s,r .2s}
+.ac-imr svg.is-hover .bar:not(.is-hl){opacity:.35}
+.ac-imr svg .pt.is-hl{r:6}
+.ac-imr .i-tip{position:absolute;z-index:5;pointer-events:none;background:#111827;color:#fff;border-radius:10px;padding:10px 12px;font-size:12.5px;min-width:190px;box-shadow:0 8px 24px rgba(17,24,39,.25);opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s,left .12s,top .12s}
+.ac-imr .i-tip.on{opacity:1;transform:none}
+.ac-imr .i-tip .h{font-weight:600;font-size:13.5px;margin-bottom:6px;text-transform:capitalize}
+.ac-imr .i-tip .h small{font-weight:400;color:#9ca3af;text-transform:none}
+.ac-imr .i-tip .r{display:flex;align-items:center;gap:8px;padding:2px 0}
+.ac-imr .i-tip .r i{width:9px;height:9px;border-radius:2px;flex:none}
+.ac-imr .i-tip .r span{flex:1;color:#d1d5db}
+.ac-imr .i-tip .r b{font-weight:600}
+.ac-imr .i-tip .f{margin-top:6px;padding-top:6px;border-top:1px solid #374151;color:#d1d5db}
+.ac-imr .is-js .bar{transform-box:fill-box;transform-origin:50% 100%;transform:scaleY(0)}
+.ac-imr .is-js .ln{stroke-dasharray:1;stroke-dashoffset:1}
+.ac-imr .is-js .pt,.ac-imr .is-js .v{opacity:0}
+.ac-imr .is-js.is-on .bar{animation:imrGrow .7s cubic-bezier(.2,.8,.2,1) var(--d,0ms) forwards}
+.ac-imr .is-js.is-on .ln{animation:imrDraw 1.3s ease-out forwards}
+.ac-imr .is-js.is-on .pt,.ac-imr .is-js.is-on .v{animation:imrFade .4s ease calc(var(--d,0ms) + 300ms) forwards}
+@keyframes imrGrow{to{transform:scaleY(1)}}
+@keyframes imrDraw{to{stroke-dashoffset:0}}
+@keyframes imrFade{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.ac-imr .is-js .bar,.ac-imr .is-js .ln,.ac-imr .is-js .pt,.ac-imr .is-js .v{animation:none!important;transform:none;stroke-dashoffset:0;opacity:1}}
 .ac-imr table{width:100%;border-collapse:collapse;font-size:13px}
 .ac-imr th{font-weight:500;color:var(--i-mut);text-align:right;padding:8px 10px;border-bottom:1px solid var(--i-line);white-space:nowrap}
 .ac-imr td{text-align:right;padding:8px 10px;border-bottom:1px solid #f0f1f4;white-space:nowrap}
@@ -46,7 +73,7 @@
 .ac-imr .i-scroll{overflow-x:auto}
 @media (max-width:1300px){.ac-imr .i-kpis{grid-template-columns:repeat(3,1fr)}.ac-imr .i-charts{grid-template-columns:1fr 1fr}}
 @media (max-width:800px){.ac-imr .i-kpis,.ac-imr .i-kpis.is-4,.ac-imr .i-charts{grid-template-columns:1fr 1fr}}
-@media print{.ac-imr .i-flt{display:none}}
+@media print{.ac-imr .i-flt,.ac-imr .i-tip{display:none}.ac-imr .is-js .bar{transform:none!important;animation:none!important}.ac-imr .is-js .ln{stroke-dashoffset:0!important;animation:none!important}.ac-imr .is-js .pt,.ac-imr .is-js .v{opacity:1!important;animation:none!important}}
 </style>
 {% set c = charts %}
 <div class="ac-app ac-imr">
@@ -82,55 +109,154 @@
         <div class="i-kpi"><small>Plano cumprido</small><b>{{ m.pct(year_sum.plan_pct) }}</b></div>
     </div>
 
-    <div class="i-charts">
-        <div class="i-card">
+    <div class="i-charts" id="ac-imr-charts" data-months="{{ months|json_encode|e('html_attr') }}">
+        <div class="i-card" data-chart="flow">
             <h3>Entradas × entregas por mês</h3>
-            <div class="i-leg"><span><i style="background:var(--i-in)"></i>Entradas</span><span><i style="background:var(--i-out)"></i>Entregues</span></div>
+            <div class="i-leg"><span data-s="in"><i style="background:var(--i-in)"></i>Entradas</span><span data-s="out"><i style="background:var(--i-out)"></i>Entregues</span></div>
             <svg viewBox="-30 -16 {{ c.w + 40 }} {{ c.h + 40 }}">
                 {% for g in c.flow_grid %}<line class="g" x1="0" x2="{{ c.w }}" y1="{{ g.y }}" y2="{{ g.y }}"/><text x="-8" y="{{ g.y + 4 }}" text-anchor="end">{{ g.v }}</text>{% endfor %}
+                <rect class="band" x="0" y="-16" width="0" height="{{ c.h + 16 }}"/>
                 {% for pair in c.flow %}{% for b in pair %}
-                    <rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="2" fill="var(--i-{{ b.c }})"/>
-                    {% if b.v %}<text class="v" x="{{ b.x + b.w / 2 }}" y="{{ b.y - 4 }}" text-anchor="middle">{{ b.v }}</text>{% endif %}
+                    <rect class="bar" data-s="{{ b.c }}" data-i="{{ b.i }}" style="--d:{{ b.i * 45 }}ms" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="2" fill="var(--i-{{ b.c }})"/>
+                    {% if b.v %}<text class="v" data-s="{{ b.c }}" style="--d:{{ b.i * 45 }}ms" x="{{ b.x + b.w / 2 }}" y="{{ b.y - 4 }}" text-anchor="middle">{{ b.v }}</text>{% endif %}
                 {% endfor %}{% endfor %}
                 {% for l in c.labels %}<text x="{{ l.x }}" y="{{ c.h + 18 }}" text-anchor="middle">{{ l.t }}</text>{% endfor %}
+                {% for k in c.cols %}<rect class="hit" data-i="{{ k.i }}" x="{{ k.x }}" y="-16" width="{{ k.w }}" height="{{ c.h + 40 }}"/>{% endfor %}
             </svg>
         </div>
-        <div class="i-card">
+        <div class="i-card" data-chart="queue">
             <h3>Pendentes no fim de cada mês</h3>
-            <div class="i-leg"><span><i style="background:var(--i-in)"></i>Pendentes</span><span><i style="background:var(--i-late)"></i>Atrasadas</span></div>
+            <div class="i-leg"><span data-s="end"><i style="background:var(--i-in)"></i>Pendentes</span><span data-s="late"><i style="background:var(--i-late)"></i>Atrasadas</span></div>
             <svg viewBox="-30 -16 {{ c.w + 40 }} {{ c.h + 40 }}">
                 {% for g in c.queue_grid %}<line class="g" x1="0" x2="{{ c.w }}" y1="{{ g.y }}" y2="{{ g.y }}"/><text x="-8" y="{{ g.y + 4 }}" text-anchor="end">{{ g.v }}</text>{% endfor %}
-                <polyline points="{{ c.queue.end_pts }}" fill="none" stroke="var(--i-in)" stroke-width="2.5"/>
-                <polyline points="{{ c.queue.late_pts }}" fill="none" stroke="var(--i-late)" stroke-width="2.5"/>
-                {% for p in c.queue.end %}<circle cx="{{ p.x }}" cy="{{ p.y }}" r="3.5" fill="var(--i-in)"/><text class="v" x="{{ p.x }}" y="{{ p.y - 8 }}" text-anchor="middle">{{ p.v }}</text>{% endfor %}
-                {% for p in c.queue.late %}<circle cx="{{ p.x }}" cy="{{ p.y }}" r="3.5" fill="var(--i-late)"/><text class="v" x="{{ p.x }}" y="{{ p.y - 8 }}" text-anchor="middle">{{ p.v }}</text>{% endfor %}
+                <rect class="band" x="0" y="-16" width="0" height="{{ c.h + 16 }}"/>
+                <polyline class="ln" data-s="end" pathLength="1" points="{{ c.queue.end_pts }}" fill="none" stroke="var(--i-in)" stroke-width="2.5"/>
+                <polyline class="ln" data-s="late" pathLength="1" points="{{ c.queue.late_pts }}" fill="none" stroke="var(--i-late)" stroke-width="2.5"/>
+                {% for p in c.queue.end %}<circle class="pt" data-s="end" data-i="{{ p.i }}" style="--d:{{ p.i * 70 }}ms" cx="{{ p.x }}" cy="{{ p.y }}" r="3.5" fill="var(--i-in)"/><text class="v" data-s="end" style="--d:{{ p.i * 70 }}ms" x="{{ p.x }}" y="{{ p.y - 8 }}" text-anchor="middle">{{ p.v }}</text>{% endfor %}
+                {% for p in c.queue.late %}<circle class="pt" data-s="late" data-i="{{ p.i }}" style="--d:{{ p.i * 70 }}ms" cx="{{ p.x }}" cy="{{ p.y }}" r="3.5" fill="var(--i-late)"/><text class="v" data-s="late" style="--d:{{ p.i * 70 }}ms" x="{{ p.x }}" y="{{ p.y - 8 }}" text-anchor="middle">{{ p.v }}</text>{% endfor %}
                 {% for l in c.labels %}<text x="{{ l.x }}" y="{{ c.h + 18 }}" text-anchor="middle">{{ l.t }}</text>{% endfor %}
+                {% for k in c.cols %}<rect class="hit" data-i="{{ k.i }}" x="{{ k.x }}" y="-16" width="{{ k.w }}" height="{{ c.h + 40 }}"/>{% endfor %}
             </svg>
         </div>
-        <div class="i-card">
+        <div class="i-card" data-chart="stack">
             <h3>Entregas: planejadas × não previstas</h3>
-            <div class="i-leg"><span><i style="background:var(--i-in)"></i>Planejadas</span><span><i style="background:var(--i-un)"></i>Não previstas</span></div>
+            <div class="i-leg"><span data-s="plan"><i style="background:var(--i-in)"></i>Planejadas</span><span data-s="un"><i style="background:var(--i-un)"></i>Não previstas</span></div>
             <svg viewBox="-30 -16 {{ c.w + 40 }} {{ c.h + 40 }}">
                 {% for g in c.flow_grid %}<line class="g" x1="0" x2="{{ c.w }}" y1="{{ g.y }}" y2="{{ g.y }}"/><text x="-8" y="{{ g.y + 4 }}" text-anchor="end">{{ g.v }}</text>{% endfor %}
+                <rect class="band" x="0" y="-16" width="0" height="{{ c.h + 16 }}"/>
                 {% for s in c.stack %}
-                    {% if s.plan_h > 0 %}<rect x="{{ s.x }}" y="{{ s.plan_y }}" width="{{ s.w }}" height="{{ s.plan_h }}" fill="var(--i-in)"/>{% endif %}
-                    {% if s.un_h > 0 %}<rect x="{{ s.x }}" y="{{ s.un_y }}" width="{{ s.w }}" height="{{ s.un_h }}" fill="var(--i-un)"/>{% endif %}
-                    {% if s.total %}<text class="v" x="{{ s.x + s.w / 2 }}" y="{{ s.top - 4 }}" text-anchor="middle">{{ s.total }}</text>{% endif %}
+                    {% if s.plan_h > 0 %}<rect class="bar" data-s="plan" data-i="{{ s.i }}" style="--d:{{ s.i * 45 }}ms" x="{{ s.x }}" y="{{ s.plan_y }}" width="{{ s.w }}" height="{{ s.plan_h }}" fill="var(--i-in)"/>{% endif %}
+                    {% if s.un_h > 0 %}<rect class="bar is-top" data-s="un" data-i="{{ s.i }}" style="--d:{{ s.i * 45 + 250 }}ms" x="{{ s.x }}" y="{{ s.un_y }}" width="{{ s.w }}" height="{{ s.un_h }}" fill="var(--i-un)"/>{% endif %}
+                    {% if s.total %}<text class="v" style="--d:{{ s.i * 45 + 250 }}ms" x="{{ s.x + s.w / 2 }}" y="{{ s.top - 4 }}" text-anchor="middle">{{ s.total }}</text>{% endif %}
                 {% endfor %}
                 {% for l in c.labels %}<text x="{{ l.x }}" y="{{ c.h + 18 }}" text-anchor="middle">{{ l.t }}</text>{% endfor %}
+                {% for k in c.cols %}<rect class="hit" data-i="{{ k.i }}" x="{{ k.x }}" y="-16" width="{{ k.w }}" height="{{ c.h + 40 }}"/>{% endfor %}
             </svg>
         </div>
-        <div class="i-card">
+        <div class="i-card" data-chart="plan">
             <h3>% do plano cumprido por mês</h3>
-            <div class="i-leg"><span><i style="background:var(--i-in)"></i>Planejadas com prazo no mês entregues até o fim do mês</span></div>
+            <div class="i-leg"><span data-s="pct"><i style="background:var(--i-in)"></i>Planejadas com prazo no mês entregues até o fim do mês</span></div>
             <svg viewBox="-40 -16 {{ c.w + 50 }} {{ c.h + 40 }}">
                 {% for g in c.plan_grid %}<line class="g" x1="0" x2="{{ c.w }}" y1="{{ g.y }}" y2="{{ g.y }}"/><text x="-8" y="{{ g.y + 4 }}" text-anchor="end">{{ g.v }}%</text>{% endfor %}
-                <polyline points="{{ c.plan_pts }}" fill="none" stroke="var(--i-in)" stroke-width="2.5"/>
-                {% for p in c.plan %}<circle cx="{{ p.x }}" cy="{{ p.y }}" r="3.5" fill="var(--i-in)"/><text class="v" x="{{ p.x }}" y="{{ p.y - 8 }}" text-anchor="middle">{{ p.v }}%</text>{% endfor %}
+                <rect class="band" x="0" y="-16" width="0" height="{{ c.h + 16 }}"/>
+                <polyline class="ln" data-s="pct" pathLength="1" points="{{ c.plan_pts }}" fill="none" stroke="var(--i-in)" stroke-width="2.5"/>
+                {% for p in c.plan %}<circle class="pt" data-s="pct" data-i="{{ p.i }}" style="--d:{{ p.i * 70 }}ms" cx="{{ p.x }}" cy="{{ p.y }}" r="3.5" fill="var(--i-in)"/><text class="v" data-s="pct" style="--d:{{ p.i * 70 }}ms" x="{{ p.x }}" y="{{ p.y - 8 }}" text-anchor="middle">{{ p.v }}%</text>{% endfor %}
                 {% for l in c.labels %}<text x="{{ l.x }}" y="{{ c.h + 18 }}" text-anchor="middle">{{ l.t }}</text>{% endfor %}
+                {% for k in c.cols %}<rect class="hit" data-i="{{ k.i }}" x="{{ k.x }}" y="-16" width="{{ k.w }}" height="{{ c.h + 40 }}"/>{% endfor %}
             </svg>
         </div>
     </div>
+<script>
+(function () {
+    // Graficos: animacao ao aparecer, dica ao passar o mouse e legenda que liga/desliga a serie
+    var box = document.getElementById('ac-imr-charts');
+    if (!box) { return; }
+    var months = [];
+    try { months = JSON.parse(box.getAttribute('data-months') || '[]'); } catch (e) {}
+    var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+    var pct = function (a, b) { return b > 0 ? Math.round(a * 100 / b) + '%' : '—'; };
+    var row = function (color, label, value) {
+        return '<div class="r">' + (color ? '<i style="background:' + color + '"></i>' : '<i></i>') + '<span>' + label + '</span><b>' + value + '</b></div>';
+    };
+    var tips = {
+        flow: function (m) {
+            return row('var(--i-in)', 'Entradas', m.in)
+                + (m.in ? row('', 'sem Previsão T.I.', m.in_unplan) : '')
+                + row('var(--i-out)', 'Entregues', m.out)
+                + row('', 'no prazo', m.ontime + ' (' + pct(m.ontime, m.out) + ')')
+                + '<div class="f">Saldo do mês: ' + (m.in - m.out > 0 ? '+' : '') + (m.in - m.out) + '</div>';
+        },
+        queue: function (m) {
+            return row('', 'Pendentes no início', m.start)
+                + row('', '+ Entraram', m.in)
+                + row('', '− Entregues', m.out)
+                + row('var(--i-in)', m.partial ? 'Pendentes hoje' : 'Pendentes no fim', m.end)
+                + row('var(--i-late)', 'Atrasadas', m.late + ' (' + pct(m.late, m.end) + ')');
+        },
+        stack: function (m) {
+            return row('var(--i-in)', 'Planejadas', m.out_plan + ' (' + pct(m.out_plan, m.out) + ')')
+                + row('var(--i-un)', 'Não previstas', m.out_unplan + ' (' + pct(m.out_unplan, m.out) + ')')
+                + row('', 'Total entregue', m.out);
+        },
+        plan: function (m) {
+            if (!m.plan) { return '<div class="f">Nenhuma melhoria planejada com prazo neste mês.</div>'; }
+            return row('', 'Planejadas para o mês', m.plan)
+                + row('var(--i-in)', 'Entregues até o fim do mês', m.kept)
+                + row('var(--i-late)', 'Não cumpridas', m.plan - m.kept)
+                + row('', '% do plano', pct(m.kept, m.plan));
+        }
+    };
+    box.classList.add('is-js');
+    box.querySelectorAll('.i-card[data-chart]').forEach(function (card) {
+        var kind = card.getAttribute('data-chart');
+        var svg = card.querySelector('svg');
+        var band = svg.querySelector('.band');
+        var tip = document.createElement('div');
+        tip.className = 'i-tip';
+        card.appendChild(tip);
+        var hide = function () {
+            tip.classList.remove('on');
+            band.setAttribute('width', 0);
+            svg.querySelectorAll('.is-hl').forEach(function (e) { e.classList.remove('is-hl'); });
+            svg.classList.remove('is-hover');
+        };
+        svg.querySelectorAll('.hit').forEach(function (hit) {
+            hit.addEventListener('mouseenter', function () {
+                var i = hit.getAttribute('data-i');
+                var m = months[i];
+                if (!m || m.future) { return hide(); }
+                band.setAttribute('x', hit.getAttribute('x'));
+                band.setAttribute('width', hit.getAttribute('width'));
+                svg.querySelectorAll('.is-hl').forEach(function (e) { e.classList.remove('is-hl'); });
+                svg.querySelectorAll('[data-i="' + i + '"]').forEach(function (e) { e.classList.add('is-hl'); });
+                svg.classList.add('is-hover');
+                tip.innerHTML = '<div class="h">' + esc(m.name) + (m.partial ? ' <small>até hoje</small>' : '') + '</div>' + tips[kind](m);
+                tip.classList.add('on');
+                var cr = card.getBoundingClientRect();
+                var hr = hit.getBoundingClientRect();
+                var left = hr.left - cr.left + hr.width / 2 + 14;
+                if (left + tip.offsetWidth > cr.width - 6) { left = hr.left - cr.left + hr.width / 2 - tip.offsetWidth - 14; }
+                tip.style.left = Math.max(6, left) + 'px';
+                tip.style.top = (svg.getBoundingClientRect().top - cr.top + 4) + 'px';
+            });
+        });
+        svg.addEventListener('mouseleave', hide);
+        card.querySelectorAll('.i-leg [data-s]').forEach(function (leg) {
+            leg.addEventListener('click', function () {
+                var s = leg.getAttribute('data-s');
+                var off = leg.classList.toggle('off');
+                svg.querySelectorAll('[data-s="' + s + '"]').forEach(function (e) { e.style.display = off ? 'none' : ''; });
+            });
+        });
+    });
+    var show = function () { box.classList.add('is-on'); };
+    if (!('IntersectionObserver' in window)) { show(); return; }
+    var io = new IntersectionObserver(function (list) {
+        if (list.some(function (e) { return e.isIntersecting; })) { show(); io.disconnect(); }
+    }, {threshold: 0.15});
+    io.observe(box);
+})();
+</script>
 
     <div class="i-card">
         <h3>Relatório mês a mês</h3>

@@ -167,6 +167,7 @@ final class ImprovementReport
                 'label'       => self::MONTHS[$m - 1],
                 'name'        => self::MONTHS[$m - 1] . '/' . substr((string) $year, 2),
                 'future'      => false,
+                'partial'     => $me > $today,
                 'start'       => count(array_filter($items, static fn ($r) => self::pendingAt($r, $before))),
                 'in'          => count($in),
                 'in_unplan'   => count(array_filter($in, static fn ($r) => !$r['planned'])),
@@ -264,6 +265,7 @@ final class ImprovementReport
         $stack = [];
         $queue = ['end' => [], 'late' => []];
         $plan = [];
+        $cols = [];
         foreach ($months as $i => $m) {
             $cx = $x($i);
             if ($m['future']) {
@@ -271,16 +273,17 @@ final class ImprovementReport
             }
             $bw = 16;
             $flow[] = [
-                ['x' => $cx - $bw - 1, 'y' => $y($m['in'], $topFlow), 'h' => $h - $y($m['in'], $topFlow), 'v' => $m['in'], 'w' => $bw, 'c' => 'in'],
-                ['x' => $cx + 1, 'y' => $y($m['out'], $topFlow), 'h' => $h - $y($m['out'], $topFlow), 'v' => $m['out'], 'w' => $bw, 'c' => 'out'],
+                ['x' => $cx - $bw - 1, 'y' => $y($m['in'], $topFlow), 'h' => $h - $y($m['in'], $topFlow), 'v' => $m['in'], 'w' => $bw, 'c' => 'in', 'i' => $i],
+                ['x' => $cx + 1, 'y' => $y($m['out'], $topFlow), 'h' => $h - $y($m['out'], $topFlow), 'v' => $m['out'], 'w' => $bw, 'c' => 'out', 'i' => $i],
             ];
             $pY = $y($m['out_plan'], $topFlow);
             $tY = $y($m['out'], $topFlow);
-            $stack[] = ['x' => $cx - 15, 'w' => 30, 'plan_y' => $pY, 'plan_h' => $h - $pY, 'un_y' => $tY, 'un_h' => $pY - $tY, 'total' => $m['out'], 'top' => $tY];
-            $queue['end'][] = ['x' => $cx, 'y' => $y($m['end'], $topQueue), 'v' => $m['end']];
-            $queue['late'][] = ['x' => $cx, 'y' => $y($m['late'], $topQueue), 'v' => $m['late']];
+            $stack[] = ['x' => $cx - 15, 'w' => 30, 'plan_y' => $pY, 'plan_h' => $h - $pY, 'un_y' => $tY, 'un_h' => $pY - $tY, 'total' => $m['out'], 'top' => $tY, 'i' => $i];
+            $queue['end'][] = ['x' => $cx, 'y' => $y($m['end'], $topQueue), 'v' => $m['end'], 'i' => $i];
+            $queue['late'][] = ['x' => $cx, 'y' => $y($m['late'], $topQueue), 'v' => $m['late'], 'i' => $i];
+            $cols[] = ['x' => round($cx - $step / 2, 1), 'w' => round($step, 1), 'i' => $i];
             if ($m['plan_pct'] !== null) {
-                $plan[] = ['x' => $cx, 'y' => $y($m['plan_pct'], 100), 'v' => $m['plan_pct']];
+                $plan[] = ['x' => $cx, 'y' => $y($m['plan_pct'], 100), 'v' => $m['plan_pct'], 'i' => $i];
             }
         }
         $pts = static fn (array $list): string => implode(' ', array_map(static fn ($p) => $p['x'] . ',' . $p['y'], $list));
@@ -290,6 +293,7 @@ final class ImprovementReport
             'w'       => $w,
             'h'       => $h,
             'labels'  => array_map(static fn ($i) => ['x' => $x($i), 't' => self::MONTHS[$i]], range(0, 11)),
+            'cols'    => $cols,
             'flow'    => $flow,
             'stack'   => $stack,
             'flow_grid' => $grid($ticks($topFlow), $topFlow),
