@@ -274,16 +274,23 @@ class CertRequests
                 'SELECT'    => ['x.certificates_id', 'x.computers_id', 'x.account', 'x.users_id', 'pc.name AS computer'],
                 'FROM'      => Certificates::INSTALLS . ' AS x',
                 'LEFT JOIN' => ['glpi_computers AS pc' => ['ON' => ['pc' => 'id', 'x' => 'computers_id']]],
-                'WHERE'     => ['x.certificates_id' => $certIds, 'OR' => [['x.users_id' => $userId], ['x.computers_id' => max(1, $here), 'x.account' => '']]],
+                'WHERE'     => ['x.certificates_id' => $certIds],
             ]) as $r) {
                 $cid = (int) $r['certificates_id'];
                 $pc = (int) $r['computers_id'];
+                // Da pessoa: gravado no nome dela, ou no computador em que a VPN
+                // e dela (login do Windows diferente do GLPI nao achava ninguem),
+                // ou no repositorio da maquina (sem conta) do computador de agora.
+                $hers = (int) $r['users_id'] === $userId
+                    || self::vpnOwner($pc) === $userId
+                    || ($here > 0 && $pc === $here && (string) $r['account'] === '');
+                if (!$hers) {
+                    continue;
+                }
                 if ($here > 0 && $pc === $here) {
                     $onHere[$cid] = true;
                 }
-                if ((int) $r['users_id'] === $userId || ($here > 0 && $pc === $here)) {
-                    $mine[$cid][$pc] = (string) ($r['computer'] ?? '');
-                }
+                $mine[$cid][$pc] = (string) ($r['computer'] ?? '');
             }
         }
         foreach ($certIds as $cid) {
@@ -307,6 +314,16 @@ class CertRequests
             }
         }
         return $out;
+    }
+
+    /** Pessoa da VPN do computador, guardada na requisicao. */
+    private static function vpnOwner(int $computersId): int
+    {
+        static $cache = [];
+        if ($computersId <= 0) {
+            return 0;
+        }
+        return $cache[$computersId] ??= self::userByVpn($computersId);
     }
 
     public static function countPending(): int

@@ -372,7 +372,11 @@ final class Certificates
                 return (int) $row['id'];
             }
         }
-        return (int) ($computer->fields['users_id'] ?? 0);
+        // Login do Windows diferente do GLPI: vale a pessoa da VPN do computador.
+        static $vpnCache = [];
+        $pcId = (int) $computer->getID();
+        $vpn = $login !== '' ? ($vpnCache[$pcId] ??= CertRequests::userByVpn($pcId)) : 0;
+        return $vpn > 0 ? $vpn : (int) ($computer->fields['users_id'] ?? 0);
     }
 
     // ------------------------------------------------------------------
