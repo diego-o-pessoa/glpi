@@ -219,7 +219,8 @@ final class Janet
     {
         static $v = null;
         if ($v === null) {
-            $v = array_merge(self::COUNT_WORDS, self::LIST_WORDS, self::VALUE_END, self::ME_WORDS, self::ASK_FIRST, self::TEACH_WORDS);
+            $v = array_merge(self::COUNT_WORDS, self::LIST_WORDS, self::VALUE_END, self::ME_WORDS, self::ASK_FIRST, self::TEACH_WORDS,
+                ['ativa', 'locacao', 'glpi', 'plugin', 'sistema', 'veja', 'ver', 'qual', 'voce', 'quero', 'pelo', 'pela', 'nele', 'nela']);
             foreach (self::SOURCES as $s) {
                 $v = array_merge($v, $s['words']);
             }
@@ -525,9 +526,19 @@ final class Janet
         // "qual é o meu ramal"
         if (preg_match('/^(qual|quais|quem|como|onde) (e|sao|fica|ficam) (o |a |os |as )?(meu|minha|meus|minhas) (.+)$/', $n, $m)) {
             $item = JanetMemory::personal($me)[$m[5]] ?? null;
-            return $item
-                ? [ucfirst($m[4]) . ' ' . self::e($item['key']) . ': <b>' . self::e($item['value']) . '</b>', []]
-                : ['Você ainda não me contou ' . $m[4] . ' ' . self::e($m[5]) . '. Me diga assim: <i>"' . $m[4] . ' ' . self::e($m[5]) . ' é …"</i>', []];
+            if ($item) {
+                return [ucfirst($m[4]) . ' ' . self::e($item['key']) . ': <b>' . self::e($item['value']) . '</b>', []];
+            }
+            // Nao guardado: pergunta aprendida ou a fonte com o nome ("meu ramal" = Ramais da pessoa)
+            $learned = self::matchQuestion($n, $me);
+            if ($learned !== null) {
+                return $learned;
+            }
+            $mine = self::mySource(explode(' ', $m[5]), $me);
+            if ($mine !== null) {
+                return $mine;
+            }
+            return ['Você ainda não me contou ' . $m[4] . ' ' . self::e($m[5]) . '. Me diga assim: <i>"' . $m[4] . ' ' . self::e($m[5]) . ' é …"</i>', []];
         }
         // "meu ramal é 2045"
         if (preg_match('/^(o |a |os |as )?(meu|minha|meus|minhas)\s+(.{1,40}?)\s+(é|e|são|sao|fica em|ficam em)\s+(.+)$/iu', $raw, $m)) {
@@ -557,7 +568,31 @@ final class Janet
             }
         }
         // Perguntas aprendidas
-        return self::matchQuestion($n, $me);
+        $learned = self::matchQuestion($n, $me);
+        if ($learned !== null) {
+            return $learned;
+        }
+        // "... meu ramal", "minhas melhorias": a fonte filtrada por quem pergunta
+        if (preg_match('/\b(meu|minha|meus|minhas) (\w+)/', $n, $m)) {
+            return self::mySource([$m[2]], $me);
+        }
+        return null;
+    }
+
+    /** "meu ramal", "minhas melhorias": a fonte citada filtrada pela pessoa que pergunta. */
+    private static function mySource(array $words, int $me): ?array
+    {
+        $src = self::firstOf($words, array_map(static fn ($s) => $s['words'], self::readySources()));
+        if ($src === null) {
+            return null;
+        }
+        foreach (self::FIELDS[$src] as $key => $f) {
+            if ($f[1] === 'pessoa') {
+                $res = self::run(['fonte' => $src, 'filtro' => $key, 'valor' => 'eu', 'situacao' => '', 'resultado' => 'listar'], 'eu', $me);
+                return [$res['lead'] . $res['html'], []];
+            }
+        }
+        return null;
     }
 
     private static function unknown(string $text, int $me): array
@@ -604,7 +639,7 @@ final class Janet
             [, $type, $fWords] = $fields[$field];
             $found = self::findValue($qw, $type, $fWords);
             $hasMe = array_intersect($qw, self::ME_WORDS) !== [];
-            if ($found === null && $type === 'pessoa' && $hasMe) {
+            if ($type === 'pessoa' && $hasMe && ($found === null || $found['id'] === 0)) {
                 $recipe['valor'] = 'eu';
                 $value = 'eu';
             } elseif ($found === null) {
