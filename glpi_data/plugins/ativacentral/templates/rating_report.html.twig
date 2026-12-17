@@ -77,11 +77,6 @@
                     {% for k, v in months %}<option value="{{ k }}" {{ month == k ? 'selected' }}>{{ v }}</option>{% endfor %}
                 </select>
             </label>
-            <label>Tipo
-                <select name="kind" onchange="this.form.submit()">
-                    {% for k, v in kinds %}<option value="{{ k }}" {{ kind == k ? 'selected' }}>{{ v }}</option>{% endfor %}
-                </select>
-            </label>
             <label>Atendente
                 <select name="agent" onchange="this.form.submit()">
                     <option value="0">Toda a equipe</option>
@@ -151,7 +146,7 @@
             <tbody>
             {% for a in by_agent %}
                 <tr class="{{ agent and agent == a.id ? 'is-on' }}">
-                    <td class="r-who">{% if a.id %}<a href="{{ action }}?month={{ month }}&kind={{ kind }}&agent={{ agent == a.id ? 0 : a.id }}">{{ a.name }}</a>{% else %}{{ a.name }}{% endif %}</td>
+                    <td class="r-who">{% if a.id %}<a href="{{ action }}?month={{ month }}&agent={{ agent == a.id ? 0 : a.id }}">{{ a.name }}</a>{% else %}{{ a.name }}{% endif %}</td>
                     <td>{{ a.n }}</td>
                     <td><span class="{{ a.avg >= goal ? 'r-good' : 'r-low' }}">{{ m.avg(a.avg) }}</span> <span class="r-stars is-sm">{{ m.stars(a.avg) }}</span></td>
                     <td><div class="r-mini" title="{% for n in 5..1 %}{{ n }}: {{ a.dist[n] }}  {% endfor %}">{% for n in 5..1 %}{% if a.dist[n] %}<i style="width:{{ a.dist_pct[n] }}%;background:{{ scale[n][1] }}"></i>{% endif %}{% endfor %}</div></td>
