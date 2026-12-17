@@ -110,6 +110,22 @@ final class Janet
     private const VALUE_END = ['abriu', 'abriram', 'abre', 'tem', 'tinha', 'teve', 'possui', 'pediu', 'pediram', 'esta', 'estao', 'que', 'com', 'no', 'na', 'nos', 'nas', 'em', 'ja', 'ainda', 'hoje', 'ate', 'agora', 'aberto', 'abertos', 'abertas', 'atrasados', 'atrasadas'];
     private const ME_WORDS = ['eu', 'meu', 'meus', 'minha', 'minhas', 'mim', 'comigo'];
     private const YES = ['sim', 's', 'isso', 'certo', 'correto', 'pode', 'ok', 'exato', 'isso mesmo', 'pode sim', 'sim pode', 'perfeito', 'confirmo', 'pode guardar'];
+    /** Mesma palavra escrita de outro jeito (comparacao das perguntas) */
+    private const SYN = ['quantas' => 'quantos', 'quais' => 'qual', 'minha' => 'meu', 'meus' => 'meu', 'minhas' => 'meu', 'sao' => 'e', 'eh' => 'e',
+        'mostra' => 'mostre', 'liste' => 'mostre', 'lista' => 'mostre', 'fale' => 'diga', 'fala' => 'diga', 'informe' => 'diga', 'informa' => 'diga'];
+    /** Palavras de pedido ignoradas na forma solta */
+    private const FILLERS = ['me', 'diga', 'dizer', 'voce', 'sabe', 'saberia', 'qual', 'que', 'oque', 'ai', 'la', 'entao', 'mostre', 'agora', 'tem', 'temos', 'existe', 'existem', 'ha', 'possui'];
+    /** Assuntos com outros nomes */
+    private const TOPIC_SYN = [
+        ['apelido', 'nome'],
+        ['ramal', 'extensao', 'numero do ramal'],
+        ['email', 'e mail', 'endereco de email'],
+        ['celular', 'whatsapp', 'zap', 'telefone celular', 'numero do celular'],
+        ['telefone', 'fone', 'numero de telefone'],
+        ['aniversario', 'data de nascimento', 'nascimento'],
+        ['cargo', 'funcao'],
+        ['setor', 'departamento', 'area'],
+    ];
     private const CANCEL = ['cancelar', 'cancela', 'deixa', 'deixa pra la', 'esquece', 'esqueca', 'nada', 'deixa quieto'];
 
     public static function canUse(): bool
@@ -146,7 +162,91 @@ final class Janet
     /** palavras sem artigos (forma de comparar perguntas) */
     private static function canon(array $words): array
     {
+        $words = array_map(static fn ($w) => self::SYN[$w] ?? $w, $words);
         return array_values(array_filter($words, static fn ($w) => !in_array($w, self::ARTICLES, true)));
+    }
+
+    /**
+     * Forma "solta" para comparar perguntas: sem artigos e sem palavras de
+     * pedido ("me diga", "voce sabe", "qual"), "numero de"/"quantidade de" = quantos.
+     * @return list<string>
+     */
+    private static function core(array $words): array
+    {
+        $w = array_values(array_filter(self::canon($words), static fn ($x) => !in_array($x, self::FILLERS, true)));
+        if (in_array($w[0] ?? '', ['numero', 'quantidade', 'total'], true) && count($w) > 1) {
+            $w[0] = 'quantos';
+        }
+        return $w;
+    }
+
+    /** A pergunta bate com algum dos jeitos guardados (forma solta)? */
+    private static function asksMatch(string $n, array $patterns): bool
+    {
+        $q = self::core(explode(' ', $n));
+        if ($q === []) {
+            return false;
+        }
+        foreach ($patterns as $pat) {
+            if (self::core(explode(' ', self::norm((string) $pat))) === $q) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Outros nomes do mesmo assunto ("apelido" = "nome", "celular" = "whatsapp"). @return list<string> */
+    private static function topics(string $key): array
+    {
+        $k = self::norm($key);
+        foreach (self::TOPIC_SYN as $group) {
+            if (in_array($k, $group, true)) {
+                return $group;
+            }
+        }
+        return [$k];
+    }
+
+    /** Jeitos de perguntar um dado pessoal, gerados ao guardar. @return list<string> */
+    public static function personalAsks(string $key): array
+    {
+        $out = self::norm($key) === 'apelido' ? ['qual é o meu nome', 'como me chamo', 'como você me chama', 'quem sou eu'] : [];
+        foreach (self::topics($key) as $t) {
+            $out[] = 'qual é meu ' . $t;
+            $out[] = 'me diga meu ' . $t;
+            $out[] = 'você sabe meu ' . $t;
+        }
+        return array_values(array_unique($out));
+    }
+
+    /** Jeitos de perguntar um fato geral. @return list<string> */
+    public static function factAsks(string $key): array
+    {
+        $k = self::norm((string) preg_replace('/^(o|a|os|as)\s+/iu', '', $key));
+        return [$k, 'qual é ' . $k, 'o que é ' . $k, 'me diga ' . $k, 'você sabe ' . $k];
+    }
+
+    /** Outros jeitos da pergunta ensinada (gravados junto). @return list<string> */
+    public static function questionVariants(string $pattern): array
+    {
+        $w = explode(' ', self::norm($pattern));
+        $first = $w[0] ?? '';
+        $rest = implode(' ', array_slice($w, 1));
+        $out = [];
+        if ($rest === '') {
+            return [];
+        }
+        if (in_array($first, ['quantos', 'quantas'], true)) {
+            $out[] = 'qual o número de ' . $rest;
+            $out[] = 'me diga quantos ' . $rest;
+        } elseif (in_array($first, ['qual', 'quais'], true)) {
+            $out[] = 'me diga ' . $rest;
+            $out[] = 'me mostre ' . $rest;
+        } else {
+            $out[] = 'me diga ' . implode(' ', $w);
+            $out[] = 'você sabe ' . implode(' ', $w);
+        }
+        return array_values(array_diff(array_unique($out), [$pattern]));
     }
 
     private static function e(string $s): string
@@ -434,9 +534,11 @@ final class Janet
             if ($pending['step'] === 'confirm') {
                 if (in_array($n, self::YES, true)) {
                     $st['pending'] = null;
-                    $saved = JanetMemory::saveQuestion($pending['recipe'], $pending['pattern'], $pending['taught'], $me);
+                    $variants = self::questionVariants($pending['pattern']);
+                    $saved = JanetMemory::saveQuestion($pending['recipe'], $pending['pattern'], $pending['taught'], $me, $variants);
                     $file = JanetMemory::rel($saved['file']);
                     $html = ($saved['created'] ? '<b>Aprendi!</b> Da próxima vez eu já respondo.' : '<b>Anotado!</b> Juntei esse jeito de perguntar ao que eu já sabia.')
+                        . self::alsoAsk(array_map(static fn ($x) => str_replace(['{pessoa}', '{texto}', '{numero}'], ['…', '…', '…'], $x), $variants))
                         . '<div class="jn-file"><i class="ti ti-file-text"></i> Memória/' . self::e($file) . '</div>';
                     if (!empty($pending['pick'])) {
                         $st['pending'] = ['step' => 'pick', 'recipe' => $pending['recipe'], 'options' => $pending['pick'], 'file' => $file];
@@ -461,6 +563,14 @@ final class Janet
                     // Pergunta nova: esquece o ensino pendente
                     $st['pending'] = null;
                     return self::known($text, $n, $me) ?? self::unknown($text, $me);
+                }
+                if (!$isLesson) {
+                    // Sem verbo de explicacao e algo que ela ja sabe ("oi", "qual meu nome"): responde isso
+                    $other = self::known($text, $n, $me);
+                    if ($other !== null) {
+                        $st['pending'] = null;
+                        return $other;
+                    }
                 }
                 $lesson = self::learn($pending['question'], $text, $me);
                 if ($lesson['ok']) {
@@ -578,8 +688,9 @@ final class Janet
         }
         // "me chame de Di"
         if (preg_match('/^me chame? de\s+(.+)$/iu', $raw, $m)) {
-            JanetMemory::savePersonal($me, 'Apelido', trim($m[1]));
-            return ['Combinado, vou te chamar de <b>' . self::e(trim($m[1])) . '</b>.' . self::savedIn(JanetMemory::userDir($me) . '/Apelido.md'), []];
+            JanetMemory::savePersonal($me, 'Apelido', trim($m[1]), self::personalAsks('Apelido'));
+            return ['Combinado, vou te chamar de <b>' . self::e(trim($m[1])) . '</b>.' . self::alsoAsk(self::personalAsks('Apelido'))
+                . self::savedIn(JanetMemory::userDir($me) . '/Apelido.md'), []];
         }
         // "lembre que...", "anote que..."
         if (preg_match('/^(lembre(-se)?|lembra|anote|anota|guarde|guarda)( de)?( que)?\s+(.+)$/iu', $raw, $m) && !preg_match('/^(lembre|lembra|guarde|guarda) a todos/iu', $raw)) {
@@ -596,8 +707,20 @@ final class Janet
             }
             return ['Eu não tinha nada guardado sobre ' . self::e($m[2] . ' ' . $m[3]) . '.', []];
         }
+        // Jeitos guardados com o dado pessoal ou o fato ("qual meu nome", "como me chamo")
+        foreach (JanetMemory::personal($me) as $item) {
+            if (self::asksMatch($n, array_merge($item['patterns'] ?? [], self::personalAsks($item['key'])))) {
+                $label = self::norm($item['key']) === 'apelido' ? 'Você me pediu para te chamar de' : 'Seu ' . self::e(mb_strtolower($item['key'])) . ':';
+                return [$label . ' <b>' . self::e($item['value']) . '</b>.', []];
+            }
+        }
+        foreach (JanetMemory::facts() as $item) {
+            if (self::asksMatch($n, array_merge($item['patterns'] ?? [], self::factAsks($item['key'])))) {
+                return [self::e($item['key']) . ': <b>' . self::e($item['value']) . '</b>', []];
+            }
+        }
         // "qual é o meu ramal"
-        if (preg_match('/^(qual|quais|quem|como|onde) (e|sao|fica|ficam) (o |a |os |as )?(meu|minha|meus|minhas) (.+)$/', $n, $m)) {
+        if (preg_match('/^(qual|quais|quem|como|onde)( e| sao| fica| ficam)? (o |a |os |as )?(meu|minha|meus|minhas) (.+)$/', $n, $m)) {
             $item = JanetMemory::personal($me)[$m[5]] ?? null;
             if ($item) {
                 return [ucfirst($m[4]) . ' ' . self::e($item['key']) . ': <b>' . self::e($item['value']) . '</b>', []];
@@ -616,14 +739,14 @@ final class Janet
         // "meu ramal é 2045"
         if (preg_match('/^(o |a |os |as )?(meu|minha|meus|minhas)\s+(.{1,40}?)\s+(é|e|são|sao|fica em|ficam em)\s+(.+)$/iu', $raw, $m)) {
             $key = trim($m[3]);
-            $file = JanetMemory::savePersonal($me, $key, trim($m[5]));
-            return ['Guardei: ' . self::e(mb_strtolower($m[2]) . ' ' . $key) . ' = <b>' . self::e(trim($m[5])) . '</b>.' . self::savedIn($file), []];
+            $file = JanetMemory::savePersonal($me, $key, trim($m[5]), self::personalAsks($key));
+            return ['Guardei: ' . self::e(mb_strtolower($m[2]) . ' ' . $key) . ' = <b>' . self::e(trim($m[5])) . '</b>.' . self::alsoAsk(self::personalAsks($key)) . self::savedIn($file), []];
         }
         // "aprenda que o ramal do T.I. é 2000" (vale para todos)
         if (preg_match('/^(aprenda|aprende|saiba|guarde|guarda|lembre a todos|lembra a todos)( que)?\s+(.{1,60}?)\s+(é|e|são|sao|fica|ficam)\s+(.+)$/iu', $raw, $m)) {
             $key = trim((string) preg_replace('/^(o|a|os|as)\s+/iu', '', trim($m[3])));
-            $file = JanetMemory::saveFact($key, trim($m[5]), $me);
-            return ['Aprendi para todo mundo: <b>' . self::e($key) . '</b> → ' . self::e(trim($m[5])) . '.' . self::savedIn($file), []];
+            $file = JanetMemory::saveFact($key, trim($m[5]), $me, self::factAsks($key));
+            return ['Aprendi para todo mundo: <b>' . self::e($key) . '</b> → ' . self::e(trim($m[5])) . '.' . self::alsoAsk(self::factAsks($key)) . self::savedIn($file), []];
         }
         // "o que é X" / "qual é X" / "quem é X": fato geral
         if (preg_match('/^(o que|qual|quem|quais|onde|como) (e|sao|fica|ficam) (o |a |os |as )?(.+)$/', $n, $m)) {
@@ -817,7 +940,7 @@ final class Janet
 
     private static function matchQuestion(string $n, int $me): ?array
     {
-        $q = self::canon(explode(' ', $n));
+        $q = self::core(explode(' ', $n));
         if ($q === []) {
             return null;
         }
@@ -845,7 +968,7 @@ final class Janet
                 continue;
             }
             foreach ($item['patterns'] as $pattern) {
-                $pw = self::canon(explode(' ', self::norm($pattern)));
+                $pw = self::core(explode(' ', self::norm($pattern)));
                 $srcWord = null;
                 foreach ($pw as $w) {
                     if (in_array($w, self::SOURCES[$rf]['words'], true)) {
@@ -893,7 +1016,7 @@ final class Janet
     /** Casa a pergunta com um jeito guardado; devolve o valor do marcador ('' sem marcador) ou null. */
     private static function matchPattern(array $q, string $pattern): ?string
     {
-        $p = self::canon(explode(' ', self::norm($pattern)));
+        $p = self::core(explode(' ', self::norm($pattern)));
         $holder = null;
         foreach ($p as $i => $w) {
             if ($w === '{pessoa}' || $w === '{texto}' || $w === '{numero}') {
@@ -1260,6 +1383,13 @@ final class Janet
     }
 
     // ------------------------------------------------------------- mensagens
+
+    /** "Também vou entender: ..." (jeitos gerados e guardados juntos) */
+    private static function alsoAsk(array $asks): string
+    {
+        $asks = array_slice(array_values(array_unique($asks)), 0, 6);
+        return $asks === [] ? '' : '<div class="jn-sub">Também vou entender: ' . implode(' · ', array_map(static fn ($a) => '<i>"' . self::e($a) . '"</i>', $asks)) . '</div>';
+    }
 
     private static function savedIn(string $file): string
     {

@@ -102,7 +102,7 @@ final class JanetMemory
             $p = self::parse($file);
             $key = $p['fields']['assunto'] ?? '';
             if ($key !== '') {
-                $out[Janet::norm($key)] = ['key' => $key, 'value' => $p['fields']['resposta'] ?? '', 'file' => $file];
+                $out[Janet::norm($key)] = ['key' => $key, 'value' => $p['fields']['resposta'] ?? '', 'file' => $file, 'patterns' => $p['patterns']];
             }
         }
         return $out;
@@ -119,7 +119,7 @@ final class JanetMemory
             $p = self::parse($file);
             $key = $p['fields']['assunto'] ?? '';
             if ($key !== '') {
-                $out[Janet::norm($key)] = ['key' => $key, 'value' => $p['fields']['valor'] ?? '', 'file' => $file];
+                $out[Janet::norm($key)] = ['key' => $key, 'value' => $p['fields']['valor'] ?? '', 'file' => $file, 'patterns' => $p['patterns']];
             }
         }
         return $out;
@@ -151,20 +151,25 @@ final class JanetMemory
      * @param array<string,string> $recipe
      * @return array{file:string, created:bool}
      */
-    public static function saveQuestion(array $recipe, string $pattern, string $taught, int $userId): array
+    public static function saveQuestion(array $recipe, string $pattern, string $taught, int $userId, array $variants = []): array
     {
         $title = Janet::recipeTitle($recipe);
         $file = self::dir(self::root()) . '/Pergunta - ' . self::safeName($title) . '.md';
         if (is_file($file)) {
             $p = self::parse($file);
-            if (!in_array($pattern, $p['patterns'], true)) {
+            $new = array_values(array_diff(array_unique(array_merge([$pattern], $variants)), $p['patterns']));
+            if ($new !== []) {
                 $text = rtrim((string) file_get_contents($file)) . "\n";
-                $text = preg_replace('/(## Jeitos de perguntar\R(?:-\s+`.*`\R?)*)/u', '$1' . '- `' . $pattern . "`\n", $text, 1) ?? $text;
-                $text .= "\n> Jeito novo ensinado por " . self::stamp($userId) . ': "' . str_replace("\n", ' ', $taught) . "\"\n";
+                $add = implode('', array_map(static fn ($x) => '- `' . $x . "`\n", $new));
+                $text = preg_replace('/(## Jeitos de perguntar\R(?:-\s+`.*`\R?)*)/u', '$1' . str_replace(['\\', '$'], ['\\\\', '\\$'], $add), $text, 1) ?? $text;
+                if (!in_array($pattern, $p['patterns'], true)) {
+                    $text .= "\n> Jeito novo ensinado por " . self::stamp($userId) . ': "' . str_replace("\n", ' ', $taught) . "\"\n";
+                }
                 file_put_contents($file, $text);
             }
             return ['file' => $file, 'created' => false];
         }
+        $all = array_values(array_unique(array_merge([$pattern], $variants)));
         $md = '# ' . $title . "\n\n"
             . "## Como responder\n"
             . '- Fonte: ' . $recipe['fonte'] . "\n"
@@ -173,25 +178,32 @@ final class JanetMemory
             . '- Situação: ' . ($recipe['situacao'] ?? '') . "\n"
             . '- Resultado: ' . ($recipe['resultado'] ?? 'contar') . "\n\n"
             . "## Jeitos de perguntar\n"
-            . '- `' . $pattern . "`\n\n"
+            . implode('', array_map(static fn ($x) => '- `' . $x . "`\n", $all)) . "\n"
             . "## Anotações\n"
             . '- Ensinado por ' . self::stamp($userId) . "\n"
+            . "- O primeiro jeito foi o ensinado; os outros a Janet gerou sozinha\n"
             . '- O que foi dito: "' . str_replace("\n", ' ', $taught) . "\"\n";
         file_put_contents($file, $md);
         return ['file' => $file, 'created' => true];
     }
 
-    public static function saveFact(string $key, string $value, int $userId): string
+    /** Secao com os jeitos de perguntar (gerados pela Janet). */
+    private static function asks(array $patterns): string
+    {
+        return $patterns === [] ? '' : "\n## Jeitos de perguntar\n" . implode('', array_map(static fn ($x) => '- `' . $x . "`\n", $patterns));
+    }
+
+    public static function saveFact(string $key, string $value, int $userId, array $patterns = []): string
     {
         $file = self::dir(self::root()) . '/Fato - ' . self::safeName($key) . '.md';
-        file_put_contents($file, '# ' . $key . "\n\n- Assunto: " . $key . "\n- Resposta: " . $value . "\n\n## Anotações\n- Ensinado por " . self::stamp($userId) . "\n");
+        file_put_contents($file, '# ' . $key . "\n\n- Assunto: " . $key . "\n- Resposta: " . $value . "\n" . self::asks($patterns) . "\n## Anotações\n- Ensinado por " . self::stamp($userId) . "\n");
         return $file;
     }
 
-    public static function savePersonal(int $userId, string $key, string $value): string
+    public static function savePersonal(int $userId, string $key, string $value, array $patterns = []): string
     {
         $file = self::userDir($userId) . '/' . self::safeName(mb_strtoupper(mb_substr($key, 0, 1)) . mb_substr($key, 1)) . '.md';
-        file_put_contents($file, '# ' . $key . "\n\n- Assunto: " . $key . "\n- Valor: " . $value . "\n\n## Anotações\n- Guardado em " . date('d/m/Y H:i') . "\n");
+        file_put_contents($file, '# ' . $key . "\n\n- Assunto: " . $key . "\n- Valor: " . $value . "\n" . self::asks($patterns) . "\n## Anotações\n- Guardado em " . date('d/m/Y H:i') . "\n");
         return $file;
     }
 
