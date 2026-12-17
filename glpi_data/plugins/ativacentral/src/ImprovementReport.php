@@ -145,7 +145,8 @@ final class ImprovementReport
         $pending = array_values(array_filter($items, static fn ($r) => self::pendingAt($r, $pos)));
         $position = [
             'pending'   => count($pending),
-            'early'     => count(array_filter($items, static fn ($r) => $r['done'] !== '' && $r['done'] >= $monthStart && $r['done'] <= $pos && $r['due'] !== '' && $r['done'] <= $r['due'])),
+            // Entregues no ano da data (ate ela) com entrega ate o prazo
+            'early'     => count(array_filter($items, static fn ($r) => $r['done'] !== '' && $r['done'] >= substr($pos, 0, 4) . '-01-01' && $r['done'] <= $pos && $r['due'] !== '' && $r['done'] <= $r['due'])),
             'late'      => count(array_filter($pending, static fn ($r) => $r['due'] !== '' && $r['due'] < $pos)),
             'planned'   => count(array_filter($pending, static fn ($r) => $r['planned'])),
             'unplanned' => count(array_filter($pending, static fn ($r) => !$r['planned'])),
