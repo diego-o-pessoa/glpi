@@ -288,6 +288,7 @@ final class TicketView
             // Texto padrao da solucao (pode ser editado)
             'value'           => '<p>Chamado finalizado.</p>',
             'enable_richtext' => true,
+            'enable_fileupload' => true,
             'enable_images'   => false,
             'rows'            => 4,
             'display'         => false,
@@ -619,6 +620,12 @@ final class TicketView
                 try {
                     $sol = new ITILSolution();
                     $input = ['itemtype' => 'Ticket', 'items_id' => $id, 'content' => $content];
+                    // Anexos vao junto da solucao (antes iam numa resposta vazia separada)
+                    foreach ($post as $key => $value) {
+                        if (preg_match('/^_(filename|prefix_filename|tag_filename|content|prefix_content|tag_content)$/', (string) $key) === 1) {
+                            $input[$key] = $value;
+                        }
+                    }
                     if (!$sol->can(-1, CREATE, $input) || !$sol->add($input)) {
                         throw new \InvalidArgumentException('Não foi possível finalizar o chamado.');
                     }

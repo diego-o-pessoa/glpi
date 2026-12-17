@@ -664,7 +664,8 @@ final class Sla
         $start = (string) ($state['start_at'] ?: $t['date']);
         // 1a resposta: so a resposta de quem atende (finalizar sem responder tambem fecha)
         $reply = (string) ($state['first_reply_at'] ?? '') ?: $solved;
-        $exec = (string) ($state['exec_start_at'] ?? '');
+        // Finalizado sem a execucao ter comecado (sem resposta antes): conta da abertura
+        $exec = (string) ($state['exec_start_at'] ?? '') ?: ($solved !== '' ? $start : '');
         $tto = self::part($t['time_to_own'] ?? null, $reply ?: null, $now, false, $start, '1ª resp.');
         $ttr = $exec !== '' ? self::part($t['time_to_resolve'] ?? null, $solved ?: null, $now, !empty($state['paused_at']), $exec, 'Executar', (int) ($state['paused_secs'] ?? 0), (string) ($state['paused_at'] ?? '')) : null;
         // Na lista: o que importa agora (1a resposta ate responder; depois, execucao).

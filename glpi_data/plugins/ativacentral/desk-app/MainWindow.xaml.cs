@@ -1986,17 +1986,11 @@ namespace AtivaAtendimento
             SendBtn.IsEnabled = false;
             try
             {
-                bool ok = true;
-                // Solucao com anexos: os arquivos vao antes, numa resposta so com eles
-                if (TabSolution.IsChecked == true && files.Count > 0)
+                bool ok;
+                // Solucao: mensagem e anexos juntos, numa mensagem so (sem resposta antes)
+                if (TabSolution.IsChecked == true)
                 {
-                    ok = await Act(new Dictionary<string, string> { ["ticket_action"] = "reply", ["content"] = "", ["is_private"] = "0" }, files);
-                    if (ok) { pending.Clear(); RenderPending(); }
-                }
-                if (!ok) { }
-                else if (TabSolution.IsChecked == true)
-                {
-                    ok = await Act(new Dictionary<string, string> { ["ticket_action"] = "solve", ["solution"] = Html(text) });
+                    ok = await Act(new Dictionary<string, string> { ["ticket_action"] = "solve", ["solution"] = Html(text) }, files);
                 }
                 else
                 {
