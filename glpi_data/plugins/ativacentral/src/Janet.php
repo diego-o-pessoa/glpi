@@ -30,6 +30,11 @@ final class Janet
         'chamados'     => ['label' => 'Chamados', 'words' => ['chamado', 'chamados', 'ticket', 'tickets']],
         'melhorias'    => ['label' => 'Melhorias', 'words' => ['melhoria', 'melhorias']],
         'computadores' => ['label' => 'Computadores', 'words' => ['computador', 'computadores', 'maquina', 'maquinas', 'notebook', 'notebooks', 'desktop', 'desktops', 'pc', 'pcs']],
+        // Plugins (so aparecem se o plugin estiver ativo, sourceReady)
+        'ramais'       => ['label' => 'Ramais', 'words' => ['ramal', 'ramais'], 'plugin' => 'Ativa Ramal'],
+        'impressoras'  => ['label' => 'Impressoras', 'words' => ['impressora', 'impressoras', 'print'], 'plugin' => 'Ativa Print'],
+        'celulares'    => ['label' => 'Celulares', 'words' => ['celular', 'celulares', 'smartphone', 'smartphones', 'telefonia']],
+        'certificados' => ['label' => 'Certificados', 'words' => ['certificado', 'certificados']],
     ];
 
     /** Filtros de cada fonte: chave => [rotulo, tipo, palavras] */
@@ -53,13 +58,47 @@ final class Janet
             'usuario' => ['Usuário', 'pessoa', ['usuario', 'pessoa', 'dono']],
             'local'   => ['Local', 'texto', ['local', 'filial', 'cidade']],
         ],
+        'ramais' => [
+            'pessoa' => ['Pessoa', 'pessoa', ['usuario', 'pessoa', 'nome', 'colaborador', 'funcionario']],
+            'numero' => ['Número', 'numero', ['numero']],
+            'filial' => ['Filial', 'texto', ['filial', 'cidade', 'unidade']],
+            'setor'  => ['Setor', 'texto', ['setor', 'departamento', 'area']],
+        ],
+        'impressoras' => [
+            'setor'  => ['Setor', 'texto', ['setor', 'departamento', 'area']],
+            'filial' => ['Filial', 'texto', ['filial', 'cidade', 'unidade', 'local']],
+            'modelo' => ['Modelo', 'texto', ['modelo', 'marca']],
+        ],
+        'celulares' => [
+            'usuario' => ['Usuário', 'pessoa', ['usuario', 'pessoa', 'dono']],
+            'local'   => ['Local', 'texto', ['local', 'filial', 'cidade']],
+        ],
+        'certificados' => [
+            'usuario' => ['Usuário', 'pessoa', ['usuario', 'pessoa', 'instalado']],
+            'nome'    => ['Nome', 'texto', ['nome', 'empresa']],
+        ],
     ];
 
     private const STATUS = [
-        'aberto'   => ['label' => 'em aberto', 'words' => ['aberto', 'abertos', 'aberta', 'abertas', 'pendente', 'pendentes', 'andamento', 'ativo', 'ativos']],
+        'aberto'   => ['label' => 'em aberto', 'words' => ['aberto', 'abertos', 'aberta', 'abertas', 'pendente', 'pendentes', 'andamento', 'ativo', 'ativos', 'vigente', 'vigentes', 'valido', 'validos']],
         'fechado'  => ['label' => 'encerrados', 'words' => ['fechado', 'fechados', 'concluido', 'concluidos', 'concluida', 'concluidas', 'encerrado', 'encerrados', 'finalizado', 'finalizados', 'entregue', 'entregues']],
         'atrasado' => ['label' => 'atrasados', 'words' => ['atrasado', 'atrasados', 'atrasada', 'atrasadas', 'vencido', 'vencidos', 'vencida', 'vencidas']],
+        'online'   => ['label' => 'online', 'words' => ['online', 'ligado', 'ligados', 'ligada', 'ligadas', 'conectado', 'conectados']],
+        'offline'  => ['label' => 'offline', 'words' => ['offline', 'desligado', 'desligados', 'desligada', 'desligadas', 'desconectado', 'desconectados']],
     ];
+    /** Situacoes que valem em cada fonte (e o nome mostrado nela) */
+    private const STATUS_BY_SOURCE = [
+        'projetos'     => ['aberto' => 'em aberto', 'fechado' => 'encerrados', 'atrasado' => 'atrasados'],
+        'chamados'     => ['aberto' => 'em aberto', 'fechado' => 'encerrados', 'atrasado' => 'atrasados'],
+        'melhorias'    => ['aberto' => 'em aberto', 'fechado' => 'encerradas', 'atrasado' => 'atrasadas'],
+        'certificados' => ['aberto' => 'vigentes', 'atrasado' => 'vencidos'],
+        'ramais'       => ['online' => 'online', 'offline' => 'offline'],
+        'impressoras'  => ['online' => 'online', 'offline' => 'offline'],
+    ];
+    /** Primeira palavra de pergunta (pergunta nova cancela o ensino pendente) */
+    private const ASK_FIRST = ['quantos', 'quantas', 'qual', 'quais', 'quem', 'onde', 'como', 'quando', 'existe', 'existem', 'cade', 'tem', 'ha'];
+    /** Verbos de explicacao ("va nos projetos", "filtre por", "busque") */
+    private const TEACH_WORDS = ['va', 'vai', 'ir', 'entre', 'entra', 'abra', 'abre', 'filtre', 'filtra', 'filtrar', 'filtrando', 'busque', 'busca', 'buscar', 'procure', 'procura', 'procurar', 'pesquise', 'pesquisa', 'pesquisar', 'conte', 'contar', 'liste', 'listar', 'veja', 'olhe', 'olha', 'pegue', 'pega', 'use', 'usa', 'traga', 'traz'];
     private const COUNT_WORDS = ['numero', 'quantos', 'quantas', 'quantidade', 'contar', 'conta', 'total', 'contagem'];
     private const LIST_WORDS = ['listar', 'lista', 'liste', 'mostrar', 'mostre', 'mostra', 'quais', 'nomes', 'relacao'];
     /** Palavras ignoradas ao comparar perguntas (artigos, preposicoes) */
@@ -137,18 +176,26 @@ final class Janet
     /**
      * Pessoa pelas palavras (nome + sobrenomes em qualquer parte do nome).
      * @param list<string> $span
-     * @return array{id:int, many:list<string>}
+     * Sem ninguem pelo primeiro nome, tenta pelo sobrenome ("o Pessoa").
+     * @return array{id:int, many:array<int,string>}  many = id => nome quando ha mais de uma
      */
     private static function personOf(array $span): array
     {
         $span = array_values(array_filter($span, static fn ($w) => !in_array($w, self::ARTICLES, true)));
-        if ($span === []) {
+        if ($span === [] || in_array($span[0], self::vocab(), true)) {
             return ['id' => 0, 'many' => []];
         }
         $hits = [];
         foreach (self::people() as $id => $p) {
             if ($p['words'][0] === $span[0] && array_diff($span, $p['words']) === []) {
                 $hits[$id] = $p;
+            }
+        }
+        if ($hits === [] && mb_strlen($span[0]) >= 3) {
+            foreach (self::people() as $id => $p) {
+                if (array_diff($span, $p['words']) === []) {
+                    $hits[$id] = $p;
+                }
             }
         }
         if (count($hits) === 1) {
@@ -159,7 +206,72 @@ final class Janet
                 return ['id' => (int) $id, 'many' => []];
             }
         }
-        return ['id' => 0, 'many' => array_slice(array_values(array_map(static fn ($p) => $p['name'], $hits)), 0, 6)];
+        $many = [];
+        foreach ($hits as $id => $p) {
+            $many[(int) $id] = $p['name'];
+        }
+        asort($many, SORT_NATURAL | SORT_FLAG_CASE);
+        return ['id' => 0, 'many' => array_slice($many, 0, 10, true)];
+    }
+
+    /** Palavras do vocabulario (nunca sao nome de pessoa). */
+    private static function vocab(): array
+    {
+        static $v = null;
+        if ($v === null) {
+            $v = array_merge(self::COUNT_WORDS, self::LIST_WORDS, self::VALUE_END, self::ME_WORDS, self::ASK_FIRST, self::TEACH_WORDS);
+            foreach (self::SOURCES as $s) {
+                $v = array_merge($v, $s['words']);
+            }
+            foreach (self::FIELDS as $list) {
+                foreach ($list as $f) {
+                    $v = array_merge($v, $f[2]);
+                }
+            }
+            foreach (self::STATUS as $s) {
+                $v = array_merge($v, $s['words']);
+            }
+            $v = array_values(array_unique($v));
+        }
+        return $v;
+    }
+
+    /** Fonte disponivel (plugins precisam estar ativos). */
+    private static function sourceReady(string $source): bool
+    {
+        global $DB;
+        return match ($source) {
+            'ramais'       => class_exists(\GlpiPlugin\Ativaramal\Directory::class) && \Plugin::isPluginActive('ativaramal'),
+            'impressoras'  => \Plugin::isPluginActive('ativaprint') && $DB->tableExists('glpi_plugin_ativaprint_printers'),
+            'certificados' => $DB->tableExists(Certificates::INFO),
+            default        => isset(self::SOURCES[$source]),
+        };
+    }
+
+    /** @return array<string, array{label:string, words:list<string>}> */
+    private static function readySources(): array
+    {
+        return array_filter(self::SOURCES, static fn ($k) => self::sourceReady((string) $k), ARRAY_FILTER_USE_KEY);
+    }
+
+    /** Escolhe a pessoa da lista pelo que foi respondido; 0 = nenhuma. */
+    private static function pickOption(string $n, array $options): int
+    {
+        $w = self::canon(explode(' ', $n));
+        if ($w === []) {
+            return 0;
+        }
+        $hits = [];
+        foreach ($options as $id => $name) {
+            $ow = self::words((string) $name);
+            if (self::norm((string) $name) === $n) {
+                return (int) $id;
+            }
+            if (array_diff($w, $ow) === []) {
+                $hits[] = (int) $id;
+            }
+        }
+        return count($hits) === 1 ? $hits[0] : 0;
     }
 
     /**
@@ -169,6 +281,14 @@ final class Janet
      */
     private static function findValue(array $words, string $type, array $fieldWords): ?array
     {
+        if ($type === 'numero') {
+            foreach ($words as $i => $w) {
+                if (preg_match('/^\d{2,}$/', $w)) {
+                    return ['start' => $i, 'len' => 1, 'id' => 0, 'many' => []];
+                }
+            }
+            return null;
+        }
         $from = 0;
         foreach ($words as $i => $w) {
             if (in_array($w, $fieldWords, true)) {
@@ -180,6 +300,7 @@ final class Janet
         if ($type === 'pessoa') {
             // Nome conhecido: o trecho mais longo (ate 4 palavras) que da uma pessoa so
             $limit = $hasField ? min(count($words), $from + 6) : count($words);
+            $amb = null;
             for ($len = 4; $len >= 1; $len--) {
                 for ($i = $from; $i + $len <= $limit; $i++) {
                     $span = array_slice($words, $i, $len);
@@ -190,7 +311,14 @@ final class Janet
                     if ($hit['id'] > 0) {
                         return ['start' => $i, 'len' => $len, 'id' => $hit['id'], 'many' => []];
                     }
+                    if ($amb === null && $hit['many'] !== []) {
+                        // Varias pessoas com esse nome ("alexandre"): guarda, a Janet pergunta qual
+                        $amb = ['start' => $i, 'len' => $len, 'id' => 0, 'many' => $hit['many']];
+                    }
                 }
+            }
+            if ($amb !== null) {
+                return $amb;
             }
             if (!$hasField) {
                 return null;
@@ -275,42 +403,85 @@ final class Janet
         $pending = $st['pending'];
 
         if ($pending !== null) {
+            $w = self::words($text);
+            $isLesson = array_intersect($w, self::TEACH_WORDS) !== [];
+            $isQuestion = !$isLesson && (str_ends_with(trim($text), '?') || in_array($w[0] ?? '', self::ASK_FIRST, true)
+                || in_array(implode(' ', array_slice($w, 0, 2)), ['o que', 'me diga', 'me fala', 'me mostre'], true));
             if (in_array($n, self::CANCEL, true) || ($pending['step'] === 'teach' && $n === 'nao')) {
                 $st['pending'] = null;
                 return ['Tudo bem, deixei pra lá. Pode perguntar outra coisa.', []];
+            }
+            if ($pending['step'] === 'pick') {
+                // "Qual Alexandre?": a resposta escolhe a pessoa; outra coisa = pergunta nova
+                $id = self::pickOption($n, (array) $pending['options']);
+                $st['pending'] = null;
+                if ($id > 0) {
+                    $res = self::run($pending['recipe'], '@' . $id, $me);
+                    return [$res['lead'] . $res['html'] . ($pending['file'] !== '' ? '<div class="jn-src"><i class="ti ti-brain"></i> Aprendido em Memória/' . self::e($pending['file']) . '</div>' : ''), []];
+                }
+                return self::known($text, $n, $me) ?? self::unknown($text, $me);
             }
             if ($pending['step'] === 'confirm') {
                 if (in_array($n, self::YES, true)) {
                     $st['pending'] = null;
                     $saved = JanetMemory::saveQuestion($pending['recipe'], $pending['pattern'], $pending['taught'], $me);
-                    $file = self::e(JanetMemory::rel($saved['file']));
-                    return [($saved['created'] ? '<b>Aprendi!</b> Da próxima vez eu já respondo.' : '<b>Anotado!</b> Juntei esse jeito de perguntar ao que eu já sabia.')
-                        . '<div class="jn-file"><i class="ti ti-file-text"></i> Memória/' . $file . '</div>', []];
+                    $file = JanetMemory::rel($saved['file']);
+                    $html = ($saved['created'] ? '<b>Aprendi!</b> Da próxima vez eu já respondo.' : '<b>Anotado!</b> Juntei esse jeito de perguntar ao que eu já sabia.')
+                        . '<div class="jn-file"><i class="ti ti-file-text"></i> Memória/' . self::e($file) . '</div>';
+                    if (!empty($pending['pick'])) {
+                        $st['pending'] = ['step' => 'pick', 'recipe' => $pending['recipe'], 'options' => $pending['pick'], 'file' => $file];
+                        return [$html . self::pickHtml((string) ($pending['pick_word'] ?? ''), $pending['pick']), self::pickChips($pending['pick'])];
+                    }
+                    return [$html, []];
                 }
                 if (in_array($n, ['nao', 'n', 'errado', 'nao e isso', 'nao era isso'], true)) {
                     $st['pending'] = ['step' => 'teach', 'question' => $pending['question']];
                     return ['Então me explica de novo o que eu devo fazer para responder <i>"' . self::e($pending['question']) . '"</i>.' . self::vocabHint(), ['Cancelar']];
                 }
+                if (!$isLesson) {
+                    // Nao respondeu sim/nao nem explicou de novo: e outra pergunta
+                    $st['pending'] = null;
+                    return self::known($text, $n, $me) ?? self::unknown($text, $me);
+                }
                 // Mandou outra explicacao em vez de sim/nao: tenta de novo com ela
                 $pending = ['step' => 'teach', 'question' => $pending['question']];
             }
             if ($pending['step'] === 'teach') {
+                if ($isQuestion) {
+                    // Pergunta nova: esquece o ensino pendente
+                    $st['pending'] = null;
+                    return self::known($text, $n, $me) ?? self::unknown($text, $me);
+                }
                 $lesson = self::learn($pending['question'], $text, $me);
                 if ($lesson['ok']) {
-                    $st['pending'] = ['step' => 'confirm', 'question' => $pending['question'], 'recipe' => $lesson['recipe'], 'pattern' => $lesson['pattern'], 'taught' => $text];
+                    $st['pending'] = ['step' => 'confirm', 'question' => $pending['question'], 'recipe' => $lesson['recipe'], 'pattern' => $lesson['pattern'], 'taught' => $text,
+                        'pick' => $lesson['pick'] ?? [], 'pick_word' => $lesson['pick_word'] ?? ''];
                     return [$lesson['html'], ['Sim', 'Não', 'Cancelar']];
                 }
-                // Nao era explicacao: talvez seja outra pergunta que ela ja sabe
+                // Nao era explicacao: e outra pergunta
                 $other = self::known($text, $n, $me);
-                if ($other !== null) {
+                if ($other !== null || !$isLesson) {
                     $st['pending'] = null;
-                    return $other;
+                    return $other ?? self::unknown($text, $me);
                 }
-                return [$lesson['html'], ['Cancelar']];
+                return [$lesson['html'] . '<div class="jn-sub">Ou pergunte outra coisa, que eu deixo esta de lado.</div>', ['Cancelar']];
             }
         }
 
         return self::known($text, $n, $me) ?? self::unknown($text, $me);
+    }
+
+    /** "Achei 3 pessoas chamadas Alexandre. Qual delas?" */
+    private static function pickHtml(string $word, array $options): string
+    {
+        $word = $word !== '' ? $word : 'esse nome';
+        return '<p>Achei <b>' . count($options) . '</b> pessoas com <b>' . self::e(mb_convert_case($word, MB_CASE_TITLE)) . '</b> no nome. <b>Qual delas?</b></p>';
+    }
+
+    /** @return list<string> */
+    private static function pickChips(array $options): array
+    {
+        return array_merge(array_values(array_map('strval', $options)), ['Cancelar']);
     }
 
     /** Responde o que ja sabe (comandos, memoria pessoal, fatos, perguntas). */
@@ -407,14 +578,22 @@ final class Janet
     {
         $lw = self::words($lesson);
         $qw = self::words($question);
-        $source = self::firstOf($lw, array_map(static fn ($s) => $s['words'], self::SOURCES)) ?? self::firstOf($qw, array_map(static fn ($s) => $s['words'], self::SOURCES));
+        $srcWords = array_map(static fn ($s) => $s['words'], self::SOURCES);
+        $source = self::firstOf($lw, $srcWords) ?? self::firstOf($qw, $srcWords);
         if ($source === null) {
-            return ['ok' => false, 'html' => 'Não entendi onde devo procurar. Diga se é em <b>projetos</b>, <b>chamados</b>, <b>melhorias</b> ou <b>computadores</b>.'];
+            $names = array_map(static fn ($s) => '<b>' . mb_strtolower($s['label']) . '</b>', self::readySources());
+            return ['ok' => false, 'html' => 'Não entendi onde devo procurar. Diga se é em ' . implode(', ', $names) . '.'];
+        }
+        if (!self::sourceReady($source)) {
+            return ['ok' => false, 'html' => 'Entendi que é em <b>' . self::SOURCES[$source]['label'] . '</b>, mas o plugin ' . self::e(self::SOURCES[$source]['plugin'] ?? '') . ' não está ativo aqui.'];
         }
         $fields = self::FIELDS[$source];
         $field = self::firstOf($lw, array_map(static fn ($f) => $f[2], $fields)) ?? self::firstOf($qw, array_map(static fn ($f) => $f[2], $fields));
-        $status = self::firstOf($lw, array_map(static fn ($s) => $s['words'], self::STATUS)) ?? self::firstOf($qw, array_map(static fn ($s) => $s['words'], self::STATUS));
-        $op = self::firstOf($lw, ['contar' => self::COUNT_WORDS, 'listar' => self::LIST_WORDS])
+        $stWords = array_map(static fn ($s) => $s['words'], array_intersect_key(self::STATUS, self::STATUS_BY_SOURCE[$source] ?? []));
+        $status = self::firstOf($lw, $stWords) ?? self::firstOf($qw, $stWords);
+        // "pelo numero" do ramal e filtro, nao "contar"
+        $countWords = $field === 'numero' ? array_diff(self::COUNT_WORDS, ['numero']) : self::COUNT_WORDS;
+        $op = self::firstOf($lw, ['contar' => $countWords, 'listar' => self::LIST_WORDS])
             ?? (in_array($qw[0] ?? '', ['quantos', 'quantas'], true) ? 'contar' : 'listar');
 
         $recipe = ['fonte' => $source, 'filtro' => (string) $field, 'valor' => '', 'situacao' => (string) $status, 'resultado' => $op];
@@ -429,26 +608,31 @@ final class Janet
                 $recipe['valor'] = 'eu';
                 $value = 'eu';
             } elseif ($found === null) {
-                return ['ok' => false, 'html' => 'Entendi que é em <b>' . self::SOURCES[$source]['label'] . '</b> filtrando por <b>' . $fields[$field][0] . '</b>, mas não achei na pergunta <i>"' . self::e($question) . '"</i> qual é ' . ($type === 'pessoa' ? 'a pessoa' : 'o valor') . '. Pergunte de novo citando ' . ($type === 'pessoa' ? 'o nome' : 'o valor') . ' e me ensine outra vez.'];
+                $what = match ($type) { 'pessoa' => ['a pessoa', 'o nome'], 'numero' => ['o número', 'o número'], default => ['o valor', 'o valor'] };
+                $ex = $source === 'ramais' && $type === 'pessoa' ? ' Exemplo: <i>"qual o ramal do Alexandre"</i>.' : '';
+                return ['ok' => false, 'html' => 'Entendi que é em <b>' . self::SOURCES[$source]['label'] . '</b> filtrando por <b>' . $fields[$field][0] . '</b>, mas na pergunta <i>"' . self::e($question) . '"</i> não tem ' . $what[0] . '. Pergunte de novo citando ' . $what[1] . ' e me ensine outra vez.' . $ex];
             } else {
                 $recipe['valor'] = '{' . $type . '}';
                 $value = implode(' ', array_slice($qw, $found['start'], $found['len']));
                 array_splice($patternWords, $found['start'], $found['len'], ['{' . $type . '}']);
-                if ($type === 'pessoa' && $found['id'] === 0) {
-                    $note = $found['many'] !== []
-                        ? 'Achei mais de uma pessoa com "' . self::e($value) . '" (' . self::e(implode(', ', $found['many'])) . '); na próxima use o nome e o sobrenome.'
-                        : 'Não achei ninguém chamado "' . self::e($value) . '", mas guardo o jeito de perguntar mesmo assim.';
+                if ($type === 'pessoa' && $found['id'] === 0 && $found['many'] === [] && $source !== 'ramais') {
+                    $note = 'Não achei ninguém chamado "' . self::e($value) . '", mas guardo o jeito de perguntar mesmo assim.';
                 }
             }
         }
         $pattern = implode(' ', $patternWords);
         $result = self::run($recipe, $recipe['valor'] === 'eu' ? 'eu' : $value, $me);
+        $pick = $result['pick'] ?? [];
+        if ($pick !== []) {
+            $note = 'Achei ' . count($pick) . ' pessoas com "' . self::e($value) . '" no nome. Depois do sim eu pergunto qual delas.';
+            $result['html'] = '';
+        }
         $html = '<b>Entendi assim:</b> ' . self::describe($recipe)
             . '<div class="jn-teach"><span>Pergunta</span><code>' . self::e($pattern) . '</code></div>'
             . ($note !== '' ? '<div class="jn-note">' . $note . '</div>' : '')
-            . '<div class="jn-sub">Resultado agora:</div>' . $result['html']
+            . ($result['html'] !== '' ? '<div class="jn-sub">Resultado agora:</div>' . $result['html'] : '')
             . '<b>Está certo?</b> Se sim, eu guardo na memória.';
-        return ['ok' => true, 'html' => $html, 'recipe' => $recipe, 'pattern' => $pattern];
+        return ['ok' => true, 'html' => $html, 'recipe' => $recipe, 'pattern' => $pattern, 'pick' => $pick, 'pick_word' => $value];
     }
 
     /** Primeira chave cujas palavras aparecem (pela posicao no texto). */
@@ -470,7 +654,7 @@ final class Janet
     public static function recipeTitle(array $r): string
     {
         $src = self::SOURCES[$r['fonte']]['label'] ?? $r['fonte'];
-        $st = ($r['situacao'] ?? '') !== '' ? ' ' . (self::STATUS[$r['situacao']]['label'] ?? $r['situacao']) : '';
+        $st = ($r['situacao'] ?? '') !== '' ? ' ' . self::statusLabel((string) $r['fonte'], (string) $r['situacao']) : '';
         $f = ($r['filtro'] ?? '') !== '' ? ' por ' . mb_strtolower(self::FIELDS[$r['fonte']][$r['filtro']][0] ?? $r['filtro']) : '';
         $me = ($r['valor'] ?? '') === 'eu' ? ' (eu)' : '';
         return $src . $st . $f . $me . ' - ' . (($r['resultado'] ?? '') === 'listar' ? 'listar' : 'contar');
@@ -482,25 +666,34 @@ final class Janet
         $parts = ['ir em <b>' . $src . '</b>'];
         if (($r['filtro'] ?? '') !== '') {
             $who = match ($r['valor'] ?? '') {
-                'eu' => 'você', '{pessoa}' => 'a pessoa da pergunta', default => 'o valor da pergunta',
+                'eu' => 'você', '{pessoa}' => 'a pessoa da pergunta', '{numero}' => 'o número da pergunta', default => 'o valor da pergunta',
             };
             $parts[] = 'filtrar por <b>' . self::FIELDS[$r['fonte']][$r['filtro']][0] . '</b> = ' . $who;
         }
         if (($r['situacao'] ?? '') !== '') {
-            $parts[] = 'só os <b>' . self::STATUS[$r['situacao']]['label'] . '</b>';
+            $parts[] = 'só os <b>' . self::statusLabel((string) $r['fonte'], (string) $r['situacao']) . '</b>';
         }
         $parts[] = ($r['resultado'] ?? '') === 'listar' ? '<b>listar</b> os itens' : 'mostrar o <b>número</b>';
         return implode(', ', $parts) . '.';
     }
 
+    private static function statusLabel(string $source, string $status): string
+    {
+        return self::STATUS_BY_SOURCE[$source][$status] ?? (self::STATUS[$status]['label'] ?? $status);
+    }
+
     private static function vocabHint(): string
     {
         $fields = [];
-        foreach (self::FIELDS as $src => $list) {
-            $fields[] = '<b>' . self::SOURCES[$src]['label'] . '</b>: ' . implode(', ', array_map(static fn ($f) => mb_strtolower($f[0]), $list));
+        foreach (self::readySources() as $src => $s) {
+            $line = '<b>' . $s['label'] . '</b>: ' . implode(', ', array_map(static fn ($f) => mb_strtolower($f[0]), self::FIELDS[$src]));
+            if (!empty(self::STATUS_BY_SOURCE[$src])) {
+                $line .= ' <span>(' . implode(', ', self::STATUS_BY_SOURCE[$src]) . ')</span>';
+            }
+            $fields[] = $line;
         }
         return '<div class="jn-vocab"><div>Eu reconheço estas palavras:</div><ul><li>' . implode('</li><li>', $fields)
-            . '</li><li><b>Situação</b>: abertos, encerrados, atrasados</li><li><b>Resultado</b>: número/quantos ou listar/quais</li></ul></div>';
+            . '</li><li><b>Resultado</b>: número/quantos ou listar/quais</li></ul></div>';
     }
 
     // --------------------------------------------------------------- perguntas
@@ -520,8 +713,15 @@ final class Janet
                 $recipe = $item['recipe'];
                 $val = $recipe['valor'] === 'eu' ? 'eu' : $value;
                 $res = self::run($recipe, $val, $me);
+                $file = JanetMemory::rel($item['file']);
+                if (!empty($res['pick'])) {
+                    // Mais de uma pessoa com o nome: pergunta qual (botoes com os nomes)
+                    $st = &self::state();
+                    $st['pending'] = ['step' => 'pick', 'recipe' => $recipe, 'options' => $res['pick'], 'file' => $file];
+                    return [$res['lead'] . $res['html'], self::pickChips($res['pick'])];
+                }
                 return [$res['lead'] . $res['html']
-                    . '<div class="jn-src"><i class="ti ti-brain"></i> Aprendido em Memória/' . self::e(JanetMemory::rel($item['file'])) . '</div>', []];
+                    . '<div class="jn-src"><i class="ti ti-brain"></i> Aprendido em Memória/' . self::e($file) . '</div>', []];
             }
         }
         return null;
@@ -533,7 +733,7 @@ final class Janet
         $p = self::canon(explode(' ', self::norm($pattern)));
         $holder = null;
         foreach ($p as $i => $w) {
-            if ($w === '{pessoa}' || $w === '{texto}') {
+            if ($w === '{pessoa}' || $w === '{texto}' || $w === '{numero}') {
                 $holder = $i;
             }
         }
@@ -576,7 +776,7 @@ final class Janet
      */
     public static function run(array $r, string $value, int $me): array
     {
-        global $DB;
+        global $DB, $CFG_GLPI;
         $source = (string) ($r['fonte'] ?? '');
         $field = (string) ($r['filtro'] ?? '');
         $status = (string) ($r['situacao'] ?? '');
@@ -584,17 +784,28 @@ final class Janet
         if (!isset(self::SOURCES[$source])) {
             return ['lead' => '', 'html' => '<div class="jn-note">Essa memória está com a fonte errada.</div>'];
         }
+        if (!self::sourceReady($source)) {
+            return ['lead' => '', 'html' => '<div class="jn-note">O plugin ' . self::e(self::SOURCES[$source]['plugin'] ?? $label) . ' não está ativo, então não consigo ver ' . self::e(mb_strtolower($label)) . '.</div>'];
+        }
+        if ($status !== '' && !isset(self::STATUS_BY_SOURCE[$source][$status])) {
+            $status = '';
+        }
         $type = $field !== '' ? (self::FIELDS[$source][$field][1] ?? 'texto') : '';
         $who = '';
         $userId = 0;
+        $byName = false; // ramal sem pessoa do GLPI: procura pelo nome escrito
         if ($type === 'pessoa') {
             if ($value === 'eu' || in_array($value, self::ME_WORDS, true)) {
                 $userId = $me;
+            } elseif (preg_match('/^@(\d+)$/', $value, $m)) {
+                $userId = (int) $m[1];
             } else {
-                $hit = self::personOf(explode(' ', self::norm($value)));
+                $vw = explode(' ', self::norm($value));
+                $hit = self::personOf($vw);
+                $many = $hit['many'];
+                $manyWord = $value;
                 if ($hit['id'] <= 0) {
-                    // Palavras a mais junto do nome ("atrasados carlos mendes"): procura o nome dentro
-                    $vw = explode(' ', self::norm($value));
+                    // Palavras a mais junto do nome ("alexandre fez"): procura o nome dentro
                     for ($len = min(4, count($vw)); $len >= 1 && $hit['id'] <= 0; $len--) {
                         for ($i = 0; $i + $len <= count($vw); $i++) {
                             $try = self::personOf(array_slice($vw, $i, $len));
@@ -603,18 +814,27 @@ final class Janet
                                 $value = implode(' ', array_slice($vw, $i, $len));
                                 break;
                             }
+                            if ($many === [] && $try['many'] !== []) {
+                                $many = $try['many'];
+                                $manyWord = implode(' ', array_slice($vw, $i, $len));
+                            }
                         }
                     }
                 }
-                if ($hit['id'] <= 0) {
-                    $msg = $hit['many'] !== []
-                        ? 'Achei mais de uma pessoa com "' . self::e($value) . '": ' . self::e(implode(', ', $hit['many'])) . '. Qual delas? Pergunte com o nome e o sobrenome.'
-                        : 'Não achei ninguém chamado "' . self::e($value) . '".';
-                    return ['lead' => '', 'html' => '<div class="jn-note">' . $msg . '</div>'];
+                if ($hit['id'] <= 0 && $many !== []) {
+                    // Mais de uma pessoa: a Janet pergunta qual (botoes com os nomes)
+                    return ['lead' => '', 'html' => self::pickHtml($manyWord, $many), 'pick' => $many];
                 }
-                $userId = $hit['id'];
+                if ($hit['id'] <= 0) {
+                    if ($source !== 'ramais') {
+                        return ['lead' => '', 'html' => '<div class="jn-note">Não achei ninguém chamado "' . self::e($value) . '".</div>'];
+                    }
+                    $byName = true;
+                } else {
+                    $userId = $hit['id'];
+                }
             }
-            $who = UserNames::clean((string) getUserName($userId));
+            $who = $byName ? $value : UserNames::clean((string) getUserName($userId));
         }
 
         $now = date('Y-m-d H:i:s');
@@ -622,7 +842,8 @@ final class Janet
         $join = [];
         $rows = [];
         $count = 0;
-        $statusWord = $status !== '' ? ' ' . (self::STATUS[$status]['label'] ?? '') : '';
+        $statusWord = $status !== '' ? ' ' . self::statusLabel($source, $status) : '';
+        $lead = '';
 
         if ($source === 'projetos') {
             $where = ['p.is_deleted' => 0] + getEntitiesRestrictCriteria('p', '', '', true);
@@ -702,15 +923,129 @@ final class Janet
                 $rows[] = [(string) $c['name'], ComputerPage::url((int) $c['id']), (string) $c['loc']];
             }
             $statusWord = '';
+        } elseif ($source === 'ramais') {
+            try {
+                $data = \GlpiPlugin\Ativaramal\Directory::payload();
+            } catch (\Throwable $e) {
+                return ['lead' => '', 'html' => '<div class="jn-note">Não consegui ler o Ativa Ramal agora: ' . self::e($e->getMessage()) . '</div>'];
+            }
+            $list = (array) ($data['ramais'] ?? []);
+            if ($list === [] && !empty($data['errors'])) {
+                return ['lead' => '', 'html' => '<div class="jn-note">O Ativa Ramal não respondeu: ' . self::e((string) $data['errors'][0]) . '</div>'];
+            }
+            $pw = self::words($who);
+            $nameOf = static fn (array $x): array => self::words((string) ($x['pessoa'] ?? '') . ' ' . (string) ($x['nome'] ?? ''));
+            $test = static function (array $x, bool $loose) use ($field, $value, $pw, $nameOf): bool {
+                if ($field === 'pessoa') {
+                    $rw = $nameOf($x);
+                    if ($pw === [] || !in_array($pw[0], $rw, true)) {
+                        return false;
+                    }
+                    return $loose || count($pw) === 1 || array_intersect(array_slice($pw, 1), $rw) !== [];
+                }
+                if ($field === 'numero') {
+                    return (string) $x['ramal'] === (string) preg_replace('/\D+/', '', $value);
+                }
+                if ($field === 'filial' || $field === 'setor') {
+                    return str_contains(self::norm((string) $x[$field]), self::norm($value));
+                }
+                return true;
+            };
+            $hits = array_values(array_filter($list, static fn ($x) => $test($x, false)));
+            if ($hits === [] && $field === 'pessoa') {
+                // Ramal cadastrado so com o primeiro nome
+                $hits = array_values(array_filter($list, static fn ($x) => $test($x, true)));
+            }
+            if ($status === 'online') {
+                $hits = array_values(array_filter($hits, static fn ($x) => !empty($x['online'])));
+            } elseif ($status === 'offline') {
+                $hits = array_values(array_filter($hits, static fn ($x) => empty($x['online'])));
+            }
+            $count = count($hits);
+            $rurl = $CFG_GLPI['root_doc'] . '/plugins/ativaramal/front/lista.php';
+            foreach (array_slice($hits, 0, 15) as $x) {
+                $state = !empty($x['em_ligacao']) ? 'em ligação' : (!empty($x['tocando']) ? 'tocando' : (!empty($x['online']) ? 'online' : 'offline'));
+                $rows[] = ['Ramal ' . $x['ramal'] . ' · ' . ((string) ($x['pessoa'] ?? '') !== '' ? $x['pessoa'] : $x['nome']), $rurl,
+                    implode(' · ', array_filter([(string) $x['filial'], (string) $x['setor'], $state]))];
+            }
+            if ($field === 'pessoa' && $count >= 1 && $count <= 3) {
+                $nums = array_map(static fn ($x) => '<b>' . self::e((string) $x['ramal']) . '</b>', $hits);
+                $whoTxt = $userId === $me && !$byName ? 'Seu ramal' : 'O ramal de <b>' . self::e($who) . '</b>';
+                $lead = '<p>' . ($count === 1 ? $whoTxt . ' é ' . $nums[0] : str_replace('O ramal', 'Os ramais', str_replace('Seu ramal', 'Seus ramais', $whoTxt)) . ' são ' . implode(', ', $nums)) . '.</p>';
+            }
+            if ($field === 'numero' && $count === 1) {
+                $x = $hits[0];
+                $lead = '<p>O ramal <b>' . self::e((string) $x['ramal']) . '</b> é de <b>' . self::e((string) (($x['pessoa'] ?? '') !== '' ? $x['pessoa'] : $x['nome'])) . '</b>.</p>';
+            }
+        } elseif ($source === 'impressoras') {
+            $where = ['p.is_active' => 1] + getEntitiesRestrictCriteria('p', '', '', true);
+            if ($field === 'setor') {
+                $where['p.sector'] = ['LIKE', '%' . $value . '%'];
+            } elseif ($field === 'modelo') {
+                $where['p.model'] = ['LIKE', '%' . $value . '%'];
+            } elseif ($field === 'filial') {
+                $or = [['p.name' => ['LIKE', '%' . $value . '%']], ['p.sector' => ['LIKE', '%' . $value . '%']]];
+                if ($DB->fieldExists('glpi_plugin_ativaprint_printers', 'branch')) {
+                    $or[] = ['p.branch' => ['LIKE', '%' . $value . '%']];
+                }
+                $where[] = ['OR' => $or];
+            }
+            if ($status === 'online') {
+                $where['p.status'] = 'online';
+            } elseif ($status === 'offline') {
+                $where['p.status'] = ['<>', 'online'];
+            }
+            $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_plugin_ativaprint_printers AS p', 'WHERE' => $where])->current()['n'] ?? 0);
+            $purl = $CFG_GLPI['root_doc'] . '/plugins/ativaprint/front/dashboard.php';
+            foreach ($DB->request(['SELECT' => ['p.name', 'p.model', 'p.ip', 'p.sector', 'p.status', 'p.toner_level'], 'FROM' => 'glpi_plugin_ativaprint_printers AS p', 'WHERE' => $where, 'ORDER' => 'p.name', 'LIMIT' => 15]) as $x) {
+                $rows[] = [trim((string) $x['name'] . ((string) $x['model'] !== '' ? ' · ' . $x['model'] : '')), $purl,
+                    implode(' · ', array_filter([(string) $x['ip'], (string) $x['sector'], (string) $x['status'], $x['toner_level'] !== null ? 'toner ' . (int) $x['toner_level'] . '%' : '']))];
+            }
+        } elseif ($source === 'celulares') {
+            $where = ['c.is_deleted' => 0, 'c.is_template' => 0] + getEntitiesRestrictCriteria('c', '', '', true);
+            $join['glpi_locations AS l'] = ['ON' => ['l' => 'id', 'c' => 'locations_id']];
+            if ($field === 'usuario') {
+                $where['c.users_id'] = $userId;
+            } elseif ($field === 'local') {
+                $where['l.completename'] = ['LIKE', '%' . $value . '%'];
+            }
+            $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_phones AS c', 'LEFT JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
+            foreach ($DB->request(['SELECT' => ['c.id', 'c.name', 'c.users_id', 'l.completename AS loc'], 'FROM' => 'glpi_phones AS c', 'LEFT JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'c.name', 'LIMIT' => 15]) as $c) {
+                $rows[] = [(string) $c['name'], PhonePage::url((int) $c['id']),
+                    implode(' · ', array_filter([(int) $c['users_id'] > 0 ? UserNames::clean((string) getUserName((int) $c['users_id'])) : 'sem usuário', (string) $c['loc']]))];
+            }
+        } elseif ($source === 'certificados') {
+            $where = ['c.is_deleted' => 0] + getEntitiesRestrictCriteria('c', '', '', true);
+            $join[Certificates::INFO . ' AS i'] = ['ON' => ['i' => 'certificates_id', 'c' => 'id']];
+            if ($DB->fieldExists(Certificates::INFO, 'registered')) {
+                $where['i.registered'] = 1;
+            }
+            if ($field === 'usuario') {
+                $where[] = ['c.id' => new QuerySubQuery(['SELECT' => 'certificates_id', 'FROM' => Certificates::INSTALLS, 'WHERE' => ['users_id' => $userId]])];
+            } elseif ($field === 'nome') {
+                $where['c.name'] = ['LIKE', '%' . $value . '%'];
+            }
+            if ($status === 'atrasado') {
+                $where['i.valid_to'] = ['<', $now];
+            } elseif ($status === 'aberto') {
+                $where[] = ['OR' => [['i.valid_to' => ['>=', $now]], ['i.valid_to' => null]]];
+            }
+            $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_certificates AS c', 'INNER JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
+            foreach ($DB->request(['SELECT' => ['c.id', 'c.name', 'i.valid_to'], 'FROM' => 'glpi_certificates AS c', 'INNER JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'i.valid_to', 'LIMIT' => 15]) as $c) {
+                $rows[] = [(string) $c['name'], Certificates::url((int) $c['id']),
+                    $c['valid_to'] ? ((string) $c['valid_to'] < $now ? 'venceu em ' : 'vence em ') . date('d/m/Y', (int) strtotime((string) $c['valid_to'])) : ''];
+            }
         }
 
         // Frase de resposta
         $what = mb_strtolower($label) . $statusWord;
         $fieldLabel = $field !== '' ? mb_strtolower(self::FIELDS[$source][$field][0]) : '';
         $filterTxt = $field === '' ? '' : ($type === 'pessoa'
-            ? ' com ' . ($userId === $me ? 'você' : '<b>' . self::e($who) . '</b>') . ' como ' . $fieldLabel
+            ? ' com ' . ($userId === $me && !$byName ? 'você' : '<b>' . self::e($who) . '</b>') . ' como ' . $fieldLabel
             : ' com ' . $fieldLabel . ' "' . self::e($value) . '"');
-        $lead = '<p>' . ($count === 0 ? 'Não encontrei ' . self::e($what) : 'Encontrei <b>' . $count . '</b> ' . self::e($what)) . $filterTxt . '.</p>';
+        if ($lead === '') {
+            $lead = '<p>' . ($count === 0 ? 'Não encontrei ' . self::e($what) : 'Encontrei <b>' . $count . '</b> ' . self::e($what)) . $filterTxt . '.</p>';
+        }
 
         $html = '<div class="jn-res"><div class="jn-num"><b>' . $count . '</b><span>' . self::e(ucfirst($what)) . '</span></div>';
         if ($rows !== []) {
