@@ -45,6 +45,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     return;
 }
 
+// Ao abrir: resumo do que esta atrasado, vencendo hoje ou esperando a pessoa
+Janet::greet($me);
+
 Html::header('Janet', '', 'ac_janet');
 TemplateRenderer::getInstance()->display('@ativacentral/janet.html.twig', [
     'action'   => Janet::url(),

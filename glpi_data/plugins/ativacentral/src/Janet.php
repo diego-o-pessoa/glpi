@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GlpiPlugin\Ativacentral;
 
+use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QuerySubQuery;
 use Session;
 
@@ -130,6 +131,9 @@ final class Janet
     /** Palavras de continuacao ("e o Carlos?", "e as atrasadas?") que nao sao valor */
     private const FOLLOW_SKIP = ['e', 'agora', 'tambem', 'entao', 'so', 'somente', 'apenas', 'mas', 'pra', 'para', 'com', 'como', 'sem', 'todos', 'todas', 'qualquer',
         'fez', 'fizeram', 'atende', 'atendeu', 'atenderam', 'quanto', 'periodo', 'sempre', 'desde', 'mes', 'semana', 'ano', 'dia', 'dias', 'isso', 'esse', 'essa', 'mesmo', 'mesma'];
+    /** Verbos de quem pediu ("quem mais abriu chamados" = solicitante) */
+    private const ASKER_VERBS = ['abriu', 'abriram', 'abre', 'abrem', 'abrir', 'pediu', 'pediram', 'pede', 'pedem', 'solicitou', 'solicitaram', 'solicita', 'pedido', 'pedidos'];
+    private const RANK_WORDS = ['ranking', 'top', 'mais', 'menos', 'melhor', 'melhores', 'pior', 'piores', 'maior', 'menor', 'primeiros', 'lideres'];
     private const WRONG = ['nao era isso', 'errou', 'errado', 'resposta errada', 'ta errado', 'esta errado', 'nao e isso', 'voce errou'];
     private const CANCEL = ['cancelar', 'cancela', 'deixa', 'deixa pra la', 'esquece', 'esqueca', 'nada', 'deixa quieto'];
 
@@ -406,7 +410,7 @@ final class Janet
         if ($v === null) {
             $v = array_merge(self::COUNT_WORDS, self::AVG_WORDS, self::LIST_WORDS, self::VALUE_END, self::ME_WORDS, self::ASK_FIRST, self::TEACH_WORDS,
                 ['ativa', 'locacao', 'glpi', 'plugin', 'sistema', 'veja', 'ver', 'qual', 'voce', 'quero', 'pelo', 'pela', 'nele', 'nela',
-                    'hoje', 'ontem', 'semana', 'mes', 'ano', 'passado', 'passada', 'ultimo', 'ultimos', 'ultima', 'ultimas', 'este', 'esta', 'neste', 'nesta'],
+                    'hoje', 'ontem', 'semana', 'ranking', 'top', 'mais', 'menos', 'melhor', 'melhores', 'pior', 'piores', 'maior', 'menor', 'primeiros', 'resumo', 'mes', 'ano', 'passado', 'passada', 'ultimo', 'ultimos', 'ultima', 'ultimas', 'este', 'esta', 'neste', 'nesta'],
                 array_keys(self::MONTHS), self::FOLLOW_SKIP);
             foreach (self::SOURCES as $s) {
                 $v = array_merge($v, $s['words']);
@@ -886,6 +890,15 @@ final class Janet
                 return [self::e($hit['key']) . ': <b>' . self::e($hit['value']) . '</b>', []];
             }
         }
+        // "resumo", "o que tenho hoje": pendencias de quem pergunta
+        if (preg_match('/^(meu |o )?resumo( do dia| de hoje)?$|^(o que|oque) (eu )?tenho (pra |para )?(hoje|fazer)$|^minhas pendencias$|^como (eu )?estou( hoje)?$/', $n)) {
+            return [self::summary($me), []];
+        }
+        // "quem mais abriu chamados", "top 5 atendentes por nota", "qual filial tem mais impressoras offline"
+        $rank = self::rankAsk($n, $me);
+        if ($rank !== null) {
+            return $rank;
+        }
         // Perguntas aprendidas
         $learned = self::matchQuestion($n, $me);
         if ($learned !== null) {
@@ -900,6 +913,313 @@ final class Janet
         }
         // "e o Carlos?", "e as atrasadas?", "e no mes passado?": continua a ultima pergunta
         return self::followUp($n, $me);
+    }
+
+    // ---------------------------------------------------------------- ranking
+
+    /**
+     * Ranking sem precisar ensinar: "quem mais abriu chamados", "top 5 atendentes
+     * por nota", "qual categoria tem mais chamados", "qual filial tem mais
+     * impressoras offline", "quem tem a pior nota nas melhorias".
+     */
+    private static function rankAsk(string $n, int $me): ?array
+    {
+        $w0 = explode(' ', $n);
+        $isRank = in_array('ranking', $w0, true)
+            || preg_match('/\btop \d+\b|^quem (mais|menos)\b|^quem (tem|teve|esta com|ficou com) (a |o |as |os )?(mais|menos|maior|menor|melhor|pior|melhores|piores)\b|^(qual|quais|que)\b.*\b(mais|menos|melhor|melhores|pior|piores|maior|menor)\b|\b(melhor|pior|melhores|piores) (nota|notas|media|avaliacao|avaliacoes)\b/', $n) === 1;
+        if (!$isRank) {
+            return null;
+        }
+        [$per, $w] = self::period($w0);
+        $avg = array_intersect($w, self::AVG_WORDS) !== [] || preg_match('/\b(melhor|pior|melhores|piores) (atendente|atendentes|tecnico|tecnicos|responsavel)\b/', $n) === 1;
+        $src = self::firstOf($w, array_map(static fn ($x) => $x['words'], self::readySources()));
+        if ($src === null && $avg) {
+            $src = 'chamados'; // "qual atendente tem a melhor nota"
+        }
+        if ($src === null) {
+            return null;
+        }
+        if ($avg && !in_array($src, ['chamados', 'melhorias'], true)) {
+            $avg = false;
+        }
+        $stWords = array_map(static fn ($x) => $x['words'], array_intersect_key(self::STATUS, self::STATUS_BY_SOURCE[$src] ?? []));
+        $recipe = [
+            'fonte' => $src, 'filtro' => '', 'valor' => '', 'situacao' => (string) self::firstOf($w, $stWords), 'resultado' => 'ranking',
+            'agrupar' => self::rankGroup($src, $w),
+            'ordem' => preg_match('/\b(menos|pior|piores|menor)\b/', $n) === 1 ? 'asc' : 'desc',
+            'limite' => preg_match('/\b(?:top|primeiros|ultimos) (\d{1,2})\b|\b(\d{1,2}) (?:primeiros|maiores|menores|melhores|piores)\b/', $n, $m) === 1 ? max(1, min(20, (int) ($m[1] !== '' ? $m[1] : $m[2]))) : 5,
+            'medida' => $avg ? 'media' : 'contar',
+        ];
+        if ($recipe['agrupar'] === '') {
+            return ['Entendi que é um ranking de <b>' . self::e(mb_strtolower(self::SOURCES[$src]['label'])) . '</b>, mas não sei agrupar por isso. Dá para agrupar por: '
+                . self::e(implode(', ', self::rankFields($src))) . '.', []];
+        }
+        return self::answerRecipe($recipe, '', $me, '', '', $per);
+    }
+
+    /** Filtros que servem para agrupar (numero do ramal nao). @return list<string> */
+    private static function rankFields(string $src): array
+    {
+        $out = [];
+        foreach (self::FIELDS[$src] ?? [] as $k => $f) {
+            if ($f[1] !== 'numero' && !($src === 'ramais' && $k === 'pessoa') && !($src === 'certificados' && $k === 'nome')) {
+                $out[$k] = mb_strtolower($f[0]);
+            }
+        }
+        return $out;
+    }
+
+    /** Por onde agrupar: palavra do filtro na pergunta, senao "quem" = pessoa (pelo verbo), senao o padrao da fonte. */
+    private static function rankGroup(string $src, array $w): string
+    {
+        $fields = self::rankFields($src);
+        $hit = self::firstOf($w, array_intersect_key(array_map(static fn ($f) => $f[2], self::FIELDS[$src]), $fields));
+        if ($hit !== null) {
+            return $hit;
+        }
+        $asker = array_intersect($w, self::ASKER_VERBS) !== [];
+        return match ($src) {
+            'chamados', 'melhorias' => $asker ? 'solicitante' : 'responsavel',
+            'projetos' => $asker ? 'solicitante' : 'gerente',
+            'computadores', 'celulares' => in_array('quem', $w, true) ? 'usuario' : 'local',
+            'ramais' => isset($fields['setor']) && in_array('setor', $w, true) ? 'setor' : 'filial',
+            'impressoras' => 'filial',
+            'certificados' => 'usuario',
+            default => (string) array_key_first($fields),
+        };
+    }
+
+    /**
+     * Executa o ranking sobre a consulta ja filtrada (fonte, situacao, periodo).
+     * @return array{lead:string, html:string}
+     */
+    private static function rank(string $source, array $r, array $where, array $left, array $inner, string $what, string $perTxt): array
+    {
+        global $DB;
+        $group = (string) ($r['agrupar'] ?? '');
+        $desc = ($r['ordem'] ?? 'desc') !== 'asc';
+        $limit = max(1, min(20, (int) ($r['limite'] ?? 5)));
+        $avg = ($r['medida'] ?? '') === 'media' && in_array($source, ['chamados', 'melhorias'], true);
+        [$from, $alias] = match ($source) {
+            'projetos' => ['glpi_projects', 'p'],
+            'chamados', 'melhorias' => ['glpi_tickets', 't'],
+            'computadores' => ['glpi_computers', 'c'],
+            'celulares' => ['glpi_phones', 'c'],
+            'certificados' => ['glpi_certificates', 'c'],
+            'impressoras' => ['glpi_plugin_ativaprint_printers', 'p'],
+            default => ['', ''],
+        };
+        if ($from === '' || !isset(self::rankFields($source)[$group])) {
+            return ['lead' => '<p>Não sei montar esse ranking.</p>', 'html' => ''];
+        }
+        $user = false;
+        $key = '';
+        if (in_array($source, ['chamados', 'melhorias'], true) && in_array($group, ['solicitante', 'responsavel'], true)) {
+            $inner['glpi_tickets_users AS tu'] = ['ON' => ['tu' => 'tickets_id', 't' => 'id']];
+            $where['tu.type'] = $group === 'solicitante' ? 1 : 2;
+            [$key, $user] = ['tu.users_id', true];
+        } elseif ($group === 'categoria') {
+            $left['glpi_itilcategories AS ic'] = ['ON' => ['ic' => 'id', 't' => 'itilcategories_id']];
+            $key = 'ic.completename';
+        } elseif ($group === 'ferramenta' || $group === 'modulo') {
+            $inner[Improvements::TABLE . ' AS im'] = ['ON' => ['im' => 'tickets_id', 't' => 'id']];
+            $key = $group === 'ferramenta' ? 'im.tool' : 'im.module';
+        } elseif ($source === 'projetos' && $group === 'gerente') {
+            [$key, $user] = ['p.users_id', true];
+        } elseif ($source === 'projetos' && $group === 'solicitante') {
+            if (!$DB->tableExists(ProjectClosure::TABLE)) {
+                return ['lead' => '<p>Ainda não há solicitantes cadastrados nos projetos.</p>', 'html' => ''];
+            }
+            $inner[ProjectClosure::TABLE . ' AS pc'] = ['ON' => ['pc' => 'projects_id', 'p' => 'id']];
+            [$key, $user] = ['pc.requester_id', true];
+        } elseif ($group === 'usuario' && $source === 'certificados') {
+            $inner[Certificates::INSTALLS . ' AS ins'] = ['ON' => ['ins' => 'certificates_id', 'c' => 'id']];
+            [$key, $user] = ['ins.users_id', true];
+        } elseif ($group === 'usuario') {
+            [$key, $user] = ['c.users_id', true];
+        } elseif ($group === 'local') {
+            $key = 'l.completename';
+        } elseif ($source === 'impressoras') {
+            $key = match ($group) {
+                'setor' => 'p.sector',
+                'modelo' => 'p.model',
+                default => $DB->fieldExists($from, 'branch') ? 'p.branch' : 'p.sector',
+            };
+        }
+        // Sem dono/sem valor fica de fora do ranking
+        if ($user) {
+            $where[] = [$key => ['>', 0]];
+        } else {
+            $where[] = ['NOT' => [$key => null]];
+            $where[] = [$key => ['<>', '']];
+        }
+        if ($avg) {
+            $inner[self::RATING_TABLE . ' AS rt'] = ['ON' => ['rt' => 'tickets_id', 't' => 'id']];
+            $where['rt.rating'] = ['>', 0];
+            $select = [$key . ' AS k', new QueryExpression('AVG(rt.rating) AS v'), new QueryExpression('COUNT(*) AS n')];
+            $order = ['v ' . ($desc ? 'DESC' : 'ASC'), 'n DESC'];
+        } else {
+            $select = [$key . ' AS k', new QueryExpression('COUNT(DISTINCT ' . $alias . '.id) AS v')];
+            $order = ['v ' . ($desc ? 'DESC' : 'ASC')];
+        }
+        $q = ['SELECT' => $select, 'FROM' => $from . ' AS ' . $alias, 'WHERE' => $where, 'GROUPBY' => $key, 'ORDER' => $order, 'LIMIT' => $limit];
+        if ($left !== []) {
+            $q['LEFT JOIN'] = $left;
+        }
+        if ($inner !== []) {
+            $q['INNER JOIN'] = $inner;
+        }
+        $rows = [];
+        foreach ($DB->request($q) as $x) {
+            $label = $user ? (self::people()[(int) $x['k']]['name'] ?? UserNames::clean((string) getUserName((int) $x['k']))) : (string) $x['k'];
+            $rows[] = ['label' => $label, 'v' => (float) $x['v'], 'n' => (int) ($x['n'] ?? 0), 'user' => $user ? (int) $x['k'] : 0];
+        }
+        return self::rankHtml($source, $r, $rows, $what, $perTxt);
+    }
+
+    /** Lista do ranking com barras. @param list<array{label:string, v:float, n:int, user:int}> $rows */
+    private static function rankHtml(string $source, array $r, array $rows, string $what, string $perTxt): array
+    {
+        $avg = ($r['medida'] ?? '') === 'media';
+        $desc = ($r['ordem'] ?? 'desc') !== 'asc';
+        $by = self::rankFields($source)[(string) ($r['agrupar'] ?? '')] ?? '';
+        $head = $avg ? ($desc ? 'Melhores notas' : 'Piores notas') : ($desc ? 'Mais' : 'Menos');
+        $title = $head . ' por <b>' . self::e($by) . '</b> · ' . self::e(mb_strtolower($what)) . self::e($perTxt);
+        if ($rows === []) {
+            return ['lead' => '<p>' . $title . '</p><p>Não achei nada para esse ranking.</p>', 'html' => ''];
+        }
+        $max = max(array_map(static fn ($x) => $x['v'], $rows));
+        $html = '<div class="jn-res"><ol class="jn-rank">';
+        foreach ($rows as $i => $x) {
+            $pct = $avg ? $x['v'] / 5 * 100 : ($max > 0 ? $x['v'] / $max * 100 : 0);
+            $val = $avg ? number_format($x['v'], 1, ',', '') . ' ★<small>' . $x['n'] . ' ' . ($x['n'] === 1 ? 'avaliação' : 'avaliações') . '</small>' : (string) (int) $x['v'];
+            $name = $x['user'] > 0 ? '<a href="' . self::e(UserPage::url($x['user'])) . '">' . self::e($x['label']) . '</a>' : self::e($x['label']);
+            $html .= '<li><span class="jn-rk-p">' . ($i + 1) . '</span><span class="jn-rk-l">' . $name . '<i style="width:' . round($pct) . '%"></i></span><span class="jn-rk-v">' . $val . '</span></li>';
+        }
+        $html .= '</ol></div>';
+        $other = array_values(array_diff(array_keys(self::rankFields($source)), [(string) ($r['agrupar'] ?? '')]))[0] ?? '';
+        $tip = 'Peça ' . ($desc ? '"e do menor?"' : '"e do maior?"') . ($other !== '' ? ', "e por ' . self::rankFields($source)[$other] . '?"' : '') . ', "e no mês passado?" ou "top 10".';
+        return ['lead' => '<p>' . $title . '</p>', 'html' => $html . '<div class="jn-sub">' . self::e($tip) . '</div>'];
+    }
+
+    // ---------------------------------------------------------------- resumo
+
+    /**
+     * Resumo de quem abre a Janet: chamados seus atrasados e que vencem hoje,
+     * fila sem responsavel, melhorias atrasadas, tarefas de projeto atrasadas
+     * e aprovacoes esperando a pessoa.
+     */
+    public static function summary(int $me): string
+    {
+        global $DB;
+        $now = date('Y-m-d H:i:s');
+        $tomorrow = date('Y-m-d 00:00:00', strtotime('+1 day'));
+        $parts = [];
+        $section = static function (string $icon, string $title, array $items, int $total) use (&$parts): void {
+            if ($total <= 0) {
+                return;
+            }
+            // "chamados seus atrasados|chamado seu atrasado": singular com 1
+            $title = explode('|', $title)[$total === 1 && str_contains($title, '|') ? 1 : 0];
+            $li = '';
+            foreach (array_slice($items, 0, 5) as [$name, $url, $sub]) {
+                $li .= '<li><a href="' . self::e($url) . '">' . self::e($name) . '</a>' . ($sub !== '' ? '<small>' . self::e($sub) . '</small>' : '') . '</li>';
+            }
+            $parts[] = '<div class="jn-res"><div class="jn-num"><b>' . $total . '</b><span><i class="ti ' . $icon . '"></i> ' . $title . '</span></div>'
+                . ($li !== '' ? '<ul class="jn-list">' . $li . '</ul>' : '') . ($total > 5 ? '<div class="jn-more">mostrando 5 de ' . $total . '</div>' : '') . '</div>';
+        };
+        $tickets = static function (array $where, string $order) use ($DB): array {
+            $n = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_tickets AS t', 'WHERE' => $where])->current()['n'] ?? 0);
+            $rows = $n > 0 ? iterator_to_array($DB->request(['SELECT' => ['t.id', 't.name', 't.time_to_resolve', 't.date'], 'FROM' => 'glpi_tickets AS t', 'WHERE' => $where, 'ORDER' => $order, 'LIMIT' => 5]), false) : [];
+            $nums = $rows !== [] ? TicketNumbers::map(array_map('intval', array_column($rows, 'id'))) : [];
+            $items = [];
+            foreach ($rows as $t) {
+                $due = (string) ($t['time_to_resolve'] ?? '');
+                $items[] = ['#' . ($nums[(int) $t['id']] ?? $t['id']) . ' ' . $t['name'], TicketView::url((int) $t['id']),
+                    $due !== '' ? ($due < date('Y-m-d H:i:s') ? 'venceu em ' : 'vence às ') . date($due < date('Y-m-d 00:00:00') ? 'd/m/Y H:i' : 'H:i', (int) strtotime($due)) : 'aberto em ' . date('d/m/Y', (int) strtotime((string) $t['date']))];
+            }
+            return [$items, $n];
+        };
+        try {
+            $base = ['t.is_deleted' => 0, 't.status' => [1, 2, 3, 4]] + getEntitiesRestrictCriteria('t', '', '', false) + Improvements::excludeCriteria('t');
+            $mine = $base;
+            $mine[] = ['t.id' => new QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['users_id' => $me, 'type' => 2]])];
+            $late = $mine;
+            $late[] = ['t.time_to_resolve' => ['<', $now]];
+            $section('ti-alarm', 'chamados seus atrasados|chamado seu atrasado', ...$tickets($late, 't.time_to_resolve'));
+            $today = $mine;
+            $today[] = ['t.time_to_resolve' => ['>=', $now]];
+            $today[] = ['t.time_to_resolve' => ['<', $tomorrow]];
+            $section('ti-hourglass', 'chamados seus vencem hoje|chamado seu vence hoje', ...$tickets($today, 't.time_to_resolve'));
+            $queue = $base;
+            $queue[] = ['NOT' => ['t.id' => new QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['type' => 2]])]];
+            $section('ti-inbox', 'chamados na fila sem responsável|chamado na fila sem responsável', ...$tickets($queue, 't.date'));
+            $openMine = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_tickets AS t', 'WHERE' => $mine])->current()['n'] ?? 0);
+        } catch (\Throwable $e) {
+            $openMine = 0;
+        }
+        // Melhorias aprovadas com a pessoa e com o prazo vencido
+        try {
+            if ($DB->tableExists(Improvements::TABLE)) {
+                $where = ['t.is_deleted' => 0, 't.status' => [1, 2, 3, 4], 'im.status' => 'approved'] + getEntitiesRestrictCriteria('t', '', '', false);
+                $where[] = ['t.id' => new QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['users_id' => $me, 'type' => 2]])];
+                $where[] = ['OR' => [['im.it_due_date' => ['<', date('Y-m-d')]], ['AND' => ['im.it_due_date' => null, 't.time_to_resolve' => ['<', $now]]]]];
+                $join = [Improvements::TABLE . ' AS im' => ['ON' => ['im' => 'tickets_id', 't' => 'id']]];
+                $n = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_tickets AS t', 'INNER JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
+                $items = [];
+                if ($n > 0) {
+                    foreach ($DB->request(['SELECT' => ['t.id', 't.name', 'im.number', 'im.it_due_date', 't.time_to_resolve'], 'FROM' => 'glpi_tickets AS t', 'INNER JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'im.it_due_date', 'LIMIT' => 5]) as $t) {
+                        $due = (string) ($t['it_due_date'] ?: $t['time_to_resolve']);
+                        $items[] = ['#' . (int) $t['number'] . ' ' . $t['name'], TicketView::url((int) $t['id']), $due !== '' ? 'prazo ' . date('d/m/Y', (int) strtotime($due)) : ''];
+                    }
+                }
+                $section('ti-bulb', 'melhorias suas atrasadas|melhoria sua atrasada', $items, $n);
+            }
+        } catch (\Throwable $e) {
+        }
+        // Tarefas de projeto da pessoa com o prazo vencido
+        try {
+            $where = ['tm.itemtype' => 'User', 'tm.items_id' => $me, 'pt.percent_done' => ['<', 100], 'pt.plan_end_date' => ['<', $now], 'p.is_deleted' => 0];
+            $join = ['glpi_projecttaskteams AS tm' => ['ON' => ['tm' => 'projecttasks_id', 'pt' => 'id']], 'glpi_projects AS p' => ['ON' => ['p' => 'id', 'pt' => 'projects_id']]];
+            $n = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_projecttasks AS pt', 'INNER JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
+            $items = [];
+            if ($n > 0) {
+                foreach ($DB->request(['SELECT' => ['pt.id', 'pt.name', 'pt.plan_end_date', 'p.name AS project'], 'FROM' => 'glpi_projecttasks AS pt', 'INNER JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'pt.plan_end_date', 'LIMIT' => 5]) as $t) {
+                    $items[] = [(string) $t['name'], TaskForm::editUrl((int) $t['id']), $t['project'] . ' · prazo ' . date('d/m/Y', (int) strtotime((string) $t['plan_end_date']))];
+                }
+            }
+            $section('ti-subtask', 'tarefas de projeto suas atrasadas|tarefa de projeto sua atrasada', $items, $n);
+        } catch (\Throwable $e) {
+        }
+        // Aprovacoes esperando a pessoa
+        try {
+            $pend = MyApprovals::pending($me, (array) ($_SESSION['glpigroups'] ?? []));
+            $items = array_map(static fn ($a) => [(string) ($a['title'] ?? ''), (string) ($a['url'] ?? '#'), trim((string) ($a['kind'] ?? '') . ' · ' . (string) ($a['who'] ?? ''), ' ·')], $pend);
+            $section('ti-checks', 'aprovações esperando você|aprovação esperando você', $items, count($pend));
+        } catch (\Throwable $e) {
+        }
+
+        $nick = self::e(self::nickname($me));
+        $hour = (int) date('G');
+        $hello = ($hour < 12 ? 'Bom dia' : ($hour < 18 ? 'Boa tarde' : 'Boa noite')) . ', ' . $nick . '!';
+        if ($parts === []) {
+            return '<p>' . $hello . ' Tudo em dia: nada atrasado, vencendo hoje ou esperando você' . ($openMine > 0 ? ' (' . $openMine . ' chamado' . ($openMine > 1 ? 's' : '') . ' em aberto com você)' : '') . '.</p>';
+        }
+        return '<p>' . $hello . ' Seu resumo de agora' . ($openMine > 0 ? ' (' . $openMine . ' chamado' . ($openMine > 1 ? 's' : '') . ' em aberto com você)' : '') . ':</p>' . implode('', $parts);
+    }
+
+    /** Ao abrir a tela: o resumo uma vez por sessao (e de novo depois de 4 horas). */
+    public static function greet(int $me): void
+    {
+        $st = &self::state();
+        if (time() - (int) ($st['greeted'] ?? 0) < 4 * 3600) {
+            return;
+        }
+        $st['greeted'] = time();
+        try {
+            self::push('janet', self::summary($me), ['Quem mais abriu chamados?', 'Ajuda']);
+        } catch (\Throwable $e) {
+        }
     }
 
     /**
@@ -960,6 +1280,14 @@ final class Janet
                 if (($recipe['resultado'] ?? '') === 'media' && !in_array($src, ['chamados', 'melhorias'], true)) {
                     $recipe['resultado'] = 'contar';
                 }
+                if (($recipe['resultado'] ?? '') === 'ranking') {
+                    if (!isset(self::rankFields($src)[$recipe['agrupar'] ?? ''])) {
+                        $recipe['agrupar'] = self::rankGroup($src, $w);
+                    }
+                    if (!in_array($src, ['chamados', 'melhorias'], true)) {
+                        $recipe['medida'] = 'contar';
+                    }
+                }
                 $recipe['fonte'] = $src;
                 $changed[] = mb_strtolower(self::SOURCES[$src]['label']);
             }
@@ -987,19 +1315,46 @@ final class Janet
         if ($op === 'media' && !in_array($source, ['chamados', 'melhorias'], true)) {
             $op = null;
         }
+        $isRank = ($recipe['resultado'] ?? '') === 'ranking';
+        if ($isRank) {
+            // Ranking: "e quem menos?", "e pela nota?", "top 10", "e por categoria?"
+            if ($op === 'media' && ($recipe['medida'] ?? '') !== 'media') {
+                $recipe['medida'] = 'media';
+                $changed[] = 'pela nota';
+            } elseif ($op === 'contar' && ($recipe['medida'] ?? '') === 'media') {
+                $recipe['medida'] = 'contar';
+                $changed[] = 'pela quantidade';
+            }
+            $op = null;
+            $ord = self::firstOf($w, ['asc' => ['menos', 'pior', 'piores', 'menor'], 'desc' => ['mais', 'melhor', 'melhores', 'maior']]);
+            if ($ord !== null && $ord !== ($recipe['ordem'] ?? 'desc')) {
+                $recipe['ordem'] = $ord;
+                $changed[] = $ord === 'asc' ? 'do menor' : 'do maior';
+            }
+            if (preg_match('/\b(?:top|primeiros) (\d{1,2})\b|\b(\d{1,2}) (?:primeiros|maiores|menores|melhores|piores)\b/', implode(' ', $w), $m) === 1) {
+                $recipe['limite'] = max(1, min(20, (int) ($m[1] !== '' ? $m[1] : $m[2])));
+                $changed[] = 'top ' . $recipe['limite'];
+                $w = array_values(array_filter($w, static fn ($x) => !preg_match('/^\d{1,2}$/', $x)));
+            }
+            $gw = self::firstOf($w, array_intersect_key(array_map(static fn ($f) => $f[2], self::FIELDS[$source]), self::rankFields($source)));
+            if ($gw !== null && $gw !== ($recipe['agrupar'] ?? '')) {
+                $recipe['agrupar'] = $gw;
+                $changed[] = 'por ' . self::rankFields($source)[$gw];
+            }
+        }
         if ($op !== null && $op !== ($recipe['resultado'] ?? '')) {
             $recipe['resultado'] = $op;
             $changed[] = match ($op) { 'media' => 'média da nota', 'listar' => 'lista', default => 'número' };
         }
         // Outro filtro ("e como responsavel?")
         $fieldWords = array_map(static fn ($f) => $f[2], self::FIELDS[$source]);
-        $field = self::firstOf($w, $fieldWords);
+        $field = $isRank ? null : self::firstOf($w, $fieldWords);
         foreach (self::FIELDS[$source] as $f) {
             $known = array_merge($known, $f[2]);
         }
         // O que sobrou e o valor (nome, numero ou texto)
         $skip = array_merge($known, self::ARTICLES, self::FILLERS, self::FOLLOW_SKIP, self::VALUE_END, self::ASK_FIRST,
-            self::AVG_WORDS, self::COUNT_WORDS, self::LIST_WORDS, ['tudo', 'data', 'periodo', 'todo']);
+            self::AVG_WORDS, self::COUNT_WORDS, self::LIST_WORDS, self::RANK_WORDS, ['tudo', 'data', 'periodo', 'todo', 'pela', 'pelo', 'quantidade']);
         $hasMe = array_intersect($w, self::ME_WORDS) !== [];
         $rest = array_values(array_filter($w, static fn ($x) => $x !== '' && !in_array($x, $skip, true) && !in_array($x, self::ME_WORDS, true)));
         $newValue = null;
@@ -1071,7 +1426,10 @@ final class Janet
         if ($per !== null) {
             $parts[] = $per['label'];
         }
-        if (($r['resultado'] ?? '') === 'media') {
+        if (($r['resultado'] ?? '') === 'ranking') {
+            $parts[] = 'ranking por ' . (self::rankFields((string) $r['fonte'])[(string) ($r['agrupar'] ?? '')] ?? '?')
+                . (($r['medida'] ?? '') === 'media' ? ' (nota)' : '') . (($r['ordem'] ?? '') === 'asc' ? ', do menor' : '');
+        } elseif (($r['resultado'] ?? '') === 'media') {
             $parts[] = 'média da nota';
         }
         return implode(', ', $parts);
@@ -1602,6 +1960,7 @@ final class Janet
             return [[$col => ['>=', $per['from']]], [$col => ['<', $per['to']]]];
         };
         $fem = $source === 'melhorias';
+        $isRank = ($r['resultado'] ?? '') === 'ranking';
 
         if ($source === 'projetos') {
             $where = ['p.is_deleted' => 0] + getEntitiesRestrictCriteria('p', '', '', true);
@@ -1626,6 +1985,9 @@ final class Janet
             if ($per !== null) {
                 array_push($where, ...$range($status === 'fechado' ? 'p.real_end_date' : 'p.date'));
                 $perTxt = ($status === 'fechado' ? ' encerrados ' : ' criados ') . $per['label'];
+            }
+            if ($isRank) {
+                return self::rank($source, $r, $where, $join, [], $label . $statusWord, $perTxt);
             }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_projects AS p', 'LEFT JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
             foreach ($DB->request(['SELECT' => ['p.id', 'p.name', 'p.plan_end_date', 's.name AS state'], 'FROM' => 'glpi_projects AS p', 'LEFT JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'p.id DESC', 'LIMIT' => 15]) as $p) {
@@ -1656,6 +2018,14 @@ final class Janet
             } elseif ($status === 'atrasado') {
                 $where['t.status'] = [1, 2, 3, 4];
                 $where['t.time_to_resolve'] = ['<', $now];
+            }
+            if ($isRank) {
+                $rkAvg = ($r['medida'] ?? '') === 'media';
+                if ($per !== null) {
+                    array_push($where, ...$range($rkAvg ? 'rt.date' : ($status === 'fechado' ? 't.solvedate' : 't.date')));
+                    $perTxt = ($rkAvg ? ' avaliad' : ($status === 'fechado' ? ' encerrad' : ($status === 'aberto' ? ' criad' : ' abert'))) . ($fem ? 'as ' : 'os ') . $per['label'];
+                }
+                return self::rank($source, $r, $where, [], [], $label . $statusWord, $perTxt);
             }
             if (($r['resultado'] ?? '') === 'media') {
                 if ($per !== null) {
@@ -1696,6 +2066,9 @@ final class Janet
             if ($per !== null) {
                 array_push($where, ...$range('c.date_creation'));
                 $perTxt = ' cadastrados ' . $per['label'];
+            }
+            if ($isRank) {
+                return self::rank($source, $r, $where, $join, [], $label, $perTxt);
             }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_computers AS c', 'LEFT JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
             foreach ($DB->request(['SELECT' => ['c.id', 'c.name', 'l.completename AS loc'], 'FROM' => 'glpi_computers AS c', 'LEFT JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'c.name', 'LIMIT' => 15]) as $c) {
@@ -1745,6 +2118,23 @@ final class Janet
             } elseif ($status === 'offline') {
                 $hits = array_values(array_filter($hits, static fn ($x) => empty($x['online'])));
             }
+            if ($isRank) {
+                // Ramais: agrupa na memoria pela filial ou setor
+                $g = ($r['agrupar'] ?? '') === 'setor' ? 'setor' : 'filial';
+                $cnt = [];
+                foreach ($hits as $x) {
+                    $k = trim((string) ($x[$g] ?? ''));
+                    if ($k !== '') {
+                        $cnt[$k] = ($cnt[$k] ?? 0) + 1;
+                    }
+                }
+                ($r['ordem'] ?? 'desc') === 'asc' ? asort($cnt) : arsort($cnt);
+                $rows = [];
+                foreach (array_slice($cnt, 0, max(1, min(20, (int) ($r['limite'] ?? 5))), true) as $k => $v) {
+                    $rows[] = ['label' => (string) $k, 'v' => (float) $v, 'n' => 0, 'user' => 0];
+                }
+                return self::rankHtml($source, $r + ['agrupar' => $g], $rows, $label . $statusWord, '');
+            }
             $count = count($hits);
             $rurl = $CFG_GLPI['root_doc'] . '/plugins/ativaramal/front/lista.php';
             foreach (array_slice($hits, 0, 15) as $x) {
@@ -1783,6 +2173,9 @@ final class Janet
             } elseif ($status === 'offline') {
                 $where['p.status'] = ['<>', 'online'];
             }
+            if ($isRank) {
+                return self::rank($source, $r, $where, [], [], $label . $statusWord, '');
+            }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_plugin_ativaprint_printers AS p', 'WHERE' => $where])->current()['n'] ?? 0);
             $purl = $CFG_GLPI['root_doc'] . '/plugins/ativaprint/front/dashboard.php';
             foreach ($DB->request(['SELECT' => ['p.name', 'p.model', 'p.ip', 'p.sector', 'p.status', 'p.toner_level'], 'FROM' => 'glpi_plugin_ativaprint_printers AS p', 'WHERE' => $where, 'ORDER' => 'p.name', 'LIMIT' => 15]) as $x) {
@@ -1800,6 +2193,9 @@ final class Janet
             if ($per !== null) {
                 array_push($where, ...$range('c.date_creation'));
                 $perTxt = ' cadastrados ' . $per['label'];
+            }
+            if ($isRank) {
+                return self::rank($source, $r, $where, $join, [], $label, $perTxt);
             }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_phones AS c', 'LEFT JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
             foreach ($DB->request(['SELECT' => ['c.id', 'c.name', 'c.users_id', 'l.completename AS loc'], 'FROM' => 'glpi_phones AS c', 'LEFT JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'c.name', 'LIMIT' => 15]) as $c) {
@@ -1825,6 +2221,9 @@ final class Janet
             if ($per !== null) {
                 array_push($where, ...$range('i.valid_to'));
                 $perTxt = ' com vencimento ' . $per['label'];
+            }
+            if ($isRank) {
+                return self::rank($source, $r, $where, [], $join, $label . $statusWord, $perTxt);
             }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_certificates AS c', 'INNER JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
             foreach ($DB->request(['SELECT' => ['c.id', 'c.name', 'i.valid_to'], 'FROM' => 'glpi_certificates AS c', 'INNER JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'i.valid_to', 'LIMIT' => 15]) as $c) {
@@ -1884,6 +2283,8 @@ final class Janet
             . '<li><b>Para todos</b>: "aprenda que o telefone do T.I. é …" e depois "qual é o telefone do T.I.?".</li>'
             . '<li><b>Continuar</b>: depois de uma resposta, "e o Carlos?", "e as atrasadas?", "e em chamados?", "e como solicitante?", "e eu?".</li>'
             . '<li><b>Períodos</b>: "hoje", "ontem", "esta semana", "mês passado", "em novembro", "neste ano", "nos últimos 30 dias" valem em qualquer pergunta aprendida.</li>'
+            . '<li><b>Rankings</b>: "quem mais abriu chamados?", "top 5 atendentes pela nota", "qual categoria tem mais chamados?", "qual filial tem mais impressoras offline?", "quem tem menos melhorias atrasadas?".</li>'
+            . '<li><b>Resumo</b>: ao abrir eu mostro o que está atrasado, vence hoje ou espera você. Peça de novo com "resumo".</li>'
             . '<li><b>Errou?</b> Clique em "Não era isso" e me ensine de novo. Se eu não entender, mostro as perguntas parecidas que já sei.</li>'
             . '<li><b>Ver a memória</b>: "o que você aprendeu?" e "o que você sabe sobre mim?", ou o painel Memória ao lado.</li></ul>';
     }
