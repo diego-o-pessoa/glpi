@@ -484,6 +484,17 @@ final class Sla
                 return;
             }
             $pause = self::shouldPause($id, (int) $row['status']);
+            $due = !empty($row['time_to_resolve']) ? strtotime((string) $row['time_to_resolve']) : 0;
+            // Execucao ja estourada nao pausa: aguardar o usuario/terceiro nao devolve o prazo perdido.
+            // (pausa ligada antes do estouro continua valendo; o prazo so anda quando ela termina)
+            if ($pause && $due > 0 && $due < time() && empty($state['paused_at'])) {
+                return;
+            }
+            if (!empty($state['paused_at']) && $due > 0 && strtotime((string) $state['paused_at']) >= $due) {
+                // Pausa ligada depois do estouro (antes desta regra): so desliga, sem empurrar o prazo.
+                $DB->update(self::STATE_TABLE, ['paused_at' => null], ['tickets_id' => $id]);
+                return;
+            }
             if ($pause && empty($state['paused_at'])) {
                 $DB->update(self::STATE_TABLE, ['paused_at' => date('Y-m-d H:i:s')], ['tickets_id' => $id]);
             } elseif (!$pause && !empty($state['paused_at'])) {
@@ -614,6 +625,10 @@ final class Sla
                 'chip' => $ok ? 'Cumprido' : 'Estourou', 'card' => $ok ? 'done' : 'bad',
                 'big' => $ok ? 'em ' . $took : '+' . $over,
                 'sub' => $doneVerb . ' ' . date('d/m H:i', $m) . ($ok ? '' : ' · prazo ' . $dueTxt)];
+        }
+        // Pausa ligada com o prazo ja estourado nao vale: continua Estourou.
+        if ($paused && $pausedAt !== '' && strtotime($pausedAt) >= $d) {
+            $paused = false;
         }
         if ($paused) {
             return ['key' => 'paused', 'label' => 'Pausado', 'tone' => 'mute', 'due' => $due, 'pct' => (int) max(0, min(100, round(($budget - self::businessSeconds(($pausedAt !== '' ? strtotime($pausedAt) : $now) ?: $now, $d)) * 100 / $budget))), 'note' => 'aguardando', 'total' => self::fmt($budget), 'used' => self::fmt(max(0, $budget - self::businessSeconds(($pausedAt !== '' ? strtotime($pausedAt) : $now) ?: $now, $d))) . ' de ' . self::fmt($budget),
