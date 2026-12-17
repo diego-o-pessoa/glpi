@@ -36,6 +36,10 @@ final class Janet
         'impressoras'  => ['label' => 'Impressoras', 'words' => ['impressora', 'impressoras', 'print'], 'plugin' => 'Ativa Print'],
         'celulares'    => ['label' => 'Celulares', 'words' => ['celular', 'celulares', 'smartphone', 'smartphones', 'telefonia']],
         'certificados' => ['label' => 'Certificados', 'words' => ['certificado', 'certificados']],
+        'contratos'    => ['label' => 'Contratos', 'words' => ['contrato', 'contratos']],
+        'fornecedores' => ['label' => 'Fornecedores', 'words' => ['fornecedor', 'fornecedores', 'parceiro', 'parceiros']],
+        // Por ultimo: "usuario" tambem e filtro de outras fontes (sourceOf da preferencia as outras)
+        'usuarios'     => ['label' => 'Usuários', 'words' => ['usuario', 'usuarios', 'pessoas', 'colaborador', 'colaboradores', 'funcionario', 'funcionarios', 'email', 'emails', 'mail']],
     ];
 
     /** Filtros de cada fonte: chave => [rotulo, tipo, palavras] */
@@ -48,6 +52,7 @@ final class Janet
             'solicitante' => ['Solicitante', 'pessoa', ['solicitante', 'solicitantes', 'requerente']],
             'responsavel' => ['Responsável', 'pessoa', ['responsavel', 'atendente', 'tecnico']],
             'categoria'   => ['Categoria', 'texto', ['categoria', 'subcategoria']],
+            'modulo'      => ['Módulo', 'texto', ['modulo']],
         ],
         'melhorias' => [
             'solicitante' => ['Solicitante', 'pessoa', ['solicitante', 'solicitantes', 'requerente']],
@@ -78,6 +83,22 @@ final class Janet
             'usuario' => ['Usuário', 'pessoa', ['usuario', 'pessoa', 'instalado']],
             'nome'    => ['Nome', 'texto', ['nome', 'empresa']],
         ],
+        'contratos' => [
+            'fornecedor' => ['Fornecedor', 'texto', ['fornecedor', 'empresa']],
+            'tipo'       => ['Tipo', 'texto', ['tipo']],
+            'nome'       => ['Nome', 'texto', ['nome']],
+        ],
+        'fornecedores' => [
+            'nome'   => ['Nome', 'texto', ['nome']],
+            'tipo'   => ['Tipo', 'texto', ['tipo']],
+            'cidade' => ['Cidade', 'texto', ['cidade', 'local']],
+        ],
+        'usuarios' => [
+            'pessoa' => ['Pessoa', 'pessoa', ['nome', 'pessoa']],
+            'setor'  => ['Setor', 'texto', ['setor', 'departamento', 'area', 'grupo', 'equipe']],
+            'local'  => ['Local', 'texto', ['local', 'filial', 'cidade', 'unidade']],
+            'cargo'  => ['Cargo', 'texto', ['cargo', 'funcao', 'titulo']],
+        ],
     ];
 
     private const STATUS = [
@@ -85,14 +106,17 @@ final class Janet
         'fechado'  => ['label' => 'encerrados', 'words' => ['fechado', 'fechados', 'concluido', 'concluidos', 'concluida', 'concluidas', 'encerrado', 'encerrados', 'finalizado', 'finalizados', 'entregue', 'entregues']],
         'atrasado' => ['label' => 'atrasados', 'words' => ['atrasado', 'atrasados', 'atrasada', 'atrasadas', 'vencido', 'vencidos', 'vencida', 'vencidas']],
         'online'   => ['label' => 'online', 'words' => ['online', 'ligado', 'ligados', 'ligada', 'ligadas', 'conectado', 'conectados']],
+        'vencendo' => ['label' => 'vencendo', 'words' => ['vencendo', 'vencem', 'vence', 'expirando', 'expira', 'expiram']],
+        'sla'      => ['label' => 'com SLA estourado', 'words' => ['estourado', 'estourados', 'estourada', 'estouradas', 'estourou', 'estouraram', 'sla']],
         'offline'  => ['label' => 'offline', 'words' => ['offline', 'desligado', 'desligados', 'desligada', 'desligadas', 'desconectado', 'desconectados']],
     ];
     /** Situacoes que valem em cada fonte (e o nome mostrado nela) */
     private const STATUS_BY_SOURCE = [
         'projetos'     => ['aberto' => 'em aberto', 'fechado' => 'encerrados', 'atrasado' => 'atrasados'],
-        'chamados'     => ['aberto' => 'em aberto', 'fechado' => 'encerrados', 'atrasado' => 'atrasados'],
+        'chamados'     => ['aberto' => 'em aberto', 'fechado' => 'encerrados', 'atrasado' => 'atrasados', 'sla' => 'com SLA estourado'],
         'melhorias'    => ['aberto' => 'em aberto', 'fechado' => 'encerradas', 'atrasado' => 'atrasadas'],
-        'certificados' => ['aberto' => 'vigentes', 'atrasado' => 'vencidos'],
+        'certificados' => ['aberto' => 'vigentes', 'vencendo' => 'vencendo em 30 dias', 'atrasado' => 'vencidos'],
+        'contratos'    => ['aberto' => 'vigentes', 'vencendo' => 'vencendo em 30 dias', 'atrasado' => 'vencidos', 'fechado' => 'encerrados'],
         'ramais'       => ['online' => 'online', 'offline' => 'offline'],
         'impressoras'  => ['online' => 'online', 'offline' => 'offline'],
     ];
@@ -134,6 +158,15 @@ final class Janet
     /** Verbos de quem pediu ("quem mais abriu chamados" = solicitante) */
     private const ASKER_VERBS = ['abriu', 'abriram', 'abre', 'abrem', 'abrir', 'pediu', 'pediram', 'pede', 'pedem', 'solicitou', 'solicitaram', 'solicita', 'pedido', 'pedidos'];
     private const RANK_WORDS = ['ranking', 'top', 'mais', 'menos', 'melhor', 'melhores', 'pior', 'piores', 'maior', 'menor', 'primeiros', 'lideres'];
+    /** Verbos de quem atende ("quem mais resolveu chamados" = responsavel) */
+    private const DOER_VERBS = ['fez', 'fizeram', 'faz', 'atendeu', 'atenderam', 'atende', 'resolveu', 'resolveram', 'resolve', 'fechou', 'fecharam', 'entregou', 'entregaram', 'cuida', 'cuidou', 'pegou', 'assumiu'];
+    /** Dado da pessoa/fornecedor que a pergunta quer ("qual o e-mail do Bruno") => rotulo do cartao */
+    private const ATTRS = ['email' => 'E-mail', 'mail' => 'E-mail', 'emails' => 'E-mail', 'telefone' => 'Telefone', 'fone' => 'Telefone', 'telefones' => 'Telefone',
+        'whatsapp' => 'Celular', 'site' => 'Site', 'cargo' => 'Cargo', 'funcao' => 'Cargo', 'setor' => 'Setor', 'departamento' => 'Setor', 'local' => 'Local', 'cidade' => 'Cidade', 'contato' => 'Telefone'];
+    /** Palavras de ligacao que podem sobrar numa pergunta direta */
+    private const GLUE = ['no', 'na', 'nos', 'nas', 'pelo', 'pela', 'pelos', 'pelas', 'por', 'foram', 'foi', 'sao', 'esta', 'estao', 'ser', 'sendo', 'trabalha', 'trabalham',
+        'fica', 'ficam', 'tenho', 'temos', 'sobre', 'cada', 'dele', 'dela', 'deles', 'delas', 'seu', 'sua', 'seus', 'suas', 'para', 'pra', 'igual', 'tipo', 'existentes',
+        'cadastrados', 'cadastradas', 'cadastrado', 'cadastrada', 'ativas', 'ativos', 'atual', 'atuais', 'quais', 'quantidade', 'aqui', 'ativa', 'locacao', 'de', 'parte', 'faz'];
     private const WRONG = ['nao era isso', 'errou', 'errado', 'resposta errada', 'ta errado', 'esta errado', 'nao e isso', 'voce errou'];
     private const CANCEL = ['cancelar', 'cancela', 'deixa', 'deixa pra la', 'esquece', 'esqueca', 'nada', 'deixa quieto'];
 
@@ -411,7 +444,7 @@ final class Janet
             $v = array_merge(self::COUNT_WORDS, self::AVG_WORDS, self::LIST_WORDS, self::VALUE_END, self::ME_WORDS, self::ASK_FIRST, self::TEACH_WORDS,
                 ['ativa', 'locacao', 'glpi', 'plugin', 'sistema', 'veja', 'ver', 'qual', 'voce', 'quero', 'pelo', 'pela', 'nele', 'nela',
                     'hoje', 'ontem', 'semana', 'ranking', 'top', 'mais', 'menos', 'melhor', 'melhores', 'pior', 'piores', 'maior', 'menor', 'primeiros', 'resumo', 'mes', 'ano', 'passado', 'passada', 'ultimo', 'ultimos', 'ultima', 'ultimas', 'este', 'esta', 'neste', 'nesta'],
-                array_keys(self::MONTHS), self::FOLLOW_SKIP);
+                array_keys(self::MONTHS), self::FOLLOW_SKIP, self::DOER_VERBS, array_keys(self::ATTRS), ['plantao', 'plantonista', 'escala', 'sabado']);
             foreach (self::SOURCES as $s) {
                 $v = array_merge($v, $s['words']);
             }
@@ -853,7 +886,7 @@ final class Janet
                 return [ucfirst($m[4]) . ' ' . self::e($item['key']) . ': <b>' . self::e($item['value']) . '</b>', []];
             }
             // Nao guardado: pergunta aprendida ou a fonte com o nome ("meu ramal" = Ramais da pessoa)
-            $learned = self::matchQuestion($n, $me);
+            $learned = self::matchQuestion($n, $me) ?? self::direct($n, $me, false);
             if ($learned !== null) {
                 return $learned;
             }
@@ -899,8 +932,15 @@ final class Janet
         if ($rank !== null) {
             return $rank;
         }
-        // Perguntas aprendidas
-        $learned = self::matchQuestion($n, $me);
+        // Plantao: "quem esta de plantao sabado?", "quando e meu plantao?"
+        $shift = self::shiftAsk($n, $me);
+        if ($shift !== null) {
+            return $shift;
+        }
+        // Perguntas aprendidas: jeito igual primeiro; com dois filtros ou mais a pergunta direta
+        // vem antes do jeito parecido ("melhorias do Carlos no Protheus" nao vira nome "carlos no protheus")
+        $learned = self::matchQuestion($n, $me, 'strict') ?? self::direct($n, $me, true) ?? self::matchQuestion($n, $me, 'loose')
+            ?? self::direct($n, $me, false) ?? self::matchQuestion($n, $me, 'cross');
         if ($learned !== null) {
             return $learned;
         }
@@ -913,6 +953,717 @@ final class Janet
         }
         // "e o Carlos?", "e as atrasadas?", "e no mes passado?": continua a ultima pergunta
         return self::followUp($n, $me);
+    }
+
+    // ------------------------------------------------- perguntas diretas
+
+    /** Fonte citada (a primeira na frase); "usuario" so vale sem outra fonte ("computadores do usuario X"). */
+    private static function sourceOf(array $w): ?string
+    {
+        $ready = self::readySources();
+        $other = array_diff_key($ready, ['usuarios' => true]);
+        $src = self::firstOf($w, array_map(static fn ($x) => $x['words'], $other));
+        if ($src === null && isset($ready['usuarios'])) {
+            $src = self::firstOf($w, ['usuarios' => self::SOURCES['usuarios']['words']]);
+        }
+        return $src;
+    }
+
+    /**
+     * Filtro de pessoa quando a pergunta nao diz qual: pelo verbo (abriu = solicitante,
+     * fez/atendeu = responsavel); sem verbo, quem e do T.I. e o responsavel.
+     */
+    private static function personField(string $src, int $uid, array $w): string
+    {
+        $fields = array_keys(array_filter(self::FIELDS[$src] ?? [], static fn ($f) => $f[1] === 'pessoa'));
+        if (count($fields) <= 1) {
+            return (string) ($fields[0] ?? '');
+        }
+        if (array_intersect($w, self::ASKER_VERBS) !== [] && in_array('solicitante', $fields, true)) {
+            return 'solicitante';
+        }
+        $doer = in_array('responsavel', $fields, true) ? 'responsavel' : (in_array('gerente', $fields, true) ? 'gerente' : $fields[0]);
+        if (array_intersect($w, self::DOER_VERBS) !== []) {
+            return $doer;
+        }
+        if ($src === 'projetos') {
+            return 'gerente';
+        }
+        static $team = null;
+        try {
+            $team ??= Managers::improvementTeam();
+        } catch (\Throwable $e) {
+            $team = [];
+        }
+        return $uid > 0 && in_array($uid, $team, true) ? $doer : 'solicitante';
+    }
+
+    /** Pessoa de um filtro extra ('@id', 'eu' ou nome). @return array{0:int, 1:string} id e erro */
+    private static function personId(string $value, int $me): array
+    {
+        if ($value === 'eu' || in_array($value, self::ME_WORDS, true)) {
+            return [$me, ''];
+        }
+        if (preg_match('/^@(\d+)$/', $value, $m)) {
+            return [(int) $m[1], ''];
+        }
+        $hit = self::personOf(explode(' ', self::norm($value)));
+        if ($hit['id'] > 0) {
+            return [$hit['id'], ''];
+        }
+        if ($hit['many'] !== []) {
+            return [0, 'Achei mais de uma pessoa com "' . self::e($value) . '": ' . self::e(implode(', ', array_slice($hit['many'], 0, 5))) . '. Pergunte de novo com o sobrenome.'];
+        }
+        return [0, 'Não achei ninguém chamado "' . self::e($value) . '".'];
+    }
+
+    /**
+     * Filtros a mais (alem do principal) nas fontes do banco.
+     * @return array{where?:list<array>, txt?:string, error?:string}
+     */
+    private static function extraWhere(string $source, string $field, string $value, int $me): array
+    {
+        global $DB;
+        $f = self::FIELDS[$source][$field] ?? null;
+        if ($f === null) {
+            return [];
+        }
+        $uid = 0;
+        $who = '';
+        if ($f[1] === 'pessoa') {
+            [$uid, $err] = self::personId($value, $me);
+            if ($uid <= 0) {
+                return ['error' => $err];
+            }
+            $who = $uid === $me ? 'você' : '<b>' . self::e(self::people()[$uid]['name'] ?? UserNames::clean((string) getUserName($uid))) . '</b>';
+        }
+        $like = ['LIKE', '%' . $value . '%'];
+        $actor = static fn (int $type): array => [['t.id' => new QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['users_id' => $uid, 'type' => $type]])]];
+        $where = match ($source . '.' . $field) {
+            'projetos.solicitante' => $DB->tableExists(ProjectClosure::TABLE) ? [['p.id' => new QuerySubQuery(['SELECT' => 'projects_id', 'FROM' => ProjectClosure::TABLE, 'WHERE' => ['requester_id' => $uid]])]] : [['p.id' => 0]],
+            'projetos.gerente' => [['p.users_id' => $uid]],
+            'chamados.solicitante', 'melhorias.solicitante' => $actor(1),
+            'chamados.responsavel', 'melhorias.responsavel' => $actor(2),
+            'chamados.categoria' => [['t.itilcategories_id' => new QuerySubQuery(['SELECT' => 'id', 'FROM' => 'glpi_itilcategories', 'WHERE' => ['completename' => $like]])]],
+            'chamados.modulo' => [['t.id' => new QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => TicketCategories::MODULE_TABLE, 'WHERE' => ['module' => $like]])]],
+            'melhorias.ferramenta' => [['t.id' => new QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => Improvements::TABLE, 'WHERE' => ['tool' => $like]])]],
+            'melhorias.modulo' => [['t.id' => new QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => Improvements::TABLE, 'WHERE' => ['module' => $like]])]],
+            'computadores.usuario', 'celulares.usuario' => [['c.users_id' => $uid]],
+            'computadores.local', 'celulares.local' => [['l.completename' => $like]],
+            'certificados.usuario' => [['c.id' => new QuerySubQuery(['SELECT' => 'certificates_id', 'FROM' => Certificates::INSTALLS, 'WHERE' => ['users_id' => $uid]])]],
+            'certificados.nome' => [['c.name' => $like]],
+            'impressoras.setor' => [['p.sector' => $like]],
+            'impressoras.modelo' => [['p.model' => $like]],
+            'impressoras.filial' => [['OR' => array_merge([['p.name' => $like], ['p.sector' => $like]], $DB->fieldExists('glpi_plugin_ativaprint_printers', 'branch') ? [['p.branch' => $like]] : [])]],
+            default => [],
+        };
+        return ['where' => $where, 'txt' => ' e ' . mb_strtolower($f[0]) . ' ' . ($f[1] === 'pessoa' ? $who : '"' . self::e($value) . '"')];
+    }
+
+    /**
+     * Valores conhecidos de um filtro de texto, para achar na pergunta sem a palavra
+     * do filtro ("chamados de impressoras" = categoria, "melhorias de faturamento" = modulo).
+     * @return list<string>
+     */
+    private static function dict(string $src, string $field): array
+    {
+        global $DB;
+        static $cache = [];
+        $key = $src . '.' . $field;
+        if (isset($cache[$key])) {
+            return $cache[$key];
+        }
+        $out = [];
+        $col = static function (string $table, string $column, array $where = []) use ($DB): array {
+            if (!$DB->tableExists($table)) {
+                return [];
+            }
+            $vals = [];
+            foreach ($DB->request(['SELECT' => [$column], 'DISTINCT' => true, 'FROM' => $table, 'WHERE' => $where + [$column => ['<>', '']]]) as $r) {
+                $vals[] = (string) $r[$column];
+            }
+            return $vals;
+        };
+        try {
+            $out = match ($key) {
+                'chamados.categoria' => $col('glpi_itilcategories', 'name'),
+                'chamados.modulo', 'melhorias.modulo' => array_map(static fn ($m) => (string) preg_replace('/^\d+-/', '', $m), TicketCategories::MODULES),
+                'melhorias.ferramenta' => array_merge(Improvements::TOOLS, $col(Improvements::TABLE, 'tool')),
+                'computadores.local', 'celulares.local', 'usuarios.local', 'ramais.filial', 'impressoras.filial' => Branch::ORDER,
+                'usuarios.setor' => $col('glpi_groups', 'name'),
+                'usuarios.cargo' => $col('glpi_usertitles', 'name'),
+                'ramais.setor' => array_values(array_unique(array_filter(array_map(static fn ($x) => (string) ($x['setor'] ?? ''), self::ramalList())))),
+                'impressoras.setor' => $col('glpi_plugin_ativaprint_printers', 'sector'),
+                'impressoras.modelo' => $col('glpi_plugin_ativaprint_printers', 'model'),
+                'contratos.fornecedor', 'fornecedores.nome' => $col('glpi_suppliers', 'name', ['is_deleted' => 0]),
+                'contratos.tipo' => $col('glpi_contracttypes', 'name'),
+                'fornecedores.tipo' => $col('glpi_suppliertypes', 'name'),
+                'fornecedores.cidade' => $col('glpi_suppliers', 'town', ['is_deleted' => 0]),
+                default => [],
+            };
+        } catch (\Throwable $e) {
+            $out = [];
+        }
+        return $cache[$key] = array_values(array_unique(array_filter($out, static fn ($v) => trim((string) $v) !== '')));
+    }
+
+    /** Pessoa que comeca na posicao $j (ate 4 palavras). @return array{len:int, id:int, many:array}|null */
+    private static function personSpan(array $w, int $j): ?array
+    {
+        for ($len = min(4, count($w) - $j); $len >= 1; $len--) {
+            $span = array_slice($w, $j, $len);
+            if (in_array($span[0], self::ARTICLES, true) || in_array($span[0], self::vocab(), true) || in_array($span[0], self::GLUE, true)) {
+                return null;
+            }
+            $hit = self::personOf($span);
+            if ($hit['id'] > 0 || $hit['many'] !== []) {
+                return ['len' => $len, 'id' => $hit['id'], 'many' => $hit['many']];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Pergunta direta, sem precisar ensinar: fonte + filtros (com ou sem a palavra
+     * do filtro) + situacao + periodo. "melhorias do Carlos no Protheus",
+     * "chamados abertos pelo Bruno na categoria Impressoras", "qual o e-mail do Bruno",
+     * "quantos chamados estouraram o SLA este mes", "contratos que vencem este mes".
+     * So responde se entendeu todas as palavras; com $multiOnly, so com 2 filtros ou mais.
+     */
+    private static function direct(string $n, int $me, bool $multiOnly): ?array
+    {
+        [$per, $w] = self::period(explode(' ', $n));
+        $w = array_values(array_filter($w, static fn ($x) => $x !== ''));
+        if ($w === []) {
+            return null;
+        }
+        $src = self::sourceOf($w);
+        if ($src === null) {
+            // "quem e do setor comercial", "quem trabalha em limeira", "qual o telefone do Bruno"
+            if (!self::sourceReady('usuarios') || (!in_array('quem', $w, true) && array_intersect($w, array_keys(self::ATTRS)) === [])) {
+                return null;
+            }
+            $src = 'usuarios';
+        }
+        $fields = self::FIELDS[$src];
+        $count = count($w);
+        $used = array_fill(0, $count, false);
+        $filters = [];
+        $attr = '';
+        $asker = false;
+        // Fonte ("e-mail" e fonte e tambem o dado pedido)
+        foreach ($w as $i => $x) {
+            if (in_array($x, self::SOURCES[$src]['words'], true)) {
+                $used[$i] = true;
+                if ($src === 'usuarios' && isset(self::ATTRS[$x])) {
+                    $attr = self::ATTRS[$x];
+                }
+            }
+        }
+        // Situacao ("abertos pelo X" e verbo, nao situacao)
+        $status = '';
+        foreach ($w as $i => $x) {
+            foreach (array_intersect_key(self::STATUS, self::STATUS_BY_SOURCE[$src] ?? []) as $k => $st) {
+                if (in_array($x, $st['words'], true)) {
+                    if ($k === 'aberto' && in_array($w[$i + 1] ?? '', ['pelo', 'pela', 'por'], true) && in_array($x, ['aberto', 'abertos', 'aberta', 'abertas'], true)) {
+                        $asker = true;
+                    } elseif ($status === '') {
+                        $status = $k;
+                    }
+                    $used[$i] = true;
+                }
+            }
+        }
+        $skipStart = array_merge(self::ARTICLES, ['no', 'na', 'nos', 'nas', 'em', 'pelo', 'pela', 'por', 'igual', 'chamado', 'chamada']);
+        // 1) com a palavra do filtro: "categoria impressoras", "solicitante Bruno", "setor do Bruno" (= dado do Bruno)
+        for ($i = 0; $i < $count; $i++) {
+            if ($used[$i]) {
+                continue;
+            }
+            foreach ($fields as $k => $f) {
+                if (!in_array($w[$i], $f[2], true) || isset($filters[$k])) {
+                    continue;
+                }
+                $j = $i + 1;
+                while ($j < $count && in_array($w[$j], $skipStart, true)) {
+                    $j++;
+                }
+                $hit = $j < $count ? self::personSpan($w, $j) : null;
+                if ($f[1] !== 'pessoa' && $hit !== null && isset(self::ATTRS[$w[$i]]) && in_array($src, ['usuarios', 'fornecedores'], true)) {
+                    // "setor do Bruno": quer o setor da pessoa
+                    $attr = self::ATTRS[$w[$i]];
+                    $used[$i] = true;
+                    break;
+                }
+                if ($f[1] === 'pessoa') {
+                    if ($j < $count && in_array($w[$j], self::ME_WORDS, true)) {
+                        $filters[$k] = 'eu';
+                        $used[$i] = $used[$j] = true;
+                    } elseif ($hit !== null) {
+                        $filters[$k] = $hit['id'] > 0 ? '@' . $hit['id'] : implode(' ', array_slice($w, $j, $hit['len']));
+                        for ($x = $i; $x < $j + $hit['len']; $x++) {
+                            $used[$x] = true;
+                        }
+                    }
+                    break;
+                }
+                if ($f[1] === 'numero') {
+                    if ($j < $count && preg_match('/^\d{2,}$/', $w[$j])) {
+                        $filters[$k] = $w[$j];
+                        for ($x = $i; $x <= $j; $x++) {
+                            $used[$x] = true;
+                        }
+                    }
+                    break;
+                }
+                // Texto: ate um verbo, outra palavra conhecida ou o fim (ate 4 palavras)
+                $stop = array_merge(self::VALUE_END, self::GLUE, ['e', 'com', 'sem', 'que'], self::SOURCES[$src]['words']);
+                foreach ($fields as $f2) {
+                    $stop = array_merge($stop, $f2[2]);
+                }
+                foreach (self::STATUS as $st) {
+                    $stop = array_merge($stop, $st['words']);
+                }
+                $end = $j;
+                while ($end < $count && $end - $j < 4 && !in_array($w[$end], $stop, true) && !$used[$end]) {
+                    $end++;
+                }
+                if ($end > $j) {
+                    $filters[$k] = implode(' ', array_slice($w, $j, $end - $j));
+                    for ($x = $i; $x < $end; $x++) {
+                        $used[$x] = true;
+                    }
+                } elseif (isset(self::ATTRS[$w[$i]]) && in_array($src, ['usuarios', 'fornecedores'], true)) {
+                    $attr = self::ATTRS[$w[$i]];
+                    $used[$i] = true;
+                }
+                break;
+            }
+        }
+        // 2) valores conhecidos sem a palavra do filtro ("chamados de impressoras", "melhorias do faturamento")
+        foreach ($fields as $k => $f) {
+            if ($f[1] !== 'texto' || isset($filters[$k])) {
+                continue;
+            }
+            $best = null;
+            foreach (self::dict($src, $k) as $val) {
+                $vw = self::words($val);
+                $vw = array_values(array_filter($vw, static fn ($x) => !in_array($x, ['ltda', 'me', 'sa', 'eireli', 'epp'], true)));
+                $tries = [$vw];
+                if (in_array($k, ['fornecedor', 'nome'], true) && count($vw) > 1) {
+                    $tries[] = [$vw[0]]; // "Dell" acha "Dell Computadores do Brasil"
+                }
+                foreach ($tries as $tw) {
+                    $len = count($tw);
+                    if ($len === 0 || ($len === 1 && mb_strlen($tw[0]) < 4) || ($len === 1 && in_array($tw[0], self::vocab(), true) && !in_array($tw[0], ['impressora', 'impressoras'], true))) {
+                        continue;
+                    }
+                    for ($i = 0; $i + $len <= $count; $i++) {
+                        if (array_slice($w, $i, $len) === $tw && !in_array(true, array_slice($used, $i, $len), true) && ($best === null || $len > $best['len'])) {
+                            $best = ['i' => $i, 'len' => $len, 'value' => $len === count($vw) ? $val : implode(' ', $tw)];
+                        }
+                    }
+                }
+            }
+            if ($best !== null) {
+                $filters[$k] = $best['value'];
+                for ($x = $best['i']; $x < $best['i'] + $best['len']; $x++) {
+                    $used[$x] = true;
+                }
+            }
+        }
+        // 3) pessoas sem a palavra do filtro ("melhorias do Carlos") e "meus"/"eu"
+        $pFields = array_keys(array_filter($fields, static fn ($f) => $f[1] === 'pessoa'));
+        $verbW = $asker ? array_merge($w, ['abriu']) : $w;
+        for ($i = 0; $i < $count && $pFields !== []; $i++) {
+            if ($used[$i]) {
+                continue;
+            }
+            if (in_array($w[$i], self::ME_WORDS, true)) {
+                $pf = self::personField($src, $me, $verbW);
+                if (!isset($filters[$pf])) {
+                    $filters[$pf] = 'eu';
+                }
+                $used[$i] = true;
+                continue;
+            }
+            $hit = self::personSpan($w, $i);
+            if ($hit === null) {
+                continue;
+            }
+            $pf = self::personField($src, $hit['id'], $verbW);
+            if (isset($filters[$pf])) {
+                $free = array_values(array_diff($pFields, array_keys($filters)));
+                if ($free === []) {
+                    continue;
+                }
+                $pf = $free[0];
+            }
+            $filters[$pf] = $hit['id'] > 0 ? '@' . $hit['id'] : implode(' ', array_slice($w, $i, $hit['len']));
+            for ($x = $i; $x < $i + $hit['len']; $x++) {
+                $used[$x] = true;
+            }
+            $i += $hit['len'] - 1;
+        }
+        // Dado pedido ("e-mail", "telefone") sem ter virado filtro
+        foreach ($w as $i => $x) {
+            if (!$used[$i] && isset(self::ATTRS[$x]) && in_array($src, ['usuarios', 'fornecedores'], true)) {
+                $attr = $attr !== '' ? $attr : self::ATTRS[$x];
+                $used[$i] = true;
+            }
+        }
+        // Tudo entendido? Palavra que sobra = nao e pergunta direta
+        $skip = array_merge(self::ARTICLES, self::FILLERS, self::ASK_FIRST, self::VALUE_END, self::COUNT_WORDS, self::LIST_WORDS, self::AVG_WORDS,
+            self::FOLLOW_SKIP, self::ME_WORDS, self::ASKER_VERBS, self::DOER_VERBS, self::GLUE, ['quem', 'quais', 'mostrar', 'liste', 'ver', 'veja']);
+        foreach (self::SOURCES as $sx) {
+            $skip = array_merge($skip, $sx['words']);
+        }
+        foreach ($w as $i => $x) {
+            if (!$used[$i] && !in_array($x, $skip, true)) {
+                return null;
+            }
+        }
+        if ($multiOnly && count($filters) < 2) {
+            return null;
+        }
+        if ($filters === [] && $status === '' && $per === null && $attr === '' && array_intersect($w, array_merge(self::COUNT_WORDS, self::LIST_WORDS, self::AVG_WORDS, ['quais'])) === []) {
+            return null; // so o nome da fonte: deixa para o resto
+        }
+        $op = array_intersect($w, self::AVG_WORDS) !== [] && in_array($src, ['chamados', 'melhorias'], true) ? 'media'
+            : (array_intersect($w, ['quantos', 'quantas', 'quantidade', 'numero', 'total']) !== [] ? 'contar' : 'listar');
+        // Filtro principal: o de pessoa primeiro (tem o "Qual delas?")
+        uksort($filters, static fn ($a, $b) => [($fields[$a][1] ?? '') === 'pessoa' ? 0 : 1] <=> [($fields[$b][1] ?? '') === 'pessoa' ? 0 : 1]);
+        $main = array_key_first($filters);
+        $value = $main !== null ? (string) $filters[$main] : '';
+        $recipe = ['fonte' => $src, 'filtro' => (string) $main, 'valor' => $main === null ? '' : ($value === 'eu' ? 'eu' : '{' . $fields[$main][1] . '}'), 'situacao' => $status, 'resultado' => $op];
+        $extra = [];
+        foreach ($filters as $k => $v) {
+            if ($k !== $main) {
+                $extra[] = ['filtro' => $k, 'valor' => (string) $v];
+            }
+        }
+        if ($extra !== []) {
+            $recipe['extra'] = $extra;
+        }
+        if ($attr !== '') {
+            $recipe['atributo'] = $attr;
+        }
+        self::remember($n, '', '', false);
+        [$html, $chips] = self::answerRecipe($recipe, $value, $me, '', 'Entendi: ' . self::describePlain($recipe, $value, $per) . '.', $per);
+        return [$html, $chips === [] ? ['Não era isso'] : $chips];
+    }
+
+    /**
+     * Itens das fontes lidas inteiras (poucos registros): usuarios, contratos e fornecedores.
+     * @return list<array{name:string, url:string, sub:string, f:array<string,string>, uid:int, status:list<string>, date:string, card:array<string,string>}>
+     */
+    private static function items(string $source): array
+    {
+        global $DB;
+        static $cache = [];
+        if (isset($cache[$source])) {
+            return $cache[$source];
+        }
+        $out = [];
+        if ($source === 'usuarios') {
+            $groups = [];
+            foreach ($DB->request(['SELECT' => ['gu.users_id', 'g.name'], 'FROM' => 'glpi_groups_users AS gu', 'INNER JOIN' => ['glpi_groups AS g' => ['ON' => ['gu' => 'groups_id', 'g' => 'id']]]]) as $g) {
+                $groups[(int) $g['users_id']][] = (string) $g['name'];
+            }
+            $emails = [];
+            foreach ($DB->request(['SELECT' => ['users_id', 'email'], 'FROM' => 'glpi_useremails', 'ORDER' => ['is_default DESC', 'id ASC']]) as $m) {
+                $emails[(int) $m['users_id']] ??= (string) $m['email'];
+            }
+            $ramais = self::sourceReady('ramais') ? self::ramalList() : [];
+            foreach ($DB->request([
+                'SELECT' => ['u.id', 'u.name', 'u.firstname', 'u.realname', 'u.phone', 'u.mobile', 'u.date_creation', 'l.completename AS loc', 't.name AS title'],
+                'FROM' => 'glpi_users AS u',
+                'LEFT JOIN' => ['glpi_locations AS l' => ['ON' => ['u' => 'locations_id', 'l' => 'id']], 'glpi_usertitles AS t' => ['ON' => ['u' => 'usertitles_id', 't' => 'id']]],
+                'WHERE' => ['u.is_deleted' => 0, 'u.is_active' => 1, 'NOT' => ['u.name' => 'jarbas']],
+                'ORDER' => ['u.firstname', 'u.realname'],
+            ]) as $u) {
+                $id = (int) $u['id'];
+                $full = trim((string) $u['firstname'] . ' ' . (string) $u['realname']);
+                if ($full === '') {
+                    continue; // so login, sem nome
+                }
+                $name = UserNames::clean($full);
+                $loc = trim((string) preg_replace('/^.*>\s*/', '', (string) $u['loc']));
+                $grp = implode(', ', $groups[$id] ?? []);
+                // Ramal pelo nome e sobrenome (a mesma regra da pergunta de ramal)
+                $ramal = '';
+                $nw = self::words($name);
+                foreach ($ramais as $x) {
+                    $rw = self::words((string) ($x['pessoa'] ?? '') . ' ' . (string) ($x['nome'] ?? ''));
+                    if ($nw !== [] && in_array($nw[0], $rw, true) && array_intersect(array_slice($nw, 1), $rw) !== []) {
+                        $ramal = (string) $x['ramal'];
+                        break;
+                    }
+                }
+                $out[] = [
+                    'name' => $name, 'url' => UserPage::url($id), 'uid' => $id, 'status' => [], 'date' => (string) ($u['date_creation'] ?? ''),
+                    'sub' => implode(' · ', array_filter([(string) $u['title'], $grp, $loc, $emails[$id] ?? ''])),
+                    'f' => ['pessoa' => $name, 'setor' => $grp, 'local' => (string) $u['loc'], 'cargo' => (string) $u['title']],
+                    'card' => ['E-mail' => $emails[$id] ?? '', 'Telefone' => (string) $u['phone'], 'Celular' => (string) $u['mobile'], 'Ramal' => $ramal,
+                        'Cargo' => (string) $u['title'], 'Setor' => $grp, 'Local' => $loc],
+                ];
+            }
+        } elseif ($source === 'contratos') {
+            $opt = SupplierPage::contractOptions();
+            $where = ['is_deleted' => 0, 'is_template' => 0];
+            $ent = getEntitiesRestrictCriteria('glpi_contracts', '', '', true);
+            $rows = [];
+            foreach ($DB->request(['FROM' => 'glpi_contracts', 'WHERE' => $ent === [] ? $where : [$where, $ent], 'ORDER' => 'name']) as $row) {
+                $rows[(int) $row['id']] = $row;
+            }
+            $sup = [];
+            if ($rows !== []) {
+                foreach ($DB->request(['SELECT' => ['cs.contracts_id', 's.name'], 'FROM' => 'glpi_contracts_suppliers AS cs', 'INNER JOIN' => ['glpi_suppliers AS s' => ['ON' => ['cs' => 'suppliers_id', 's' => 'id']]],
+                    'WHERE' => ['cs.contracts_id' => array_keys($rows), 's.is_deleted' => 0]]) as $x) {
+                    $sup[(int) $x['contracts_id']][] = (string) $x['name'];
+                }
+            }
+            // Encerrado = status Encerrada/Encerrado, Rescindido ou Cancelado (como na lista de contratos)
+            $closed = [];
+            foreach ($DB->request(['SELECT' => ['id', 'completename'], 'FROM' => 'glpi_states']) as $st) {
+                foreach (explode('>', (string) $st['completename']) as $part) {
+                    if (preg_match('/^(encerrad|rescindid|cancelad)/u', mb_strtolower(trim($part))) === 1) {
+                        $closed[(int) $st['id']] = true;
+                    }
+                }
+            }
+            foreach ($rows as $id => $row) {
+                $c = SupplierPage::contractRow($row, $opt['types'], $opt['states'], $opt['locations'], $opt['renewals']);
+                $begin = (string) ($row['begin_date'] ?? '');
+                $end = $begin !== '' && (int) $row['duration'] > 0 ? date('Y-m-d', (int) strtotime($begin . ' +' . (int) $row['duration'] . ' months')) : '';
+                $tone = $c['situation']['tone'];
+                $status = isset($closed[(int) $row['states_id']]) ? ['fechado'] : match ($tone) { 'red' => ['atrasado'], 'orange' => ['vencendo', 'aberto'], default => ['aberto'] };
+                $supTxt = implode(', ', $sup[$id] ?? []);
+                $out[] = [
+                    'name' => (string) $row['name'] . ((string) $row['num'] !== '' ? ' (' . $row['num'] . ')' : ''), 'url' => ContractPage::url($id), 'uid' => 0,
+                    'status' => $status, 'date' => $end,
+                    'sub' => implode(' · ', array_filter([$supTxt, $c['type_label'], in_array('fechado', $status, true) ? 'Encerrado' : $c['situation']['label']])),
+                    'f' => ['fornecedor' => $supTxt, 'tipo' => $c['type_label'], 'nome' => (string) $row['name'] . ' ' . (string) $row['num']],
+                    'card' => ['Fornecedor' => $supTxt, 'Tipo' => $c['type_label'], 'Início' => $c['begin_text'], 'Fim' => $c['end_text'], 'Situação' => $c['situation']['label'], 'Número' => (string) $row['num']],
+                ];
+            }
+        } elseif ($source === 'fornecedores') {
+            $where = ['s.is_deleted' => 0, 's.is_template' => 0];
+            $ent = getEntitiesRestrictCriteria('s', '', '', true);
+            $nContracts = [];
+            foreach ($DB->request(['SELECT' => ['suppliers_id', new QueryExpression('COUNT(*) AS n')], 'FROM' => 'glpi_contracts_suppliers', 'GROUPBY' => 'suppliers_id']) as $x) {
+                $nContracts[(int) $x['suppliers_id']] = (int) $x['n'];
+            }
+            foreach ($DB->request(['SELECT' => ['s.id', 's.name', 's.phonenumber', 's.email', 's.website', 's.town', 's.date_creation', 'st.name AS type'], 'FROM' => 'glpi_suppliers AS s',
+                'LEFT JOIN' => ['glpi_suppliertypes AS st' => ['ON' => ['s' => 'suppliertypes_id', 'st' => 'id']]], 'WHERE' => $ent === [] ? $where : [$where, $ent], 'ORDER' => 's.name']) as $x) {
+                $id = (int) $x['id'];
+                $out[] = [
+                    'name' => (string) $x['name'], 'url' => SupplierPage::url($id), 'uid' => 0, 'status' => [], 'date' => (string) ($x['date_creation'] ?? ''),
+                    'sub' => implode(' · ', array_filter([(string) $x['type'], (string) $x['town'], (string) $x['phonenumber'], (string) $x['email']])),
+                    'f' => ['nome' => (string) $x['name'], 'tipo' => (string) $x['type'], 'cidade' => (string) $x['town']],
+                    'card' => ['Telefone' => (string) $x['phonenumber'], 'E-mail' => (string) $x['email'], 'Site' => (string) $x['website'], 'Cidade' => (string) $x['town'],
+                        'Tipo' => (string) $x['type'], 'Contratos' => isset($nContracts[$id]) ? (string) $nContracts[$id] : ''],
+                ];
+            }
+        }
+        return $cache[$source] = $out;
+    }
+
+    /** Consulta nas fontes lidas inteiras (usuarios, contratos, fornecedores). @return array{lead:string, html:string} */
+    private static function runList(string $source, array $r, string $field, string $value, int $userId, string $who, int $me, array $extra): array
+    {
+        $label = self::SOURCES[$source]['label'];
+        $status = (string) ($r['situacao'] ?? '');
+        if ($status !== '' && !isset(self::STATUS_BY_SOURCE[$source][$status])) {
+            $status = '';
+        }
+        $per = is_array($r['periodo'] ?? null) ? $r['periodo'] : null;
+        try {
+            $items = self::items($source);
+        } catch (\Throwable $e) {
+            return ['lead' => '', 'html' => '<div class="jn-note">Não consegui ler ' . self::e(mb_strtolower($label)) . ' agora.</div>'];
+        }
+        $filters = $field !== '' ? [['filtro' => $field, 'valor' => $value, 'uid' => $userId]] : [];
+        $txt = '';
+        foreach ($extra as $x) {
+            $uid = 0;
+            if ((self::FIELDS[$source][$x['filtro']][1] ?? '') === 'pessoa') {
+                [$uid, $err] = self::personId((string) $x['valor'], $me);
+                if ($uid <= 0) {
+                    return ['lead' => '', 'html' => '<div class="jn-note">' . $err . '</div>'];
+                }
+            }
+            $filters[] = ['filtro' => (string) $x['filtro'], 'valor' => (string) $x['valor'], 'uid' => $uid];
+        }
+        foreach ($filters as $i => $f) {
+            $isPerson = (self::FIELDS[$source][$f['filtro']][1] ?? '') === 'pessoa';
+            $items = array_values(array_filter($items, static fn ($it) => $isPerson ? $it['uid'] === $f['uid']
+                : str_contains(self::norm((string) ($it['f'][$f['filtro']] ?? '')), self::norm($f['valor']))));
+            $fl = mb_strtolower(self::FIELDS[$source][$f['filtro']][0] ?? $f['filtro']);
+            $txt .= ($i === 0 ? ' com ' : ' e ') . $fl . ' ' . ($isPerson ? ($f['uid'] === $me ? 'você' : '<b>' . self::e($i === 0 ? $who : (self::people()[$f['uid']]['name'] ?? '')) . '</b>') : '"' . self::e($f['valor']) . '"');
+        }
+        if ($status !== '') {
+            $items = array_values(array_filter($items, static fn ($it) => in_array($status, $it['status'], true)));
+        } elseif ($source === 'contratos') {
+            $items = array_values(array_filter($items, static fn ($it) => !in_array('fechado', $it['status'], true))); // encerrados so pedindo
+        }
+        $perTxt = '';
+        if ($per !== null) {
+            $from = substr($per['from'], 0, 10);
+            $to = substr($per['to'], 0, 10);
+            $items = array_values(array_filter($items, static fn ($it) => $it['date'] !== '' && substr($it['date'], 0, 10) >= $from && substr($it['date'], 0, 10) < $to));
+            $perTxt = ($source === 'contratos' ? ' que terminam ' : ' cadastrados ') . $per['label'];
+        }
+        $what = mb_strtolower($label) . ($status !== '' ? ' ' . self::statusLabel($source, $status) : '');
+        if (($r['resultado'] ?? '') === 'ranking') {
+            $g = (string) ($r['agrupar'] ?? '');
+            $cnt = [];
+            foreach ($items as $it) {
+                foreach (array_filter(array_map('trim', explode(',', (string) ($it['f'][$g] ?? '')))) as $k) {
+                    $cnt[$k] = ($cnt[$k] ?? 0) + 1;
+                }
+            }
+            ($r['ordem'] ?? 'desc') === 'asc' ? asort($cnt) : arsort($cnt);
+            $rows = [];
+            foreach (array_slice($cnt, 0, max(1, min(20, (int) ($r['limite'] ?? 5))), true) as $k => $v) {
+                $rows[] = ['label' => (string) $k, 'v' => (float) $v, 'n' => 0, 'user' => 0];
+            }
+            return self::rankHtml($source, $r, $rows, $what . strip_tags($txt), $perTxt);
+        }
+        $count = count($items);
+        $attr = (string) ($r['atributo'] ?? '');
+        // Um so (a pessoa ou o fornecedor da pergunta): cartao com os dados
+        $byOne = $filters !== [] && in_array($filters[0]['filtro'], ['pessoa', 'nome'], true) && ($source !== 'contratos');
+        if ($count === 1 && ($byOne || $attr !== '')) {
+            $it = $items[0];
+            $card = array_filter($it['card'], static fn ($v) => trim((string) $v) !== '');
+            $lead = '';
+            if ($attr !== '') {
+                $keys = $attr === 'Telefone' ? ['Telefone', 'Celular', 'Ramal'] : [$attr];
+                $vals = [];
+                foreach ($keys as $k) {
+                    if (($card[$k] ?? '') !== '') {
+                        $vals[] = ($attr === 'Telefone' && $k !== 'Telefone' ? mb_strtolower($k) . ' ' : '') . '<b>' . self::e($card[$k]) . '</b>';
+                    }
+                }
+                $whose = $it['uid'] === $me ? 'Seu ' . mb_strtolower($attr) : mb_strtolower($attr) . ' de <b>' . self::e($it['name']) . '</b>';
+                $whose = $attr === 'E-mail' ? ($it['uid'] === $me ? 'Seu e-mail' : 'O e-mail de <b>' . self::e($it['name']) . '</b>') : ($it['uid'] === $me ? $whose : 'O ' . $whose);
+                $lead = $vals === [] ? '<p>Não tenho ' . self::e(mb_strtolower($attr)) . ' de <b>' . self::e($it['name']) . '</b> no GLPI.</p>'
+                    : '<p>' . $whose . ($attr === 'Setor' || $attr === 'Local' || $attr === 'Cidade' ? ': ' : ' é ') . implode(', ', $vals) . '.</p>';
+            }
+            $html = '<div class="jn-res"><div class="jn-num"><span><a href="' . self::e($it['url']) . '"><b style="font-size:15px">' . self::e($it['name']) . '</b></a></span></div><ul class="jn-list">';
+            foreach ($card as $k => $v) {
+                $html .= '<li><small>' . self::e($k) . '</small>' . self::e((string) $v) . '</li>';
+            }
+            return ['lead' => $lead, 'html' => $html . '</ul></div>'];
+        }
+        if ($attr !== '' && $count > 1) {
+            $lead = '<p>Achei <b>' . $count . '</b> ' . self::e($what) . strip_tags($txt) . '. Diga de qual você quer ' . self::e(mb_strtolower($attr)) . ':</p>';
+        } else {
+            $lead = '<p>' . ($count === 0 ? 'Não encontrei ' . self::e($what) : 'Encontrei <b>' . $count . '</b> ' . self::e($what)) . $txt . self::e($perTxt) . '.</p>';
+        }
+        $html = '<div class="jn-res"><div class="jn-num"><b>' . $count . '</b><span>' . self::e(ucfirst($what)) . '</span></div>';
+        if ($items !== []) {
+            $html .= '<ul class="jn-list' . (($r['resultado'] ?? '') === 'contar' ? ' is-fold' : '') . '">';
+            foreach (array_slice($items, 0, 15) as $it) {
+                $html .= '<li><a href="' . self::e($it['url']) . '">' . self::e($it['name']) . '</a>' . ($it['sub'] !== '' ? '<small>' . self::e($it['sub']) . '</small>' : '') . '</li>';
+            }
+            $html .= '</ul>' . ($count > 15 ? '<div class="jn-more">mostrando 15 de ' . $count . '</div>' : '');
+        }
+        return ['lead' => $lead, 'html' => $html . '</div>'];
+    }
+
+    /**
+     * Escala do plantao (sabados): "quem esta de plantao sabado?", "quem e o plantonista dia 19/12?",
+     * "quando e meu plantao?", "quando o Bruno esta de plantao?", "qual a escala do plantao?".
+     */
+    private static function shiftAsk(string $n, int $me): ?array
+    {
+        global $DB;
+        $w = explode(' ', $n);
+        if (array_intersect($w, ['plantao', 'plantoes', 'plantonista', 'plantonistas', 'escala']) === []) {
+            return null;
+        }
+        if (!$DB->tableExists(ShiftSchedule::TABLE)) {
+            return ['A escala do plantão ainda não foi montada.', []];
+        }
+        $link = '<div class="jn-src"><i class="ti ti-calendar"></i> <a href="' . self::e(Shell::url('/front/shift.php')) . '">Diário do plantão e escala</a></div>';
+        $nameOf = static fn (int $id): string => self::people()[$id]['name'] ?? UserNames::clean((string) getUserName($id));
+        $fmt = static fn (string $d): string => date('d/m', (int) strtotime($d));
+        $today = date('Y-m-d');
+
+        // Quando a pessoa esta de plantao
+        if (in_array('quando', $w, true) || preg_match('/\b(meus|minhas) plantoes\b/', $n) === 1) {
+            $uid = $me;
+            if (array_intersect($w, self::ME_WORDS) === []) {
+                foreach ($w as $i => $x) {
+                    $hit = self::personSpan($w, $i);
+                    if ($hit !== null) {
+                        if ($hit['id'] <= 0) {
+                            return ['Achei mais de uma pessoa com esse nome: ' . self::e(implode(', ', array_slice($hit['many'], 0, 5))) . '. Pergunte de novo com o sobrenome.', []];
+                        }
+                        $uid = $hit['id'];
+                        break;
+                    }
+                }
+            }
+            $days = [];
+            foreach ($DB->request(['SELECT' => ['day'], 'FROM' => ShiftSchedule::TABLE, 'WHERE' => ['users_id' => $uid, 'day' => ['>=', $today]], 'ORDER' => 'day', 'LIMIT' => 5]) as $r) {
+                $days[] = (string) $r['day'];
+            }
+            $who = $uid === $me ? 'Você' : '<b>' . self::e($nameOf($uid)) . '</b>';
+            if ($days === []) {
+                return ['<p>' . $who . ' não está na escala dos próximos sábados.</p>' . $link, []];
+            }
+            $first = $days[0] === $today ? 'hoje (' . $fmt($days[0]) . ')' : 'no sábado ' . $fmt($days[0]);
+            $rest = array_map($fmt, array_slice($days, 1));
+            return ['<p>' . ($uid === $me ? 'Seu próximo plantão é ' : 'O próximo plantão de ' . $who . ' é ') . '<b>' . $first . '</b>'
+                . ($rest !== [] ? '; depois ' . implode(', ', $rest) : '') . '.</p>' . $link, []];
+        }
+
+        // Dia pedido: "19/12", "hoje", "amanha"; sem dia = o proximo sabado (hoje, se for sabado)
+        $t = strtotime('today');
+        $day = (int) date('w', $t) === 6 ? $t : strtotime('next saturday', $t);
+        $asked = false;
+        if (preg_match('/\b(\d{1,2}) (\d{1,2})(?: (\d{4}))?\b/', $n, $m) === 1 && (int) $m[2] >= 1 && (int) $m[2] <= 12) {
+            $y = isset($m[3]) && $m[3] !== '' ? (int) $m[3] : (int) date('Y');
+            $day = (int) mktime(0, 0, 0, (int) $m[2], (int) $m[1], $y);
+            if (!isset($m[3]) && $day < $t - 86400 * 60) {
+                $day = (int) mktime(0, 0, 0, (int) $m[2], (int) $m[1], $y + 1);
+            }
+            $asked = true;
+        } elseif (in_array('hoje', $w, true)) {
+            $day = $t;
+            $asked = true;
+        } elseif (in_array('amanha', $w, true)) {
+            $day = $t + 86400;
+            $asked = true;
+        } elseif ((int) date('w', $t) === 6 && preg_match('/\b(proximo sabado|sabado que vem)\b/', $n) === 1) {
+            $day = $t + 7 * 86400;
+        }
+        // "qual a escala": os proximos sabados
+        if (!$asked && in_array('escala', $w, true) && preg_match('/\bsabado\b/', $n) !== 1) {
+            $html = '<p>Escala dos próximos sábados:</p><div class="jn-res"><ul class="jn-list">';
+            foreach (array_slice(ShiftSchedule::upcoming(), 0, 6) as $u) {
+                $html .= '<li>' . self::e($u['label']) . ' <small>' . self::e($u['when']) . ' · ' . ($u['people'] === [] ? 'ninguém na escala' : self::e(implode(', ', $u['people']))) . '</small></li>';
+            }
+            return [$html . '</ul></div>' . $link, []];
+        }
+        $note = '';
+        if ((int) date('w', $day) !== 6) {
+            $sat = (int) date('w', $day) === 0 ? $day - 86400 : strtotime('next saturday', $day);
+            $note = 'O plantão é só aos sábados (' . $fmt(date('Y-m-d', $day)) . ' não é sábado). ';
+            $day = $sat;
+        }
+        $d = date('Y-m-d', $day);
+        $people = ShiftSchedule::people([$d])[$d] ?? [];
+        $when = $d === $today ? 'Hoje (' . $fmt($d) . ')' : 'No sábado ' . $fmt($d);
+        if ($people === []) {
+            return ['<p>' . $note . 'Ainda não tem ninguém na escala ' . ($d === $today ? 'de hoje' : 'do sábado ' . $fmt($d)) . '.</p>' . $link, []];
+        }
+        $names = array_map(static fn ($x) => '<b>' . self::e((string) $x) . '</b>', array_values($people));
+        $last = array_pop($names);
+        return ['<p>' . $note . $when . ' o plantão é de ' . ($names === [] ? $last : implode(', ', $names) . ' e ' . $last) . (isset($people[$me]) ? ' (você está na escala)' : '') . '.</p>' . $link, []];
     }
 
     // ---------------------------------------------------------------- ranking
@@ -932,7 +1683,7 @@ final class Janet
         }
         [$per, $w] = self::period($w0);
         $avg = array_intersect($w, self::AVG_WORDS) !== [] || preg_match('/\b(melhor|pior|melhores|piores) (atendente|atendentes|tecnico|tecnicos|responsavel)\b/', $n) === 1;
-        $src = self::firstOf($w, array_map(static fn ($x) => $x['words'], self::readySources()));
+        $src = self::sourceOf($w);
         if ($src === null && $avg) {
             $src = 'chamados'; // "qual atendente tem a melhor nota"
         }
@@ -962,7 +1713,8 @@ final class Janet
     {
         $out = [];
         foreach (self::FIELDS[$src] ?? [] as $k => $f) {
-            if ($f[1] !== 'numero' && !($src === 'ramais' && $k === 'pessoa') && !($src === 'certificados' && $k === 'nome')) {
+            if ($f[1] !== 'numero' && !($src === 'ramais' && $k === 'pessoa') && !($k === 'nome' && in_array($src, ['certificados', 'contratos', 'fornecedores'], true))
+                && !($src === 'usuarios' && $k === 'pessoa')) {
                 $out[$k] = mb_strtolower($f[0]);
             }
         }
@@ -985,6 +1737,9 @@ final class Janet
             'ramais' => isset($fields['setor']) && in_array('setor', $w, true) ? 'setor' : 'filial',
             'impressoras' => 'filial',
             'certificados' => 'usuario',
+            'usuarios' => 'setor',
+            'contratos' => 'fornecedor',
+            'fornecedores' => 'tipo',
             default => (string) array_key_first($fields),
         };
     }
@@ -1253,8 +2008,7 @@ final class Janet
             $changed[] = 'sem período';
         }
         // Outra fonte
-        $srcs = array_map(static fn ($x) => $x['words'], self::readySources());
-        $src = self::firstOf($w, $srcs);
+        $src = self::sourceOf($w);
         if ($src !== null) {
             $known = array_merge($known, self::SOURCES[$src]['words']);
             if ($src !== $recipe['fonte']) {
@@ -1423,6 +2177,17 @@ final class Janet
             }
             $parts[] = mb_strtolower(self::FIELDS[$r['fonte']][$r['filtro']][0] ?? $r['filtro']) . ' = ' . $who;
         }
+        foreach ((array) ($r['extra'] ?? []) as $x) {
+            $xf = self::FIELDS[$r['fonte']][$x['filtro'] ?? ''] ?? null;
+            if ($xf !== null) {
+                $xv = (string) $x['valor'];
+                $xv = $xv === 'eu' ? 'você' : (preg_match('/^@(\d+)$/', $xv, $m) ? (self::people()[(int) $m[1]]['name'] ?? $xv) : $xv);
+                $parts[] = mb_strtolower($xf[0]) . ' = ' . $xv;
+            }
+        }
+        if (($r['atributo'] ?? '') !== '') {
+            $parts[] = mb_strtolower((string) $r['atributo']);
+        }
         if ($per !== null) {
             $parts[] = $per['label'];
         }
@@ -1536,17 +2301,16 @@ final class Janet
     /** "meu ramal", "minhas melhorias": a fonte citada filtrada pela pessoa que pergunta. */
     private static function mySource(array $words, int $me, ?array $per = null): ?array
     {
-        $src = self::firstOf($words, array_map(static fn ($s) => $s['words'], self::readySources()));
+        $src = self::sourceOf($words);
         if ($src === null) {
             return null;
         }
-        foreach (self::FIELDS[$src] as $key => $f) {
-            if ($f[1] === 'pessoa') {
-                $recipe = ['fonte' => $src, 'filtro' => $key, 'valor' => 'eu', 'situacao' => '', 'resultado' => 'listar'];
-                return self::answerRecipe($recipe, 'eu', $me, '', '', $per);
-            }
+        $key = self::personField($src, $me, $words);
+        if ($key === '') {
+            return null;
         }
-        return null;
+        $recipe = ['fonte' => $src, 'filtro' => $key, 'valor' => 'eu', 'situacao' => '', 'resultado' => 'listar'];
+        return self::answerRecipe($recipe, 'eu', $me, '', '', $per);
     }
 
     private static function unknown(string $text, int $me): array
@@ -1582,8 +2346,12 @@ final class Janet
         $lw = self::words($lesson);
         // Periodo da pergunta ("em novembro") nao entra no jeito guardado: vale para qualquer periodo
         [$per, $qw] = self::period(self::words($question));
-        $srcWords = array_map(static fn ($s) => $s['words'], self::SOURCES);
-        $source = self::firstOf($lw, $srcWords) ?? self::firstOf($qw, $srcWords);
+        $source = self::sourceOf($lw) ?? self::sourceOf($qw);
+        if ($source === null) {
+            // Plugin desligado: avisa pelo nome
+            $srcWords = array_map(static fn ($s) => $s['words'], self::SOURCES);
+            $source = self::firstOf($lw, $srcWords) ?? self::firstOf($qw, $srcWords);
+        }
         if ($source === null) {
             $names = array_map(static fn ($s) => '<b>' . mb_strtolower($s['label']) . '</b>', self::readySources());
             return ['ok' => false, 'html' => 'Não entendi onde devo procurar. Diga se é em ' . implode(', ', $names) . '.'];
@@ -1716,7 +2484,7 @@ final class Janet
 
     // --------------------------------------------------------------- perguntas
 
-    private static function matchQuestion(string $n, int $me): ?array
+    private static function matchQuestion(string $n, int $me, string $mode = 'all'): ?array
     {
         $words = explode(' ', $n);
         [$per, $rest] = self::period($words);
@@ -1728,7 +2496,7 @@ final class Janet
         }
         $items = JanetMemory::questions();
         // 1) jeito igual, 2) jeito parecido (mesmas palavras, outra ordem): o exato sempre ganha
-        foreach ([false, true] as $loose) {
+        foreach ($mode === 'strict' ? [false] : ($mode === 'loose' ? [true] : ($mode === 'cross' ? [] : [false, true])) as $loose) {
             foreach ($tries as [$q, $p]) {
                 foreach ($items as $item) {
                     foreach ($item['patterns'] as $pattern) {
@@ -1742,10 +2510,13 @@ final class Janet
                 }
             }
         }
+        if ($mode === 'strict' || $mode === 'loose') {
+            return null;
+        }
         // Mesma pergunta aprendida em outro lugar ("media da nota dos chamados" vale para melhorias):
         // troca so a palavra de onde procurar e usa a mesma receita nessa fonte
         foreach ($tries as [$q, $p]) {
-            $qSrc = self::firstOf($q, array_map(static fn ($x) => $x['words'], self::readySources()));
+            $qSrc = self::sourceOf($q);
             if ($qSrc === null) {
                 continue;
             }
@@ -1961,6 +2732,23 @@ final class Janet
         };
         $fem = $source === 'melhorias';
         $isRank = ($r['resultado'] ?? '') === 'ranking';
+        // Filtros a mais da pergunta direta ("melhorias do Carlos no Protheus")
+        $extra = array_values(array_filter((array) ($r['extra'] ?? []), static fn ($x) => is_array($x) && isset(self::FIELDS[$source][$x['filtro'] ?? ''])));
+        $extraTxt = '';
+        $extraErr = '';
+        $applyExtra = static function (array &$where) use ($extra, $source, $me, &$extraTxt, &$extraErr): bool {
+            foreach ($extra as $x) {
+                $c = self::extraWhere($source, (string) $x['filtro'], (string) $x['valor'], $me);
+                if (isset($c['error'])) {
+                    $extraErr = $c['error'];
+                    return false;
+                }
+                array_push($where, ...($c['where'] ?? []));
+                $extraTxt .= $c['txt'] ?? '';
+            }
+            return true;
+        };
+        $extraFail = static fn (): array => ['lead' => '', 'html' => '<div class="jn-note">' . $extraErr . '</div>'];
 
         if ($source === 'projetos') {
             $where = ['p.is_deleted' => 0] + getEntitiesRestrictCriteria('p', '', '', true);
@@ -1982,12 +2770,15 @@ final class Janet
                 $where[] = $open;
                 $where['p.plan_end_date'] = ['<', $now];
             }
+            if (!$applyExtra($where)) {
+                return $extraFail();
+            }
             if ($per !== null) {
                 array_push($where, ...$range($status === 'fechado' ? 'p.real_end_date' : 'p.date'));
                 $perTxt = ($status === 'fechado' ? ' encerrados ' : ' criados ') . $per['label'];
             }
             if ($isRank) {
-                return self::rank($source, $r, $where, $join, [], $label . $statusWord, $perTxt);
+                return self::rank($source, $r, $where, $join, [], $label . $statusWord . $extraTxt, $perTxt);
             }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_projects AS p', 'LEFT JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
             foreach ($DB->request(['SELECT' => ['p.id', 'p.name', 'p.plan_end_date', 's.name AS state'], 'FROM' => 'glpi_projects AS p', 'LEFT JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'p.id DESC', 'LIMIT' => 15]) as $p) {
@@ -2008,8 +2799,13 @@ final class Janet
                 $where[] = ['t.id' => new QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['users_id' => $userId, 'type' => $field === 'solicitante' ? 1 : 2]])];
             } elseif ($field === 'categoria') {
                 $where[] = ['t.itilcategories_id' => new QuerySubQuery(['SELECT' => 'id', 'FROM' => 'glpi_itilcategories', 'WHERE' => ['completename' => ['LIKE', '%' . $value . '%']]])];
+            } elseif ($field === 'modulo' && $source === 'chamados') {
+                $where[] = ['t.id' => new QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => TicketCategories::MODULE_TABLE, 'WHERE' => ['module' => ['LIKE', '%' . $value . '%']]])];
             } elseif ($field === 'ferramenta' || $field === 'modulo') {
                 $where[] = ['t.id' => new QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => Improvements::TABLE, 'WHERE' => [$field === 'ferramenta' ? 'tool' : 'module' => ['LIKE', '%' . $value . '%']]])];
+            }
+            if (!$applyExtra($where)) {
+                return $extraFail();
             }
             if ($status === 'aberto') {
                 $where['t.status'] = [1, 2, 3, 4];
@@ -2018,6 +2814,13 @@ final class Janet
             } elseif ($status === 'atrasado') {
                 $where['t.status'] = [1, 2, 3, 4];
                 $where['t.time_to_resolve'] = ['<', $now];
+            } elseif ($status === 'sla') {
+                // SLA de execucao estourado: solucionado depois do prazo ou em aberto com o prazo vencido
+                $where[] = ['NOT' => ['t.time_to_resolve' => null]];
+                $where[] = ['OR' => [
+                    ['t.solvedate' => ['>', new QueryExpression($DB->quoteName('t.time_to_resolve'))]],
+                    ['AND' => ['t.solvedate' => null, 't.status' => [1, 2, 3, 4], 't.time_to_resolve' => ['<', $now]]],
+                ]];
             }
             if ($isRank) {
                 $rkAvg = ($r['medida'] ?? '') === 'media';
@@ -2025,7 +2828,7 @@ final class Janet
                     array_push($where, ...$range($rkAvg ? 'rt.date' : ($status === 'fechado' ? 't.solvedate' : 't.date')));
                     $perTxt = ($rkAvg ? ' avaliad' : ($status === 'fechado' ? ' encerrad' : ($status === 'aberto' ? ' criad' : ' abert'))) . ($fem ? 'as ' : 'os ') . $per['label'];
                 }
-                return self::rank($source, $r, $where, [], [], $label . $statusWord, $perTxt);
+                return self::rank($source, $r, $where, [], [], $label . $statusWord . $extraTxt, $perTxt);
             }
             if (($r['resultado'] ?? '') === 'media') {
                 if ($per !== null) {
@@ -2033,7 +2836,7 @@ final class Janet
                 }
                 return self::ratingAverage($where, $source, $label . $statusWord, ($field === '' ? '' : ($type === 'pessoa'
                     ? ' com ' . ($userId === $me ? 'você' : '<b>' . self::e($who) . '</b>') . ' como ' . mb_strtolower(self::FIELDS[$source][$field][0])
-                    : ' com ' . mb_strtolower(self::FIELDS[$source][$field][0]) . ' "' . self::e($value) . '"'))
+                    : ' com ' . mb_strtolower(self::FIELDS[$source][$field][0]) . ' "' . self::e($value) . '"')) . $extraTxt
                     . ($per !== null ? ' (avaliad' . ($fem ? 'as ' : 'os ') . self::e($per['label']) . ')' : ''));
             }
             if ($per !== null) {
@@ -2063,12 +2866,15 @@ final class Janet
             } elseif ($field === 'local') {
                 $where['l.completename'] = ['LIKE', '%' . $value . '%'];
             }
+            if (!$applyExtra($where)) {
+                return $extraFail();
+            }
             if ($per !== null) {
                 array_push($where, ...$range('c.date_creation'));
                 $perTxt = ' cadastrados ' . $per['label'];
             }
             if ($isRank) {
-                return self::rank($source, $r, $where, $join, [], $label, $perTxt);
+                return self::rank($source, $r, $where, $join, [], $label . $extraTxt, $perTxt);
             }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_computers AS c', 'LEFT JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
             foreach ($DB->request(['SELECT' => ['c.id', 'c.name', 'l.completename AS loc'], 'FROM' => 'glpi_computers AS c', 'LEFT JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'c.name', 'LIMIT' => 15]) as $c) {
@@ -2111,6 +2917,14 @@ final class Janet
                 $same = count(array_filter(self::people(), static fn ($p) => $p['words'][0] === $first));
                 if ($first !== '' && ($byName || $same === 1)) {
                     $hits = array_values(array_filter($list, static fn ($x) => $nameOf($x) === [$first]));
+                }
+            }
+            foreach ($extra as $x) {
+                $xf = (string) $x['filtro'];
+                if ($xf === 'filial' || $xf === 'setor') {
+                    $xv = self::norm((string) $x['valor']);
+                    $hits = array_values(array_filter($hits, static fn ($h) => str_contains(self::norm((string) ($h[$xf] ?? '')), $xv)));
+                    $extraTxt .= ' e ' . $xf . ' "' . self::e((string) $x['valor']) . '"';
                 }
             }
             if ($status === 'online') {
@@ -2173,8 +2987,11 @@ final class Janet
             } elseif ($status === 'offline') {
                 $where['p.status'] = ['<>', 'online'];
             }
+            if (!$applyExtra($where)) {
+                return $extraFail();
+            }
             if ($isRank) {
-                return self::rank($source, $r, $where, [], [], $label . $statusWord, '');
+                return self::rank($source, $r, $where, [], [], $label . $statusWord . $extraTxt, '');
             }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_plugin_ativaprint_printers AS p', 'WHERE' => $where])->current()['n'] ?? 0);
             $purl = $CFG_GLPI['root_doc'] . '/plugins/ativaprint/front/dashboard.php';
@@ -2190,12 +3007,15 @@ final class Janet
             } elseif ($field === 'local') {
                 $where['l.completename'] = ['LIKE', '%' . $value . '%'];
             }
+            if (!$applyExtra($where)) {
+                return $extraFail();
+            }
             if ($per !== null) {
                 array_push($where, ...$range('c.date_creation'));
                 $perTxt = ' cadastrados ' . $per['label'];
             }
             if ($isRank) {
-                return self::rank($source, $r, $where, $join, [], $label, $perTxt);
+                return self::rank($source, $r, $where, $join, [], $label . $extraTxt, $perTxt);
             }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_phones AS c', 'LEFT JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
             foreach ($DB->request(['SELECT' => ['c.id', 'c.name', 'c.users_id', 'l.completename AS loc'], 'FROM' => 'glpi_phones AS c', 'LEFT JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'c.name', 'LIMIT' => 15]) as $c) {
@@ -2217,19 +3037,27 @@ final class Janet
                 $where['i.valid_to'] = ['<', $now];
             } elseif ($status === 'aberto') {
                 $where[] = ['OR' => [['i.valid_to' => ['>=', $now]], ['i.valid_to' => null]]];
+            } elseif ($status === 'vencendo') {
+                $where[] = ['i.valid_to' => ['>=', $now]];
+                $where[] = ['i.valid_to' => ['<', date('Y-m-d H:i:s', strtotime('+30 days'))]];
+            }
+            if (!$applyExtra($where)) {
+                return $extraFail();
             }
             if ($per !== null) {
                 array_push($where, ...$range('i.valid_to'));
                 $perTxt = ' com vencimento ' . $per['label'];
             }
             if ($isRank) {
-                return self::rank($source, $r, $where, [], $join, $label . $statusWord, $perTxt);
+                return self::rank($source, $r, $where, [], $join, $label . $statusWord . $extraTxt, $perTxt);
             }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_certificates AS c', 'INNER JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
             foreach ($DB->request(['SELECT' => ['c.id', 'c.name', 'i.valid_to'], 'FROM' => 'glpi_certificates AS c', 'INNER JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'i.valid_to', 'LIMIT' => 15]) as $c) {
                 $rows[] = [(string) $c['name'], Certificates::url((int) $c['id']),
                     $c['valid_to'] ? ((string) $c['valid_to'] < $now ? 'venceu em ' : 'vence em ') . date('d/m/Y', (int) strtotime((string) $c['valid_to'])) : ''];
             }
+        } elseif (in_array($source, ['usuarios', 'contratos', 'fornecedores'], true)) {
+            return self::runList($source, $r, $field, $value, $userId, $who, $me, $extra);
         }
 
         // Frase de resposta
@@ -2238,7 +3066,7 @@ final class Janet
         $filterTxt = $field === '' ? '' : ($type === 'pessoa'
             ? ' com ' . ($userId === $me && !$byName ? 'você' : '<b>' . self::e($who) . '</b>') . ' como ' . $fieldLabel
             : ' com ' . $fieldLabel . ' "' . self::e($value) . '"');
-        $filterTxt .= self::e($perTxt);
+        $filterTxt .= $extraTxt . self::e($perTxt);
         if ($lead === '') {
             $lead = '<p>' . ($count === 0 ? 'Não encontrei ' . self::e($what) : 'Encontrei <b>' . $count . '</b> ' . self::e($what)) . $filterTxt . '.</p>';
         }
@@ -2283,6 +3111,9 @@ final class Janet
             . '<li><b>Para todos</b>: "aprenda que o telefone do T.I. é …" e depois "qual é o telefone do T.I.?".</li>'
             . '<li><b>Continuar</b>: depois de uma resposta, "e o Carlos?", "e as atrasadas?", "e em chamados?", "e como solicitante?", "e eu?".</li>'
             . '<li><b>Períodos</b>: "hoje", "ontem", "esta semana", "mês passado", "em novembro", "neste ano", "nos últimos 30 dias" valem em qualquer pergunta aprendida.</li>'
+            . '<li><b>Direto, sem ensinar</b>: "melhorias do Carlos no Protheus", "chamados abertos pelo Bruno na categoria Impressoras", "quantos chamados estouraram o SLA este mês?".</li>'
+            . '<li><b>Pessoas e parceiros</b>: "qual o e-mail do Bruno?", "quem é do setor Comercial?", "contratos que vencem", "contratos da Dell", "telefone do fornecedor Vivo".</li>'
+            . '<li><b>Plantão</b>: "quem está de plantão sábado?", "quando é meu plantão?", "qual a escala do plantão?".</li>'
             . '<li><b>Rankings</b>: "quem mais abriu chamados?", "top 5 atendentes pela nota", "qual categoria tem mais chamados?", "qual filial tem mais impressoras offline?", "quem tem menos melhorias atrasadas?".</li>'
             . '<li><b>Resumo</b>: ao abrir eu mostro o que está atrasado, vence hoje ou espera você. Peça de novo com "resumo".</li>'
             . '<li><b>Errou?</b> Clique em "Não era isso" e me ensine de novo. Se eu não entender, mostro as perguntas parecidas que já sei.</li>'
