@@ -326,7 +326,7 @@ final class Jobs
             . '<li>Outlook no navegador ou no aplicativo: feche e abra de novo (ou aperte F5).</li></ul>'
             . '<p>Se não aparecer, procure o T.I.</p>';
         $html = \GlpiPlugin\Ativacentral\Mail::layoutPublic($title, 'Saia e entre novamente no Outlook', $content,
-            'Abrir o Outlook', 'https://outlook.office.com/mail/', 'Ativa Central · Assinaturas de e-mail');
+            'Abrir o Outlook', 'https://outlook.office.com/mail/', 'Central Ativa T.I · Assinaturas de e-mail');
         $text = $title . "\n\n" . $tip . "\nSe não aparecer, procure o T.I.";
         try {
             \GlpiPlugin\Ativacentral\Mail::queueSystemMail($email, $title, $html, $text, 'ativa_signature');

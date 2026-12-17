@@ -93,7 +93,7 @@ class NewTicketMail
         $subject = ($released ? 'Chamado liberado para o T.I.: ' : 'Novo chamado ') . $label . ' ' . $name;
         $intro = $released ? 'O gestor aprovou e o chamado entrou na fila do T.I.' : 'Chegou um chamado novo na fila do T.I.';
         $base = rtrim((string) ($CFG_GLPI['url_base'] ?? ''), '/');
-        $html = Mail::layoutPublic($label . ' ' . $e($name), $intro, $table, 'Abrir o chamado', $e($base . TicketView::url($id)), 'Aviso automático do Ativa Central para a equipe de T.I.');
+        $html = Mail::layoutPublic($label . ' ' . $e($name), $intro, $table, 'Abrir o chamado', $e($base . TicketView::url($id)), 'Aviso automático da Central Ativa T.I para a equipe de T.I.');
         $text = $intro . "\n\n" . $label . ' ' . $name . "\n" . implode("\n", array_map(static fn ($k, $v) => $k . ': ' . html_entity_decode($v), array_keys($rows), $rows))
             . ($desc !== '' ? "\n\n" . $desc : '') . "\n\n" . $base . TicketView::url($id);
         foreach ($to as $uid) {

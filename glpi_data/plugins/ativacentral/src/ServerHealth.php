@@ -199,7 +199,7 @@ final class ServerHealth
             $title = 'Servidor do GLPI voltou ao normal';
             $intro = 'Os valores abaixo voltaram para dentro do limite.';
         }
-        $html = Mail::layoutPublic($title, 'Servidor do GLPI · ' . date('d/m/Y H:i'), '<p>' . $intro . '</p>' . Mail::tablePublic($rows), 'Abrir o GLPI', $e(rtrim((string) ($GLOBALS['CFG_GLPI']['url_base'] ?? ''), '/')), 'Aviso automático do Ativa Central. Destinatários e limites em Configurar > Plugins > Ativa Central.');
+        $html = Mail::layoutPublic($title, 'Servidor do GLPI · ' . date('d/m/Y H:i'), '<p>' . $intro . '</p>' . Mail::tablePublic($rows), 'Abrir o GLPI', $e(rtrim((string) ($GLOBALS['CFG_GLPI']['url_base'] ?? ''), '/')), 'Aviso automático da Central Ativa T.I. Destinatários e limites em Configurar > Plugins > Ativa Central.');
         $text = strip_tags(str_replace('<br>', "\n", $intro)) . "\n\n" . implode("\n", array_map(static fn ($k, $v) => $k . ': ' . strip_tags($v), array_keys($rows), $rows));
         foreach ($emails as $email) {
             Mail::queueSystemMail($email, $subject, $html, $text, 'ativa_server_health');

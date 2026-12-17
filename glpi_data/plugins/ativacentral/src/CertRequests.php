@@ -1212,7 +1212,7 @@ class CertRequests
             '<p>' . $e(TaskApproval::userName($by)) . ' pediu para instalar este certificado digital na máquina. Aprove ou reprove o pedido.</p>' . Mail::tablePublic(array_map($e, $rows)),
             'Ver o pedido',
             $e($link),
-            'Ativa Central · Certificados'
+            'Central Ativa T.I · Certificados'
         );
         Mail::queueSystemMail($email, 'Pedido de certificado: ' . $name, $html, 'Pedido de certificado: ' . $name . "\n" . $link, 'certificate_request');
     }
@@ -1239,7 +1239,7 @@ class CertRequests
             '<p>' . $e($intro) . '</p>' . Mail::tablePublic(array_map($e, $rows)),
             'Ver meus pedidos',
             $e($link),
-            'Ativa Central · Certificados'
+            'Central Ativa T.I · Certificados'
         );
         Mail::queueSystemMail($email, ($approved ? 'Certificado aprovado: ' : 'Certificado não aprovado: ') . $name, $html, $intro . "\n" . $link, 'certificate_request');
     }
@@ -1255,7 +1255,7 @@ class CertRequests
         $name = self::nameWithBranch((string) $cert->fields['name']);
         $branch = self::branchOf((string) $cert->fields['name']);
         $intro = 'O certificado' . ($branch !== '' ? ' da filial ' . $branch : '') . ' foi instalado na sua máquina e já pode ser usado.';
-        $html = Mail::layoutPublic('Certificado instalado', $e($name), '<p>' . $e($intro) . '</p>', 'Ver meus pedidos', $e($link), 'Ativa Central · Certificados');
+        $html = Mail::layoutPublic('Certificado instalado', $e($name), '<p>' . $e($intro) . '</p>', 'Ver meus pedidos', $e($link), 'Central Ativa T.I · Certificados');
         Mail::queueSystemMail($email, 'Certificado instalado: ' . $name, $html, $intro . "\n" . $link, 'certificate_request');
     }
 

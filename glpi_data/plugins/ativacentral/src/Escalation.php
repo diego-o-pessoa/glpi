@@ -178,7 +178,7 @@ class Escalation
         $n = count($stalled);
         $subject = $n === 1 ? 'Chamado parado: ' . TicketNumbers::label($stalled[0]['id']) . ' ' . $stalled[0]['name'] : $n . ' chamados parados sem resposta';
         $intro = $n === 1 ? 'Este chamado está sem nenhuma movimentação há mais de ' . $hours . ' h úteis:' : 'Estes chamados estão sem nenhuma movimentação há mais de ' . $hours . ' h úteis:';
-        $html = Mail::layoutPublic($subject, 'Escalonamento automático · ' . date('d/m/Y H:i'), '<p>' . $intro . '</p>' . self::table($rows), 'Abrir os chamados', $e($base . '/plugins/ativacentral/front/tickets.php'), 'Aviso automático do Ativa Central. O tempo em Configurar > Plugins > Ativa Central.');
+        $html = Mail::layoutPublic($subject, 'Escalonamento automático · ' . date('d/m/Y H:i'), '<p>' . $intro . '</p>' . self::table($rows), 'Abrir os chamados', $e($base . '/plugins/ativacentral/front/tickets.php'), 'Aviso automático da Central Ativa T.I. O tempo em Configurar > Plugins > Ativa Central.');
         foreach ($managers as $uid) {
             $email = (string) UserEmail::getDefaultForUser((int) $uid);
             if ($email !== '') {

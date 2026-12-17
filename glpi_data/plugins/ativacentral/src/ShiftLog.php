@@ -199,7 +199,7 @@ final class ShiftLog
                 NotificationsMenu::pushFeed($uid, 'shift', $title, $sub, $url);
                 $email = (string) \UserEmail::getDefaultForUser($uid);
                 if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                    $html = Mail::layoutPublic($title, 'Diário do plantão · ' . $dayTxt, $body . '<p>Confira o dia e aprove para ficar como Concluído.</p>', 'Abrir o diário', $e($url), 'Aviso automático do Ativa Central.');
+                    $html = Mail::layoutPublic($title, 'Diário do plantão · ' . $dayTxt, $body . '<p>Confira o dia e aprove para ficar como Concluído.</p>', 'Abrir o diário', $e($url), 'Aviso automático da Central Ativa T.I.');
                     Mail::queueSystemMail($email, $title, $html, strip_tags(str_replace('</p>', "\n", $body)) . "\n" . $url, 'ativa_shift');
                 }
             } catch (\Throwable $ex) {
