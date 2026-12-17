@@ -8,7 +8,7 @@ use Ticket;
 /**
  * Relatorio de avaliacoes (Relatorios > Notas dos chamados): media das notas
  * de 1 a 5 que o solicitante da ao aprovar a entrega (People::saveRating).
- * Conta pela data da avaliacao; so chamados (melhorias ficam de fora), filtro por atendente.
+ * Conta pela data da avaliacao; chamados e melhorias, filtro por tipo e atendente.
  * Taxa de resposta = avaliados / finalizados no mes (sem os cancelados).
  */
 final class RatingReport
@@ -34,8 +34,7 @@ final class RatingReport
     {
         $month = preg_match('/^\d{4}-\d{2}$/', (string) ($get['month'] ?? '')) ? (string) $get['month'] : date('Y-m');
         $agent = (int) ($get['agent'] ?? 0);
-        // So chamados: as notas das melhorias nao entram neste relatorio.
-        $kind = 'ticket';
+        $kind = isset(self::KINDS[(string) ($get['kind'] ?? '')]) ? (string) ($get['kind'] ?? '') : '';
 
         $first = date('Y-m-01', strtotime($month . '-01 -5 months'));
         $end = date('Y-m-01', strtotime($month . '-01 +1 month'));
