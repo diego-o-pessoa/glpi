@@ -126,6 +126,11 @@ final class Janet
         ['cargo', 'funcao'],
         ['setor', 'departamento', 'area'],
     ];
+    private const MONTHS = ['janeiro' => 1, 'fevereiro' => 2, 'marco' => 3, 'abril' => 4, 'maio' => 5, 'junho' => 6, 'julho' => 7, 'agosto' => 8, 'setembro' => 9, 'outubro' => 10, 'novembro' => 11, 'dezembro' => 12];
+    /** Palavras de continuacao ("e o Carlos?", "e as atrasadas?") que nao sao valor */
+    private const FOLLOW_SKIP = ['e', 'agora', 'tambem', 'entao', 'so', 'somente', 'apenas', 'mas', 'pra', 'para', 'com', 'como', 'sem', 'todos', 'todas', 'qualquer',
+        'fez', 'fizeram', 'atende', 'atendeu', 'atenderam', 'quanto', 'periodo', 'sempre', 'desde', 'mes', 'semana', 'ano', 'dia', 'dias', 'isso', 'esse', 'essa', 'mesmo', 'mesma'];
+    private const WRONG = ['nao era isso', 'errou', 'errado', 'resposta errada', 'ta errado', 'esta errado', 'nao e isso', 'voce errou'];
     private const CANCEL = ['cancelar', 'cancela', 'deixa', 'deixa pra la', 'esquece', 'esqueca', 'nada', 'deixa quieto'];
 
     public static function canUse(): bool
@@ -193,6 +198,77 @@ final class Janet
             }
         }
         return false;
+    }
+
+    /**
+     * Periodo citado na pergunta ("hoje", "mes passado", "em novembro",
+     * "nos ultimos 30 dias"). Devolve o periodo e as palavras sem ele.
+     * @param list<string> $words
+     * @return array{0:?array{from:string, to:string, label:string}, 1:list<string>}
+     */
+    public static function period(array $words): array
+    {
+        $s = ' ' . implode(' ', $words) . ' ';
+        $pre = '(?:(?:em|de|do|da|no|na|nos|nas|dos|das|para|desde|durante|ate)\s+)*';
+        $day = 86400;
+        $today = (int) strtotime('today');
+        $fmt = static fn (int $from, int $to, string $label): array => ['from' => date('Y-m-d H:i:s', $from), 'to' => date('Y-m-d H:i:s', $to), 'label' => $label];
+        $month = static function (int $y, int $m): array {
+            $from = (int) mktime(0, 0, 0, $m, 1, $y);
+            return [$from, (int) mktime(0, 0, 0, $m + 1, 1, $y)];
+        };
+        $y = (int) date('Y');
+        $mNow = (int) date('n');
+        $rules = [
+            '/ ' . $pre . 'hoje /' => static fn () => $fmt($today, $today + $day, 'hoje'),
+            '/ ' . $pre . 'ontem /' => static fn () => $fmt($today - $day, $today, 'ontem'),
+            '/ ' . $pre . '(?:(?:n|d)?(?:esta|essa) semana|semana atual) /' => static fn () => $fmt((int) strtotime('monday this week'), $today + $day, 'nesta semana'),
+            '/ ' . $pre . '(?:semana passada|ultima semana) /' => static fn () => $fmt((int) strtotime('monday this week') - 7 * $day, (int) strtotime('monday this week'), 'na semana passada'),
+            '/ ' . $pre . '(?:(?:n|d)?(?:este|esse) mes|mes atual) /' => static fn () => $fmt(...[...$month($y, $mNow), 'neste mês']),
+            '/ ' . $pre . '(?:mes passado|ultimo mes) /' => static fn () => $fmt(...[...$month($y, $mNow - 1), 'no mês passado']),
+            '/ ' . $pre . '(?:(?:n|d)?(?:este|esse) ano|ano atual) /' => static fn () => $fmt((int) mktime(0, 0, 0, 1, 1, $y), (int) mktime(0, 0, 0, 1, 1, $y + 1), 'neste ano'),
+            '/ ' . $pre . '(?:ano passado|ultimo ano) /' => static fn () => $fmt((int) mktime(0, 0, 0, 1, 1, $y - 1), (int) mktime(0, 0, 0, 1, 1, $y), 'no ano passado'),
+            '/ ' . $pre . '(?:os |as )?ultim[oa]s (\d{1,3}) (dias|semanas|meses) /' => static function (array $m) use ($fmt, $today, $day) {
+                $n = max(1, (int) $m[1]);
+                $from = match ($m[2]) { 'semanas' => $today - $n * 7 * $day, 'meses' => (int) strtotime('-' . $n . ' months', $today), default => $today - ($n - 1) * $day };
+                return $fmt($from, $today + $day, 'nos últimos ' . $n . ' ' . $m[2]);
+            },
+            '/ ' . $pre . '(?:mes de )?(' . implode('|', array_keys(self::MONTHS)) . ')(?: (?:de |do ano de )?(20\d\d))? /' => static function (array $m) use ($fmt, $month, $y, $mNow) {
+                $mo = self::MONTHS[$m[1]];
+                // Mes ainda por vir sem ano = o do ano passado
+                $yy = isset($m[2]) && $m[2] !== '' ? (int) $m[2] : ($mo > $mNow ? $y - 1 : $y);
+                return $fmt(...[...$month($yy, $mo), 'em ' . $m[1] . ' de ' . $yy]);
+            },
+            '/ ' . $pre . '(?:ano de )?(20\d\d) /' => static fn (array $m) => $fmt((int) mktime(0, 0, 0, 1, 1, (int) $m[1]), (int) mktime(0, 0, 0, 1, 1, (int) $m[1] + 1), 'em ' . $m[1]),
+        ];
+        foreach ($rules as $re => $make) {
+            if (preg_match($re, $s, $m)) {
+                $per = $make($m);
+                if ($per['label'] === 'em marco de ' . substr($per['label'], -4)) {
+                    $per['label'] = 'em março de ' . substr($per['label'], -4);
+                }
+                $rest = trim((string) preg_replace('/\s+/', ' ', str_replace($m[0], ' ', $s)));
+                return [$per, $rest === '' ? [] : explode(' ', $rest)];
+            }
+        }
+        return [null, $words];
+    }
+
+    /** Palavras parecidas (erro de digitacao: uma letra trocada, faltando ou sobrando). */
+    private static function close(string $a, string $b): bool
+    {
+        if ($a === $b) {
+            return true;
+        }
+        // Compara o radical (sem plural e sem a/o do fim): "qunatas" ~ "quantos", "melhoria" ~ "melhorias"
+        $stem = static fn (string $w): string => (string) preg_replace('/[ao]$/', '', (string) preg_replace('/s$/', '', $w));
+        $x = $stem($a);
+        $y = $stem($b);
+        $l = min(strlen($x), strlen($y));
+        if ($l < 3 || $x[0] !== $y[0] || preg_match('/\d/', $a . $b)) {
+            return false;
+        }
+        return levenshtein($x, $y) <= ($l >= 5 ? 2 : ($l >= 4 ? 1 : 0));
     }
 
     /** Outros nomes do mesmo assunto ("apelido" = "nome", "celular" = "whatsapp"). @return list<string> */
@@ -329,7 +405,9 @@ final class Janet
         static $v = null;
         if ($v === null) {
             $v = array_merge(self::COUNT_WORDS, self::AVG_WORDS, self::LIST_WORDS, self::VALUE_END, self::ME_WORDS, self::ASK_FIRST, self::TEACH_WORDS,
-                ['ativa', 'locacao', 'glpi', 'plugin', 'sistema', 'veja', 'ver', 'qual', 'voce', 'quero', 'pelo', 'pela', 'nele', 'nela']);
+                ['ativa', 'locacao', 'glpi', 'plugin', 'sistema', 'veja', 'ver', 'qual', 'voce', 'quero', 'pelo', 'pela', 'nele', 'nela',
+                    'hoje', 'ontem', 'semana', 'mes', 'ano', 'passado', 'passada', 'ultimo', 'ultimos', 'ultima', 'ultimas', 'este', 'esta', 'neste', 'nesta'],
+                array_keys(self::MONTHS), self::FOLLOW_SKIP);
             foreach (self::SOURCES as $s) {
                 $v = array_merge($v, $s['words']);
             }
@@ -511,6 +589,47 @@ final class Janet
         $st = &self::state();
         $n = self::norm($text);
         $pending = $st['pending'];
+        $lastq = $st['lastq'] ?? null;
+        $st['lastq'] = null;
+
+        // "Não era isso": tira o jeito que respondeu errado e pede para ensinar
+        if (in_array($n, self::WRONG, true) && is_array($lastq) && ($pending === null || $pending['step'] === 'pick')) {
+            $msg = '';
+            if (!empty($lastq['strict'])) {
+                $msg = JanetMemory::removePattern($lastq['file'], $lastq['pattern'])
+                    ? 'Tirei o jeito <i>"' . self::e($lastq['pattern']) . '"</i> de Memória/' . self::e(JanetMemory::rel($lastq['file'])) . '. ' : '';
+            }
+            $st['pending'] = ['step' => 'teach', 'question' => $lastq['question']];
+            return [$msg . 'Desculpe! Me explica o que eu devia ter feito para responder <i>"' . self::e($lastq['question']) . '"</i>.' . self::vocabHint(), ['Cancelar']];
+        }
+        // Escolheu uma sugestao do "Você quis dizer?": responde e guarda o jeito original
+        if ($pending !== null && $pending['step'] === 'suggest') {
+            foreach ((array) $pending['options'] as $o) {
+                if (self::norm($o['chip']) !== $n) {
+                    continue;
+                }
+                $st['pending'] = null;
+                $recipe = $o['recipe'];
+                $pattern = self::patternFrom($pending['question'], $recipe, (string) $o['value']);
+                $saved = '';
+                if ($pattern !== '' && self::core(explode(' ', $pattern)) !== []) {
+                    $file = JanetMemory::saveQuestion($recipe, $pattern, $pending['question'] . ' (escolheu "' . $o['chip'] . '")', $me)['file'];
+                    $saved = '<div class="jn-sub">Guardei <i>"' . self::e($pattern) . '"</i> como mais um jeito de perguntar isso.</div>';
+                }
+                [$html, $chips] = self::answerRecipe($recipe, (string) $o['value'], $me, JanetMemory::rel($o['file']), '', $o['per'] ?? null);
+                if ($saved !== '') {
+                    self::remember(self::norm($pending['question']), $file, $pattern, true);
+                }
+                return [$html . $saved, $chips];
+            }
+            if (in_array($n, array_merge(['nenhuma', 'nenhuma vou te ensinar', 'nenhuma delas', 'nao'], self::WRONG), true)) {
+                $st['pending'] = ['step' => 'teach', 'question' => $pending['question']];
+                return ['Tudo bem. Me explica o que eu devo fazer para responder <i>"' . self::e($pending['question']) . '"</i>.' . self::vocabHint(), ['Cancelar']];
+            }
+            // Outra mensagem: vale como explicacao (ou pergunta nova)
+            $pending = ['step' => 'teach', 'question' => $pending['question']];
+            $st['pending'] = $pending;
+        }
 
         if ($pending !== null) {
             $w = self::words($text);
@@ -527,6 +646,10 @@ final class Janet
                 $st['pending'] = null;
                 if ($id > 0) {
                     $res = self::run($pending['recipe'], '@' . $id, $me);
+                    $rc = $pending['recipe'];
+                    $pp = is_array($rc['periodo'] ?? null) ? $rc['periodo'] : null;
+                    unset($rc['periodo']);
+                    $st['last'] = ['recipe' => $rc, 'value' => '@' . $id, 'periodo' => $pp];
                     return [$res['lead'] . $res['html'] . ($pending['file'] !== '' ? '<div class="jn-src"><i class="ti ti-brain"></i> Aprendido em Memória/' . self::e($pending['file']) . '</div>' : ''), []];
                 }
                 return self::known($text, $n, $me) ?? self::unknown($text, $me);
@@ -730,7 +853,7 @@ final class Janet
             if ($learned !== null) {
                 return $learned;
             }
-            $mine = self::mySource(explode(' ', $m[5]), $me);
+            $mine = self::mySource(explode(' ', $m[5]), $me, self::period(explode(' ', $n))[0]);
             if ($mine !== null) {
                 return $mine;
             }
@@ -770,13 +893,290 @@ final class Janet
         }
         // "... meu ramal", "minhas melhorias": a fonte filtrada por quem pergunta
         if (preg_match('/\b(meu|minha|meus|minhas) (\w+)/', $n, $m)) {
-            return self::mySource([$m[2]], $me);
+            $mine = self::mySource([$m[2]], $me, self::period(explode(' ', $n))[0]);
+            if ($mine !== null) {
+                return $mine;
+            }
         }
-        return null;
+        // "e o Carlos?", "e as atrasadas?", "e no mes passado?": continua a ultima pergunta
+        return self::followUp($n, $me);
+    }
+
+    /**
+     * Continua a ultima pergunta trocando so o que mudou: "e o Carlos?",
+     * "e as atrasadas?", "e em melhorias?", "e no mes passado?", "e como responsavel?".
+     */
+    private static function followUp(string $n, int $me): ?array
+    {
+        $st = &self::state();
+        $last = $st['last'] ?? null;
+        if (!is_array($last) || !isset(self::SOURCES[$last['recipe']['fonte'] ?? ''])) {
+            return null;
+        }
+        $w = explode(' ', $n);
+        $explicit = in_array($w[0] ?? '', ['e', 'agora', 'tambem', 'so', 'somente', 'apenas'], true) || in_array('tambem', $w, true);
+        if (!$explicit && count($w) > 6) {
+            return null;
+        }
+        $recipe = $last['recipe'];
+        $value = (string) $last['value'];
+        $periodo = $last['periodo'] ?? null;
+        $changed = [];
+        $known = []; // palavras usadas (nao sao valor)
+
+        [$per, $w] = self::period($w);
+        if ($per !== null) {
+            $periodo = $per;
+            $changed[] = $per['label'];
+        } elseif (preg_match('/\b(qualquer (data|periodo)|todo (o )?periodo|desde sempre|sem periodo|tudo)\b/', $n) && $periodo !== null) {
+            $periodo = null;
+            $changed[] = 'sem período';
+        }
+        // Outra fonte
+        $srcs = array_map(static fn ($x) => $x['words'], self::readySources());
+        $src = self::firstOf($w, $srcs);
+        if ($src !== null) {
+            $known = array_merge($known, self::SOURCES[$src]['words']);
+            if ($src !== $recipe['fonte']) {
+                $oldField = (string) ($recipe['filtro'] ?? '');
+                if ($oldField !== '' && !isset(self::FIELDS[$src][$oldField])) {
+                    // Mesmo tipo de filtro na outra fonte (usuario do computador = pessoa do ramal)
+                    $oldType = self::FIELDS[$recipe['fonte']][$oldField][1] ?? '';
+                    $recipe['filtro'] = '';
+                    foreach (self::FIELDS[$src] as $k => $f) {
+                        if ($f[1] === $oldType) {
+                            $recipe['filtro'] = $k;
+                            break;
+                        }
+                    }
+                    if ($recipe['filtro'] === '') {
+                        $value = '';
+                        $recipe['valor'] = '';
+                    }
+                }
+                if (($recipe['situacao'] ?? '') !== '' && !isset(self::STATUS_BY_SOURCE[$src][$recipe['situacao']])) {
+                    $recipe['situacao'] = '';
+                }
+                if (($recipe['resultado'] ?? '') === 'media' && !in_array($src, ['chamados', 'melhorias'], true)) {
+                    $recipe['resultado'] = 'contar';
+                }
+                $recipe['fonte'] = $src;
+                $changed[] = mb_strtolower(self::SOURCES[$src]['label']);
+            }
+        }
+        if (!$explicit && ($src !== null || (in_array($w[0] ?? '', self::ASK_FIRST, true) && ($w[0] ?? '') !== 'como' && count($w) > 2))) {
+            // Pergunta completa ("quantos chamados abertos"), nao continuacao
+            return null;
+        }
+        $source = $recipe['fonte'];
+        // Situacao ("e as atrasadas?", "e todas?")
+        $stWords = array_map(static fn ($s) => $s['words'], array_intersect_key(self::STATUS, self::STATUS_BY_SOURCE[$source] ?? []));
+        $status = self::firstOf($w, $stWords);
+        foreach (self::STATUS as $s) {
+            $known = array_merge($known, $s['words']);
+        }
+        if ($status !== null && $status !== ($recipe['situacao'] ?? '')) {
+            $recipe['situacao'] = $status;
+            $changed[] = self::statusLabel($source, $status);
+        } elseif ($status === null && array_intersect($w, ['todos', 'todas']) !== [] && ($recipe['situacao'] ?? '') !== '') {
+            $recipe['situacao'] = '';
+            $changed[] = 'todas as situações';
+        }
+        // Resultado ("e quantos?", "e quais?", "e a media?")
+        $op = self::firstOf($w, ['media' => self::AVG_WORDS, 'contar' => ['quantos', 'quantas', 'quantidade', 'numero', 'total'], 'listar' => ['quais', 'liste', 'lista', 'listar', 'mostre', 'mostra', 'mostrar']]);
+        if ($op === 'media' && !in_array($source, ['chamados', 'melhorias'], true)) {
+            $op = null;
+        }
+        if ($op !== null && $op !== ($recipe['resultado'] ?? '')) {
+            $recipe['resultado'] = $op;
+            $changed[] = match ($op) { 'media' => 'média da nota', 'listar' => 'lista', default => 'número' };
+        }
+        // Outro filtro ("e como responsavel?")
+        $fieldWords = array_map(static fn ($f) => $f[2], self::FIELDS[$source]);
+        $field = self::firstOf($w, $fieldWords);
+        foreach (self::FIELDS[$source] as $f) {
+            $known = array_merge($known, $f[2]);
+        }
+        // O que sobrou e o valor (nome, numero ou texto)
+        $skip = array_merge($known, self::ARTICLES, self::FILLERS, self::FOLLOW_SKIP, self::VALUE_END, self::ASK_FIRST,
+            self::AVG_WORDS, self::COUNT_WORDS, self::LIST_WORDS, ['tudo', 'data', 'periodo', 'todo']);
+        $hasMe = array_intersect($w, self::ME_WORDS) !== [];
+        $rest = array_values(array_filter($w, static fn ($x) => $x !== '' && !in_array($x, $skip, true) && !in_array($x, self::ME_WORDS, true)));
+        $newValue = null;
+        $targetField = $field ?? (string) ($recipe['filtro'] ?? '');
+        if ($targetField === '' && ($hasMe || $rest !== [])) {
+            // Sem filtro antes: nome = primeiro filtro de pessoa da fonte
+            foreach (self::FIELDS[$source] as $k => $f) {
+                if ($f[1] === 'pessoa') {
+                    $targetField = $k;
+                    break;
+                }
+            }
+        }
+        $type = $targetField !== '' ? (self::FIELDS[$source][$targetField][1] ?? '') : '';
+        if ($type === 'pessoa' && $hasMe) {
+            $newValue = 'eu';
+        } elseif ($rest !== [] && $type === 'pessoa') {
+            $hit = self::personOf($rest);
+            if ($hit['id'] <= 0 && $hit['many'] === [] && !$explicit) {
+                return null;
+            }
+            $newValue = implode(' ', $rest);
+        } elseif ($rest !== [] && $type === 'numero') {
+            $digits = array_values(array_filter($rest, static fn ($x) => preg_match('/^\d{2,}$/', $x)));
+            if ($digits === []) {
+                return null;
+            }
+            $newValue = $digits[0];
+        } elseif ($rest !== [] && $type === 'texto' && ($explicit || $field !== null)) {
+            $newValue = implode(' ', $rest);
+        } elseif ($rest !== []) {
+            // Palavra que nao sei encaixar: nao e continuacao
+            return null;
+        }
+        if ($field !== null && $field !== ($recipe['filtro'] ?? '')) {
+            $oldType = ($recipe['filtro'] ?? '') !== '' ? (self::FIELDS[$source][$recipe['filtro']][1] ?? '') : '';
+            if ($newValue === null && ($oldType !== $type || $value === '')) {
+                return null; // filtro novo sem valor
+            }
+            $recipe['filtro'] = $field;
+            $changed[] = 'por ' . mb_strtolower(self::FIELDS[$source][$field][0]);
+        } elseif ($targetField !== '' && ($recipe['filtro'] ?? '') === '' && $newValue !== null) {
+            $recipe['filtro'] = $targetField;
+        }
+        if ($newValue !== null) {
+            $value = $newValue;
+            $recipe['valor'] = $newValue === 'eu' ? 'eu' : '{' . $type . '}';
+            $changed[] = $newValue === 'eu' ? 'você' : $newValue;
+        }
+        if ($changed === []) {
+            return null;
+        }
+        return self::answerRecipe($recipe, $value, $me, '', 'Continuei a pergunta anterior: ' . self::describePlain($recipe, $value, $periodo) . '.', $periodo);
+    }
+
+    /** Resumo curto da receita ("melhorias atrasadas, responsável = Carlos, em novembro de 2026") */
+    private static function describePlain(array $r, string $value, ?array $per): string
+    {
+        $src = mb_strtolower(self::SOURCES[$r['fonte']]['label'] ?? $r['fonte']);
+        $parts = [$src . (($r['situacao'] ?? '') !== '' ? ' ' . self::statusLabel((string) $r['fonte'], (string) $r['situacao']) : '')];
+        if (($r['filtro'] ?? '') !== '') {
+            $who = $value === 'eu' ? 'você' : (preg_match('/^@(\d+)$/', $value, $m) ? (self::people()[(int) $m[1]]['name'] ?? $value) : $value);
+            if ((self::FIELDS[$r['fonte']][$r['filtro']][1] ?? '') === 'pessoa' && $value !== 'eu' && !str_starts_with($value, '@')) {
+                $hit = self::personOf(explode(' ', self::norm($value)));
+                $who = $hit['id'] > 0 ? (self::people()[$hit['id']]['name'] ?? $value) : $value;
+            }
+            $parts[] = mb_strtolower(self::FIELDS[$r['fonte']][$r['filtro']][0] ?? $r['filtro']) . ' = ' . $who;
+        }
+        if ($per !== null) {
+            $parts[] = $per['label'];
+        }
+        if (($r['resultado'] ?? '') === 'media') {
+            $parts[] = 'média da nota';
+        }
+        return implode(', ', $parts);
+    }
+
+    /**
+     * Perguntas aprendidas parecidas com a que nao entendi (palavras em comum,
+     * aceitando erro de digitacao). Pergunta com erro de digitacao que bate
+     * inteira com um jeito guardado ja e respondida.
+     * @return list<array{chip:string, recipe:array, value:string, file:string, pattern:string, exact:bool, score:float, per:?array}>
+     */
+    private static function suggest(string $n): array
+    {
+        [$per, $words] = self::period(explode(' ', $n));
+        $q = self::core($words);
+        if ($q === []) {
+            return [];
+        }
+        $out = [];
+        foreach (JanetMemory::questions() as $item) {
+            $best = null;
+            foreach ($item['patterns'] as $pattern) {
+                $p = self::core(explode(' ', self::norm($pattern)));
+                $holder = '';
+                $fixed = [];
+                foreach ($p as $x) {
+                    if (in_array($x, ['{pessoa}', '{texto}', '{numero}'], true)) {
+                        $holder = $x;
+                    } else {
+                        $fixed[] = $x;
+                    }
+                }
+                if ($fixed === []) {
+                    continue;
+                }
+                // Cada palavra da pergunta vira a palavra parecida do jeito guardado
+                $fixedQ = [];
+                $rest = [];
+                $left = $fixed;
+                foreach ($q as $x) {
+                    $k = null;
+                    foreach ($left as $i => $f) {
+                        if (self::close($x, $f)) {
+                            $k = $i;
+                            break;
+                        }
+                    }
+                    if ($k !== null) {
+                        $fixedQ[] = $left[$k];
+                        unset($left[$k]);
+                    } else {
+                        $rest[] = $x;
+                    }
+                }
+                $hit = count($fixed) - count($left);
+                if ($hit === 0 || ($holder !== '' && $rest === [])) {
+                    continue;
+                }
+                $score = $hit / count($fixed) * (count($fixed) / (count($fixed) + ($holder === '' ? count($rest) : max(0, count($rest) - 3))));
+                if ($score < 0.5) {
+                    continue;
+                }
+                // Valor = o que sobrou sem palavras do vocabulario ("bruno abriu" -> "bruno")
+                $value = $holder !== '' ? implode(' ', array_filter($rest, static fn ($x) => !in_array($x, self::vocab(), true))) : '';
+                if ($holder !== '' && $value === '') {
+                    continue;
+                }
+                $chip = $holder !== '' ? str_replace($holder, $value, self::norm($pattern)) : self::norm($pattern);
+                $chip = str_replace(['{pessoa}', '{texto}', '{numero}'], '', $chip);
+                if ($per !== null) {
+                    $chip .= ' ' . self::norm($per['label']);
+                }
+                $exact = $left === [] && ($holder !== '' || $rest === []);
+                if ($best === null || $score > $best['score']) {
+                    $best = ['chip' => trim($chip), 'recipe' => $item['recipe'], 'value' => $value, 'file' => $item['file'], 'pattern' => $pattern, 'exact' => $exact, 'score' => $score, 'per' => $per];
+                }
+            }
+            if ($best !== null) {
+                $out[] = $best;
+            }
+        }
+        usort($out, static fn ($a, $b) => $b['score'] <=> $a['score']);
+        return array_slice($out, 0, 3);
+    }
+
+    /** Jeito novo de perguntar a partir da pergunta original (valor vira {pessoa}/{texto}). */
+    private static function patternFrom(string $question, array $recipe, string $value): string
+    {
+        [, $w] = self::period(explode(' ', self::norm($question)));
+        $type = ($recipe['filtro'] ?? '') !== '' ? (self::FIELDS[$recipe['fonte']][$recipe['filtro']][1] ?? 'texto') : '';
+        if ($type !== '' && ($recipe['valor'] ?? '') !== 'eu' && $value !== '') {
+            $vw = explode(' ', self::norm($value));
+            for ($i = 0; $i + count($vw) <= count($w); $i++) {
+                if (array_slice($w, $i, count($vw)) === $vw) {
+                    array_splice($w, $i, count($vw), ['{' . $type . '}']);
+                    return implode(' ', $w);
+                }
+            }
+            return '';
+        }
+        return implode(' ', $w);
     }
 
     /** "meu ramal", "minhas melhorias": a fonte citada filtrada pela pessoa que pergunta. */
-    private static function mySource(array $words, int $me): ?array
+    private static function mySource(array $words, int $me, ?array $per = null): ?array
     {
         $src = self::firstOf($words, array_map(static fn ($s) => $s['words'], self::readySources()));
         if ($src === null) {
@@ -784,8 +1184,8 @@ final class Janet
         }
         foreach (self::FIELDS[$src] as $key => $f) {
             if ($f[1] === 'pessoa') {
-                $res = self::run(['fonte' => $src, 'filtro' => $key, 'valor' => 'eu', 'situacao' => '', 'resultado' => 'listar'], 'eu', $me);
-                return [$res['lead'] . $res['html'], []];
+                $recipe = ['fonte' => $src, 'filtro' => $key, 'valor' => 'eu', 'situacao' => '', 'resultado' => 'listar'];
+                return self::answerRecipe($recipe, 'eu', $me, '', '', $per);
             }
         }
         return null;
@@ -794,8 +1194,22 @@ final class Janet
     private static function unknown(string $text, int $me): array
     {
         $st = &self::state();
-        $st['pending'] = ['step' => 'teach', 'question' => $text];
+        $sug = self::suggest(self::norm($text));
+        if ($sug !== [] && $sug[0]['exact']) {
+            // Erro de digitacao: a pergunta bate inteira com um jeito guardado
+            $o = $sug[0];
+            self::remember(self::norm($text), $o['file'], $o['pattern'], false);
+            return self::answerRecipe($o['recipe'], $o['value'], $me, JanetMemory::rel($o['file']), 'Entendi como "' . $o['chip'] . '".', $o['per']);
+        }
         JanetMemory::logUnknown($text, $me);
+        if ($sug !== []) {
+            $st['pending'] = ['step' => 'suggest', 'question' => $text, 'options' => $sug];
+            $list = implode('', array_map(static fn ($o) => '<li>' . self::e($o['chip']) . '</li>', $sug));
+            return ['Não tenho certeza do que você quis dizer. <b>Foi uma destas?</b><ul class="jn-help">' . $list . '</ul>'
+                . '<div class="jn-sub">Se escolher uma, eu guardo o seu jeito de perguntar. Se não for nenhuma, me explique o que fazer.</div>',
+                array_merge(array_map(static fn ($o) => $o['chip'], $sug), ['Nenhuma, vou te ensinar'])];
+        }
+        $st['pending'] = ['step' => 'teach', 'question' => $text];
         return ['Ainda não sei responder isso. <b>Me ensina o que fazer?</b> Explique do seu jeito, por exemplo: <i>"vá nos projetos, filtre por solicitante e conte quantos são"</i>.' . self::vocabHint(), ['Cancelar']];
     }
 
@@ -808,7 +1222,8 @@ final class Janet
     private static function learn(string $question, string $lesson, int $me): array
     {
         $lw = self::words($lesson);
-        $qw = self::words($question);
+        // Periodo da pergunta ("em novembro") nao entra no jeito guardado: vale para qualquer periodo
+        [$per, $qw] = self::period(self::words($question));
         $srcWords = array_map(static fn ($s) => $s['words'], self::SOURCES);
         $source = self::firstOf($lw, $srcWords) ?? self::firstOf($qw, $srcWords);
         if ($source === null) {
@@ -857,7 +1272,12 @@ final class Janet
             }
         }
         $pattern = implode(' ', $patternWords);
-        $result = self::run($recipe, $recipe['valor'] === 'eu' ? 'eu' : $value, $me);
+        $result = self::run($recipe + ['periodo' => $per], $recipe['valor'] === 'eu' ? 'eu' : $value, $me);
+        $st = &self::state();
+        $st['last'] = ['recipe' => $recipe, 'value' => $recipe['valor'] === 'eu' ? 'eu' : $value, 'periodo' => $per];
+        if ($per !== null) {
+            $note .= ($note !== '' ? ' ' : '') . 'O período (' . self::e($per['label']) . ') fica fora do jeito guardado: depois vale para qualquer período que você citar.';
+        }
         $pick = $result['pick'] ?? [];
         if ($pick !== []) {
             $note = 'Achei ' . count($pick) . ' pessoas com "' . self::e($value) . '" no nome. Depois do sim eu pergunto qual delas.';
@@ -940,81 +1360,106 @@ final class Janet
 
     private static function matchQuestion(string $n, int $me): ?array
     {
-        $q = self::core(explode(' ', $n));
-        if ($q === []) {
+        $words = explode(' ', $n);
+        [$per, $rest] = self::period($words);
+        // Com periodo: primeiro sem ele ("abertos em novembro" vale para qualquer mes), depois a frase inteira
+        $tries = $per !== null ? [[self::core($rest), $per], [self::core($words), null]] : [[self::core($words), null]];
+        $tries = array_values(array_filter($tries, static fn ($t) => $t[0] !== []));
+        if ($tries === []) {
             return null;
         }
-        foreach (JanetMemory::questions() as $item) {
-            foreach ($item['patterns'] as $pattern) {
-                $value = self::matchPattern($q, $pattern);
-                if ($value === null) {
-                    continue;
+        $items = JanetMemory::questions();
+        // 1) jeito igual, 2) jeito parecido (mesmas palavras, outra ordem): o exato sempre ganha
+        foreach ([false, true] as $loose) {
+            foreach ($tries as [$q, $p]) {
+                foreach ($items as $item) {
+                    foreach ($item['patterns'] as $pattern) {
+                        $value = self::matchPattern($q, $pattern, $loose);
+                        if ($value === null) {
+                            continue;
+                        }
+                        self::remember($n, $item['file'], $pattern, !$loose);
+                        return self::answerRecipe($item['recipe'], $value, $me, JanetMemory::rel($item['file']), '', $p);
+                    }
                 }
-                return self::answerRecipe($item['recipe'], $value, $me, JanetMemory::rel($item['file']), '');
             }
         }
         // Mesma pergunta aprendida em outro lugar ("media da nota dos chamados" vale para melhorias):
         // troca so a palavra de onde procurar e usa a mesma receita nessa fonte
-        $qSrc = self::firstOf($q, array_map(static fn ($x) => $x['words'], self::readySources()));
-        if ($qSrc === null) {
-            return null;
-        }
-        foreach (JanetMemory::questions() as $item) {
-            $recipe = $item['recipe'];
-            $rf = (string) ($recipe['fonte'] ?? '');
-            if ($rf === $qSrc || !isset(self::SOURCES[$rf])
-                || (($recipe['filtro'] ?? '') !== '' && !isset(self::FIELDS[$qSrc][$recipe['filtro']]))
-                || (($recipe['resultado'] ?? '') === 'media' && !in_array($qSrc, ['chamados', 'melhorias'], true))) {
+        foreach ($tries as [$q, $p]) {
+            $qSrc = self::firstOf($q, array_map(static fn ($x) => $x['words'], self::readySources()));
+            if ($qSrc === null) {
                 continue;
             }
-            foreach ($item['patterns'] as $pattern) {
-                $pw = self::core(explode(' ', self::norm($pattern)));
-                $srcWord = null;
-                foreach ($pw as $w) {
-                    if (in_array($w, self::SOURCES[$rf]['words'], true)) {
-                        $srcWord = $w;
-                        break;
-                    }
-                }
-                if ($srcWord === null) {
+            foreach ($items as $item) {
+                $recipe = $item['recipe'];
+                $rf = (string) ($recipe['fonte'] ?? '');
+                if ($rf === $qSrc || !isset(self::SOURCES[$rf])
+                    || (($recipe['filtro'] ?? '') !== '' && !isset(self::FIELDS[$qSrc][$recipe['filtro']]))
+                    || (($recipe['resultado'] ?? '') === 'media' && !in_array($qSrc, ['chamados', 'melhorias'], true))) {
                     continue;
                 }
-                $q2 = $q;
-                foreach ($q2 as $i => $w) {
-                    if (in_array($w, self::SOURCES[$qSrc]['words'], true)) {
-                        $q2[$i] = $srcWord;
-                        break;
+                foreach ($item['patterns'] as $pattern) {
+                    $pw = self::core(explode(' ', self::norm($pattern)));
+                    $srcWord = null;
+                    foreach ($pw as $w) {
+                        if (in_array($w, self::SOURCES[$rf]['words'], true)) {
+                            $srcWord = $w;
+                            break;
+                        }
                     }
+                    if ($srcWord === null) {
+                        continue;
+                    }
+                    $q2 = $q;
+                    foreach ($q2 as $i => $w) {
+                        if (in_array($w, self::SOURCES[$qSrc]['words'], true)) {
+                            $q2[$i] = $srcWord;
+                            break;
+                        }
+                    }
+                    $value = self::matchPattern($q2, $pattern, true);
+                    if ($value === null) {
+                        continue;
+                    }
+                    $recipe['fonte'] = $qSrc;
+                    return self::answerRecipe($recipe, $value, $me, JanetMemory::rel($item['file']),
+                        'Usei o que aprendi sobre ' . self::SOURCES[$rf]['label'] . ', agora em ' . self::SOURCES[$qSrc]['label'] . '.', $p);
                 }
-                $value = self::matchPattern($q2, $pattern);
-                if ($value === null) {
-                    continue;
-                }
-                $recipe['fonte'] = $qSrc;
-                return self::answerRecipe($recipe, $value, $me, JanetMemory::rel($item['file']),
-                    'Usei o que aprendi sobre ' . self::SOURCES[$rf]['label'] . ', agora em ' . self::SOURCES[$qSrc]['label'] . '.');
             }
         }
         return null;
     }
 
+    /** Guarda qual jeito respondeu (para o "Não era isso"). */
+    private static function remember(string $question, string $file, string $pattern, bool $strict): void
+    {
+        $st = &self::state();
+        $st['lastq'] = ['question' => $question, 'file' => $file, 'pattern' => $pattern, 'strict' => $strict];
+    }
+
     /** Roda a receita aprendida; nome com varias pessoas = "Qual delas?". */
-    private static function answerRecipe(array $recipe, string $value, int $me, string $file, string $note): array
+    private static function answerRecipe(array $recipe, string $value, int $me, string $file, string $note, ?array $per = null): array
     {
         $val = ($recipe['valor'] ?? '') === 'eu' ? 'eu' : $value;
-        $res = self::run($recipe, $val, $me);
+        unset($recipe['periodo']);
+        $st = &self::state();
+        $st['last'] = ['recipe' => $recipe, 'value' => $val, 'periodo' => $per];
+        $res = self::run($recipe + ['periodo' => $per], $val, $me);
         if (!empty($res['pick'])) {
             // Mais de uma pessoa com o nome: pergunta qual (botoes com os nomes)
-            $st = &self::state();
-            $st['pending'] = ['step' => 'pick', 'recipe' => $recipe, 'options' => $res['pick'], 'file' => $file];
+            $st['pending'] = ['step' => 'pick', 'recipe' => $recipe + ['periodo' => $per], 'options' => $res['pick'], 'file' => $file];
             return [$res['lead'] . $res['html'], self::pickChips($res['pick'])];
         }
+        if ($file === '') {
+            return [$res['lead'] . $res['html'] . ($note !== '' ? '<div class="jn-src"><i class="ti ti-arrow-forward-up"></i> ' . self::e($note) . '</div>' : ''), []];
+        }
         return [$res['lead'] . $res['html']
-            . '<div class="jn-src"><i class="ti ti-brain"></i> ' . ($note !== '' ? self::e($note) . ' ' : 'Aprendido em ') . 'Memória/' . self::e($file) . '</div>', []];
+            . '<div class="jn-src"><i class="ti ti-brain"></i> ' . ($note !== '' ? self::e($note) . ' ' : 'Aprendido em ') . 'Memória/' . self::e($file) . '</div>', ['Não era isso']];
     }
 
     /** Casa a pergunta com um jeito guardado; devolve o valor do marcador ('' sem marcador) ou null. */
-    private static function matchPattern(array $q, string $pattern): ?string
+    private static function matchPattern(array $q, string $pattern, bool $loose = true): ?string
     {
         $p = self::core(explode(' ', self::norm($pattern)));
         $holder = null;
@@ -1024,7 +1469,7 @@ final class Janet
             }
         }
         if ($holder === null) {
-            return $p === $q || (count($p) >= 2 && array_diff($p, $q) === [] && array_diff($q, $p) === []) ? '' : null;
+            return $p === $q || ($loose && count($p) >= 2 && array_diff($p, $q) === [] && array_diff($q, $p) === []) ? '' : null;
         }
         // Mesma ordem: o que esta antes e depois do marcador bate
         $before = array_slice($p, 0, $holder);
@@ -1036,7 +1481,7 @@ final class Janet
         }
         // Jeito parecido: todas as palavras do jeito guardado estao na pergunta, o resto e o valor
         $fixed = array_merge($before, $after);
-        if (count($fixed) >= 2 && array_diff($fixed, $q) === []) {
+        if ($loose && count($fixed) >= 2 && array_diff($fixed, $q) === []) {
             $rest = [];
             $left = $fixed;
             foreach ($q as $w) {
@@ -1150,6 +1595,13 @@ final class Janet
         $count = 0;
         $statusWord = $status !== '' ? ' ' . self::statusLabel($source, $status) : '';
         $lead = '';
+        // Periodo da pergunta ("em novembro", "hoje"): vale so para esta consulta
+        $per = is_array($r['periodo'] ?? null) ? $r['periodo'] : null;
+        $perTxt = '';
+        $range = static function (string $col) use ($per): array {
+            return [[$col => ['>=', $per['from']]], [$col => ['<', $per['to']]]];
+        };
+        $fem = $source === 'melhorias';
 
         if ($source === 'projetos') {
             $where = ['p.is_deleted' => 0] + getEntitiesRestrictCriteria('p', '', '', true);
@@ -1170,6 +1622,10 @@ final class Janet
             } elseif ($status === 'atrasado') {
                 $where[] = $open;
                 $where['p.plan_end_date'] = ['<', $now];
+            }
+            if ($per !== null) {
+                array_push($where, ...$range($status === 'fechado' ? 'p.real_end_date' : 'p.date'));
+                $perTxt = ($status === 'fechado' ? ' encerrados ' : ' criados ') . $per['label'];
             }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_projects AS p', 'LEFT JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
             foreach ($DB->request(['SELECT' => ['p.id', 'p.name', 'p.plan_end_date', 's.name AS state'], 'FROM' => 'glpi_projects AS p', 'LEFT JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'p.id DESC', 'LIMIT' => 15]) as $p) {
@@ -1202,9 +1658,17 @@ final class Janet
                 $where['t.time_to_resolve'] = ['<', $now];
             }
             if (($r['resultado'] ?? '') === 'media') {
-                return self::ratingAverage($where, $source, $label . $statusWord, $field === '' ? '' : ($type === 'pessoa'
+                if ($per !== null) {
+                    array_push($where, ...$range('r.date'));
+                }
+                return self::ratingAverage($where, $source, $label . $statusWord, ($field === '' ? '' : ($type === 'pessoa'
                     ? ' com ' . ($userId === $me ? 'você' : '<b>' . self::e($who) . '</b>') . ' como ' . mb_strtolower(self::FIELDS[$source][$field][0])
-                    : ' com ' . mb_strtolower(self::FIELDS[$source][$field][0]) . ' "' . self::e($value) . '"'));
+                    : ' com ' . mb_strtolower(self::FIELDS[$source][$field][0]) . ' "' . self::e($value) . '"'))
+                    . ($per !== null ? ' (avaliad' . ($fem ? 'as ' : 'os ') . self::e($per['label']) . ')' : ''));
+            }
+            if ($per !== null) {
+                array_push($where, ...$range($status === 'fechado' ? 't.solvedate' : 't.date'));
+                $perTxt = ($status === 'fechado' ? ' encerrad' : ($status === 'aberto' ? ' criad' : ' abert')) . ($fem ? 'as ' : 'os ') . $per['label'];
             }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_tickets AS t', 'WHERE' => $where])->current()['n'] ?? 0);
             $found = iterator_to_array($DB->request(['SELECT' => ['t.id', 't.name', 't.date', 't.status'], 'FROM' => 'glpi_tickets AS t', 'WHERE' => $where, 'ORDER' => 't.id DESC', 'LIMIT' => 15]), false);
@@ -1228,6 +1692,10 @@ final class Janet
                 $where['c.users_id'] = $userId;
             } elseif ($field === 'local') {
                 $where['l.completename'] = ['LIKE', '%' . $value . '%'];
+            }
+            if ($per !== null) {
+                array_push($where, ...$range('c.date_creation'));
+                $perTxt = ' cadastrados ' . $per['label'];
             }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_computers AS c', 'LEFT JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
             foreach ($DB->request(['SELECT' => ['c.id', 'c.name', 'l.completename AS loc'], 'FROM' => 'glpi_computers AS c', 'LEFT JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'c.name', 'LIMIT' => 15]) as $c) {
@@ -1329,6 +1797,10 @@ final class Janet
             } elseif ($field === 'local') {
                 $where['l.completename'] = ['LIKE', '%' . $value . '%'];
             }
+            if ($per !== null) {
+                array_push($where, ...$range('c.date_creation'));
+                $perTxt = ' cadastrados ' . $per['label'];
+            }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_phones AS c', 'LEFT JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
             foreach ($DB->request(['SELECT' => ['c.id', 'c.name', 'c.users_id', 'l.completename AS loc'], 'FROM' => 'glpi_phones AS c', 'LEFT JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'c.name', 'LIMIT' => 15]) as $c) {
                 $rows[] = [(string) $c['name'], PhonePage::url((int) $c['id']),
@@ -1350,6 +1822,10 @@ final class Janet
             } elseif ($status === 'aberto') {
                 $where[] = ['OR' => [['i.valid_to' => ['>=', $now]], ['i.valid_to' => null]]];
             }
+            if ($per !== null) {
+                array_push($where, ...$range('i.valid_to'));
+                $perTxt = ' com vencimento ' . $per['label'];
+            }
             $count = (int) ($DB->request(['COUNT' => 'n', 'FROM' => 'glpi_certificates AS c', 'INNER JOIN' => $join, 'WHERE' => $where])->current()['n'] ?? 0);
             foreach ($DB->request(['SELECT' => ['c.id', 'c.name', 'i.valid_to'], 'FROM' => 'glpi_certificates AS c', 'INNER JOIN' => $join, 'WHERE' => $where, 'ORDER' => 'i.valid_to', 'LIMIT' => 15]) as $c) {
                 $rows[] = [(string) $c['name'], Certificates::url((int) $c['id']),
@@ -1363,8 +1839,12 @@ final class Janet
         $filterTxt = $field === '' ? '' : ($type === 'pessoa'
             ? ' com ' . ($userId === $me && !$byName ? 'você' : '<b>' . self::e($who) . '</b>') . ' como ' . $fieldLabel
             : ' com ' . $fieldLabel . ' "' . self::e($value) . '"');
+        $filterTxt .= self::e($perTxt);
         if ($lead === '') {
             $lead = '<p>' . ($count === 0 ? 'Não encontrei ' . self::e($what) : 'Encontrei <b>' . $count . '</b> ' . self::e($what)) . $filterTxt . '.</p>';
+        }
+        if ($per !== null && $perTxt === '') {
+            $lead .= '<div class="jn-note">' . self::e(ucfirst($label)) . ' não têm data, então não filtrei pelo período (' . self::e($per['label']) . ').</div>';
         }
 
         $html = '<div class="jn-res"><div class="jn-num"><b>' . $count . '</b><span>' . self::e(ucfirst($what)) . '</span></div>';
@@ -1402,6 +1882,9 @@ final class Janet
             . '<li><b>Perguntar</b>: se eu não souber, eu peço para você explicar o que fazer e, depois do seu "sim", guardo.</li>'
             . '<li><b>Coisas suas</b>: "me chame de …", "meu ramal é …", "lembre que …", "qual é meu ramal?", "esqueça meu ramal".</li>'
             . '<li><b>Para todos</b>: "aprenda que o telefone do T.I. é …" e depois "qual é o telefone do T.I.?".</li>'
+            . '<li><b>Continuar</b>: depois de uma resposta, "e o Carlos?", "e as atrasadas?", "e em chamados?", "e como solicitante?", "e eu?".</li>'
+            . '<li><b>Períodos</b>: "hoje", "ontem", "esta semana", "mês passado", "em novembro", "neste ano", "nos últimos 30 dias" valem em qualquer pergunta aprendida.</li>'
+            . '<li><b>Errou?</b> Clique em "Não era isso" e me ensine de novo. Se eu não entender, mostro as perguntas parecidas que já sei.</li>'
             . '<li><b>Ver a memória</b>: "o que você aprendeu?" e "o que você sabe sobre mim?", ou o painel Memória ao lado.</li></ul>';
     }
 

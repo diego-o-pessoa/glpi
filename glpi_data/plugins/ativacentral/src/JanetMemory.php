@@ -187,6 +187,36 @@ final class JanetMemory
         return ['file' => $file, 'created' => true];
     }
 
+    /**
+     * Tira um jeito de perguntar que respondeu errado ("Não era isso").
+     * Sem nenhum jeito sobrando, o arquivo vai embora.
+     */
+    public static function removePattern(string $file, string $pattern): bool
+    {
+        if (!is_file($file) || !str_starts_with(basename($file), 'Pergunta - ')) {
+            return false;
+        }
+        $lines = preg_split('/\R/u', (string) file_get_contents($file)) ?: [];
+        $out = [];
+        $removed = false;
+        foreach ($lines as $line) {
+            if (!$removed && trim($line) === '- `' . $pattern . '`') {
+                $removed = true;
+                continue;
+            }
+            $out[] = $line;
+        }
+        if (!$removed) {
+            return false;
+        }
+        $text = implode("\n", $out);
+        if (!preg_match('/^-\s+`.+`\s*$/mu', $text)) {
+            return @unlink($file);
+        }
+        file_put_contents($file, rtrim($text) . "\n> Jeito `" . $pattern . "` tirado em " . date('d/m/Y H:i') . " (respondeu errado)\n");
+        return true;
+    }
+
     /** Secao com os jeitos de perguntar (gerados pela Janet). */
     private static function asks(array $patterns): string
     {
