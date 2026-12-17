@@ -144,6 +144,9 @@ try {
 
         case 'group_ramal':
             Session::checkRight(PluginAtivawallpaperProfile::RIGHT_PUBLISH, UPDATE);
+            if (!Groups::isTI()) {
+                throw new RuntimeException('Somente o T.I. pode ler o Ativa Ramal na hora.');
+            }
             $added = Groups::pullRamal(true);
             Groups::sync(true, false);
             Session::addMessageAfterRedirect($added > 0 ? $added . ' pessoa(s) nova(s) do Ativa Ramal.' : 'Nenhuma pessoa nova no Ativa Ramal.', true, INFO);

@@ -104,6 +104,8 @@ final class OverviewPage
                 // Ativa - Gestor publica, mas com modo e bloqueio fixos (publish_locked).
                 'publish'       => Session::haveRight(PluginAtivawallpaperProfile::RIGHT_PUBLISH, UPDATE),
                 'publish_locked' => $limited,
+                // Ler o Ramal na hora: so o T.I. (o Marketing so adiciona/remove pessoas).
+                'ti'            => Groups::isTI(),
                 'config'        => !$limited && Session::haveRight(PluginAtivawallpaperProfile::RIGHT_CONFIG, UPDATE),
                 'config_view'   => !$limited && Session::haveRight(PluginAtivawallpaperProfile::RIGHT_CONFIG, READ),
                 'clients'       => !$limited && Session::haveRight(PluginAtivawallpaperProfile::RIGHT_CLIENTS, UPDATE),

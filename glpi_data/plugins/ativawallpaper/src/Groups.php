@@ -32,6 +32,19 @@ final class Groups
 
     private static bool $schemaOk = false;
 
+    /** T.I. (Ativa Central) ou quem configura o GLPI: pode ler o Ramal na hora. */
+    public static function isTI(): bool
+    {
+        if (\Session::haveRight('config', UPDATE)) {
+            return true;
+        }
+        try {
+            return class_exists(\GlpiPlugin\Ativacentral\Vault::class) && \GlpiPlugin\Ativacentral\Vault::isTI();
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     public static function normalize(?string $group): string
     {
         return $group === self::COM ? self::COM : self::ADM;

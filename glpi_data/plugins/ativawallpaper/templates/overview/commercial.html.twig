@@ -11,12 +11,14 @@
         <button type="button" data-cm-f="man">Adicionados à mão <span class="c">{{ cm.manual }}</span></button>
       </div>
       {% if rights.publish %}
+        {% if rights.ti %}
         <form method="post" action="{{ urls.action }}" class="d-inline">
           <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="action" value="group_ramal">
           <input type="hidden" name="g" value="com">
           <button type="submit" class="btn awp-btn-light" title="Ler o setor Comercial do Ativa Ramal agora"><i class="ti ti-refresh"></i>Ler o Ramal</button>
         </form>
+        {% endif %}
         <button type="button" class="btn awp-btn-primary" data-cm-open><i class="ti ti-user-plus"></i>Adicionar pessoas</button>
       {% endif %}
     </div>
