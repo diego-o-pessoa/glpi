@@ -383,7 +383,7 @@
         var first = bar.querySelector('.breadcrumb .breadcrumb-item a');
         if (first && data.home) {
             first.href = data.home;
-            first.textContent = 'Ativa Central';
+            first.textContent = 'Central Ativa T.I';
             first.title = 'Visão geral';
         }
 

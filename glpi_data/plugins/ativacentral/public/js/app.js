@@ -669,7 +669,7 @@
         });
 
         root.innerHTML = '';
-        root.appendChild(pageHead(data.eyebrow || 'Ativa Central · Módulo', heading(1, 'ac-title', data.title || ''),
+        root.appendChild(pageHead(data.eyebrow || 'Central Ativa T.I · Módulo', heading(1, 'ac-title', data.title || ''),
             data.subtitle || '', actions.children.length ? actions : null));
 
         var index = 2;
@@ -786,7 +786,7 @@
         }
 
         root.innerHTML = '';
-        root.appendChild(pageHead('Ativa Central · Workspace', heading(1, 'ac-title', 'Projetos'),
+        root.appendChild(pageHead('Central Ativa T.I · Workspace', heading(1, 'ac-title', 'Projetos'),
             'Acompanhe entregas, prazos e tarefas da equipe.', actions));
 
         projectsBody = el('div');
