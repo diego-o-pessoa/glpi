@@ -232,6 +232,19 @@ final class Hubs
                 'cta'   => 'Abrir',
             ];
         }
+        if (ImprovementReport::canView()) {
+            $cards[] = [
+                'key'   => 'improvements',
+                'title' => 'Melhorias',
+                'desc'  => 'Fila das melhorias numa data, entradas × entregas, atrasadas, plano cumprido e o resultado mês a mês e por ano.',
+                'icon'  => 'ti ti-bulb',
+                'url'   => ImprovementReport::url(),
+                'count' => null,
+                'unit'  => '',
+                'add'   => '',
+                'cta'   => 'Abrir',
+            ];
+        }
         if (RatingReport::canView()) {
             $cards[] = [
                 'key'   => 'ratings',
