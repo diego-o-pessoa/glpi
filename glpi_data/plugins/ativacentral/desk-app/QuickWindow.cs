@@ -30,7 +30,11 @@ namespace AtivaAtendimento
             var pvTitle = new TextBlock { FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Tones.B("#111827"), TextWrapping = TextWrapping.Wrap };
             var pvText = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Tones.B("#1F2937"), FontSize = 13, LineHeight = 20, Margin = new Thickness(0, 10, 0, 0) };
             var pvMiss = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Tones.B("#B91C1C"), FontSize = 11.5, Margin = new Thickness(0, 10, 0, 0) };
-            var asSolve = new CheckBox { Content = "Usar como solução (finaliza o chamado)", Foreground = Tones.B("#374151"), VerticalAlignment = VerticalAlignment.Center, Visibility = canSolve ? Visibility.Visible : Visibility.Collapsed };
+            // O estilo de CheckBox do App.xaml so desenha o quadrado: o texto vai ao lado
+            var asSolve = new CheckBox { VerticalAlignment = VerticalAlignment.Center };
+            var solveLabel = new TextBlock { Text = "Usar como solução (finaliza o chamado)", Foreground = Tones.B("#374151"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Cursor = Cursors.Hand };
+            solveLabel.MouseLeftButtonDown += (s, e) => asSolve.IsChecked = asSolve.IsChecked != true;
+            var solveRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Visibility = canSolve ? Visibility.Visible : Visibility.Collapsed, Children = { asSolve, solveLabel } };
             var useBtn = new Button { Content = "Usar", Padding = new Thickness(22, 7, 22, 7), IsDefault = true };
             var closeBtn = new Button { Content = "Fechar", Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
             try { useBtn.Style = (Style) Application.Current.FindResource("BtnPrimary"); closeBtn.Style = (Style) Application.Current.FindResource("BtnGhost"); } catch { }
@@ -135,7 +139,7 @@ namespace AtivaAtendimento
             right2.Children.Add(useBtn);
             DockPanel.SetDock(right2, Dock.Right);
             buttons.Children.Add(right2);
-            buttons.Children.Add(asSolve);
+            buttons.Children.Add(solveRow);
             var pvBody = new StackPanel();
             pvBody.Children.Add(pvTitle);
             pvBody.Children.Add(pvText);
