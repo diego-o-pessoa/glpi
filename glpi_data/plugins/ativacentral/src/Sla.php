@@ -518,6 +518,8 @@ final class Sla
         self::sync((int) $ticket->getID());
         // E-mail para o T.I. inteiro (enviado no fim da requisicao)
         NewTicketMail::onTicketAdd($ticket);
+        // Nota privada do Jarbas com o diagnostico do computador (fim da requisicao)
+        TicketDiagnosis::onTicketAdd($ticket);
     }
 
     /** Resposta ou solucao no chamado: fecha a 1a resposta e comeca a execucao. */

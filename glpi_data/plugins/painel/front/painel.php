@@ -70,6 +70,7 @@ foreach ($iterator as $row) {
             'WHERE'  => [
                 'itemtype' => 'Ticket',
                 'items_id' => $row['id'],
+                'is_private' => 0,
             ],
             'ORDER'  => 'date DESC',
             'LIMIT'  => 1,

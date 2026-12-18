@@ -356,6 +356,208 @@ final class ComputerPage
         ];
     }
 
+    /**
+     * Diagnostico do computador para o chamado (nota do Jarbas): pontos de
+     * atencao e o retrato do momento pelo Workspace/Guardian. Sem checar
+     * permissao (roda no fim da abertura do chamado, para a nota privada).
+     *
+     * @return array{name: string, url: string, alerts: list<string>, rows: array<string, string>, top: list<string>, source: string}|null
+     */
+    public static function diagnosis(int $id, int $ticketId = 0): ?array
+    {
+        global $DB;
+        $pc = new Computer();
+        if ($id <= 0 || !$pc->getFromDB($id)) {
+            return null;
+        }
+        $f = $pc->fields;
+        $inv = class_exists(\GlpiPlugin\Ativaworkspace\Inventory::class) ? \GlpiPlugin\Ativaworkspace\Inventory::forComputer($id) : null;
+        $guardian = self::guardian($id, (string) $f['name']);
+        $hw = self::hardware($id);
+        $sys = $inv['system'] ?? [];
+        $net = $inv['network'] ?? [];
+        $vpn = is_array($net['vpn'] ?? null) ? $net['vpn'] : [];
+        $wifi = is_array($net['wifi'] ?? null) ? $net['wifi'] : [];
+        $alerts = [];
+        $rows = [];
+
+        // Situacao: ultimo contato de qualquer agente
+        $lastSeen = (string) ($guardian['last_contact'] ?? '');
+        if ($inv !== null && ($lastSeen === '' || strtotime((string) $inv['reported_at']) > strtotime($lastSeen))) {
+            $lastSeen = (string) $inv['reported_at'];
+        }
+        if ($lastSeen === '') {
+            $rows['Situação'] = 'Sem agente da Ativa (Workspace/Guardian) neste computador';
+            $alerts[] = 'Sem dados dos agentes: só o cadastro do GLPI está disponível.';
+        } elseif (strtotime($lastSeen) >= time() - self::ONLINE_SECONDS) {
+            $rows['Situação'] = 'Ligado agora';
+        } else {
+            $rows['Situação'] = 'Desligado ou sem rede · último contato ' . self::when($lastSeen);
+            if (strtotime($lastSeen) < time() - 86400) {
+                $alerts[] = 'Sem contato dos agentes desde ' . self::when($lastSeen) . ' (desligado, sem rede ou agente parado).';
+            }
+        }
+
+        // Quem usa
+        $person = ComputersList::personFor($id, (string) $f['name']);
+        $windows = (string) ($inv['windows_user'] ?? '') ?: self::shortUser((string) ($guardian['username'] ?? '') ?: (string) $f['contact']);
+        $who = array_filter([$person['name'] !== '' ? $person['name'] . ' (VPN)' : '', $windows !== '' ? 'Windows: ' . $windows : '']);
+        if ($who !== []) {
+            $rows['Quem usa'] = implode(' · ', $who);
+        }
+
+        // Sistema e tempo ligado
+        $os = '';
+        $osRow = $DB->request([
+            'SELECT'    => ['o.name AS os', 'v.name AS version'],
+            'FROM'      => 'glpi_items_operatingsystems AS io',
+            'LEFT JOIN' => [
+                'glpi_operatingsystems AS o'        => ['ON' => ['io' => 'operatingsystems_id', 'o' => 'id']],
+                'glpi_operatingsystemversions AS v' => ['ON' => ['io' => 'operatingsystemversions_id', 'v' => 'id']],
+            ],
+            'WHERE'     => ['io.itemtype' => 'Computer', 'io.items_id' => $id],
+            'LIMIT'     => 1,
+        ])->current();
+        if (is_array($osRow)) {
+            $os = trim((string) preg_replace('/^Microsoft\s+/i', '', (string) $osRow['os']) . ' ' . (string) $osRow['version']);
+        }
+        if ($os !== '') {
+            $rows['Sistema'] = $os;
+            if (preg_match('/windows\s*10/i', $os) === 1) {
+                $alerts[] = 'Windows 10 (sem suporte da Microsoft).';
+            }
+        }
+        if (isset($sys['uptime_hours'])) {
+            $up = (float) $sys['uptime_hours'];
+            $rows['Ligado há'] = self::uptime($up);
+            if ($up >= 24 * 7) {
+                $alerts[] = 'Ligado há ' . self::uptime($up) . ' sem reiniciar: reiniciar pode resolver lentidão.';
+            }
+        }
+
+        // Hardware
+        $hwTxt = array_filter([$hw['cpu_text'], $hw['memory_text'] !== '' ? $hw['memory_text'] . ' de memória' : '']);
+        $model = trim((string) \Dropdown::getDropdownName('glpi_computermodels', (int) $f['computermodels_id']));
+        if ($model !== '' && $model !== '&nbsp;') {
+            array_unshift($hwTxt, $model);
+        }
+        if ($hwTxt !== []) {
+            $rows['Equipamento'] = implode(' · ', $hwTxt);
+        }
+
+        // Uso no ultimo envio
+        $use = [];
+        if (isset($sys['cpu_percent'])) {
+            $cpu = (int) round((float) $sys['cpu_percent']);
+            $use[] = 'CPU ' . $cpu . '%';
+            if ($cpu >= 90) {
+                $alerts[] = 'Processador em ' . $cpu . '% no último envio.';
+            }
+        }
+        if (isset($sys['ram_percent'])) {
+            $ram = (int) round((float) $sys['ram_percent']);
+            $total = isset($sys['ram_total_mb']) ? ' de ' . round((float) $sys['ram_total_mb'] / 1024) . ' GB' : '';
+            $use[] = 'memória ' . $ram . '%' . $total;
+            if ($ram >= 90) {
+                $alerts[] = 'Memória em ' . $ram . '%' . $total . ' no último envio.';
+            }
+        }
+        if ($use !== []) {
+            $rows['Uso agora'] = implode(' · ', $use) . ($inv !== null ? ' (' . self::when((string) $inv['reported_at']) . ')' : '');
+        }
+
+        // Discos
+        $disks = [];
+        foreach ($inv['disks'] ?? [] as $d) {
+            if (!is_array($d)) {
+                continue;
+            }
+            $p = (int) round((float) ($d['percent'] ?? 0));
+            $free = round((float) ($d['free_gb'] ?? 0));
+            $drive = (string) ($d['drive'] ?? '');
+            $disks[] = $drive . ' ' . $p . '% usado (' . $free . ' GB livres)';
+            if ($p >= 90) {
+                $alerts[] = 'Disco ' . $drive . ' quase cheio: ' . $p . '% usado, ' . $free . ' GB livres.';
+            }
+        }
+        if ($disks === []) {
+            foreach ($hw['volumes'] as $v) {
+                $disks[] = $v['name'] . ' ' . $v['percent'] . '% usado (' . $v['free'] . ' livres)';
+            }
+        }
+        if ($disks !== []) {
+            $rows['Discos'] = implode(' · ', $disks);
+        }
+
+        // Rede
+        $netTxt = [];
+        $conn = self::connection($net, $wifi);
+        if ($conn !== '') {
+            $netTxt[] = $conn;
+            if (isset($wifi['signal']) && $wifi['signal'] !== null && (int) $wifi['signal'] < 40) {
+                $alerts[] = 'Sinal do Wi-Fi fraco (' . (int) $wifi['signal'] . '%).';
+            }
+        }
+        if (isset($vpn['connected'])) {
+            $netTxt[] = $vpn['connected'] ? 'VPN conectada' . (($vpn['ip'] ?? '') !== '' ? ' (' . $vpn['ip'] . ')' : '') : 'VPN desconectada';
+        }
+        if (isset($net['latency_ms']) && $net['latency_ms'] !== null) {
+            $lat = (int) $net['latency_ms'];
+            $netTxt[] = 'latência ' . $lat . ' ms';
+            if ($lat >= 200) {
+                $alerts[] = 'Latência alta até o servidor (' . $lat . ' ms).';
+            }
+        }
+        if ($netTxt !== []) {
+            $rows['Rede'] = implode(' · ', $netTxt);
+        }
+
+        // Antivirus e agentes
+        if ($guardian !== null) {
+            $av = trim((string) $guardian['antivirus']);
+            $rows['Antivírus'] = $av !== '' ? $av : 'não informado';
+            if ($av === '' || preg_match('/desativ|desliga|disabled|off|nenhum|none|expir/i', $av) === 1) {
+                $alerts[] = 'Antivírus: ' . ($av !== '' ? $av : 'não encontrado') . '.';
+            }
+            $bad = [];
+            foreach ($guardian['components'] as $c) {
+                if (empty($c['ok'])) {
+                    $bad[] = $c['label'] . ' (' . $c['status'] . ')';
+                }
+            }
+            $rows['Agentes'] = $bad === [] ? 'Todos funcionando' : implode(', ', $bad);
+            if ($bad !== []) {
+                $alerts[] = 'Agentes com problema: ' . implode(', ', $bad) . '.';
+            }
+        }
+
+        // Chamados anteriores do mesmo computador (30 dias)
+        $prev = [];
+        foreach (self::tickets($id) as $t) {
+            if ($t['id'] !== $ticketId && $t['date'] !== '' && strtotime(str_replace('/', '-', $t['date'])) >= strtotime('-30 days')) {
+                $prev[] = '#' . $t['number'];
+            }
+        }
+        if ($prev !== []) {
+            $rows['Chamados em 30 dias'] = implode(', ', $prev);
+            if (count($prev) >= 2) {
+                $alerts[] = (count($prev) + 1) . 'º chamado deste computador em 30 dias (' . implode(', ', $prev) . ').';
+            }
+        }
+
+        // Programas que mais usam memoria
+        $top = [];
+        foreach (array_slice((array) ($inv['processes'] ?? []), 0, 5) as $p) {
+            if (is_array($p) && ($p['name'] ?? '') !== '') {
+                $top[] = (string) $p['name'] . ' (' . self::mb((int) ($p['ram_mb'] ?? 0)) . ')';
+            }
+        }
+
+        $label = (string) $f['name'] . (trim((string) $f['otherserial']) !== '' && $f['otherserial'] !== $f['name'] ? ' (patrimônio ' . $f['otherserial'] . ')' : '');
+        return ['name' => $label, 'url' => self::url($id), 'alerts' => $alerts, 'rows' => $rows, 'top' => $top,
+            'source' => $inv !== null ? 'Ativa Workspace' . ($guardian !== null ? ' e Ativa Guardian' : '') : ($guardian !== null ? 'Ativa Guardian' : 'cadastro do GLPI')];
+    }
+
     /** @return list<array<string, mixed>> */
     private static function glpiSoftware(int $id): array
     {

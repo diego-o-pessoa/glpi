@@ -200,7 +200,8 @@ $timeline[] = [
 $f_iterator = $DB->request([
     'SELECT' => ['id', 'date', 'content', 'users_id'],
     'FROM' => 'glpi_itilfollowups',
-    'WHERE' => ['itemtype' => 'Ticket', 'items_id' => $ticket_id]
+    // Notas privadas (do T.I., como o diagnostico do Jarbas) nao aparecem no portal
+    'WHERE' => ['itemtype' => 'Ticket', 'items_id' => $ticket_id, 'is_private' => 0]
 ]);
 foreach ($f_iterator as $row) {
     $row['type'] = 'ITILFollowup';
@@ -211,7 +212,7 @@ foreach ($f_iterator as $row) {
 $t_iterator = $DB->request([
     'SELECT' => ['id', 'date', 'content', 'users_id'],
     'FROM' => 'glpi_tickettasks',
-    'WHERE' => ['tickets_id' => $ticket_id]
+    'WHERE' => ['tickets_id' => $ticket_id, 'is_private' => 0]
 ]);
 foreach ($t_iterator as $row) {
     $row['type'] = 'TicketTask';
