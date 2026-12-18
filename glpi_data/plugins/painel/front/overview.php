@@ -164,6 +164,34 @@ if ($central) {
         $sections[] = ['name' => $cat, 'color' => TicketCategories::CATEGORY_COLORS[$cat] ?? '#0b457e', 'items' => $items];
     }
 }
+// Tela que cabe na janela: categorias grandes de 2 em 2 lado a lado, as de ate
+// 3 opcoes numa linha inteira no fim; altura de cada linha pelo numero de opcoes
+$big = [];
+$wide = [];
+foreach ($sections as $sec) {
+    if (count($sec['items']) <= 3) {
+        $wide[] = $sec;
+    } else {
+        $big[] = $sec;
+    }
+}
+$catOrder = [];
+$catRows = [];
+for ($i = 0; $i < count($big); $i += 2) {
+    if (isset($big[$i + 1])) {
+        $catOrder[] = $big[$i] + ['wide' => false];
+        $catOrder[] = $big[$i + 1] + ['wide' => false];
+        $n = max(ceil(count($big[$i]['items']) / 2), ceil(count($big[$i + 1]['items']) / 2));
+    } else {
+        $catOrder[] = $big[$i] + ['wide' => true];
+        $n = ceil(count($big[$i]['items']) / 3);
+    }
+    $catRows[] = 'minmax(0, ' . ($n + 0.6) . 'fr)';
+}
+foreach ($wide as $sec) {
+    $catOrder[] = $sec + ['wide' => true];
+    $catRows[] = 'minmax(0, ' . (ceil(count($sec['items']) / 3) + 0.6) . 'fr)';
+}
 
 // Direita: aprovacoes do gestor
 $history = isset($_GET['hist']);
@@ -291,6 +319,45 @@ $token = static fn (): string => Session::getNewCSRFToken();
         .ov-ap-foot:hover { text-decoration: underline; }
         @media (max-width: 1250px) { .ov-grid { grid-template-columns: 230px minmax(0, 1fr); } .ov-right { grid-column: 1 / -1; } .ov-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         @media (max-width: 760px) { .container.ov { padding: 0 16px; } .ov-grid { grid-template-columns: minmax(0, 1fr); } .ov-tiles { grid-template-columns: minmax(0, 1fr); } }
+        /* Tela que cabe na janela (notebook e monitor): sem rolar a pagina,
+           medidas pela altura da janela, categorias alinhadas com o card da TI */
+        .ov-cats { display: flex; flex-direction: column; gap: 14px; }
+        @media (min-width: 1251px) and (min-height: 600px) {
+            .container.ov { --g: clamp(10px, 1.8vh, 22px); --pad: clamp(10px, 1.6vh, 16px);
+                --fs: clamp(11.5px, 1.6vh, 15px); --fs-s: clamp(10.5px, 1.35vh, 13px);
+                height: calc(100vh - var(--ov-top, 64px)); margin: 0 auto; padding: var(--g) 36px; }
+            .ov-grid { height: 100%; grid-template-columns: 260px minmax(0, 1fr) 350px; grid-template-rows: minmax(0, 1fr); gap: var(--g); align-items: stretch; }
+            .ov-grid.has-flash { grid-template-rows: auto minmax(0, 1fr); }
+            .ov-col { min-height: 0; gap: var(--g); }
+            .ov-left { align-self: start; }
+            .ov-search { flex: none; height: clamp(34px, 4.6vh, 42px); }
+            .ov-cats { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: var(--ov-rows); gap: var(--g); }
+            .ov-cats.is-search { grid-template-rows: none; grid-auto-rows: min-content; align-content: start; overflow: auto; }
+            .ov-cats .is-wide, .ov-none { grid-column: 1 / -1; }
+            .ov-cat { min-height: 0; display: flex; flex-direction: column; }
+            .ov-cat-head { flex: none; padding: clamp(7px, 1.2vh, 13px) 16px; }
+            .ov-cat-head b { font-size: var(--fs); }
+            .ov-cat-head small { font-size: var(--fs-s); }
+            .ov-tiles { flex: 1; min-height: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 2px 12px; padding: clamp(4px, .8vh, 10px) 8px; }
+            .ov-cats.is-search .ov-tiles { grid-auto-rows: auto; }
+            .ov-cat.is-wide .ov-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .ov-tile { align-items: center; padding: 4px 8px; }
+            .ov-tile > div { min-width: 0; }
+            .ov-tile .ic { width: clamp(26px, 3.8vh, 38px); height: clamp(26px, 3.8vh, 38px); font-size: clamp(12px, 1.6vh, 15px); }
+            .ov-tile strong { font-size: var(--fs); line-height: 1.3; }
+            .ov-tile span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--fs-s); line-height: 1.35; }
+            .ov-right .ov-ap { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: var(--pad); }
+            .ov-right .ov-ap > * { flex: none; }
+            .ov-right .ov-ap > .ov-ap-list { flex: 1; min-height: 0; overflow: auto; }
+            .ov-it { padding: clamp(7px, 1.1vh, 11px) 16px; }
+            .ov-ti { flex: none; }
+            .ov-right > .ov-ti:first-child { flex: 1; }
+            .ov-ti-body { height: clamp(96px, 16vh, 170px); overflow: auto; }
+        }
+        @media (min-width: 1251px) and (max-height: 700px) {
+            .ov-tile span { -webkit-line-clamp: 1; }
+            .ov-tile strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        }
         /* Nossa TI: missao, visao e valores */
         .ov-ti { overflow: hidden; }
         .ov-ti-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
@@ -312,12 +379,12 @@ $token = static fn (): string => Session::getNewCSRFToken();
 <body>
     <?php painel_render_topbar('visao', $ctx, true, '?switch_to_admin=1'); ?>
     <div class="container ov">
-        <div class="ov-grid">
+        <div class="ov-grid<?= $flash ? ' has-flash' : '' ?>">
             <?php if ($flash): ?>
                 <div class="ov-flash flash <?= $flash[0] === 'err' ? 'is-error' : '' ?>"><?= $h($flash[1]) ?></div>
             <?php endif; ?>
 
-            <aside class="ov-col">
+            <aside class="ov-col ov-left">
                 <?php foreach ($summary as $s): ?>
                     <a class="card ov-sum t-<?= $h($s['tone']) ?>" href="<?= $h($s['url']) ?>">
                         <div class="ov-sum-top"><span><?= $h($s['label']) ?></span><i class="ov-sum-ic <?= $h($s['icon']) ?>"></i></div>
@@ -328,9 +395,11 @@ $token = static fn (): string => Session::getNewCSRFToken();
                 <?php endforeach; ?>
             </aside>
 
-            <main class="ov-col" id="ov-cats">
-                <?php foreach ($sections as $sec): ?>
-                    <section class="card ov-cat" data-cat>
+            <main class="ov-col ov-mid">
+                <label class="ov-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="ov-q" placeholder="Buscar: senha, impressora, VPN..." autocomplete="off"></label>
+                <div class="ov-cats" id="ov-cats" style="--ov-rows: <?= $h(implode(' ', $catRows)) ?>">
+                <?php foreach ($catOrder as $sec): ?>
+                    <section class="card ov-cat<?= $sec['wide'] ? ' is-wide' : '' ?>" data-cat>
                         <div class="ov-cat-head">
                             <i class="mark" style="background: <?= $h($sec['color']) ?>"></i>
                             <b><?= $h($sec['name']) ?></b>
@@ -348,10 +417,10 @@ $token = static fn (): string => Session::getNewCSRFToken();
                     </section>
                 <?php endforeach; ?>
                 <div class="card ov-none" id="ov-none">Nada encontrado para essa busca.</div>
+                </div>
             </main>
 
             <aside class="ov-col ov-right">
-                <label class="ov-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="ov-q" placeholder="Buscar: senha, impressora, VPN..." autocomplete="off"></label>
 
                 <?php if ($showApprovals):
                     $kindIcon = ['cert' => 'fa-certificate', 'improvement' => 'fa-lightbulb', 'task' => 'fa-diagram-project', 'validation' => 'fa-ticket', 'delivery' => 'fa-clipboard-check'];
@@ -473,6 +542,12 @@ $token = static fn (): string => Session::getNewCSRFToken();
         </div>
     </div>
     <script>
+    (function () {
+        // Altura real do topo para a tela caber na janela sem rolar
+        var c = document.querySelector('.container.ov');
+        var fit = function () { if (c) { document.documentElement.style.setProperty('--ov-top', Math.round(c.getBoundingClientRect().top + window.scrollY) + 'px'); } };
+        fit(); window.addEventListener('resize', fit);
+    })();
     function ovReason(btn) {
         var r = prompt('Motivo da recusa (quem pediu recebe):', '');
         if (r === null) { return false; }
@@ -504,6 +579,8 @@ $token = static fn (): string => Session::getNewCSRFToken();
                 if (n) { any = true; }
             });
             document.getElementById('ov-none').style.display = any ? 'none' : 'block';
+            // Buscando: as categorias que sobraram ficam em cima, sem esticar
+            document.getElementById('ov-cats').classList.toggle('is-search', term !== '');
         });
     })();
     </script>
