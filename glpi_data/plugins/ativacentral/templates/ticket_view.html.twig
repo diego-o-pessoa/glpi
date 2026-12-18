@@ -156,8 +156,10 @@
                     <input type="hidden" name="ticket_action" value="reply">
                     {# Resposta sempre para o usuario (sem nota interna) #}
                     <input type="hidden" name="is_private" value="0">
+                    <input type="hidden" name="quick_reply_ids" value="" data-qr-ids>
                     <div class="ac-pnew-glpi ac-pnew-editor">{{ editor_html|raw }}</div>
                     <div class="ac-tv-composer-foot">
+                        {% if quick ?? null %}<button type="button" class="ac-btn ac-qr-open" id="ac-qr-open" title="Respostas prontas (ou digite / no começo da linha)"><i class="ti ti-message-bolt"></i> Respostas prontas</button>{% endif %}
                         <small id="ac-tv-mode-hint">O usuário recebe esta resposta por e-mail e no portal.</small>
                         <button type="submit" class="ac-btn is-primary" title="O usuário recebe esta resposta por e-mail e no portal."><i class="ti ti-send"></i> Enviar</button>
                     </div>
@@ -171,6 +173,7 @@
                         if (up && foot) { foot.insertBefore(up, foot.firstChild); foot.classList.add('has-upload'); }
                     })();
                 </script>
+                {% if quick ?? null %}{% include '@ativacentral/_quick_replies.html.twig' %}{% endif %}
             {% endif %}
         </section>
 
@@ -485,6 +488,7 @@
             <form method="post" action="{{ action }}" class="ac-panel ac-tv-modal-card">
                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                 <input type="hidden" name="ticket_action" value="solve">
+                <input type="hidden" name="quick_reply_ids" value="" data-qr-ids>
                 <h3><i class="ti ti-circle-check"></i> Finalizar chamado #{{ number }}</h3>
                 {% if direct_close ?? false %}
                     <p>Descreva o que foi feito. <b>Como gestor do T.I., a melhoria já fica concluída, sem esperar a aprovação do solicitante e sem e-mail para ele.</b></p>

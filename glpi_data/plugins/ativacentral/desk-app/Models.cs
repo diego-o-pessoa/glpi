@@ -262,7 +262,19 @@ namespace AtivaAtendimento
         public List<Validation> validations { get; set; } = new List<Validation>();
         public RatingInfo rating { get; set; }
         public List<Message> messages { get; set; } = new List<Message>();
+        public List<QuickReply> quick { get; set; }
         public string web_url { get; set; } = "";
+    }
+
+    /// <summary>Resposta pronta com o texto ja preenchido pelo GLPI ({x} = dado que faltou).</summary>
+    internal sealed class QuickReply
+    {
+        public int id { get; set; }
+        public string title { get; set; } = "";
+        public string group { get; set; } = "";
+        public bool personal { get; set; }
+        public int uses { get; set; }
+        public string text { get; set; } = "";
     }
 
     /// <summary>Nota (1 a 5) que o solicitante deu ao aprovar a entrega.</summary>

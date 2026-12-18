@@ -442,6 +442,12 @@
                                             <Button DockPanel.Dock="Left" Style="{StaticResource BtnGhost}" Click="Attach_Click" ToolTip="Anexar arquivos (ou cole um print com Ctrl+V, ou arraste para a caixa)" Padding="8,4" Margin="0,0,8,0">
                                                 <local:Ico Kind="clip" Size="15"/>
                                             </Button>
+                                            <Button x:Name="QuickBtn" DockPanel.Dock="Left" Style="{StaticResource BtnGhost}" Click="Quick_Click" ToolTip="Respostas prontas (Ctrl+R ou / no começo da linha)" Padding="8,4" Margin="0,0,8,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <local:Ico Kind="bolt" Size="15"/>
+                                                    <TextBlock Text="Respostas prontas" Margin="6,0,0,0" FontSize="12" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
                                             <TextBlock x:Name="BoxHint" Foreground="{StaticResource Mut}" FontSize="11.5" VerticalAlignment="Center" Text="Ctrl+Enter envia"/>
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                                 <TextBlock x:Name="AfterLabel" Text="Depois de enviar:" Foreground="{StaticResource Mut}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"/>

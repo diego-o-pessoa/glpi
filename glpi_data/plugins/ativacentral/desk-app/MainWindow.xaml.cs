@@ -1362,6 +1362,7 @@ namespace AtivaAtendimento
                 {
                     TabReply.IsChecked = true;
                     After.SelectedIndex = 0;
+                    quickIds.Clear();
                     // Volta o que foi escrito e nao enviado neste chamado
                     var draft = Drafts.Load(id);
                     draftLoading = true;
@@ -1842,6 +1843,19 @@ namespace AtivaAtendimento
 
         private void Box_TextChanged(object sender, TextChangedEventArgs e)
         {
+            // "/" sozinho no comeco da linha abre as respostas prontas (e some da caixa)
+            if (!draftLoading && !quickOpening && Box.IsKeyboardFocused && e.Changes.Any(c => c.AddedLength == 1))
+            {
+                var t = Box.Text;
+                int caret = Box.CaretIndex;
+                if (caret > 0 && caret == t.Length && t[caret - 1] == '/' && (caret == 1 || t[caret - 2] == '\n'))
+                {
+                    Box.Text = t.Substring(0, caret - 1);
+                    Box.CaretIndex = Box.Text.Length;
+                    Dispatcher.BeginInvoke(new Action(() => OpenQuick()));
+                    return;
+                }
+            }
             if (draftLoading || draftId <= 0) return;
             draftTimer.Stop();
             draftTimer.Start();
@@ -1872,6 +1886,42 @@ namespace AtivaAtendimento
         }
 
         private async void Send_Click(object sender, RoutedEventArgs e) => await Send();
+
+        // ------------------------------------------------------------- respostas prontas
+
+        private readonly List<int> quickIds = new List<int>();
+        private bool quickOpening;
+
+        private void Quick_Click(object sender, RoutedEventArgs e) => OpenQuick();
+
+        /** Abre a lista; a escolhida entra na caixa (vazia = substitui, senao vai no fim). */
+        private void OpenQuick()
+        {
+            if (ticket == null || quickOpening) return;
+            if (!ticket.can_reply) { ShowToast("Este chamado não aceita resposta agora."); return; }
+            if (ticket.quick == null || ticket.quick.Count == 0)
+            {
+                ShowToast("Nenhuma resposta pronta cadastrada. Cadastre em Cadastros › Respostas prontas no GLPI.");
+                return;
+            }
+            quickOpening = true;
+            try
+            {
+                bool solve;
+                var r = QuickWindow.Pick(this, ticket.quick, ticket.is_open && TabSolution.IsVisible, out solve);
+                if (r == null) return;
+                if (solve && TabSolution.IsChecked != true) TabSolution.IsChecked = true;
+                var cur = Box.Text;
+                if (cur.Trim() == "" || cur.Trim() == SolutionDefault) Box.Text = r.text;
+                else Box.Text = cur.TrimEnd() + "\n\n" + r.text;
+                if (!quickIds.Contains(r.id)) quickIds.Add(r.id);
+                Box.Focus();
+                Box.CaretIndex = Box.Text.Length;
+                if (System.Text.RegularExpressions.Regex.IsMatch(r.text, @"\{[a-z_]+\}", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                    ShowToast("Complete o que ficou entre { } antes de enviar.");
+            }
+            finally { quickOpening = false; }
+        }
 
         // ------------------------------------------------------------- anexos da resposta
 
@@ -1990,17 +2040,18 @@ namespace AtivaAtendimento
                 // Solucao: mensagem e anexos juntos, numa mensagem so (sem resposta antes)
                 if (TabSolution.IsChecked == true)
                 {
-                    ok = await Act(new Dictionary<string, string> { ["ticket_action"] = "solve", ["solution"] = Html(text) }, files);
+                    ok = await Act(new Dictionary<string, string> { ["ticket_action"] = "solve", ["solution"] = Html(text), ["quick_reply_ids"] = string.Join(",", quickIds) }, files);
                 }
                 else
                 {
-                    ok = await Act(new Dictionary<string, string> { ["ticket_action"] = "reply", ["content"] = Html(text), ["is_private"] = TabPrivate.IsChecked == true ? "1" : "0" }, files);
+                    ok = await Act(new Dictionary<string, string> { ["ticket_action"] = "reply", ["content"] = Html(text), ["is_private"] = TabPrivate.IsChecked == true ? "1" : "0", ["quick_reply_ids"] = string.Join(",", quickIds) }, files);
                     if (ok && After.SelectedItem is Option o && o.key != "" && ticket != null && ticket.is_open)
                         await Act(new Dictionary<string, string> { ["ticket_action"] = "status", ["status"] = o.key });
                 }
                 if (ok)
                 {
                     pending.Clear();
+                    quickIds.Clear();
                     RenderPending();
                     Box.Text = "";
                     TabReply.IsChecked = true;
@@ -2130,6 +2181,11 @@ namespace AtivaAtendimento
             {
                 e.Handled = true;
                 ToggleSide();
+            }
+            else if (e.Key == Key.R && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && ticket != null && TicketView.Visibility == Visibility.Visible)
+            {
+                e.Handled = true;
+                OpenQuick();
             }
             else if (e.Key == Key.L && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && ticket != null)
             {

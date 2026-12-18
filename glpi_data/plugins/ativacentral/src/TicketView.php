@@ -283,6 +283,12 @@ final class TicketView
             'display'           => false,
         ]);
         $data['direct_close'] = self::closesDirect($id, (int) Session::getLoginUserID());
+        try {
+            $data['quick'] = $data['can_reply'] ? QuickReplies::forTicket($ticket, (int) Session::getLoginUserID()) : null;
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativacentral', 'Respostas prontas (chamado #' . $id . '): ' . $e->getMessage() . "\n");
+            $data['quick'] = null;
+        }
         $data['solution_html'] = Html::textarea([
             'name'            => 'solution',
             // Texto padrao da solucao (pode ser editado)
@@ -486,6 +492,11 @@ final class TicketView
                 || ($action === 'reply' && !self::isRequester($id, $me))) {
                 throw new \InvalidArgumentException('Este chamado está com ' . $owner . '. Só o gestor do T.I. pode assumir, trocar o responsável ou responder.');
             }
+        }
+
+        // Respostas prontas usadas nesta mensagem: conta o uso (ordem da lista)
+        if (in_array($action, ['reply', 'solve'], true) && !empty($post['quick_reply_ids'])) {
+            QuickReplies::countUses((string) $post['quick_reply_ids']);
         }
 
         switch ($action) {

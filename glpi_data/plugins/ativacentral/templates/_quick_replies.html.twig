@@ -1,0 +1,149 @@
+{# Respostas prontas na tela do chamado: botao "Respostas prontas" ou "/" no comeco da linha #}
+<div class="ac-qr" id="ac-qr" hidden>
+    <div class="ac-qr-left">
+        <label class="ac-qr-search"><i class="ti ti-search"></i><input type="search" id="ac-qr-q" placeholder="Buscar resposta…" autocomplete="off"></label>
+        <div class="ac-qr-list" id="ac-qr-list"></div>
+        <a class="ac-qr-manage" href="{{ quick.manage }}" target="_blank"><i class="ti ti-settings"></i> Cadastrar e editar respostas</a>
+    </div>
+    <div class="ac-qr-right">
+        <div class="ac-qr-head"><b id="ac-qr-title"></b><div id="ac-qr-chips"></div></div>
+        <div class="ac-qr-pv" id="ac-qr-pv"></div>
+        <div class="ac-qr-foot">
+            {% if is_open %}<label><input type="checkbox" id="ac-qr-solve"> Usar como solução</label>{% endif %}
+            <span class="ac-qr-sp"></span>
+            <button type="button" class="ac-btn" id="ac-qr-close">Fechar</button>
+            <button type="button" class="ac-btn is-primary" id="ac-qr-use"><i class="ti ti-corner-down-left"></i> Usar (Enter)</button>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    var Q = {{ quick|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }};
+    var box = document.getElementById('ac-qr'), list = document.getElementById('ac-qr-list'), q = document.getElementById('ac-qr-q');
+    var composer = document.getElementById('ac-tv-composer');
+    if (!box || !composer) { return; }
+    composer.appendChild(box);
+    var shown = [], sel = 0, slashNode = null;
+    var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    // {variavel} -> valor do chamado; marcado = mostra em verde/vermelho na previa
+    var fill = function (b, marked) {
+        return (marked ? esc(b) : b).replace(/\{(\w+)\}/g, function (m, k) {
+            var v = Q.vars[k];
+            if (!marked) { return v ? v : m; }
+            return v ? '<mark>' + esc(v) + '</mark>' : '<mark class="is-miss" title="Sem esse dado no chamado: complete à mão">' + m + '</mark>';
+        });
+    };
+    var toHtml = function (t) {
+        return t.trim().split(/\n{2,}/).map(function (p) { return '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>'; }).join('');
+    };
+    function render() {
+        var term = q.value.toLowerCase().trim(), h = '';
+        shown = [];
+        Q.groups.forEach(function (g) {
+            var items = g.items.filter(function (r) { return !term || (r.title + ' ' + r.body).toLowerCase().indexOf(term) !== -1; });
+            if (!items.length) { return; }
+            h += '<div class="ac-qr-g">' + esc(g.title) + '</div>';
+            items.forEach(function (r) {
+                shown.push(r);
+                h += '<div class="ac-qr-it" data-i="' + (shown.length - 1) + '"><i class="ti ' + (r.personal ? 'ti-user' : 'ti-message-bolt') + '"></i><span>' + esc(r.title) + '</span><small>' + r.uses + '×</small></div>';
+            });
+        });
+        list.innerHTML = h || '<div class="ac-qr-g">Nada encontrado</div>';
+        pick(Math.min(sel, Math.max(shown.length - 1, 0)));
+    }
+    function pick(i) {
+        sel = i;
+        list.querySelectorAll('.ac-qr-it').forEach(function (el) { el.classList.toggle('is-sel', +el.dataset.i === i); });
+        var r = shown[i];
+        document.getElementById('ac-qr-title').textContent = r ? r.title : '';
+        document.getElementById('ac-qr-chips').innerHTML = r ? '<span>' + esc(r.scope) + '</span><span>' + (r.personal ? 'Só eu' : 'Equipe do T.I.') + '</span><span>usada ' + r.uses + (r.uses === 1 ? ' vez' : ' vezes') + '</span>' : '';
+        document.getElementById('ac-qr-pv').innerHTML = r ? fill(r.body, true) : '';
+        var it = list.querySelector('.is-sel');
+        if (it) { it.scrollIntoView({ block: 'nearest' }); }
+    }
+    function editorIn(el) {
+        if (!window.tinymce) { return null; }
+        return tinymce.get().filter(function (ed) { return el.contains(ed.getElement()); })[0] || null;
+    }
+    function open(term) {
+        if (term !== '/') { slashNode = null; }
+        box.hidden = false; q.value = ''; sel = 0; render();
+        setTimeout(function () { q.focus(); }, 0);
+    }
+    function close() {
+        box.hidden = true;
+        var ed = editorIn(composer);
+        if (ed) { ed.focus(); }
+    }
+    function remember(form, id) {
+        var f = form.querySelector('[data-qr-ids]');
+        if (f) { f.value = f.value ? f.value + ',' + id : String(id); }
+    }
+    function use() {
+        var r = shown[sel];
+        if (!r) { return; }
+        var html = toHtml(fill(r.body, false));
+        var solve = document.getElementById('ac-qr-solve');
+        if (solve && solve.checked) {
+            var opener = document.getElementById('ac-tv-finish-open'), modal = document.getElementById('ac-tv-finish');
+            if (opener) { opener.click(); }
+            var sed = modal ? editorIn(modal) : null;
+            if (sed) { sed.setContent(html); sed.save(); } else if (modal) { var ta = modal.querySelector('textarea[name=solution]'); if (ta) { ta.value = fill(r.body, false); } }
+            if (modal) { remember(modal.querySelector('form'), r.id); }
+            box.hidden = true;
+            return;
+        }
+        var ed = editorIn(composer);
+        if (ed) {
+            if (ed.getContent({ format: 'text' }).trim() === '') {
+                ed.setContent(html);
+            } else if (slashNode && slashNode.parentNode && slashNode.textContent.trim() === '') {
+                // Aberta pelo "/": entra no lugar da linha vazia que ficou
+                ed.selection.select(slashNode);
+                ed.insertContent(html);
+            } else {
+                ed.insertContent(html);
+            }
+            slashNode = null;
+            ed.save();
+            ed.fire('change');
+        }
+        remember(composer, r.id);
+        r.uses++;
+        close();
+    }
+    document.getElementById('ac-qr-open').addEventListener('click', function () { box.hidden ? open('') : close(); });
+    document.getElementById('ac-qr-close').addEventListener('click', close);
+    document.getElementById('ac-qr-use').addEventListener('click', use);
+    list.addEventListener('mousemove', function (e) { var it = e.target.closest('.ac-qr-it'); if (it && +it.dataset.i !== sel) { pick(+it.dataset.i); } });
+    list.addEventListener('click', function (e) { var it = e.target.closest('.ac-qr-it'); if (it) { pick(+it.dataset.i); use(); } });
+    q.addEventListener('input', function () { sel = 0; render(); });
+    q.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); pick(Math.min(sel + 1, shown.length - 1)); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); pick(Math.max(sel - 1, 0)); }
+        else if (e.key === 'Enter') { e.preventDefault(); use(); }
+        else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    });
+    document.addEventListener('mousedown', function (e) {
+        if (!box.hidden && !box.contains(e.target) && !e.target.closest('#ac-qr-open')) { box.hidden = true; }
+    });
+    // "/" sozinho no comeco de uma linha do editor abre a lista
+    function hook(ed) {
+        if (!composer.contains(ed.getElement())) { return; }
+        ed.on('keyup', function (e) {
+            if (e.key !== '/') { return; }
+            var node = ed.selection.getNode();
+            if (node && node.textContent === '/') {
+                node.innerHTML = '<br data-mce-bogus="1">';
+                ed.selection.setCursorLocation(node, 0);
+                slashNode = node;
+                open('/');
+            }
+        });
+    }
+    if (window.tinymce) {
+        tinymce.get().forEach(function (ed) { ed.initialized ? hook(ed) : ed.on('init', function () { hook(ed); }); });
+        tinymce.on('AddEditor', function (e) { e.editor.on('init', function () { hook(e.editor); }); });
+    }
+})();
+</script>

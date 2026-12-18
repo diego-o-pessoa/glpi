@@ -329,6 +329,19 @@ final class Hubs
                 'cta'   => 'Abrir',
             ];
         }
+        if (QuickReplies::canUse()) {
+            $cards[] = [
+                'key'   => 'quickreplies',
+                'title' => 'Respostas prontas',
+                'desc'  => 'Textos para responder chamados com um clique, preenchidos com os dados do chamado.',
+                'icon'  => 'ti ti-message-bolt',
+                'url'   => QuickReplies::url(),
+                'count' => QuickReplies::ensure() ? countElementsInTable(QuickReplies::TABLE, ['OR' => ['is_personal' => 0, 'users_id' => (int) Session::getLoginUserID()]]) : null,
+                'unit'  => '',
+                'add'   => QuickReplies::url() . '?id=0',
+                'cta'   => 'Abrir',
+            ];
+        }
         if ($cards === []) {
             return null;
         }

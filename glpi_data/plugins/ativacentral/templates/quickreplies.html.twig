@@ -1,0 +1,113 @@
+{# Cadastros > Respostas prontas: lista a esquerda, edicao com previa a direita #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Central Ativa T.I · Cadastros</div>
+            <h1 class="ac-title">Respostas prontas</h1>
+            <div class="ac-subtitle">Textos para responder chamados com um clique. As palavras entre chaves são trocadas pelos dados do chamado. Na tela do chamado: botão Respostas prontas ou "/" no começo da linha.</div>
+        </div>
+        <div class="ac-actions"><a class="ac-btn is-primary" href="{{ new_url }}"><i class="ti ti-plus"></i> Nova resposta</a></div>
+    </div>
+
+    <div class="ac-qrm">
+        <div class="ac-panel" style="padding:0">
+            <div class="ac-qrm-bar">
+                <input type="search" id="ac-qrm-q" placeholder="Buscar por título ou texto…" autocomplete="off">
+                <span class="ac-qrm-seg" id="ac-qrm-seg"><button type="button" class="is-on" data-s="all">Todas</button><button type="button" data-s="team">Da equipe</button><button type="button" data-s="mine">Minhas</button></span>
+            </div>
+            <table class="ac-qrm-tbl">
+                <thead><tr><th>Resposta</th><th>Vale para</th><th>Quem vê</th><th>Usos</th></tr></thead>
+                <tbody>
+                    {% for r in items %}
+                        <tr data-href="{{ action }}?id={{ r.id }}" data-kind="{{ r.personal ? 'mine' : 'team' }}" data-search="{{ (r.title ~ ' ' ~ r.body)|lower }}" class="{{ r.id == current.id ? 'is-sel' : '' }}">
+                            <td><b>{{ r.title }}</b><small>{{ r.body|replace({"\n": ' '}) }}</small></td>
+                            <td>{{ r.scope }}</td>
+                            <td>{{ r.personal ? 'Só eu' : 'Equipe do T.I.' }}</td>
+                            <td>{{ r.uses }}</td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="4" style="color:#6b7280">Nenhuma resposta ainda. Clique em Nova resposta.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <form method="post" action="{{ action }}" class="ac-panel" style="padding:0" id="ac-qrm-form">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="id" value="{{ current.id }}">
+            <div class="ac-qrm-form">
+                <label><b>Título</b><input type="text" name="title" value="{{ current.title }}" maxlength="150" required {{ current.can_edit ? '' : 'readonly' }} placeholder="Ex.: Pedir print do erro"></label>
+                <div class="ac-qrm-row">
+                    <label><b>Vale para</b><select name="itilcategories_id" {{ current.can_edit ? '' : 'disabled' }}>
+                        {% for k, v in scopes %}<option value="{{ k }}" {{ k == current.cat ? 'selected' : '' }}>{{ v }}</option>{% endfor %}
+                    </select></label>
+                    <label><b>Quem vê</b><select name="is_personal" {{ current.can_edit ? '' : 'disabled' }}>
+                        <option value="0" {{ current.personal ? '' : 'selected' }}>Equipe do T.I.</option>
+                        <option value="1" {{ current.personal ? 'selected' : '' }}>Só eu</option>
+                    </select></label>
+                </div>
+                <label><b>Texto</b><textarea name="body" id="ac-qrm-body" required {{ current.can_edit ? '' : 'readonly' }}>{{ current.body }}</textarea></label>
+                {% if current.can_edit %}
+                    <div><label><b>Inserir dado do chamado</b></label>
+                        <div class="ac-qrm-vars" id="ac-qrm-vars">{% for k, v in vars %}<button type="button" data-k="{{ k }}" title="{{ v }}">{{ '{' ~ k ~ '}' }}</button>{% endfor %}</div>
+                    </div>
+                {% endif %}
+                <div><label><b>Prévia (com um chamado de exemplo)</b></label><div class="ac-qrm-pv" id="ac-qrm-pv"></div></div>
+            </div>
+            {% if current.can_edit %}
+                <div class="ac-qrm-foot">
+                    {% if current.id > 0 %}<button type="submit" class="ac-btn" name="qr_action" value="delete" formnovalidate onclick="return confirm('Excluir esta resposta pronta?');"><i class="ti ti-trash"></i> Excluir</button>{% endif %}
+                    <button type="submit" class="ac-btn is-primary" name="qr_action" value="save"><i class="ti ti-device-floppy"></i> Salvar</button>
+                </div>
+            {% else %}
+                <div class="ac-qrm-foot"><small style="color:#6b7280">Resposta pessoal de outra pessoa: só ela edita.</small></div>
+            {% endif %}
+        </form>
+    </div>
+</div>
+<script>
+(function () {
+    var sample = {{ sample|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP'))|raw }};
+    var body = document.getElementById('ac-qrm-body'), pv = document.getElementById('ac-qrm-pv');
+    var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    function preview() {
+        pv.innerHTML = esc(body.value).replace(/\{(\w+)\}/g, function (m, k) {
+            return sample[k] ? '<mark>' + esc(sample[k]) + '</mark>' : '<mark class="is-miss">' + m + '</mark>';
+        });
+    }
+    body.addEventListener('input', preview);
+    preview();
+    var vars = document.getElementById('ac-qrm-vars');
+    if (vars) {
+        vars.addEventListener('click', function (e) {
+            var k = e.target.getAttribute('data-k');
+            if (!k) { return; }
+            var p = body.selectionStart, t = '{' + k + '}';
+            body.value = body.value.slice(0, p) + t + body.value.slice(body.selectionEnd);
+            body.focus();
+            body.selectionStart = body.selectionEnd = p + t.length;
+            preview();
+        });
+    }
+    // Lista: abrir, buscar e filtrar Todas / Da equipe / Minhas
+    var q = document.getElementById('ac-qrm-q'), seg = 'all';
+    function filter() {
+        var term = q.value.toLowerCase().trim();
+        document.querySelectorAll('.ac-qrm-tbl tr[data-href]').forEach(function (tr) {
+            tr.hidden = !((seg === 'all' || tr.dataset.kind === seg) && (!term || tr.dataset.search.indexOf(term) !== -1));
+        });
+    }
+    q.addEventListener('input', filter);
+    document.querySelectorAll('#ac-qrm-seg button').forEach(function (b) {
+        b.addEventListener('click', function () {
+            seg = b.dataset.s;
+            document.querySelectorAll('#ac-qrm-seg button').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+            filter();
+        });
+    });
+    document.querySelectorAll('.ac-qrm-tbl tr[data-href]').forEach(function (tr) {
+        tr.addEventListener('click', function () { location.href = tr.dataset.href; });
+    });
+})();
+</script>

@@ -130,6 +130,8 @@ final class DeskApi
                 'comment' => (string) $v['rating']['comment'], 'date' => $v['rating']['date'] !== '' ? date('d/m/Y H:i', strtotime($v['rating']['date'])) : ''],
             'validations' => array_map(static fn ($x) => ['who' => $x['who'], 'label' => $x['label'], 'date' => $x['date'], 'comment' => $x['comment']], $v['validations']),
             'messages'    => $msgs,
+            // Respostas prontas (texto ja preenchido com os dados do chamado)
+            'quick'       => QuickReplies::forDesk($v['quick'] ?? null),
             'web_url'     => TicketView::url($id),
         ];
     }
