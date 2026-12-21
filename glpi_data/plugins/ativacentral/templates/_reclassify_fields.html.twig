@@ -1,0 +1,97 @@
+{# Campos de "virar chamado": assunto limpo, categoria/subcategoria (sem melhorias),
+   modulo (so no Protheus) e tipo marcado pela subcategoria (pode trocar).
+   Recebe rc (Improvements::reclassifyData) e rcp (prefixo dos ids). #}
+<div class="ac-rcf" data-rcf data-kind-of="{{ rc.kind_of|json_encode }}">
+    <span class="ac-rfz-lbl">Assunto do chamado <em>*</em></span>
+    <input type="text" name="rc_subject" class="ac-pnew-input" value="{{ rc.subject }}" maxlength="250" data-rcf-subject>
+    <span class="ac-rfz-was" data-rcf-was {{ rc.original == rc.subject ? 'hidden' : '' }}><i class="ti ti-history"></i> Antes: <s data-rcf-orig>{{ rc.original }}</s></span>
+    <div class="ac-rcf-grid">
+        <label class="ac-rcf-f"><span class="ac-rfz-lbl">Categoria <em>*</em></span>
+            <select data-rcf-cat>
+                {% for c in rc.tree %}<option value="{{ c.name }}" data-protheus="{{ c.protheus ? 1 : 0 }}" {{ c.name == rc.category ? 'selected' : '' }}>{{ c.name }}</option>{% endfor %}
+            </select>
+        </label>
+        <label class="ac-rcf-f"><span class="ac-rfz-lbl">Subcategoria <em>*</em></span>
+            <select name="rc_category" data-rcf-sub>
+                <option value="">Escolha…</option>
+                {% for c in rc.tree %}{% for it in c.items %}
+                    <option value="{{ it.id }}" data-cat="{{ c.name }}" {{ it.id == rc.sub ? 'selected' : '' }}>{{ it.name }}</option>
+                {% endfor %}{% endfor %}
+            </select>
+        </label>
+        <label class="ac-rcf-f" data-rcf-modwrap><span class="ac-rfz-lbl">Módulo</span>
+            <select name="rc_module" data-rcf-mod>
+                <option value="">—</option>
+                {% for m in rc.modules %}<option value="{{ m }}" {{ m == rc.module ? 'selected' : '' }}>{{ m }}</option>{% endfor %}
+            </select>
+        </label>
+    </div>
+    <span class="ac-rfz-lbl">Tipo</span>
+    <div class="ac-rfz-chips">
+        {% for key, label in rc.kinds %}
+            <input type="radio" name="kind" id="{{ rcp }}-k-{{ key }}" value="{{ key }}" {{ key == (rc.kind_of[rc.sub] ?? 'service') ? 'checked' : '' }}><label for="{{ rcp }}-k-{{ key }}">{{ label }}</label>
+        {% endfor %}
+    </div>
+    <span class="ac-rcf-auto" data-rcf-auto hidden><i class="ti ti-sparkles"></i> <span></span></span>
+</div>
+<script>
+    window.AcRcf = window.AcRcf || (function () {
+        function q(root, sel) { return root.querySelector(sel); }
+        function where(root) {
+            var cat = q(root, '[data-rcf-cat]').value, sub = q(root, '[data-rcf-sub]'), mod = q(root, '[data-rcf-mod]');
+            var o = sub.options[sub.selectedIndex];
+            var t = cat + (o && o.value ? ' › ' + o.textContent.trim() : '');
+            if (!q(root, '[data-rcf-modwrap]').hidden && mod.value) { t += ' · ' + mod.value; }
+            return t;
+        }
+        function kindLabel(root) {
+            var k = root.querySelector('input[name=kind]:checked');
+            return k ? root.querySelector('label[for="' + k.id + '"]').textContent : '';
+        }
+        // Mostra so as subcategorias da categoria; modulo so no Protheus
+        function filter(root) {
+            var cs = q(root, '[data-rcf-cat]'), cat = cs.value, sub = q(root, '[data-rcf-sub]');
+            Array.prototype.forEach.call(sub.options, function (o) { if (o.value) { o.hidden = o.getAttribute('data-cat') !== cat; } });
+            var cur = sub.options[sub.selectedIndex];
+            if (cur && cur.value && cur.hidden) { sub.value = ''; }
+            var pro = cs.options[cs.selectedIndex] && cs.options[cs.selectedIndex].getAttribute('data-protheus') === '1';
+            q(root, '[data-rcf-modwrap]').hidden = !pro;
+        }
+        // Tipo marcado pela subcategoria
+        function auto(root) {
+            var map = JSON.parse(root.getAttribute('data-kind-of') || '{}'), sub = q(root, '[data-rcf-sub]'), note = q(root, '[data-rcf-auto]');
+            var k = map[sub.value];
+            if (k) {
+                var r = root.querySelector('input[name=kind][value="' + k + '"]');
+                if (r) { r.checked = true; }
+                note.hidden = false;
+                note.querySelector('span').textContent = 'Marcado pela subcategoria ' + sub.options[sub.selectedIndex].textContent.trim();
+            } else {
+                note.hidden = true;
+            }
+        }
+        function bind(root, onChange) {
+            if (root.getAttribute('data-rcf-on')) { return; }
+            root.setAttribute('data-rcf-on', '1');
+            q(root, '[data-rcf-cat]').addEventListener('change', function () { filter(root); auto(root); onChange && onChange(); });
+            q(root, '[data-rcf-sub]').addEventListener('change', function () { auto(root); onChange && onChange(); });
+            root.addEventListener('change', function (e) { if (e.target.name === 'kind' || e.target.name === 'rc_module') { onChange && onChange(); } });
+            filter(root);
+            if (q(root, '[data-rcf-sub]').value) { auto(root); }
+        }
+        // Preenche com os dados de uma linha (lista das reprovadas)
+        function fill(root, d) {
+            q(root, '[data-rcf-subject]').value = d.subject || '';
+            q(root, '[data-rcf-orig]').textContent = d.original || '';
+            q(root, '[data-rcf-was]').hidden = !d.original || d.original === d.subject;
+            if (d.category) { q(root, '[data-rcf-cat]').value = d.category; }
+            filter(root);
+            q(root, '[data-rcf-sub]').value = d.sub ? String(d.sub) : '';
+            q(root, '[data-rcf-mod]').value = d.module || '';
+            var s = root.querySelector('input[name=kind][value="service"]');
+            if (s) { s.checked = true; }
+            auto(root);
+        }
+        return {bind: bind, fill: fill, where: where, kindLabel: kindLabel};
+    })();
+</script>

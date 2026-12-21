@@ -148,11 +148,7 @@
                                     <div class="ac-imp-acts">
                                         <a class="ac-imp-btn is-sm is-view" href="{{ it.url }}" title="Ver a melhoria"><i class="ti ti-eye"></i> Ver</a>
                                         {% if it.can_convert %}
-                                            <form method="post" action="{{ action }}" onsubmit="return confirm('Transformar a melhoria #{{ it.number }} em chamado? Ela sai de Melhorias e volta a ficar aberta em Chamados (#{{ it.id }}).');">
-                                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                                                <input type="hidden" name="tickets_id" value="{{ it.id }}">
-                                                <button class="ac-imp-btn is-sm is-convert" name="improvement_to_ticket" value="1" title="Virar chamado normal"><i class="ti ti-ticket"></i> Virar chamado</button>
-                                            </form>
+                                            <button type="button" class="ac-imp-btn is-sm is-convert" data-rc-open="{{ it.id }}" data-rc-number="{{ it.number }}" data-rc="{{ it.rc|json_encode }}" title="Virar chamado normal"><i class="ti ti-ticket"></i> Virar chamado</button>
                                         {% endif %}
                                     </div>
                                 </td>
@@ -533,4 +529,49 @@
         }
     })();
 </script>
+{% if rc %}
+    {# Virar chamado: assunto, categoria/subcategoria, modulo e tipo antes de sair de Melhorias #}
+    <dialog class="ac-rfz" id="ac-rc-dlg">
+        <form method="post" action="{{ action }}" id="ac-rc-form">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="tickets_id" value="" data-rc-id>
+            <input type="hidden" name="improvement_to_ticket" value="1">
+            <div class="ac-rfz-head">
+                <span class="ac-rfz-ic" style="background:#dbeafe;color:#1d4ed8"><i class="ti ti-ticket"></i></span>
+                <div><b>Virar chamado · melhoria #<span data-rc-num></span></b><small>Sai de Melhorias e volta a ficar aberta em Chamados.</small></div>
+                <button type="button" class="ac-rfz-x" data-rc-close title="Fechar"><i class="ti ti-x"></i></button>
+            </div>
+            <div class="ac-rfz-body">
+                {% include '@ativacentral/_reclassify_fields.html.twig' with {rc: rc, rcp: 'ac-rc'} %}
+                <div class="ac-rfz-result is-blue"><i class="ti ti-arrow-right"></i> <span>Vira um <b>chamado</b> (<span data-kind-label>Serviço</span>) em <b data-rc-where></b>, aberto para o T.I.</span></div>
+            </div>
+            <div class="ac-rfz-foot">
+                <button type="button" class="ac-btn" data-rc-close>Cancelar</button>
+                <button type="submit" class="ac-btn ac-impv-blue"><i class="ti ti-transfer"></i> Mudar para <span data-kind-label>Serviço</span></button>
+            </div>
+        </form>
+    </dialog>
+    <script>
+        (function () {
+            var dlg = document.getElementById('ac-rc-dlg'), form = document.getElementById('ac-rc-form'), rcf = form.querySelector('[data-rcf]');
+            rcf.querySelector('[data-rcf-subject]').required = true;
+            rcf.querySelector('[data-rcf-sub]').required = true;
+            function sync() {
+                form.querySelectorAll('[data-kind-label]').forEach(function (s) { s.textContent = window.AcRcf.kindLabel(rcf); });
+                form.querySelector('[data-rc-where]').textContent = window.AcRcf.where(rcf);
+            }
+            window.AcRcf.bind(rcf, sync);
+            document.querySelectorAll('[data-rc-open]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    form.querySelector('[data-rc-id]').value = b.getAttribute('data-rc-open');
+                    form.querySelector('[data-rc-num]').textContent = b.getAttribute('data-rc-number');
+                    window.AcRcf.fill(rcf, JSON.parse(b.getAttribute('data-rc') || '{}'));
+                    sync();
+                    dlg.showModal();
+                });
+            });
+            dlg.querySelectorAll('[data-rc-close]').forEach(function (b) { b.addEventListener('click', function () { dlg.close(); }); });
+        })();
+    </script>
+{% endif %}
 {% if can_delete %}{% include '@ativacentral/_bulk_delete.html.twig' %}{% endif %}

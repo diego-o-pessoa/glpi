@@ -48,11 +48,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             case 'refuse':
                 // Janela "Reprovar": tipo errado (vira chamado) ou rejeitar de vez.
                 if (($_POST['refuse_mode'] ?? '') === 'type') {
-                    $kind = (string) ($_POST['kind'] ?? '');
-                    if ($kind === '' || $kind === 'improvement') {
-                        throw new InvalidArgumentException('Escolha o tipo certo do chamado.');
-                    }
+                    // Assunto, categoria/subcategoria, modulo e tipo escolhidos na janela
+                    $rc = Improvements::reclassifyInput($_POST);
+                    $kind = $rc['kind'];
                     Improvements::convertTo($id, $me, $kind);
+                    Improvements::reclassify($id, $rc);
                     Improvements::privateNote($id, (string) ($_POST['type_note'] ?? ''));
                     Session::addMessageAfterRedirect('Tipo alterado para ' . GlpiPlugin\Ativacentral\Statuses::KINDS[$kind][0] . ': agora é o chamado #' . GlpiPlugin\Ativacentral\TicketNumbers::of((int) $id) . '.');
                     Html::redirect(Session::getCurrentInterface() === 'central' ? TicketView::url($id) : Shell::glpiUrl('/'));
@@ -103,6 +103,7 @@ $data = [
     'priorities'  => TicketForm::PRIORITIES,
     'refuse_reasons' => Improvements::REFUSE_REASONS,
     'techs'       => Improvements::techOptions($id),
+    'rc'          => Improvements::reclassifyData($id),
     'kinds'       => array_map(static fn (array $k): string => $k[0], GlpiPlugin\Ativacentral\Statuses::KINDS),
     'known_tools'   => Improvements::TOOLS,
     'known_modules' => Improvements::MODULES,

@@ -170,14 +170,9 @@
                         <span class="ac-rfz-r"></span>
                         <div>
                             <b>O tipo está errado — não é uma melhoria</b>
-                            <small>Vira um chamado normal, com os mesmos dados, e vai para Chamados.</small>
+                            <small>Vira um chamado normal e vai para Chamados.</small>
                             <div class="ac-rfz-sub">
-                                <span class="ac-rfz-lbl">Qual é o tipo certo? <em>*</em></span>
-                                <div class="ac-rfz-chips">
-                                    {% for key, label in kinds %}{% if key != 'improvement' %}
-                                        <input type="radio" name="kind" id="ac-rfz-k-{{ key }}" value="{{ key }}" {{ key == 'service' ? 'checked' : '' }}><label for="ac-rfz-k-{{ key }}">{{ label }}</label>
-                                    {% endif %}{% endfor %}
-                                </div>
+                                {% include '@ativacentral/_reclassify_fields.html.twig' with {rc: rc, rcp: 'ac-rfz'} %}
                                 <span class="ac-rfz-lbl">Observação para o T.I. <i>(opcional)</i></span>
                                 <textarea name="type_note" rows="2" class="ac-pnew-input" placeholder="Ex.: é só ajustar um relatório que já existe…"></textarea>
                             </div>
@@ -205,7 +200,7 @@
                         </div>
                     </div>
                 {% endif %}
-                <div class="ac-rfz-result is-blue" data-for="type"><i class="ti ti-arrow-right"></i> <span>Sai de Melhorias e vira o <b>chamado #{{ id }}</b> (<span data-kind-label>Serviço</span>). Para o usuário nada muda.</span></div>
+                <div class="ac-rfz-result is-blue" data-for="type"><i class="ti ti-arrow-right"></i> <span>Sai de Melhorias e vira um <b>chamado</b> (<span data-kind-label>Serviço</span>) em <b data-rc-where>{{ rc.category }}</b>. Para o usuário nada muda.</span></div>
                 <div class="ac-rfz-result is-red" data-for="reject"><i class="ti ti-circle-x"></i> <span>A melhoria é encerrada como <b>Recusada</b> e continua em Melhorias. O solicitante vê o motivo e o T.I. é avisado.</span></div>
             </div>
             <div class="ac-rfz-foot">
@@ -232,12 +227,19 @@
             var mode = (form.querySelector('input[name=refuse_mode]:checked') || {}).value || 'reject';
             form.querySelectorAll('.ac-rfz-opt').forEach(function (o) { o.classList.toggle('is-on', o.getAttribute('data-mode') === mode); });
             form.querySelectorAll('[data-for]').forEach(function (el) { el.hidden = el.getAttribute('data-for') !== mode; });
+            var rcf = form.querySelector('[data-rcf]');
+            if (rcf) {
+                rcf.querySelector('[data-rcf-subject]').required = mode === 'type';
+                rcf.querySelector('[data-rcf-sub]').required = mode === 'type';
+                form.querySelectorAll('[data-rc-where]').forEach(function (w) { w.textContent = window.AcRcf.where(rcf); });
+            }
             var reason = form.querySelector('textarea[name=reason]');
             if (reason) { reason.required = mode === 'reject'; reason.minLength = mode === 'reject' ? 3 : 0; }
             var k = form.querySelector('input[name=kind]:checked');
             if (k) { form.querySelectorAll('[data-kind-label]').forEach(function (s) { s.textContent = form.querySelector('label[for="' + k.id + '"]').textContent; }); }
         }
         form.addEventListener('change', sync);
+        if (form.querySelector('[data-rcf]')) { window.AcRcf.bind(form.querySelector('[data-rcf]'), sync); }
         form.querySelectorAll('.ac-rfz-opt').forEach(function (o) {
             o.addEventListener('click', function () { var r = o.querySelector('input[name=refuse_mode]'); if (r && !r.checked) { r.checked = true; sync(); } });
         });

@@ -351,17 +351,103 @@ final class Improvements
      *
      * @throws \InvalidArgumentException
      */
-    public static function refusedToTicket(int $ticketId, int $userId): void
+    public static function refusedToTicket(int $ticketId, int $userId, string $kind = 'service'): void
     {
         if (self::row($ticketId)['status'] !== 'refused') {
             throw new \InvalidArgumentException('Só melhoria recusada pode virar chamado por aqui.');
         }
-        self::convertTo($ticketId, $userId, 'service');
+        self::convertTo($ticketId, $userId, $kind !== '' && $kind !== 'improvement' ? $kind : 'service');
         Statuses::clearCancelled($ticketId);
         $ticket = new Ticket();
         if ($ticket->getFromDB($ticketId) && (int) $ticket->fields['status'] >= Ticket::SOLVED) {
             $hasTech = countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticketId, 'type' => 2]) > 0;
             $ticket->update(['id' => $ticketId, 'status' => $hasTech ? Ticket::ASSIGNED : Ticket::INCOMING, 'solvedate' => null, 'closedate' => null]);
+        }
+    }
+
+    /**
+     * Assunto sem o que repete categoria, subcategoria, modulo e a palavra
+     * "Melhoria" ("[Protheus] Melhoria – 05-Faturamento – Nota" -> "Nota").
+     */
+    public static function cleanSubject(string $name, int $categoryId, string $module): string
+    {
+        [$cat, $sub] = TicketCategories::split($categoryId);
+        return TicketsList::shortTitle($name, implode(' > ', array_filter([$cat, $sub, 'Melhoria', 'Melhorias'])), $module);
+    }
+
+    /**
+     * Dados da parte "virar chamado" da janela Reprovar: assunto limpo,
+     * categorias sem as subcategorias de melhoria, modulo e tipo por subcategoria.
+     */
+    public static function reclassifyData(int $ticketId): array
+    {
+        $ticket = new Ticket();
+        $ticket->getFromDB($ticketId);
+        $catId = (int) ($ticket->fields['itilcategories_id'] ?? 0);
+        $module = TicketCategories::module($ticketId);
+        [$cat] = TicketCategories::split($catId);
+        $tree = [];
+        foreach (TicketCategories::tree() as $name => $items) {
+            $items = array_values(array_filter($items, static fn (array $it): bool => TicketCategories::kindFor($it['id']) !== 'improvement'));
+            if ($items !== []) {
+                $tree[] = ['name' => $name, 'protheus' => $name === TicketCategories::PROTHEUS, 'items' => $items];
+            }
+        }
+        $kindOf = TicketCategories::kindMap();
+        $cur = isset($kindOf[$catId]) && $kindOf[$catId] !== 'improvement' ? $catId : 0;
+        return [
+            'subject'  => self::cleanSubject((string) ($ticket->fields['name'] ?? ''), $catId, $module),
+            'original' => (string) ($ticket->fields['name'] ?? ''),
+            'category' => $cat,
+            'sub'      => $cur,
+            'module'   => $module,
+            'tree'     => $tree,
+            'kind_of'  => array_filter($kindOf, static fn (string $k): bool => $k !== 'improvement'),
+            'kinds'    => array_filter(TicketCategories::kindOptions(), static fn (string $k): bool => $k !== 'improvement', ARRAY_FILTER_USE_KEY),
+            'modules'  => TicketCategories::MODULES,
+        ];
+    }
+
+    /**
+     * Le e confere o que veio da janela (assunto, subcategoria, modulo, tipo).
+     *
+     * @return array{kind: string, category: int, module: string, subject: string}
+     * @throws \InvalidArgumentException
+     */
+    public static function reclassifyInput(array $post): array
+    {
+        $category = (int) ($post['rc_category'] ?? 0);
+        if ($category <= 0 || TicketCategories::split($category)[1] === '') {
+            throw new \InvalidArgumentException('Escolha a categoria e a subcategoria do chamado.');
+        }
+        if (TicketCategories::kindFor($category) === 'improvement') {
+            throw new \InvalidArgumentException('Escolha uma subcategoria que não seja de melhoria.');
+        }
+        $kind = (string) ($post['kind'] ?? '');
+        if ($kind === '' || $kind === 'improvement' || !isset(Statuses::KINDS[$kind])) {
+            $kind = TicketCategories::kindFor($category) ?: 'service';
+        }
+        $subject = trim((string) preg_replace('/\s+/u', ' ', (string) ($post['rc_subject'] ?? '')));
+        if ($subject === '') {
+            throw new \InvalidArgumentException('Escreva o assunto do chamado.');
+        }
+        return ['kind' => $kind, 'category' => $category, 'module' => (string) ($post['rc_module'] ?? ''), 'subject' => mb_substr($subject, 0, 250)];
+    }
+
+    /** Depois de virar chamado: grava assunto, subcategoria e modulo, sem e-mail. */
+    public static function reclassify(int $ticketId, array $in): void
+    {
+        global $CFG_GLPI;
+        $notif = $CFG_GLPI['use_notifications'] ?? 0;
+        $CFG_GLPI['use_notifications'] = 0;
+        try {
+            $ticket = new Ticket();
+            if ($ticket->getFromDB($ticketId)) {
+                $ticket->update(['id' => $ticketId, 'name' => $in['subject'], 'itilcategories_id' => $in['category'], '_disablenotif' => true]);
+            }
+            TicketCategories::saveModule($ticketId, $in['category'], $in['module'], false);
+        } finally {
+            $CFG_GLPI['use_notifications'] = $notif;
         }
     }
 
@@ -1101,6 +1187,16 @@ final class Improvements
         $by = static fn (string $status): array => array_values(array_filter($items, static fn (array $it): bool => $it['status'] === $status));
         $pending = $by('pending');
         $refused = $by('refused');
+        // Virar chamado: a janela vem com assunto limpo, subcategoria e modulo de cada uma
+        $rcAll = null;
+        foreach ($refused as &$it) {
+            if ($it['can_convert']) {
+                $d = self::reclassifyData((int) $it['id']);
+                $rcAll ??= $d;
+                $it['rc'] = ['subject' => $d['subject'], 'original' => $d['original'], 'category' => $d['category'], 'sub' => $d['sub'], 'module' => $d['module']];
+            }
+        }
+        unset($it);
         $cancelledItems = $by('cancelled');
         $items = $by('approved');
         $options = static function (string $key) use ($items): array {
@@ -1123,6 +1219,7 @@ final class Improvements
             'items'       => $items,
             'pending'     => $pending,
             'refused'     => $refused,
+            'rc'          => $rcAll,
             'cancelled'   => $cancelledItems,
             'filters'     => [
                 'tool'      => $options('tool'),

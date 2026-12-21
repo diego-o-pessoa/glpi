@@ -30,10 +30,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['improvemen
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['improvement_to_ticket'])) {
-    // Melhoria recusada vira chamado normal (Servico), reaberto para o T.I.
+    // Melhoria recusada vira chamado normal (assunto, subcategoria, modulo e tipo da janela), reaberto para o T.I.
     $tid = (int) ($_POST['tickets_id'] ?? 0);
     try {
-        Improvements::refusedToTicket($tid, (int) Session::getLoginUserID());
+        $rc = Improvements::reclassifyInput($_POST);
+        Improvements::refusedToTicket($tid, (int) Session::getLoginUserID(), $rc['kind']);
+        Improvements::reclassify($tid, $rc);
         Session::addMessageAfterRedirect('A melhoria recusada virou o chamado #' . GlpiPlugin\Ativacentral\TicketNumbers::of((int) $tid) . '.');
         Html::redirect(\GlpiPlugin\Ativacentral\TicketView::url($tid));
     } catch (InvalidArgumentException $exception) {
