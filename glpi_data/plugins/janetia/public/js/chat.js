@@ -46,7 +46,8 @@
         var codes = [];
         s = s.replace(/`([^`]+)`/g, function (m, c) { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
         s = esc(s);
-        s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (m, t, u) {
+        // Texto do link pode ter colchetes dentro ("[#34 [Protheus] Erro](url)")
+        s = s.replace(/\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\(([^)\s]+)\)/g, function (m, t, u) {
             var url = u.replace(/&amp;/g, '&');
             if (!/^(https?:\/\/|\/|\.\.?\/|#)/i.test(url)) { return m; }
             var ext = /^https?:\/\//i.test(url) && url.indexOf(location.host) < 0;

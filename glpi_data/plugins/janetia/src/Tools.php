@@ -410,6 +410,7 @@ final class Tools
             $actors[(int) $r['tickets_id']][(int) $r['type']][] = self::uname((int) $r['users_id']);
         }
         $cats = self::categoryNames(array_column($rows, 'itilcategories_id'));
+        $modules = self::modules($ids);
         $now = date('Y-m-d H:i:s');
         $out = [];
         foreach ($rows as $r) {
@@ -420,7 +421,8 @@ final class Tools
             $out[] = array_filter([
                 'numero'       => $isImp ? 'Melhoria #' . (int) ($r['imp_number'] ?? 0) : '#' . ($nums[$id] ?? $id),
                 'tipo'         => $isImp ? 'melhoria' : 'chamado',
-                'titulo'       => (string) $r['name'],
+                'titulo'       => self::short((string) $r['name'], $cats[(int) $r['itilcategories_id']] ?? '', $modules[$id] ?? ''),
+                'modulo'       => ($modules[$id] ?? '') ?: null,
                 'status'       => \Ticket::getStatus((int) $r['status']),
                 'aprovacao_melhoria' => $isImp ? ($r['imp_status'] ?? null) : null,
                 'prioridade'   => \CommonITILObject::getPriorityName((int) $r['priority']),
@@ -436,6 +438,39 @@ final class Tools
             ], static fn ($v) => $v !== null && $v !== '');
         }
         return $out;
+    }
+
+    /**
+     * Modulo do Protheus de cada chamado.
+     *
+     * @return array<int, string>
+     */
+    private static function modules(array $ids): array
+    {
+        global $DB;
+        $table = 'glpi_plugin_ativacentral_ticketmodules';
+        if ($ids === [] || !$DB->tableExists($table)) {
+            return [];
+        }
+        $out = [];
+        foreach ($DB->request(['SELECT' => ['tickets_id', 'module'], 'FROM' => $table, 'WHERE' => ['tickets_id' => $ids]]) as $r) {
+            $out[(int) $r['tickets_id']] = (string) $r['module'];
+        }
+        return $out;
+    }
+
+    /** Assunto sem o comeco/fim que repete categoria, subcategoria e modulo (como na lista de chamados). */
+    private static function short(string $name, string $category, string $module): string
+    {
+        if (!class_exists(\GlpiPlugin\Ativacentral\TicketsList::class)) {
+            return $name;
+        }
+        try {
+            $s = \GlpiPlugin\Ativacentral\TicketsList::shortTitle($name, str_replace(' › ', ' > ', $category), $module);
+            return $s !== '' ? $s : $name;
+        } catch (\Throwable) {
+            return $name;
+        }
     }
 
     /** @return array<int, string> */
@@ -587,7 +622,8 @@ final class Tools
         return array_filter([
             'numero'       => $isImp && $imp ? 'Melhoria #' . $imp['numero'] : TicketNumbers::label($id),
             'tipo'         => $isImp ? 'melhoria' : ([1 => 'incidente', 2 => 'requisição'][(int) $f['type']] ?? 'chamado'),
-            'titulo'       => (string) $f['name'],
+            'titulo'       => self::short((string) $f['name'], $cats[(int) $f['itilcategories_id']] ?? '', $module),
+            'titulo_completo' => (string) $f['name'],
             'status'       => \Ticket::getStatus((int) $f['status']),
             'prioridade'   => \CommonITILObject::getPriorityName((int) $f['priority']),
             'categoria'    => $cats[(int) $f['itilcategories_id']] ?? null,

@@ -68,7 +68,7 @@
 .jx-table { margin: 0 0 12px; overflow-x: auto; border: 1px solid var(--jx-line); border-radius: 10px; }
 .jx-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .jx-table th { padding: 8px 10px; background: var(--jx-soft); text-align: left; font-weight: 700; white-space: nowrap; }
-.jx-table td { padding: 7px 10px; border-top: 1px solid var(--jx-line); vertical-align: top; }
+.jx-table td { padding: 7px 10px; border-top: 1px solid var(--jx-line); vertical-align: top; word-break: normal; overflow-wrap: normal; }
 .jx-foot { display: flex; align-items: center; gap: 10px; margin-top: 4px; color: var(--jx-muted); font-size: 12px; }
 .jx-used { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--jx-line); border-radius: 20px; background: #fff; color: var(--jx-muted); font-size: 12px; cursor: pointer; }
 .jx-used:hover { color: var(--jx-ink); }
