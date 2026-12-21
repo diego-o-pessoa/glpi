@@ -1,0 +1,44 @@
+{# Janet IA: chat com o Claude (lista de conversas, conversa, memoria) #}
+{% if app_css %}<link rel="stylesheet" type="text/css" href="{{ app_css }}">{% endif %}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="jx" id="jx">
+    <aside class="jx-side">
+        <button type="button" class="jx-new" data-act="new"><i class="ti ti-plus"></i> Nova conversa</button>
+        <label class="jx-search"><i class="ti ti-search"></i><input type="search" id="jx-q" placeholder="Buscar conversas"></label>
+        <nav class="jx-list" id="jx-list"></nav>
+        <div class="jx-side-foot">
+            <button type="button" data-act="memory"><i class="ti ti-brain"></i> O que eu sei</button>
+            {% if boot.configUrl %}<a href="{{ boot.configUrl }}"><i class="ti ti-settings"></i> Configurar</a>{% endif %}
+        </div>
+    </aside>
+    <main class="jx-main">
+        <header class="jx-top">
+            <button type="button" class="jx-icon jx-toggle" data-act="side" title="Conversas"><i class="ti ti-layout-sidebar"></i></button>
+            <div class="jx-top-title" id="jx-title">Nova conversa</div>
+            <span class="jx-model"><i class="ti ti-sparkles"></i> {{ boot.model }}{% if boot.effort %} · {{ boot.effort }}{% endif %}</span>
+        </header>
+        <section class="jx-scroll" id="jx-scroll">
+            <div class="jx-thread" id="jx-thread"></div>
+        </section>
+        <footer class="jx-compose">
+            <form id="jx-form" autocomplete="off">
+                <textarea id="jx-text" rows="1" placeholder="Pergunte qualquer coisa sobre chamados, melhorias, projetos, ativos, pessoas…" {{ boot.ready ? '' : 'disabled' }}></textarea>
+                <button type="submit" class="jx-send" id="jx-send" title="Enviar (Enter)" {{ boot.ready ? '' : 'disabled' }}><i class="ti ti-arrow-up"></i></button>
+            </form>
+            <div class="jx-hint">Enter envia · Shift+Enter quebra a linha · A Janet consulta o GLPI com as suas permissões e aprende com as conversas.</div>
+        </footer>
+    </main>
+    <aside class="jx-mem" id="jx-mem" hidden>
+        <header><b><i class="ti ti-brain"></i> O que eu sei</b><button type="button" class="jx-icon" data-act="memory-close"><i class="ti ti-x"></i></button></header>
+        <form class="jx-mem-add" id="jx-mem-add">
+            <textarea name="text" rows="2" placeholder="Ensinar algo (ex.: prefiro respostas curtas)"></textarea>
+            <div>
+                <select name="scope"><option value="pessoal">Sobre mim</option>{% if boot.canGeneral %}<option value="geral">Para todos</option>{% endif %}</select>
+                <button type="submit" class="ac-btn is-primary is-small">Guardar</button>
+            </div>
+        </form>
+        <div class="jx-mem-list" id="jx-mem-list"></div>
+    </aside>
+</div>
+<script type="application/json" id="jx-boot">{{ boot|json_encode|raw }}</script>
+<script src="{{ js_url }}"></script>

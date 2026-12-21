@@ -1,0 +1,462 @@
+<?php
+
+declare(strict_types=1);
+
+namespace GlpiPlugin\Janetia;
+
+use Session;
+
+/**
+ * Conversas da Janet IA. Cada pergunta vira um "job": a CLI do Claude roda em
+ * segundo plano (fora da requisicao do Apache), com as ferramentas do servidor
+ * MCP da Janet, e escreve o andamento em stream-json num arquivo que a tela
+ * consulta. Ao terminar, a resposta e gravada na conversa.
+ */
+final class Chat
+{
+    /** Tempo maximo de uma pergunta (segundos). */
+    public const MAX_SECONDS = 600;
+
+    /** Mensagens anteriores levadas como contexto. */
+    private const HISTORY = 12;
+
+    /** Nomes das ferramentas para o painel "Trabalhando". */
+    public const TOOL_LABELS = [
+        'buscar_chamados'     => ['Consultando chamados', 'ti-ticket'],
+        'ver_chamado'         => ['Abrindo o chamado', 'ti-file-text'],
+        'buscar_projetos'     => ['Consultando projetos', 'ti-briefcase'],
+        'ver_projeto'         => ['Abrindo o projeto', 'ti-briefcase'],
+        'buscar_tarefas'      => ['Consultando tarefas de projeto', 'ti-subtask'],
+        'buscar_pessoas'      => ['Procurando pessoas', 'ti-users'],
+        'buscar_computadores' => ['Consultando computadores', 'ti-device-desktop'],
+        'base_conhecimento'   => ['Lendo a base de conhecimento', 'ti-book'],
+        'meu_resumo'          => ['Montando o seu resumo', 'ti-list-check'],
+        'memoria_buscar'      => ['Lembrando', 'ti-brain'],
+        'memoria_salvar'      => ['Guardando na memória', 'ti-brain'],
+        'memoria_esquecer'    => ['Esquecendo', 'ti-eraser'],
+        'consultar_banco'     => ['Consultando o banco do GLPI', 'ti-database'],
+        'tabelas_banco'       => ['Vendo as tabelas do banco', 'ti-database'],
+    ];
+
+    private static function jobDir(int $jobId): string
+    {
+        return Cli::dir() . '/jobs/' . $jobId;
+    }
+
+    // ------------------------------------------------------------ conversas
+
+    /** @return list<array<string, mixed>> */
+    public static function conversations(int $me): array
+    {
+        global $DB;
+        Schema::ensure();
+        $out = [];
+        foreach ($DB->request(['FROM' => Schema::CONVERSATIONS, 'WHERE' => ['users_id' => $me], 'ORDER' => ['is_pinned DESC', 'date_mod DESC'], 'LIMIT' => 300]) as $r) {
+            $out[] = ['id' => (int) $r['id'], 'title' => (string) $r['title'], 'pinned' => (bool) $r['is_pinned'], 'date' => (string) $r['date_mod']];
+        }
+        return $out;
+    }
+
+    /** @return array<string, mixed>|null */
+    public static function conversation(int $me, int $id): ?array
+    {
+        global $DB;
+        Schema::ensure();
+        $c = $DB->request(['FROM' => Schema::CONVERSATIONS, 'WHERE' => ['id' => $id, 'users_id' => $me], 'LIMIT' => 1])->current();
+        if (!$c) {
+            return null;
+        }
+        // Pergunta que terminou com a tela fechada: grava agora
+        foreach ($DB->request(['SELECT' => ['id'], 'FROM' => Schema::JOBS, 'WHERE' => ['conversations_id' => $id, 'status' => 'running']]) as $j) {
+            self::poll($me, (int) $j['id']);
+        }
+        $msgs = [];
+        foreach ($DB->request(['FROM' => Schema::MESSAGES, 'WHERE' => ['conversations_id' => $id], 'ORDER' => 'id']) as $m) {
+            $meta = json_decode((string) $m['meta'], true) ?: [];
+            $msgs[] = ['id' => (int) $m['id'], 'role' => (string) $m['role'], 'content' => (string) $m['content'], 'meta' => $meta, 'date' => (string) $m['date_creation']];
+        }
+        $running = $DB->request(['SELECT' => ['id'], 'FROM' => Schema::JOBS, 'WHERE' => ['conversations_id' => $id, 'status' => 'running'], 'LIMIT' => 1])->current();
+        return ['id' => (int) $c['id'], 'title' => (string) $c['title'], 'pinned' => (bool) $c['is_pinned'], 'cost' => (float) $c['cost'],
+            'messages' => $msgs, 'job' => $running ? (int) $running['id'] : 0];
+    }
+
+    public static function rename(int $me, int $id, string $title): void
+    {
+        global $DB;
+        $title = trim(mb_substr($title, 0, 120));
+        if ($title !== '') {
+            $DB->update(Schema::CONVERSATIONS, ['title' => $title], ['id' => $id, 'users_id' => $me]);
+        }
+    }
+
+    public static function pin(int $me, int $id, bool $on): void
+    {
+        global $DB;
+        $DB->update(Schema::CONVERSATIONS, ['is_pinned' => $on ? 1 : 0], ['id' => $id, 'users_id' => $me]);
+    }
+
+    public static function delete(int $me, int $id): void
+    {
+        global $DB;
+        $c = $DB->request(['SELECT' => ['id'], 'FROM' => Schema::CONVERSATIONS, 'WHERE' => ['id' => $id, 'users_id' => $me], 'LIMIT' => 1])->current();
+        if (!$c) {
+            return;
+        }
+        foreach ($DB->request(['SELECT' => ['id'], 'FROM' => Schema::JOBS, 'WHERE' => ['conversations_id' => $id, 'status' => 'running']]) as $j) {
+            self::cancel($me, (int) $j['id']);
+        }
+        $DB->delete(Schema::MESSAGES, ['conversations_id' => $id]);
+        $DB->delete(Schema::CONVERSATIONS, ['id' => $id]);
+    }
+
+    // ------------------------------------------------------------ perguntas
+
+    /**
+     * Comeca uma pergunta: grava a mensagem, cria o job e abre a CLI em segundo plano.
+     *
+     * @return array{conversation:int, job:int, user_msg:int, title:string}
+     */
+    public static function ask(int $me, int $conversationId, string $text): array
+    {
+        global $DB;
+        Schema::ensure();
+        $text = trim($text);
+        if ($text === '') {
+            throw new \InvalidArgumentException('Escreva a pergunta.');
+        }
+        if (mb_strlen($text) > 20000) {
+            throw new \InvalidArgumentException('A pergunta está grande demais (máximo de 20 mil caracteres).');
+        }
+        if (!JanetConfig::ready()) {
+            throw new \RuntimeException('A Janet IA ainda não está configurada (CLI do Claude e conta).');
+        }
+        $busy = $DB->request(['SELECT' => ['id', 'date_creation'], 'FROM' => Schema::JOBS, 'WHERE' => ['users_id' => $me, 'status' => 'running']]);
+        foreach ($busy as $b) {
+            self::poll($me, (int) $b['id']);
+        }
+        if ($DB->request(['COUNT' => 'n', 'FROM' => Schema::JOBS, 'WHERE' => ['users_id' => $me, 'status' => 'running']])->current()['n'] > 0) {
+            throw new \RuntimeException('Ainda estou respondendo a sua pergunta anterior. Espere ou clique em Parar.');
+        }
+        $now = date('Y-m-d H:i:s');
+        $title = '';
+        if ($conversationId > 0) {
+            $c = $DB->request(['FROM' => Schema::CONVERSATIONS, 'WHERE' => ['id' => $conversationId, 'users_id' => $me], 'LIMIT' => 1])->current();
+            if (!$c) {
+                throw new \RuntimeException('Conversa não encontrada.');
+            }
+            $title = (string) $c['title'];
+        } else {
+            $title = self::titleFrom($text);
+            $DB->insert(Schema::CONVERSATIONS, ['users_id' => $me, 'title' => $title, 'date_creation' => $now, 'date_mod' => $now]);
+            $conversationId = (int) $DB->insertId();
+        }
+        $history = self::history($conversationId);
+        $DB->insert(Schema::MESSAGES, ['conversations_id' => $conversationId, 'role' => 'user', 'content' => $text, 'meta' => '{}', 'date_creation' => $now]);
+        $userMsg = (int) $DB->insertId();
+        $DB->update(Schema::CONVERSATIONS, ['date_mod' => $now], ['id' => $conversationId]);
+
+        $token = bin2hex(random_bytes(32));
+        $model = JanetConfig::model();
+        $effort = in_array($model, JanetConfig::NO_EFFORT, true) ? '' : JanetConfig::effort();
+        $DB->insert(Schema::JOBS, [
+            'users_id' => $me, 'profiles_id' => (int) ($_SESSION['glpiactiveprofile']['id'] ?? 0),
+            'conversations_id' => $conversationId, 'messages_id' => $userMsg,
+            'token' => hash('sha256', $token), 'status' => 'running', 'model' => $model, 'effort' => $effort,
+            'date_creation' => $now,
+        ]);
+        $jobId = (int) $DB->insertId();
+        try {
+            self::launch($jobId, $token, $me, $text, $history, $model, $effort);
+        } catch (\Throwable $e) {
+            $DB->update(Schema::JOBS, ['status' => 'error', 'error' => $e->getMessage(), 'date_end' => date('Y-m-d H:i:s')], ['id' => $jobId]);
+            self::saveAnswer($conversationId, 'Não consegui começar a responder: ' . $e->getMessage(), ['error' => true]);
+            throw $e;
+        }
+        return ['conversation' => $conversationId, 'job' => $jobId, 'user_msg' => $userMsg, 'title' => $title];
+    }
+
+    private static function titleFrom(string $text): string
+    {
+        $t = trim((string) preg_replace('/\s+/', ' ', $text));
+        return mb_strlen($t) > 60 ? rtrim(mb_substr($t, 0, 57)) . '…' : $t;
+    }
+
+    /** Ultimas mensagens da conversa como texto (contexto da pergunta nova). */
+    private static function history(int $conversationId): string
+    {
+        global $DB;
+        $rows = iterator_to_array($DB->request(['FROM' => Schema::MESSAGES, 'WHERE' => ['conversations_id' => $conversationId], 'ORDER' => 'id DESC', 'LIMIT' => self::HISTORY]), false);
+        $lines = [];
+        foreach (array_reverse($rows) as $m) {
+            $content = (string) $m['content'];
+            if (mb_strlen($content) > 4000) {
+                $content = mb_substr($content, 0, 4000) . '…';
+            }
+            $lines[] = ($m['role'] === 'user' ? 'Pessoa' : 'Janet') . ': ' . $content;
+        }
+        return implode("\n\n", $lines);
+    }
+
+    /** Monta os arquivos da pergunta e abre a CLI em segundo plano. */
+    private static function launch(int $jobId, string $token, int $me, string $text, string $history, string $model, string $effort): void
+    {
+        global $DB;
+        $dir = self::jobDir($jobId);
+        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+            throw new \RuntimeException('Não consegui criar a pasta ' . $dir . '.');
+        }
+        file_put_contents($dir . '/system.md', Prompt::system($me));
+        $prompt = ($history !== '' ? "<historico_da_conversa>\n" . $history . "\n</historico_da_conversa>\n\n" : '') . "Pergunta atual da pessoa:\n" . $text;
+        file_put_contents($dir . '/prompt.txt', $prompt);
+        $mcp = ['mcpServers' => ['janet' => [
+            'type' => 'stdio', 'command' => self::php(), 'args' => [PLUGIN_JANETIA_DIR . '/bin/mcp.php'],
+            'env' => ['JANET_TOKEN' => $token],
+        ]]];
+        file_put_contents($dir . '/mcp.json', (string) json_encode($mcp, JSON_UNESCAPED_SLASHES));
+        @chmod($dir . '/mcp.json', 0600);
+
+        $args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+            '--model', $model, '--system-prompt-file', $dir . '/system.md',
+            '--mcp-config', $dir . '/mcp.json', '--strict-mcp-config',
+            '--tools', '', '--allowedTools', 'mcp__janet', '--max-turns', '30',
+            '--no-session-persistence', '--setting-sources', '', '--disable-slash-commands'];
+        if ($effort !== '') {
+            $args[] = '--effort';
+            $args[] = $effort;
+        }
+        $cmd = 'timeout -k 10 ' . self::MAX_SECONDS . ' ' . escapeshellarg(Cli::bin());
+        foreach ($args as $a) {
+            $cmd .= ' ' . escapeshellarg($a);
+        }
+        $cmd .= ' < ' . escapeshellarg($dir . '/prompt.txt') . ' > ' . escapeshellarg($dir . '/out.jsonl') . ' 2> ' . escapeshellarg($dir . '/err.txt');
+        $script = $cmd . '; echo $? > ' . escapeshellarg($dir . '/exit.txt');
+        $setsid = is_executable('/usr/bin/setsid') ? 'setsid ' : '';
+        $shell = 'nohup ' . $setsid . 'bash -c ' . escapeshellarg($script) . ' > /dev/null 2>&1 < /dev/null & echo $!';
+        $proc = @proc_open($shell, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, Cli::home(), Cli::env());
+        if (!is_resource($proc)) {
+            throw new \RuntimeException('Não consegui rodar a CLI do Claude (proc_open).');
+        }
+        $pid = (int) trim((string) stream_get_contents($pipes[1]));
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        proc_close($proc);
+        if ($pid <= 0) {
+            throw new \RuntimeException('Não consegui rodar a CLI do Claude.');
+        }
+        $DB->update(Schema::JOBS, ['pid' => $pid], ['id' => $jobId]);
+    }
+
+    /** PHP de linha de comando (o do Apache nao serve para o servidor MCP). */
+    private static function php(): string
+    {
+        foreach ([PHP_BINDIR . '/php', '/usr/local/bin/php', '/usr/bin/php'] as $p) {
+            if (is_file($p) && is_executable($p)) {
+                return $p;
+            }
+        }
+        return 'php';
+    }
+
+    /** @return array<string, mixed>|null */
+    public static function jobByToken(string $token): ?array
+    {
+        global $DB;
+        Schema::ensure();
+        $row = $DB->request(['FROM' => Schema::JOBS, 'WHERE' => ['token' => hash('sha256', $token), 'status' => 'running'], 'LIMIT' => 1])->current();
+        if (!$row || strtotime((string) $row['date_creation']) < time() - self::MAX_SECONDS - 120) {
+            return null;
+        }
+        return $row;
+    }
+
+    /**
+     * Andamento de uma pergunta (a tela consulta a cada segundo). Quando a CLI
+     * termina, grava a resposta e devolve done = true.
+     *
+     * @return array<string, mixed>
+     */
+    public static function poll(int $me, int $jobId): array
+    {
+        global $DB;
+        $job = $DB->request(['FROM' => Schema::JOBS, 'WHERE' => ['id' => $jobId, 'users_id' => $me], 'LIMIT' => 1])->current();
+        if (!$job) {
+            return ['done' => true, 'error' => 'Pergunta não encontrada.'];
+        }
+        if ($job['status'] !== 'running') {
+            $msg = $DB->request(['FROM' => Schema::MESSAGES, 'WHERE' => ['conversations_id' => (int) $job['conversations_id'], 'role' => 'assistant', 'id' => ['>', (int) $job['messages_id']]], 'ORDER' => 'id', 'LIMIT' => 1])->current();
+            return ['done' => true, 'status' => $job['status'], 'message' => $msg ? ['id' => (int) $msg['id'], 'content' => (string) $msg['content'], 'meta' => json_decode((string) $msg['meta'], true) ?: []] : null];
+        }
+        $dir = self::jobDir($jobId);
+        $state = self::parse($dir . '/out.jsonl');
+        $exited = is_file($dir . '/exit.txt');
+        $pid = (int) $job['pid'];
+        $alive = $pid > 0 && is_dir('/proc/' . $pid);
+        $tooOld = strtotime((string) $job['date_creation']) < time() - self::MAX_SECONDS - 60;
+        if ($state['result'] === null && !$exited && ($alive || $pid === 0) && !$tooOld) {
+            return ['done' => false, 'text' => $state['text'], 'steps' => $state['steps'], 'thinking' => $state['thinking']];
+        }
+        // Terminou: grava a resposta
+        $err = '';
+        $answer = (string) ($state['result']['result'] ?? '');
+        $isError = $state['result'] === null || !empty($state['result']['is_error']);
+        if ($isError) {
+            $code = $exited ? (int) trim((string) @file_get_contents($dir . '/exit.txt')) : -1;
+            $stderr = trim((string) @file_get_contents($dir . '/err.txt'));
+            $subtype = (string) ($state['result']['subtype'] ?? '');
+            if ($code === 124 || $tooOld) {
+                $err = 'A resposta passou do tempo máximo (' . (self::MAX_SECONDS / 60) . ' min).';
+            } elseif ($subtype === 'error_max_turns') {
+                $err = 'Precisei de passos demais para responder. Tente dividir a pergunta.';
+            } else {
+                $err = $answer !== '' ? $answer : ($stderr !== '' ? mb_substr($stderr, -1500) : 'A CLI do Claude parou sem responder (código ' . $code . ').');
+            }
+            $answer = $state['text'] !== '' ? $state['text'] : '';
+        }
+        $meta = [
+            'model' => (string) $job['model'], 'effort' => (string) $job['effort'],
+            'seconds' => round(((float) ($state['result']['duration_ms'] ?? 0)) / 1000, 1) ?: (time() - strtotime((string) $job['date_creation'])),
+            'cost' => isset($state['result']['total_cost_usd']) ? (float) $state['result']['total_cost_usd'] : null,
+            'steps' => $state['steps'],
+        ] + ($err !== '' ? ['error' => $err] : []);
+        $msgId = self::saveAnswer((int) $job['conversations_id'], $answer !== '' ? $answer : '', $meta);
+        $DB->update(Schema::JOBS, ['status' => $err === '' ? 'done' : 'error', 'error' => $err ?: null, 'date_end' => date('Y-m-d H:i:s')], ['id' => $jobId]);
+        if ($meta['cost']) {
+            $DB->update(Schema::CONVERSATIONS, ['cost' => new \Glpi\DBAL\QueryExpression('`cost` + ' . (float) $meta['cost'])], ['id' => (int) $job['conversations_id']]);
+        }
+        self::cleanup($dir);
+        return ['done' => true, 'status' => $err === '' ? 'done' : 'error', 'message' => ['id' => $msgId, 'content' => $answer, 'meta' => $meta]];
+    }
+
+    private static function saveAnswer(int $conversationId, string $content, array $meta): int
+    {
+        global $DB;
+        $now = date('Y-m-d H:i:s');
+        $DB->insert(Schema::MESSAGES, ['conversations_id' => $conversationId, 'role' => 'assistant', 'content' => $content,
+            'meta' => (string) json_encode($meta, JSON_UNESCAPED_UNICODE), 'date_creation' => $now]);
+        $id = (int) $DB->insertId();
+        $DB->update(Schema::CONVERSATIONS, ['date_mod' => $now], ['id' => $conversationId]);
+        return $id;
+    }
+
+    /** Apaga os arquivos com o token e o prompt; o log fica 1 dia para conferencia. */
+    private static function cleanup(string $dir): void
+    {
+        foreach (['mcp.json', 'prompt.txt', 'system.md'] as $f) {
+            @unlink($dir . '/' . $f);
+        }
+        foreach (glob(Cli::dir() . '/jobs/*', GLOB_ONLYDIR) ?: [] as $old) {
+            if (@filemtime($old) < time() - 86400) {
+                array_map('unlink', glob($old . '/*') ?: []);
+                @rmdir($old);
+            }
+        }
+    }
+
+    public static function cancel(int $me, int $jobId): void
+    {
+        global $DB;
+        $job = $DB->request(['FROM' => Schema::JOBS, 'WHERE' => ['id' => $jobId, 'users_id' => $me, 'status' => 'running'], 'LIMIT' => 1])->current();
+        if (!$job) {
+            return;
+        }
+        $pid = (int) $job['pid'];
+        if ($pid > 0 && function_exists('posix_kill')) {
+            // setsid: o pid e o grupo inteiro (bash, timeout, CLI e servidor MCP)
+            @posix_kill(-$pid, 9);
+            @posix_kill($pid, 9);
+        } elseif ($pid > 0) {
+            @exec('kill -9 -' . $pid . ' ' . $pid . ' 2>/dev/null');
+        }
+        $state = self::parse(self::jobDir($jobId) . '/out.jsonl');
+        self::saveAnswer((int) $job['conversations_id'], $state['text'], ['cancelled' => true, 'steps' => $state['steps'], 'model' => $job['model'], 'effort' => $job['effort']]);
+        $DB->update(Schema::JOBS, ['status' => 'cancelled', 'date_end' => date('Y-m-d H:i:s')], ['id' => $jobId]);
+        self::cleanup(self::jobDir($jobId));
+    }
+
+    /**
+     * Le o stream-json da CLI: texto sendo escrito, ferramentas usadas e o resultado.
+     *
+     * @return array{text:string, steps:list<array<string, mixed>>, thinking:bool, result:?array<string, mixed>}
+     */
+    public static function parse(string $file): array
+    {
+        $text = '';
+        $steps = [];
+        $byId = [];
+        $thinking = false;
+        $result = null;
+        $fh = is_file($file) ? @fopen($file, 'rb') : false;
+        if ($fh === false) {
+            return ['text' => '', 'steps' => [], 'thinking' => true, 'result' => null];
+        }
+        $partialTool = [];
+        while (($line = fgets($fh)) !== false) {
+            $d = json_decode($line, true);
+            if (!is_array($d)) {
+                continue;
+            }
+            $type = (string) ($d['type'] ?? '');
+            if ($type === 'stream_event') {
+                $e = $d['event'] ?? [];
+                $et = (string) ($e['type'] ?? '');
+                if ($et === 'message_start') {
+                    // Nova mensagem do modelo: o texto de antes era so preambulo
+                    $text = '';
+                } elseif ($et === 'content_block_start') {
+                    $cb = $e['content_block'] ?? [];
+                    $thinking = ($cb['type'] ?? '') === 'thinking';
+                    if (($cb['type'] ?? '') === 'tool_use') {
+                        $partialTool[(int) ($e['index'] ?? 0)] = (string) ($cb['id'] ?? '');
+                        self::addStep($steps, $byId, (string) ($cb['id'] ?? ''), (string) ($cb['name'] ?? ''), []);
+                    }
+                } elseif ($et === 'content_block_delta') {
+                    $delta = $e['delta'] ?? [];
+                    if (($delta['type'] ?? '') === 'text_delta') {
+                        $thinking = false;
+                        $text .= (string) ($delta['text'] ?? '');
+                    }
+                }
+            } elseif ($type === 'assistant') {
+                foreach ((array) ($d['message']['content'] ?? []) as $c) {
+                    if (($c['type'] ?? '') === 'tool_use') {
+                        self::addStep($steps, $byId, (string) ($c['id'] ?? ''), (string) ($c['name'] ?? ''), (array) ($c['input'] ?? []));
+                    }
+                }
+            } elseif ($type === 'user') {
+                foreach ((array) ($d['message']['content'] ?? []) as $c) {
+                    if (($c['type'] ?? '') === 'tool_result' && isset($byId[$c['tool_use_id'] ?? ''])) {
+                        $i = $byId[$c['tool_use_id']];
+                        $steps[$i]['done'] = true;
+                        $steps[$i]['error'] = !empty($c['is_error']);
+                    }
+                }
+            } elseif ($type === 'result') {
+                $result = $d;
+            }
+        }
+        fclose($fh);
+        return ['text' => $text, 'steps' => $steps, 'thinking' => $thinking, 'result' => $result];
+    }
+
+    private static function addStep(array &$steps, array &$byId, string $id, string $name, array $input): void
+    {
+        $short = (string) preg_replace('/^mcp__janet__/', '', $name);
+        [$label, $icon] = self::TOOL_LABELS[$short] ?? [ucfirst(str_replace('_', ' ', $short)), 'ti-tool'];
+        $detail = '';
+        foreach (['texto', 'numero', 'nome', 'pessoa', 'responsavel', 'solicitante', 'situacao', 'contar_por', 'categoria', 'gerente', 'tabela'] as $k) {
+            if (isset($input[$k]) && $input[$k] !== '' && $input[$k] !== null) {
+                $detail .= ($detail !== '' ? ' · ' : '') . (is_bool($input[$k]) ? $k : (string) $input[$k]);
+            }
+        }
+        if ($id !== '' && isset($byId[$id])) {
+            if ($detail !== '') {
+                $steps[$byId[$id]]['detail'] = mb_substr($detail, 0, 120);
+            }
+            return;
+        }
+        $steps[] = ['tool' => $short, 'label' => $label, 'icon' => $icon, 'detail' => mb_substr($detail, 0, 120), 'done' => false, 'error' => false];
+        if ($id !== '') {
+            $byId[$id] = count($steps) - 1;
+        }
+    }
+}

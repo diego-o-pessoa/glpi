@@ -123,8 +123,12 @@ final class Nav
                 $attend['ac_kb'] = self::link('Base de conhecimento', 'ti ti-book', KnowledgeBase::url());
             }
         }
-        // Janet (teste): chat que aprende sem IA, so para o T.I.
-        if (Janet::canUse()) {
+        // Janet IA (chat com o Claude) quando configurada; senao a Janet antiga, sem IA
+        $janetIa = \Plugin::isPluginActive('janetia') && class_exists(\GlpiPlugin\Janetia\JanetConfig::class)
+            && \GlpiPlugin\Janetia\JanetConfig::canUse() && \GlpiPlugin\Janetia\JanetConfig::ready();
+        if ($janetIa) {
+            $attend['ac_janetia_chat'] = self::link('Janet IA', 'ti ti-sparkles', '/plugins/janetia/front/chat.php');
+        } elseif (Janet::canUse()) {
             $attend['ac_janet'] = self::link('Janet (teste)', 'ti ti-sparkles', Janet::url());
         }
 
@@ -240,7 +244,7 @@ final class Nav
         }
         // Janet IA: CLI do Claude, conta, modelo e esforco (quem configura o GLPI)
         if (\Plugin::isPluginActive('janetia') && \Session::haveRight('config', UPDATE)) {
-            $system['ac_janetia'] = self::link('Janet IA', 'ti ti-sparkles', '/plugins/janetia/front/config.php');
+            $system['ac_janetia'] = self::link('Configurar Janet IA', 'ti ti-settings-automation', '/plugins/janetia/front/config.php');
         }
         if (\State::canView()) {
             $system['ac_registers'] = self::link('Cadastros', 'ti ti-clipboard-list', self::hubUrl('registers'));

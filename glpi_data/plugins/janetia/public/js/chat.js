@@ -1,0 +1,386 @@
+/* Janet IA: tela do chat (conversas, resposta ao vivo, ferramentas usadas, memoria) */
+(function () {
+    'use strict';
+    var root = document.getElementById('jx');
+    if (!root) { return; }
+    var boot = JSON.parse(document.getElementById('jx-boot').textContent || '{}');
+    var $ = function (id) { return document.getElementById(id); };
+    var list = $('jx-list'), thread = $('jx-thread'), scroll = $('jx-scroll'), text = $('jx-text'), send = $('jx-send');
+    var state = { convs: boot.conversations || [], conv: 0, job: 0, timer: 0, bubble: null, memories: [] };
+
+    // ------------------------------------------------------------ utilidades
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+    function csrf() { var t = document.querySelector('meta[property="glpi:csrf_token"]'); return t ? t.getAttribute('content') : ''; }
+    function post(data) {
+        var body = new FormData();
+        Object.keys(data).forEach(function (k) { body.append(k, data[k]); });
+        return fetch(boot.url, { method: 'POST', credentials: 'same-origin', body: body,
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Glpi-Csrf-Token': csrf() } })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { if (!d.ok) { throw new Error(d.error || 'Erro'); } return d; });
+    }
+    function toast(msg) {
+        var t = document.createElement('div');
+        t.className = 'jx-toast';
+        t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(function () { t.remove(); }, 4000);
+    }
+    function atBottom() { return scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80; }
+    function toBottom(force) { if (force || atBottom()) { scroll.scrollTop = scroll.scrollHeight; } }
+
+    // Altura: a tela ocupa a janela abaixo do topo do GLPI
+    function fit() {
+        var top = root.getBoundingClientRect().top + window.scrollY;
+        root.style.height = Math.max(420, window.innerHeight - top - 12) + 'px';
+    }
+    window.addEventListener('resize', fit);
+    fit();
+
+    // ------------------------------------------------------------ markdown
+    function inline(s) {
+        var codes = [];
+        s = s.replace(/`([^`]+)`/g, function (m, c) { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
+        s = esc(s);
+        s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (m, t, u) {
+            var url = u.replace(/&amp;/g, '&');
+            if (!/^(https?:\/\/|\/|\.\.?\/|#)/i.test(url)) { return m; }
+            var ext = /^https?:\/\//i.test(url) && url.indexOf(location.host) < 0;
+            return '<a href="' + esc(url) + '"' + (ext ? ' target="_blank" rel="noopener"' : '') + '>' + t + '</a>';
+        });
+        s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>');
+        s = s.replace(/~~([^~]+)~~/g, '<s>$1</s>');
+        return s.replace(/\u0000(\d+)\u0000/g, function (m, i) { return '<code>' + esc(codes[+i]) + '</code>'; });
+    }
+    function md(src) {
+        var lines = String(src || '').replace(/\r/g, '').split('\n'), out = [], i = 0;
+        while (i < lines.length) {
+            var l = lines[i];
+            if (/^```/.test(l)) {
+                var code = [];
+                i++;
+                while (i < lines.length && !/^```/.test(lines[i])) { code.push(lines[i]); i++; }
+                i++;
+                out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>');
+                continue;
+            }
+            if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+                var cells = function (r) { return r.trim().replace(/^\||\|$/g, '').split('|').map(function (c) { return c.trim(); }); };
+                var head = cells(l), rows = [];
+                i += 2;
+                while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { rows.push(cells(lines[i])); i++; }
+                out.push('<div class="jx-table"><table><thead><tr>' + head.map(function (c) { return '<th>' + inline(c) + '</th>'; }).join('') + '</tr></thead><tbody>'
+                    + rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + inline(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>');
+                continue;
+            }
+            var h = /^(#{1,4})\s+(.*)$/.exec(l);
+            if (h) { out.push('<h' + (h[1].length + 2) + '>' + inline(h[2]) + '</h' + (h[1].length + 2) + '>'); i++; continue; }
+            if (/^\s*([-*_])\s*\1\s*\1[\s\1]*$/.test(l)) { out.push('<hr>'); i++; continue; }
+            if (/^\s*>/.test(l)) {
+                var q = [];
+                while (i < lines.length && /^\s*>/.test(lines[i])) { q.push(lines[i].replace(/^\s*>\s?/, '')); i++; }
+                out.push('<blockquote>' + md(q.join('\n')) + '</blockquote>');
+                continue;
+            }
+            if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
+                var ordered = /^\s*\d+[.)]/.test(l), items = [];
+                while (i < lines.length && (/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && items.length))) {
+                    if (/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) && !/^\s{2,}/.test(lines[i])) {
+                        items.push([lines[i].replace(/^\s*([-*+]|\d+[.)])\s+/, '')]);
+                    } else if (/^\s{2,}([-*+]|\d+[.)])\s+/.test(lines[i])) {
+                        items[items.length - 1].push('<sub>' + lines[i].replace(/^\s*([-*+]|\d+[.)])\s+/, ''));
+                    } else {
+                        items[items.length - 1][0] += ' ' + lines[i].trim();
+                    }
+                    i++;
+                }
+                var tag = ordered ? 'ol' : 'ul';
+                out.push('<' + tag + '>' + items.map(function (it) {
+                    var sub = it.slice(1).map(function (s) { return '<li>' + inline(s.slice(5)) + '</li>'; }).join('');
+                    return '<li>' + inline(it[0]) + (sub ? '<ul>' + sub + '</ul>' : '') + '</li>';
+                }).join('') + '</' + tag + '>');
+                continue;
+            }
+            if (!l.trim()) { i++; continue; }
+            var p = [];
+            while (i < lines.length && lines[i].trim() && !/^(```|#{1,4}\s|\s*>|\s*([-*+]|\d+[.)])\s+|\s*\|.*\|\s*$)/.test(lines[i])) { p.push(lines[i]); i++; }
+            if (!p.length) { p.push(lines[i]); i++; }
+            out.push('<p>' + p.map(inline).join('<br>') + '</p>');
+        }
+        return out.join('');
+    }
+
+    // ------------------------------------------------------------ lista de conversas
+    function bucket(d) {
+        var t = new Date(String(d).replace(' ', 'T')), now = new Date();
+        var days = Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5);
+        return days <= 0 ? 'Hoje' : days === 1 ? 'Ontem' : days < 7 ? 'Últimos 7 dias' : days < 30 ? 'Últimos 30 dias' : 'Mais antigas';
+    }
+    function renderList() {
+        var q = ($('jx-q').value || '').toLowerCase(), html = '', last = '';
+        state.convs.forEach(function (c) {
+            if (q && c.title.toLowerCase().indexOf(q) < 0) { return; }
+            var g = c.pinned ? 'Fixadas' : bucket(c.date);
+            if (g !== last) { html += '<div class="jx-group">' + g + '</div>'; last = g; }
+            html += '<div class="jx-item' + (c.id === state.conv ? ' is-on' : '') + '" data-id="' + c.id + '">'
+                + '<span class="jx-item-t">' + (c.pinned ? '<i class="ti ti-pin"></i> ' : '') + esc(c.title) + '</span>'
+                + '<span class="jx-item-a">'
+                + '<button type="button" data-act="pin" title="' + (c.pinned ? 'Desafixar' : 'Fixar') + '"><i class="ti ti-pin' + (c.pinned ? '-filled' : '') + '"></i></button>'
+                + '<button type="button" data-act="rename" title="Renomear"><i class="ti ti-pencil"></i></button>'
+                + '<button type="button" data-act="del" title="Apagar"><i class="ti ti-trash"></i></button></span></div>';
+        });
+        list.innerHTML = html || '<div class="jx-none">' + (q ? 'Nada encontrado.' : 'Suas conversas aparecem aqui.') + '</div>';
+    }
+    function reloadList() { return post({ janet_action: 'list' }).then(function (d) { state.convs = d.conversations; renderList(); }); }
+
+    list.addEventListener('click', function (e) {
+        var item = e.target.closest('.jx-item');
+        if (!item) { return; }
+        var id = +item.dataset.id, btn = e.target.closest('button'), conv = state.convs.filter(function (c) { return c.id === id; })[0];
+        if (!btn) { open(id); return; }
+        var act = btn.dataset.act;
+        if (act === 'pin') {
+            post({ janet_action: 'pin', conversation: id, on: conv.pinned ? '' : '1' }).then(reloadList);
+        } else if (act === 'rename') {
+            var t = prompt('Nome da conversa:', conv.title);
+            if (t) { post({ janet_action: 'rename', conversation: id, title: t }).then(function () { if (id === state.conv) { $('jx-title').textContent = t; } return reloadList(); }); }
+        } else if (act === 'del') {
+            if (confirm('Apagar a conversa "' + conv.title + '"?')) {
+                post({ janet_action: 'delete', conversation: id }).then(function () { if (id === state.conv) { newChat(); } return reloadList(); });
+            }
+        }
+    });
+    $('jx-q').addEventListener('input', renderList);
+
+    // ------------------------------------------------------------ conversa
+    var SUGGEST = [
+        ['ti-alarm', 'Quais chamados estão atrasados e com quem?'],
+        ['ti-list-check', 'O que eu tenho para hoje?'],
+        ['ti-chart-bar', 'Quantos chamados abrimos este mês por categoria?'],
+        ['ti-bulb', 'Quais melhorias aprovadas estão atrasadas?'],
+        ['ti-briefcase', 'Como estão os projetos em andamento?'],
+        ['ti-users', 'Quem mais abriu chamados nos últimos 30 dias?']
+    ];
+    function renderEmpty() {
+        var h = new Date().getHours();
+        thread.innerHTML = '<div class="jx-empty"><div class="jx-orb"><i class="ti ti-sparkles"></i></div>'
+            + '<h2>' + (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + ', ' + esc(boot.name) + '!</h2>'
+            + '<p>Sou a Janet. Pergunte o que quiser sobre o GLPI: chamados, melhorias, projetos, computadores, pessoas, prazos e indicadores.</p>'
+            + (boot.ready ? '<div class="jx-sugg">' + SUGGEST.map(function (s) { return '<button type="button" data-q="' + esc(s[1]) + '"><i class="ti ' + s[0] + '"></i>' + esc(s[1]) + '</button>'; }).join('') + '</div>'
+                : '<div class="jx-warn"><i class="ti ti-alert-triangle"></i> A Janet IA ainda não está configurada (CLI do Claude e conta).' + (boot.configUrl ? ' <a href="' + esc(boot.configUrl) + '">Configurar agora</a>' : ' Fale com o administrador do GLPI.') + '</div>')
+            + '</div>';
+    }
+    thread.addEventListener('click', function (e) {
+        var s = e.target.closest('[data-q]');
+        if (s) { text.value = s.dataset.q; ask(); return; }
+        var c = e.target.closest('[data-copy]');
+        if (c) {
+            var src = c.closest('.jx-msg').querySelector('.jx-md');
+            navigator.clipboard.writeText(src ? src.innerText : '').then(function () { c.innerHTML = '<i class="ti ti-check"></i>'; setTimeout(function () { c.innerHTML = '<i class="ti ti-copy"></i>'; }, 1500); });
+        }
+        var w = e.target.closest('.jx-used');
+        if (w) { w.parentNode.classList.toggle('is-open'); }
+    });
+
+    function userHtml(t) { return '<div class="jx-msg is-user"><div class="jx-bubble">' + esc(t).replace(/\n/g, '<br>') + '</div></div>'; }
+    function stepsHtml(steps, live) {
+        if (!steps || !steps.length) { return ''; }
+        return '<ul class="jx-steps">' + steps.map(function (s) {
+            var ic = s.error ? 'ti-alert-circle' : s.done || !live ? 'ti-check' : 'ti-loader-2 jx-spin';
+            return '<li class="' + (s.error ? 'is-err' : s.done || !live ? 'is-done' : '') + '"><i class="ti ' + ic + '"></i><i class="ti ' + esc(s.icon || 'ti-tool') + '"></i> ' + esc(s.label) + (s.detail ? ' <small>' + esc(s.detail) + '</small>' : '') + '</li>';
+        }).join('') + '</ul>';
+    }
+    function money(v) { return 'US$ ' + (+v).toFixed(v < 0.1 ? 4 : 2).replace('.', ','); }
+    function aiHtml(m) {
+        var meta = m.meta || {}, bits = [];
+        if (meta.seconds) { bits.push(meta.seconds + ' s'); }
+        if (meta.cost) { bits.push(money(meta.cost)); }
+        var steps = meta.steps || [];
+        var note = meta.cancelled ? '<div class="jx-note">Resposta parada por você.</div>'
+            : meta.error ? '<div class="jx-note is-err"><i class="ti ti-alert-triangle"></i> ' + esc(meta.error) + '</div>' : '';
+        return '<div class="jx-msg is-ai"><div class="jx-av"><i class="ti ti-sparkles"></i></div><div class="jx-body">'
+            + (m.content ? '<div class="jx-md">' + md(m.content) + '</div>' : '') + note
+            + '<div class="jx-foot">'
+            + (steps.length ? '<button type="button" class="jx-used"><i class="ti ti-tools"></i> ' + steps.length + (steps.length === 1 ? ' consulta' : ' consultas') + '</button>' : '')
+            + (bits.length ? '<span>' + esc(bits.join(' · ')) + '</span>' : '')
+            + (m.content ? '<button type="button" class="jx-icon" data-copy title="Copiar"><i class="ti ti-copy"></i></button>' : '')
+            + '</div>' + stepsHtml(steps, false) + '</div></div>';
+    }
+    function liveHtml() {
+        return '<div class="jx-msg is-ai is-live"><div class="jx-av"><i class="ti ti-sparkles"></i></div><div class="jx-body">'
+            + '<div class="jx-work"><div class="jx-work-h"><span class="jx-dots"><i></i><i></i><i></i></span> <b>Pensando…</b></div><div class="jx-work-s"></div></div>'
+            + '<div class="jx-md"></div></div></div>';
+    }
+    function updateLive(d) {
+        var b = state.bubble;
+        if (!b) { return; }
+        var stick = atBottom();
+        var steps = d.steps || [];
+        var running = steps.filter(function (s) { return !s.done; })[0];
+        b.querySelector('.jx-work-h b').textContent = running ? running.label + '…' : d.text ? 'Escrevendo…' : steps.length ? 'Analisando os resultados…' : 'Pensando…';
+        b.querySelector('.jx-work-s').innerHTML = stepsHtml(steps, true);
+        b.querySelector('.jx-md').innerHTML = d.text ? md(d.text) : '';
+        if (stick) { toBottom(true); }
+    }
+    function setBusy(on) {
+        send.classList.toggle('is-stop', on);
+        send.title = on ? 'Parar' : 'Enviar (Enter)';
+        send.innerHTML = on ? '<i class="ti ti-player-stop-filled"></i>' : '<i class="ti ti-arrow-up"></i>';
+    }
+    function startPoll(job) {
+        state.job = job;
+        setBusy(true);
+        if (!state.bubble) {
+            thread.insertAdjacentHTML('beforeend', liveHtml());
+            state.bubble = thread.lastElementChild;
+            toBottom(true);
+        }
+        var conv = state.conv;
+        var tick = function () {
+            fetch(boot.url + '?poll=' + job, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+                if (state.job !== job || state.conv !== conv) { return; }
+                if (!d.done) { updateLive(d); state.timer = setTimeout(tick, 900); return; }
+                finish(d);
+            }).catch(function () { if (state.job === job) { state.timer = setTimeout(tick, 2500); } });
+        };
+        state.timer = setTimeout(tick, 600);
+    }
+    function finish(d) {
+        var stick = atBottom();
+        if (state.bubble) {
+            var m = d.message || { content: '', meta: { error: d.error || 'Não houve resposta.' } };
+            state.bubble.outerHTML = aiHtml(m);
+        }
+        state.bubble = null;
+        state.job = 0;
+        setBusy(false);
+        if (stick) { toBottom(true); }
+        text.focus();
+    }
+    function stopPoll() { clearTimeout(state.timer); state.job = 0; state.bubble = null; setBusy(false); }
+
+    function open(id) {
+        stopPoll();
+        post({ janet_action: 'load', conversation: id }).then(function (d) {
+            var c = d.conversation;
+            state.conv = c.id;
+            $('jx-title').textContent = c.title;
+            history.replaceState(null, '', boot.url + '?c=' + c.id);
+            thread.innerHTML = c.messages.map(function (m) { return m.role === 'user' ? userHtml(m.content) : aiHtml(m); }).join('');
+            renderList();
+            toBottom(true);
+            if (c.job) { startPoll(c.job); }
+            root.classList.remove('is-side');
+        }).catch(function (e) { toast(e.message); newChat(); });
+    }
+    function newChat() {
+        stopPoll();
+        state.conv = 0;
+        $('jx-title').textContent = 'Nova conversa';
+        history.replaceState(null, '', boot.url);
+        renderEmpty();
+        renderList();
+        root.classList.remove('is-side');
+        text.focus();
+    }
+
+    function ask() {
+        var t = text.value.trim();
+        if (!t || state.job || !boot.ready) { return; }
+        if (!state.conv) { thread.innerHTML = ''; }
+        thread.insertAdjacentHTML('beforeend', userHtml(t));
+        text.value = '';
+        grow();
+        state.bubble = null;
+        startPoll(-1);
+        clearTimeout(state.timer);
+        post({ janet_action: 'ask', conversation: state.conv, text: t }).then(function (d) {
+            var first = !state.conv;
+            state.conv = d.conversation;
+            if (first) {
+                $('jx-title').textContent = d.title;
+                history.replaceState(null, '', boot.url + '?c=' + d.conversation);
+            }
+            reloadList();
+            state.job = 0;
+            startPoll(d.job);
+        }).catch(function (e) {
+            if (state.bubble) { state.bubble.outerHTML = aiHtml({ content: '', meta: { error: e.message } }); }
+            state.bubble = null;
+            state.job = 0;
+            setBusy(false);
+            text.value = t;
+            grow();
+        });
+    }
+
+    // ------------------------------------------------------------ caixa de texto
+    function grow() { text.style.height = 'auto'; text.style.height = Math.min(220, text.scrollHeight) + 'px'; }
+    text.addEventListener('input', grow);
+    text.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(); }
+    });
+    $('jx-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (state.job > 0) {
+            var job = state.job;
+            clearTimeout(state.timer);
+            post({ janet_action: 'cancel', job: job }).then(function () {
+                return fetch(boot.url + '?poll=' + job, { credentials: 'same-origin' }).then(function (r) { return r.json(); });
+            }).then(finish).catch(function (er) { toast(er.message); });
+            return;
+        }
+        ask();
+    });
+
+    // ------------------------------------------------------------ memoria
+    var mem = $('jx-mem');
+    function renderMem() {
+        var groups = { pessoal: [], geral: [] };
+        state.memories.forEach(function (m) { groups[m.escopo].push(m); });
+        var block = function (title, items, can) {
+            return '<h4>' + title + ' <small>' + items.length + '</small></h4>' + (items.length ? items.map(function (m) {
+                return '<div class="jx-mem-i" data-id="' + m.id + '"><span class="jx-kind">' + esc((boot.kinds || {})[m.tipo] || m.tipo) + '</span>'
+                    + '<p>' + esc(m.texto) + '</p>' + (can ? '<span class="jx-mem-a"><button type="button" data-act="medit" title="Corrigir"><i class="ti ti-pencil"></i></button>'
+                    + '<button type="button" data-act="mdel" title="Esquecer"><i class="ti ti-eraser"></i></button></span>' : '') + '</div>';
+            }).join('') : '<div class="jx-none">Nada ainda. Converse comigo e eu vou aprendendo.</div>');
+        };
+        $('jx-mem-list').innerHTML = block('Sobre você', groups.pessoal, true) + block('Conhecimento geral', groups.geral, boot.canGeneral);
+    }
+    function loadMem() { return post({ janet_action: 'memories' }).then(function (d) { state.memories = d.memories; renderMem(); }); }
+    $('jx-mem-list').addEventListener('click', function (e) {
+        var b = e.target.closest('button'), it = e.target.closest('.jx-mem-i');
+        if (!b || !it) { return; }
+        var id = +it.dataset.id, m = state.memories.filter(function (x) { return x.id === id; })[0];
+        if (b.dataset.act === 'mdel' && confirm('Esquecer isto?\n\n' + m.texto)) {
+            post({ janet_action: 'memory_forget', id: id }).then(function (d) { state.memories = d.memories; renderMem(); }).catch(function (er) { toast(er.message); });
+        } else if (b.dataset.act === 'medit') {
+            var t = prompt('Corrigir:', m.texto);
+            if (t) { post({ janet_action: 'memory_edit', id: id, text: t }).then(function (d) { state.memories = d.memories; renderMem(); }).catch(function (er) { toast(er.message); }); }
+        }
+    });
+    $('jx-mem-add').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var f = e.target;
+        if (!f.text.value.trim()) { return; }
+        post({ janet_action: 'memory_add', text: f.text.value, scope: f.scope.value, kind: f.scope.value === 'geral' ? 'conhecimento' : 'pessoal' })
+            .then(function (d) { f.text.value = ''; state.memories = d.memories; renderMem(); }).catch(function (er) { toast(er.message); });
+    });
+
+    root.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-act]');
+        if (!b || b.closest('.jx-item') || b.closest('.jx-mem-i')) { return; }
+        var act = b.dataset.act;
+        if (act === 'new') { newChat(); }
+        if (act === 'side') { root.classList.toggle('is-side'); }
+        if (act === 'memory') { mem.hidden = !mem.hidden; if (!mem.hidden) { loadMem(); } }
+        if (act === 'memory-close') { mem.hidden = true; }
+    });
+
+    renderList();
+    if (boot.open) { open(boot.open); } else { newChat(); }
+})();

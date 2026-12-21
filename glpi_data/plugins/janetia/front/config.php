@@ -73,7 +73,7 @@ $installed = Cli::installed();
 global $CFG_GLPI;
 $root = rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/');
 $GLOBALS['ATIVACENTRAL_SECTION'] = 'janetia';
-Html::header('Janet IA', '', 'config');
+Html::header('Configurar Janet IA', '', 'ac_janetia');
 TemplateRenderer::getInstance()->display('@janetia/config.html.twig', [
     'csrf'        => Session::getNewCSRFToken(),
     'action'      => JanetConfig::url('config.php'),
@@ -99,5 +99,6 @@ TemplateRenderer::getInstance()->display('@janetia/config.html.twig', [
     'test'        => $test,
     'status'      => $status,
     'poll_url'    => JanetConfig::url('config.php?poll=1'),
+    'chat_url'    => JanetConfig::url('chat.php'),
 ]);
 Html::footer();

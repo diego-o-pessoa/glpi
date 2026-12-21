@@ -123,6 +123,31 @@ final class JanetConfig
         return (bool) Session::haveRight('config', UPDATE);
     }
 
+    /** Quem conversa com a Janet IA: o T.I. (setor das melhorias) e quem configura o GLPI. */
+    public static function canUse(): bool
+    {
+        if ((bool) Session::haveRight('config', UPDATE)) {
+            return true;
+        }
+        return class_exists(\GlpiPlugin\Ativacentral\Vault::class) && \GlpiPlugin\Ativacentral\Vault::isTI();
+    }
+
+    /** Quem mexe no conhecimento geral (vale para todos). */
+    public static function canManage(): bool
+    {
+        return self::canUse();
+    }
+
+    /** CLI instalada e conta configurada (token, chave ou login). */
+    public static function ready(): bool
+    {
+        if (!Cli::installed()) {
+            return false;
+        }
+        $mode = self::get('auth_mode');
+        return $mode === 'login' || ($mode === 'token' && self::get('oauth_token') !== '') || ($mode === 'apikey' && self::get('api_key') !== '');
+    }
+
     public static function url(string $page): string
     {
         global $CFG_GLPI;
