@@ -25,9 +25,30 @@ final class Cli
         return self::dir() . '/home';
     }
 
-    public static function bin(): string
+    /** Atalho criado pelo instalador (aponta para a versao em .local/share/claude/versions). */
+    public static function link(): string
     {
         return self::home() . '/.local/bin/claude';
+    }
+
+    /**
+     * Programa da CLI: o atalho do instalador; se o PHP nao enxergar o atalho,
+     * a versao mais nova na pasta de versoes.
+     */
+    public static function bin(): string
+    {
+        static $bin = null;
+        if ($bin !== null) {
+            return $bin;
+        }
+        $link = self::link();
+        if (@is_file($link)) {
+            return $bin = $link;
+        }
+        $versions = @glob(self::home() . '/.local/share/claude/versions/*') ?: [];
+        $versions = array_values(array_filter($versions, static fn ($f) => @is_file($f)));
+        usort($versions, static fn ($a, $b) => version_compare(basename($a), basename($b)));
+        return $bin = $versions !== [] ? (string) end($versions) : $link;
     }
 
     public static function logFile(): string
@@ -42,7 +63,65 @@ final class Cli
 
     public static function installed(): bool
     {
-        return is_file(self::bin()) && is_executable(self::bin());
+        static $ok = null;
+        if ($ok !== null) {
+            return $ok;
+        }
+        $bin = self::bin();
+        if (@is_file($bin) && @is_executable($bin)) {
+            return $ok = true;
+        }
+        // O PHP do servidor web pode nao enxergar o arquivo (open_basedir, permissao
+        // do atalho): confere pelo sistema, como o terminal faria
+        return $ok = self::shellTest($bin) || self::shellTest(self::link());
+    }
+
+    private static function shellTest(string $file): bool
+    {
+        if (!function_exists('proc_open')) {
+            return false;
+        }
+        $proc = @proc_open(['test', '-x', $file], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (!is_resource($proc)) {
+            return false;
+        }
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        return proc_close($proc) === 0;
+    }
+
+    /**
+     * O que o PHP enxerga da instalacao (aparece na tela quando a CLI nao e achada).
+     *
+     * @return array<string, string>
+     */
+    public static function diagnosis(): array
+    {
+        $link = self::link();
+        $versions = @glob(self::home() . '/.local/share/claude/versions/*') ?: [];
+        $shell = '';
+        if (function_exists('proc_open')) {
+            $proc = @proc_open('ls -la ' . escapeshellarg(dirname($link)) . ' ' . escapeshellarg(self::home() . '/.local/share/claude/versions') . ' 2>&1', [1 => ['pipe', 'w']], $pipes);
+            if (is_resource($proc)) {
+                $shell = trim((string) stream_get_contents($pipes[1]));
+                fclose($pipes[1]);
+                proc_close($proc);
+            }
+        }
+        $yes = static fn (bool $b) => $b ? 'sim' : 'não';
+        return [
+            'Usuário do PHP' => self::systemUser(),
+            'Pasta da CLI existe' => $yes(@is_dir(self::home())),
+            'Atalho' => $link,
+            'Atalho existe (link)' => $yes(@is_link($link)),
+            'Destino do atalho' => (string) @readlink($link),
+            'PHP enxerga o arquivo' => $yes(@is_file($link)),
+            'PHP pode executar' => $yes(@is_executable($link)),
+            'Versões na pasta (PHP)' => implode(', ', array_map('basename', $versions)) ?: 'nenhuma',
+            'Programa usado' => self::bin(),
+            'open_basedir' => (string) ini_get('open_basedir') ?: '(sem restrição)',
+            'Sistema (ls)' => $shell,
+        ];
     }
 
     /** Usuario do sistema que roda o PHP (dono da instalacao). */

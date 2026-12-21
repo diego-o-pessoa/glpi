@@ -84,6 +84,7 @@ TemplateRenderer::getInstance()->display('@janetia/config.html.twig', [
     'last_exit'   => Cli::lastExit(),
     'log'         => Cli::logTail(),
     'version'     => $installed ? Cli::version() : '',
+    'diagnosis'   => $installed ? [] : Cli::diagnosis(),
     'home'        => Cli::home(),
     'user'        => Cli::systemUser(),
     'cmd_token'   => Cli::terminalCommand('setup-token'),

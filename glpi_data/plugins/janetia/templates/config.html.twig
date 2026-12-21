@@ -31,6 +31,12 @@
                     <i class="ti ti-{{ installed ? 'refresh' : 'download' }}"></i> {{ installed ? 'Atualizar CLI' : 'Instalar CLI' }}
                 </button>
             </form>
+            {% if diagnosis and last_exit is not null and last_exit == 0 %}
+                <div class="jn-diag">
+                    <p class="jn-note is-bad"><i class="ti ti-alert-triangle"></i> A instalação terminou, mas a tela não encontrou o programa. Veja abaixo o que o PHP enxerga (mande um print para o T.I.):</p>
+                    <dl class="jn-dl">{% for k, v in diagnosis %}<dt>{{ k }}</dt><dd>{% if k == 'Sistema (ls)' %}<pre class="jn-pre">{{ v }}</pre>{% else %}{{ v }}{% endif %}</dd>{% endfor %}</dl>
+                </div>
+            {% endif %}
             <details class="jn-log" {{ installing or (last_exit is not null and last_exit != 0) ? 'open' : '' }}>
                 <summary>Log da instalação{% if last_exit is not null %} · {{ last_exit == 0 ? 'concluída' : 'falhou (código ' ~ last_exit ~ ')' }}{% endif %}</summary>
                 <pre id="jn-log" data-poll="{{ installing ? poll_url : '' }}">{{ log ?: 'Nenhuma instalação ainda.' }}</pre>
