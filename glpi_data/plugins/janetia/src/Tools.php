@@ -87,9 +87,9 @@ final class Tools
                 [self::class, 'project'],
             ],
             'buscar_tarefas' => [
-                'Busca tarefas de projeto de uma pessoa (equipe da tarefa).',
+                'Busca tarefas de projeto de uma pessoa (equipe da tarefa) ou de todos.',
                 $obj([
-                    'pessoa'   => $str('Nome da pessoa; padrão "eu" (quem pergunta).'),
+                    'pessoa'   => $str('Nome da pessoa; padrão "eu" (quem pergunta); "todos" = tarefas de todas as pessoas.'),
                     'situacao' => ['type' => 'string', 'enum' => ['abertas', 'atrasadas', 'concluidas', 'todas'], 'description' => 'Padrão: abertas.'],
                     'texto'    => $str('Parte do nome da tarefa ou do projeto.'),
                     'limite'   => $limit,
@@ -820,12 +820,15 @@ final class Tools
             return ['erro' => 'Sem permissão para ver tarefas de projeto.'];
         }
         $person = trim((string) ($a['pessoa'] ?? 'eu')) ?: 'eu';
-        $ids = self::userIds($person);
-        if ($ids === []) {
-            return ['total' => 0, 'itens' => [], 'aviso' => 'Ninguém encontrado com esse nome.'];
-        }
+        $all = in_array(Memory::norm($person), ['todos', 'todas', 'equipe', 'todo mundo', 'geral'], true);
         $where = self::projectScope();
-        $where[] = ['pt.id' => new QuerySubQuery(['SELECT' => 'projecttasks_id', 'FROM' => 'glpi_projecttaskteams', 'WHERE' => ['itemtype' => 'User', 'items_id' => $ids]])];
+        if (!$all) {
+            $ids = self::userIds($person);
+            if ($ids === []) {
+                return ['total' => 0, 'itens' => [], 'aviso' => 'Ninguém encontrado com esse nome.'];
+            }
+            $where[] = ['pt.id' => new QuerySubQuery(['SELECT' => 'projecttasks_id', 'FROM' => 'glpi_projecttaskteams', 'WHERE' => ['itemtype' => 'User', 'items_id' => $ids]])];
+        }
         $now = date('Y-m-d H:i:s');
         switch (self::pick((string) ($a['situacao'] ?? ''), ['abertas', 'atrasadas', 'concluidas', 'todas'], 'abertas')) {
             case 'todas':
@@ -847,10 +850,18 @@ final class Tools
         $base = ['FROM' => 'glpi_projecttasks AS pt', 'INNER JOIN' => ['glpi_projects AS p' => ['ON' => ['p' => 'id', 'pt' => 'projects_id']]], 'WHERE' => $where];
         $total = (int) ($DB->request($base + ['COUNT' => 'n'])->current()['n'] ?? 0);
         $out = [];
-        foreach ($DB->request($base + ['SELECT' => ['pt.id', 'pt.name', 'pt.percent_done', 'pt.plan_end_date', 'pt.real_end_date', 'p.id AS pid', 'p.name AS project'], 'ORDER' => 'pt.plan_end_date', 'LIMIT' => self::limit($a)]) as $t) {
+        $rows = iterator_to_array($DB->request($base + ['SELECT' => ['pt.id', 'pt.name', 'pt.percent_done', 'pt.plan_end_date', 'pt.real_end_date', 'p.id AS pid', 'p.name AS project'], 'ORDER' => 'pt.plan_end_date', 'LIMIT' => self::limit($a)]), false);
+        $team = [];
+        if ($rows !== []) {
+            foreach ($DB->request(['SELECT' => ['projecttasks_id', 'items_id'], 'FROM' => 'glpi_projecttaskteams', 'WHERE' => ['itemtype' => 'User', 'projecttasks_id' => array_column($rows, 'id')]]) as $m) {
+                $team[(int) $m['projecttasks_id']][] = self::personName((int) $m['items_id']);
+            }
+        }
+        foreach ($rows as $t) {
             $done = (int) $t['percent_done'] >= 100;
             $out[] = array_filter([
                 'tarefa' => (string) $t['name'], 'projeto' => (string) $t['project'],
+                'equipe' => implode(', ', $team[(int) $t['id']] ?? []) ?: null,
                 'andamento' => (int) $t['percent_done'] . '%',
                 'prazo' => self::date($t['plan_end_date'] ?? null, false),
                 'atrasada' => !$done && !empty($t['plan_end_date']) && $t['plan_end_date'] < $now ? true : null,

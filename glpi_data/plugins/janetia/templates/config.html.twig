@@ -102,6 +102,46 @@
                 </div>
             </section>
 
+            <section class="ac-panel jn-card">
+                <h3><span class="jn-n">4</span> Tarefas em paralelo, aprendizado e gastos</h3>
+                <div class="jn-grid jn-grid-3">
+                    <div class="jn-field">
+                        <input type="hidden" name="subagents" value="0">
+                        <label class="jn-check"><input type="checkbox" name="subagents" value="1" {{ subagents ? 'checked' : '' }}> <b>Subagentes</b></label>
+                        <small>Em perguntas grandes a Janet divide o trabalho em até 5 tarefas em paralelo (chamados, projetos, ativos, pessoas) e junta os resultados.</small>
+                        <input type="hidden" name="learn" value="0">
+                        <label class="jn-check"><input type="checkbox" name="learn" value="1" {{ learn ? 'checked' : '' }}> <b>Aprender depois de cada resposta</b></label>
+                        <small>Guarda sozinha o que vale lembrar, o jeito de escrever de cada pessoa, os assuntos que mais pergunta e sugere perguntas na tela inicial.</small>
+                    </div>
+                    <label class="jn-field"><span>Modelo dos subagentes e do aprendizado</span>
+                        <select name="sub_model">
+                            {% for id, m in models %}
+                                <option value="{{ id }}" {{ id == sub_model ? 'selected' : '' }}>{{ m[0] }}</option>
+                            {% endfor %}
+                        </select>
+                        <small>O Haiku 5.5 é o mais barato e rápido, bom para pesquisar e resumir.</small>
+                    </label>
+                    <div class="jn-field"><span>Limites de gasto (US$, 0 = sem limite)</span>
+                        <label class="jn-inline">Por pergunta <input type="number" name="limit_question" min="0" step="0.05" value="{{ limit_question }}"></label>
+                        <label class="jn-inline">Por pessoa por dia <input type="number" name="limit_day" min="0" step="0.5" value="{{ limit_day }}"></label>
+                        <small>Passou do limite da pergunta, ela para; passou do limite do dia, a pessoa só volta a perguntar amanhã.</small>
+                    </div>
+                </div>
+                {% if spending_month %}
+                    <div class="jn-spend">
+                        <b>Gasto: hoje US$ {{ spent_today|number_format(2, ',', '.') }} · este mês US$ {{ spent_month|number_format(2, ',', '.') }}</b>
+                        <table>
+                            <thead><tr><th>Pessoa (este mês)</th><th>Perguntas</th><th>Gasto</th></tr></thead>
+                            <tbody>
+                                {% for r in spending_month %}
+                                    <tr><td>{{ r.name }}</td><td>{{ r.questions }}</td><td>US$ {{ r.total|number_format(2, ',', '.') }}</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
+
             <div class="jn-actions">
                 <button class="ac-btn" name="jn_action" value="status" {{ installed ? '' : 'disabled' }}><i class="ti ti-user-check"></i> Ver conta conectada</button>
                 <button class="ac-btn" name="jn_action" value="test" {{ installed ? '' : 'disabled' }}><i class="ti ti-message-bolt"></i> Salvar e testar</button>

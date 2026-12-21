@@ -36,6 +36,7 @@ final class Chat
         'memoria_esquecer'    => ['Esquecendo', 'ti-eraser'],
         'consultar_banco'     => ['Consultando o banco do GLPI', 'ti-database'],
         'tabelas_banco'       => ['Vendo as tabelas do banco', 'ti-database'],
+        'Agent'               => ['Tarefa em paralelo', 'ti-subtask'],
     ];
 
     private static function jobDir(int $jobId): string
@@ -137,6 +138,10 @@ final class Chat
         if ($DB->request(['COUNT' => 'n', 'FROM' => Schema::JOBS, 'WHERE' => ['users_id' => $me, 'status' => 'running']])->current()['n'] > 0) {
             throw new \RuntimeException('Ainda estou respondendo a sua pergunta anterior. Espere ou clique em Parar.');
         }
+        $limit = JanetConfig::limitDay();
+        if ($limit > 0 && self::spentToday($me) >= $limit) {
+            throw new \RuntimeException('Você chegou ao limite de gasto de hoje com a Janet (US$ ' . number_format($limit, 2, ',', '.') . '). Amanhã libera de novo; se precisar antes, fale com quem configura a Janet.');
+        }
         $now = date('Y-m-d H:i:s');
         $title = '';
         if ($conversationId > 0) {
@@ -173,6 +178,35 @@ final class Chat
             throw $e;
         }
         return ['conversation' => $conversationId, 'job' => $jobId, 'user_msg' => $userMsg, 'title' => $title];
+    }
+
+    /** Quanto a pessoa ja gastou hoje (respostas + aprendizado), em US$. */
+    public static function spentToday(int $me): float
+    {
+        global $DB;
+        Schema::ensure();
+        $r = $DB->request(['SELECT' => [new \Glpi\DBAL\QueryExpression('SUM(`cost`) AS total')], 'FROM' => Schema::JOBS,
+            'WHERE' => ['users_id' => $me, 'date_creation' => ['>=', date('Y-m-d 00:00:00')]]])->current();
+        return (float) ($r['total'] ?? 0);
+    }
+
+    /**
+     * Gasto por pessoa no periodo (para a tela de configuracao).
+     *
+     * @return list<array{name:string, total:float, questions:int}>
+     */
+    public static function spending(string $since): array
+    {
+        global $DB;
+        Schema::ensure();
+        $out = [];
+        foreach ($DB->request([
+            'SELECT' => ['users_id', new \Glpi\DBAL\QueryExpression('SUM(`cost`) AS total'), new \Glpi\DBAL\QueryExpression('COUNT(*) AS n')],
+            'FROM' => Schema::JOBS, 'WHERE' => ['date_creation' => ['>=', $since]], 'GROUPBY' => 'users_id', 'ORDER' => 'total DESC',
+        ]) as $r) {
+            $out[] = ['name' => Tools::personName((int) $r['users_id']), 'total' => (float) $r['total'], 'questions' => (int) $r['n']];
+        }
+        return $out;
     }
 
     private static function titleFrom(string $text): string
@@ -218,8 +252,19 @@ final class Chat
         $args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
             '--model', $model, '--system-prompt-file', $dir . '/system.md',
             '--mcp-config', $dir . '/mcp.json', '--strict-mcp-config',
-            '--tools', '', '--allowedTools', 'mcp__janet', '--max-turns', '30',
+            '--max-turns', '30',
             '--no-session-persistence', '--setting-sources', '', '--disable-slash-commands'];
+        if (JanetConfig::subagents()) {
+            // So a ferramenta de subagentes (Agent) entre as da CLI; o resto e do servidor MCP
+            array_push($args, '--tools', 'Agent', '--allowedTools', 'mcp__janet,Agent',
+                '--agents', Agents::json((bool) \Session::haveRight('config', UPDATE), JanetConfig::subModel()));
+        } else {
+            array_push($args, '--tools', '', '--allowedTools', 'mcp__janet');
+        }
+        $budget = JanetConfig::limitQuestion();
+        if ($budget > 0) {
+            array_push($args, '--max-budget-usd', (string) $budget);
+        }
         if ($effort !== '') {
             $args[] = '--effort';
             $args[] = $effort;
@@ -247,7 +292,7 @@ final class Chat
     }
 
     /** PHP de linha de comando (o do Apache nao serve para o servidor MCP). */
-    private static function php(): string
+    public static function php(): string
     {
         foreach ([PHP_BINDIR . '/php', '/usr/local/bin/php', '/usr/bin/php'] as $p) {
             if (is_file($p) && is_executable($p)) {
@@ -292,7 +337,10 @@ final class Chat
         $pid = (int) $job['pid'];
         $alive = $pid > 0 && is_dir('/proc/' . $pid);
         $tooOld = strtotime((string) $job['date_creation']) < time() - self::MAX_SECONDS - 60;
-        if ($state['result'] === null && !$exited && ($alive || $pid === 0) && !$tooOld) {
+        // Com subagentes a CLI pode mandar um resultado parcial e continuar quando
+        // as tarefas terminam: so vale o resultado sem tarefa pendente (ou a CLI ter saido)
+        $pending = count(array_filter($state['steps'], static fn ($s) => ($s['tool'] ?? '') === 'agent' && empty($s['done'])));
+        if (($state['result'] === null || $pending > 0) && !$exited && ($alive || $pid === 0) && !$tooOld) {
             return ['done' => false, 'text' => $state['text'], 'steps' => $state['steps'], 'thinking' => $state['thinking']];
         }
         // Terminou: grava a resposta
@@ -307,6 +355,8 @@ final class Chat
                 $err = 'A resposta passou do tempo máximo (' . (self::MAX_SECONDS / 60) . ' min).';
             } elseif ($subtype === 'error_max_turns') {
                 $err = 'Precisei de passos demais para responder. Tente dividir a pergunta.';
+            } elseif (str_contains($subtype, 'budget')) {
+                $err = 'A pergunta passou do limite de gasto por pergunta (US$ ' . number_format(JanetConfig::limitQuestion(), 2, ',', '.') . '). Tente uma pergunta mais direta.';
             } else {
                 $err = $answer !== '' ? $answer : ($stderr !== '' ? mb_substr($stderr, -1500) : 'A CLI do Claude parou sem responder (código ' . $code . ').');
             }
@@ -319,7 +369,13 @@ final class Chat
             'steps' => $state['steps'],
         ] + ($err !== '' ? ['error' => $err] : []);
         $msgId = self::saveAnswer((int) $job['conversations_id'], $answer !== '' ? $answer : '', $meta);
-        $DB->update(Schema::JOBS, ['status' => $err === '' ? 'done' : 'error', 'error' => $err ?: null, 'date_end' => date('Y-m-d H:i:s')], ['id' => $jobId]);
+        $DB->update(Schema::JOBS, ['status' => $err === '' ? 'done' : 'error', 'error' => $err ?: null, 'date_end' => date('Y-m-d H:i:s'),
+            'cost' => (float) ($meta['cost'] ?? 0)], ['id' => $jobId]);
+        if ($err === '') {
+            // Aprende com a conversa em segundo plano (memorias, estilo, assuntos, sugestoes)
+            $q = $DB->request(['SELECT' => ['content'], 'FROM' => Schema::MESSAGES, 'WHERE' => ['id' => (int) $job['messages_id']], 'LIMIT' => 1])->current();
+            Learn::launch($job + ['answer_id' => $msgId, 'can_general' => JanetConfig::canManage()], (string) ($q['content'] ?? ''), $answer, $state['steps']);
+        }
         if ($meta['cost']) {
             $DB->update(Schema::CONVERSATIONS, ['cost' => new \Glpi\DBAL\QueryExpression('`cost` + ' . (float) $meta['cost'])], ['id' => (int) $job['conversations_id']]);
         }
@@ -396,6 +452,42 @@ final class Chat
                 continue;
             }
             $type = (string) ($d['type'] ?? '');
+            $parent = (string) ($d['parent_tool_use_id'] ?? '');
+            if ($parent !== '') {
+                // Mensagens de dentro de um subagente: so as ferramentas que ele usou
+                if ($type === 'assistant' && isset($byId[$parent])) {
+                    foreach ((array) ($d['message']['content'] ?? []) as $c) {
+                        if (($c['type'] ?? '') === 'tool_use') {
+                            $steps[$byId[$parent]]['sub'][] = self::stepOf((string) ($c['name'] ?? ''), (array) ($c['input'] ?? []));
+                        }
+                    }
+                }
+                continue;
+            }
+            if ($type === 'system' && in_array((string) ($d['subtype'] ?? ''), ['task_started', 'task_notification', 'task_progress'], true)) {
+                $tid = (string) ($d['tool_use_id'] ?? '');
+                if ($tid !== '' && isset($byId[$tid])) {
+                    $i = $byId[$tid];
+                    if (($d['subtype'] ?? '') === 'task_started' && !empty($d['description'])) {
+                        $steps[$i]['label'] = mb_substr((string) $d['description'], 0, 80);
+                    }
+                    if (($d['subtype'] ?? '') === 'task_notification') {
+                        $steps[$i]['done'] = true;
+                        foreach ($steps[$i]['sub'] ?? [] as $k => $x) {
+                            $steps[$i]['sub'][$k]['done'] = true;
+                        }
+                        $steps[$i]['error'] = !in_array((string) ($d['status'] ?? ''), ['completed', ''], true);
+                        $n = (int) ($d['usage']['tool_uses'] ?? 0);
+                        if ($n > 0) {
+                            $steps[$i]['detail'] = trim($steps[$i]['detail'] . ' · ' . $n . ($n === 1 ? ' consulta' : ' consultas'), ' ·');
+                        }
+                    }
+                    if (!empty($d['last_tool_name'])) {
+                        $steps[$i]['now'] = self::stepOf((string) $d['last_tool_name'], [])['label'];
+                    }
+                }
+                continue;
+            }
             if ($type === 'stream_event') {
                 $e = $d['event'] ?? [];
                 $et = (string) ($e['type'] ?? '');
@@ -438,9 +530,16 @@ final class Chat
         return ['text' => $text, 'steps' => $steps, 'thinking' => $thinking, 'result' => $result];
     }
 
-    private static function addStep(array &$steps, array &$byId, string $id, string $name, array $input): void
+    /** Passo do painel "Trabalhando" a partir de uma ferramenta usada. */
+    private static function stepOf(string $name, array $input): array
     {
         $short = (string) preg_replace('/^mcp__janet__/', '', $name);
+        if (in_array($short, ['Agent', 'Task'], true)) {
+            $type = (string) ($input['subagent_type'] ?? '');
+            [$title, $icon] = Agents::AGENTS[$type] ?? ['Tarefa', 'ti-subtask'];
+            $label = trim((string) ($input['description'] ?? '')) ?: $title;
+            return ['tool' => 'agent', 'agent' => $title, 'label' => mb_substr($label, 0, 80), 'icon' => $icon, 'detail' => $type !== '' ? $title : '', 'done' => false, 'error' => false, 'sub' => []];
+        }
         [$label, $icon] = self::TOOL_LABELS[$short] ?? [ucfirst(str_replace('_', ' ', $short)), 'ti-tool'];
         $detail = '';
         foreach (['texto', 'numero', 'nome', 'pessoa', 'responsavel', 'solicitante', 'situacao', 'contar_por', 'categoria', 'gerente', 'tabela'] as $k) {
@@ -448,13 +547,30 @@ final class Chat
                 $detail .= ($detail !== '' ? ' · ' : '') . (is_bool($input[$k]) ? $k : (string) $input[$k]);
             }
         }
+        return ['tool' => $short, 'label' => $label, 'icon' => $icon, 'detail' => mb_substr($detail, 0, 120), 'done' => false, 'error' => false];
+    }
+
+    private static function addStep(array &$steps, array &$byId, string $id, string $name, array $input): void
+    {
+        $step = self::stepOf($name, $input);
         if ($id !== '' && isset($byId[$id])) {
-            if ($detail !== '') {
-                $steps[$byId[$id]]['detail'] = mb_substr($detail, 0, 120);
+            $cur = &$steps[$byId[$id]];
+            if ($input !== []) {
+                // Entrada completa chegou depois do inicio do bloco: atualiza titulo/detalhe
+                $cur['label'] = $step['label'];
+                $cur['icon'] = $step['icon'];
+                if (($cur['tool'] ?? '') !== 'agent' || ($cur['detail'] ?? '') === '') {
+                    $cur['detail'] = $step['detail'];
+                }
+                if (isset($step['agent'])) {
+                    $cur['agent'] = $step['agent'];
+                    $cur['tool'] = 'agent';
+                    $cur['sub'] = $cur['sub'] ?? [];
+                }
             }
             return;
         }
-        $steps[] = ['tool' => $short, 'label' => $label, 'icon' => $icon, 'detail' => mb_substr($detail, 0, 120), 'done' => false, 'error' => false];
+        $steps[] = $step;
         if ($id !== '') {
             $byId[$id] = count($steps) - 1;
         }

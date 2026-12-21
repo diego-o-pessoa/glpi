@@ -17,6 +17,7 @@ final class Schema
     public const JOBS = 'glpi_plugin_janetia_jobs';
     public const MEMORIES = 'glpi_plugin_janetia_memories';
     public const TOOLCALLS = 'glpi_plugin_janetia_toolcalls';
+    public const PROFILES = 'glpi_plugin_janetia_profiles';
 
     private static bool $done = false;
 
@@ -86,11 +87,23 @@ final class Schema
                 `date_creation` timestamp NULL DEFAULT NULL,
                 PRIMARY KEY (`id`),
                 KEY `jobs_id` (`jobs_id`)",
+            // Perfil aprendido de cada pessoa: jeito de escrever, assuntos e sugestoes
+            self::PROFILES => "`users_id` int unsigned NOT NULL,
+                `style` text,
+                `topics` text,
+                `suggestions` text,
+                `questions` int unsigned NOT NULL DEFAULT 0,
+                `date_mod` timestamp NULL DEFAULT NULL,
+                PRIMARY KEY (`users_id`)",
         ];
         foreach ($tables as $name => $cols) {
             if (!$DB->tableExists($name)) {
                 $DB->doQuery('CREATE TABLE IF NOT EXISTS `' . $name . '` (' . $cols . $tail);
             }
+        }
+        // Gasto de cada pergunta (resposta + aprendizado), para o limite por dia
+        if (!$DB->fieldExists(self::JOBS, 'cost', false)) {
+            $DB->doQuery('ALTER TABLE `' . self::JOBS . '` ADD `cost` decimal(12,6) NOT NULL DEFAULT 0');
         }
     }
 }

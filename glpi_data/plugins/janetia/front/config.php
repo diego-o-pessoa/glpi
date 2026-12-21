@@ -70,6 +70,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 }
 
 $installed = Cli::installed();
+\GlpiPlugin\Janetia\Schema::ensure();
+$spendToday = \GlpiPlugin\Janetia\Chat::spending(date('Y-m-d 00:00:00'));
+$spendMonth = \GlpiPlugin\Janetia\Chat::spending(date('Y-m-01 00:00:00'));
 global $CFG_GLPI;
 $root = rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/');
 $GLOBALS['ATIVACENTRAL_SECTION'] = 'janetia';
@@ -100,6 +103,14 @@ TemplateRenderer::getInstance()->display('@janetia/config.html.twig', [
     'test'        => $test,
     'status'      => $status,
     'poll_url'    => JanetConfig::url('config.php?poll=1'),
+    'subagents'   => JanetConfig::subagents(),
+    'learn'       => JanetConfig::learn(),
+    'sub_model'   => JanetConfig::subModel(),
+    'limit_question' => JanetConfig::limitQuestion(),
+    'limit_day'   => JanetConfig::limitDay(),
+    'spent_today' => array_sum(array_column($spendToday, 'total')),
+    'spent_month' => array_sum(array_column($spendMonth, 'total')),
+    'spending_month' => $spendMonth,
     'chat_url'    => JanetConfig::url('chat.php'),
 ]);
 Html::footer();

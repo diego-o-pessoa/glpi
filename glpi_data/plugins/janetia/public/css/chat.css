@@ -134,3 +134,22 @@
     .jx-model { display: none; }
 }
 .jx-search input, .jx-search input:focus { border: 0 !important; box-shadow: none !important; background: none !important; }
+
+/* Etapa 2: tarefas em paralelo, aprendizado e perfil */
+.jx-steps li { display: block; }
+.jx-st { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.jx-steps li.is-done > .jx-st > .ti:first-child { color: #16833a; }
+.jx-steps li.is-err > .jx-st > .ti:first-child { color: #b42318; }
+.jx-st > .ti:nth-child(2) { color: var(--jx-blue); }
+.jx-task { margin: 4px 0; padding: 6px 10px; border: 1px solid var(--jx-line); border-radius: 10px; background: #fafbfc; }
+.jx-task.is-run { border-color: rgba(9, 83, 160, .35); background: rgba(9, 83, 160, .04); }
+.jx-task > .jx-st { font-weight: 600; color: var(--jx-ink); }
+.jx-task > .jx-steps { margin: 4px 0 0 22px; }
+.jx-now { color: var(--jx-blue) !important; }
+.jx-learned { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(124, 58, 237, .07); color: #5b21b6; font-size: 12px; line-height: 1.45; }
+.jx-prof { padding: 10px; margin-bottom: 6px; border: 1px solid var(--jx-line); border-radius: 10px; font-size: 13px; }
+.jx-prof p { margin: 0 0 8px; line-height: 1.45; }
+.jx-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.jx-chips span { padding: 2px 8px; border-radius: 99px; background: var(--jx-soft); font-size: 11.5px; }
+.jx-prof button { border: 0; background: none; padding: 0; color: var(--jx-muted); font-size: 12px; cursor: pointer; }
+.jx-prof button:hover { color: #b42318; }

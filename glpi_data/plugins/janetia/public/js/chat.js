@@ -166,12 +166,19 @@
         ['ti-briefcase', 'Como estão os projetos em andamento?'],
         ['ti-users', 'Quem mais abriu chamados nos últimos 30 dias?']
     ];
+    // Sugestoes aprendidas da pessoa (perfil); sem perfil ainda, as fixas
+    function suggestions() {
+        var mine = (boot.suggest || []).slice(0, 6);
+        if (mine.length < 2) { return SUGGEST; }
+        var icons = ['ti-sparkles', 'ti-bolt', 'ti-target-arrow', 'ti-message-question', 'ti-chart-bar', 'ti-list-check'];
+        return mine.map(function (q, i) { return [icons[i % icons.length], q]; });
+    }
     function renderEmpty() {
         var h = new Date().getHours();
         thread.innerHTML = '<div class="jx-empty"><div class="jx-orb"><i class="ti ti-sparkles"></i></div>'
             + '<h2>' + (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + ', ' + esc(boot.name) + '!</h2>'
             + '<p>Sou a Janet. Pergunte o que quiser sobre o GLPI: chamados, melhorias, projetos, computadores, pessoas, prazos e indicadores.</p>'
-            + (boot.ready ? '<div class="jx-sugg">' + SUGGEST.map(function (s) { return '<button type="button" data-q="' + esc(s[1]) + '"><i class="ti ' + s[0] + '"></i>' + esc(s[1]) + '</button>'; }).join('') + '</div>'
+            + (boot.ready ? '<div class="jx-sugg">' + suggestions().map(function (s) { return '<button type="button" data-q="' + esc(s[1]) + '"><i class="ti ' + s[0] + '"></i>' + esc(s[1]) + '</button>'; }).join('') + '</div>'
                 : '<div class="jx-warn"><i class="ti ti-alert-triangle"></i> A Janet IA ainda não está configurada (CLI do Claude e conta).' + (boot.configUrl ? ' <a href="' + esc(boot.configUrl) + '">Configurar agora</a>' : ' Fale com o administrador do GLPI.') + '</div>')
             + '</div>';
     }
@@ -184,7 +191,7 @@
             navigator.clipboard.writeText(src ? src.innerText : '').then(function () { c.innerHTML = '<i class="ti ti-check"></i>'; setTimeout(function () { c.innerHTML = '<i class="ti ti-copy"></i>'; }, 1500); });
         }
         var w = e.target.closest('.jx-used');
-        if (w) { w.parentNode.classList.toggle('is-open'); }
+        if (w) { w.closest('.jx-body').classList.toggle('is-open'); }
     });
 
     function userHtml(t) { return '<div class="jx-msg is-user"><div class="jx-bubble">' + esc(t).replace(/\n/g, '<br>') + '</div></div>'; }
@@ -192,24 +199,39 @@
         if (!steps || !steps.length) { return ''; }
         return '<ul class="jx-steps">' + steps.map(function (s) {
             var ic = s.error ? 'ti-alert-circle' : s.done || !live ? 'ti-check' : 'ti-loader-2 jx-spin';
-            return '<li class="' + (s.error ? 'is-err' : s.done || !live ? 'is-done' : '') + '"><i class="ti ' + ic + '"></i><i class="ti ' + esc(s.icon || 'ti-tool') + '"></i> ' + esc(s.label) + (s.detail ? ' <small>' + esc(s.detail) + '</small>' : '') + '</li>';
+            var line = '<span class="jx-st"><i class="ti ' + ic + '"></i><i class="ti ' + esc(s.icon || 'ti-tool') + '"></i> ' + esc(s.label) + (s.detail ? ' <small>' + esc(s.detail) + '</small>' : '')
+                + (live && !s.done && s.now ? ' <small class="jx-now">' + esc(s.now) + '…</small>' : '') + '</span>';
+            if (s.tool !== 'agent') {
+                return '<li class="' + (s.error ? 'is-err' : s.done || !live ? 'is-done' : '') + '">' + line + '</li>';
+            }
+            // Tarefa em paralelo (subagente) com as consultas dela
+            return '<li class="jx-task ' + (s.error ? 'is-err' : s.done || !live ? 'is-done' : 'is-run') + '">' + line
+                + (s.sub && s.sub.length ? stepsHtml(s.sub.map(function (x) { x.done = s.done || !live ? true : x.done; return x; }), live) : '') + '</li>';
         }).join('') + '</ul>';
+    }
+    function countSteps(steps) {
+        var q = 0, t = 0;
+        (steps || []).forEach(function (s) { if (s.tool === 'agent') { t++; q += (s.sub || []).length; } else { q++; } });
+        return { q: q, t: t };
     }
     function money(v) { return 'US$ ' + (+v).toFixed(v < 0.1 ? 4 : 2).replace('.', ','); }
     function aiHtml(m) {
         var meta = m.meta || {}, bits = [];
         if (meta.seconds) { bits.push(meta.seconds + ' s'); }
         if (meta.cost) { bits.push(money(meta.cost)); }
-        var steps = meta.steps || [];
+        var steps = meta.steps || [], n = countSteps(steps), used = [];
+        if (n.t) { used.push(n.t + (n.t === 1 ? ' tarefa' : ' tarefas')); }
+        if (n.q) { used.push(n.q + (n.q === 1 ? ' consulta' : ' consultas')); }
+        var learned = (meta.learned || []).length ? '<div class="jx-learned"><i class="ti ti-brain"></i> Aprendi: ' + meta.learned.map(esc).join(' · ') + '</div>' : '';
         var note = meta.cancelled ? '<div class="jx-note">Resposta parada por você.</div>'
             : meta.error ? '<div class="jx-note is-err"><i class="ti ti-alert-triangle"></i> ' + esc(meta.error) + '</div>' : '';
         return '<div class="jx-msg is-ai"><div class="jx-av"><i class="ti ti-sparkles"></i></div><div class="jx-body">'
             + (m.content ? '<div class="jx-md">' + md(m.content) + '</div>' : '') + note
             + '<div class="jx-foot">'
-            + (steps.length ? '<button type="button" class="jx-used"><i class="ti ti-tools"></i> ' + steps.length + (steps.length === 1 ? ' consulta' : ' consultas') + '</button>' : '')
+            + (used.length ? '<button type="button" class="jx-used"><i class="ti ' + (n.t ? 'ti-subtask' : 'ti-tools') + '"></i> ' + used.join(' · ') + '</button>' : '')
             + (bits.length ? '<span>' + esc(bits.join(' · ')) + '</span>' : '')
             + (m.content ? '<button type="button" class="jx-icon" data-copy title="Copiar"><i class="ti ti-copy"></i></button>' : '')
-            + '</div>' + stepsHtml(steps, false) + '</div></div>';
+            + '</div>' + stepsHtml(steps, false) + learned + '</div></div>';
     }
     function liveHtml() {
         return '<div class="jx-msg is-ai is-live"><div class="jx-av"><i class="ti ti-sparkles"></i></div><div class="jx-body">'
@@ -221,8 +243,10 @@
         if (!b) { return; }
         var stick = atBottom();
         var steps = d.steps || [];
-        var running = steps.filter(function (s) { return !s.done; })[0];
-        b.querySelector('.jx-work-h b').textContent = running ? running.label + '…' : d.text ? 'Escrevendo…' : steps.length ? 'Analisando os resultados…' : 'Pensando…';
+        var running = steps.filter(function (s) { return !s.done; });
+        var tasks = running.filter(function (s) { return s.tool === 'agent'; }).length;
+        b.querySelector('.jx-work-h b').textContent = tasks > 1 ? tasks + ' tarefas em paralelo…' : running.length ? running[0].label + '…'
+            : d.text ? 'Escrevendo…' : steps.length ? 'Juntando os resultados…' : 'Pensando…';
         b.querySelector('.jx-work-s').innerHTML = stepsHtml(steps, true);
         b.querySelector('.jx-md').innerHTML = d.text ? md(d.text) : '';
         if (stick) { toBottom(true); }
@@ -350,18 +374,32 @@
                     + '<button type="button" data-act="mdel" title="Esquecer"><i class="ti ti-eraser"></i></button></span>' : '') + '</div>';
             }).join('') : '<div class="jx-none">Nada ainda. Converse comigo e eu vou aprendendo.</div>');
         };
-        $('jx-mem-list').innerHTML = block('Sobre você', groups.pessoal, true) + block('Conhecimento geral', groups.geral, boot.canGeneral);
+        var p = state.profile || {}, prof = '';
+        if (p.style || (p.topics || []).length) {
+            prof = '<h4>Seu jeito <small>' + (p.questions || 0) + ' perguntas</small></h4><div class="jx-prof">'
+                + (p.style ? '<p>' + esc(p.style) + '</p>' : '')
+                + ((p.topics || []).length ? '<div class="jx-chips">' + p.topics.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>' : '')
+                + '<button type="button" data-act="preset"><i class="ti ti-eraser"></i> Esquecer meu jeito</button></div>';
+        }
+        $('jx-mem-list').innerHTML = prof + block('Sobre você', groups.pessoal, true) + block('Conhecimento geral', groups.geral, boot.canGeneral);
     }
-    function loadMem() { return post({ janet_action: 'memories' }).then(function (d) { state.memories = d.memories; renderMem(); }); }
+    function memDone(d) { state.memories = d.memories; state.profile = d.profile; renderMem(); }
+    function loadMem() { return post({ janet_action: 'memories' }).then(memDone); }
     $('jx-mem-list').addEventListener('click', function (e) {
         var b = e.target.closest('button'), it = e.target.closest('.jx-mem-i');
+        if (b && b.dataset.act === 'preset') {
+            if (confirm('Esquecer o que aprendi sobre o seu jeito de escrever e os assuntos que você mais pergunta?')) {
+                post({ janet_action: 'profile_reset' }).then(memDone).catch(function (er) { toast(er.message); });
+            }
+            return;
+        }
         if (!b || !it) { return; }
         var id = +it.dataset.id, m = state.memories.filter(function (x) { return x.id === id; })[0];
         if (b.dataset.act === 'mdel' && confirm('Esquecer isto?\n\n' + m.texto)) {
-            post({ janet_action: 'memory_forget', id: id }).then(function (d) { state.memories = d.memories; renderMem(); }).catch(function (er) { toast(er.message); });
+            post({ janet_action: 'memory_forget', id: id }).then(memDone).catch(function (er) { toast(er.message); });
         } else if (b.dataset.act === 'medit') {
             var t = prompt('Corrigir:', m.texto);
-            if (t) { post({ janet_action: 'memory_edit', id: id, text: t }).then(function (d) { state.memories = d.memories; renderMem(); }).catch(function (er) { toast(er.message); }); }
+            if (t) { post({ janet_action: 'memory_edit', id: id, text: t }).then(memDone).catch(function (er) { toast(er.message); }); }
         }
     });
     $('jx-mem-add').addEventListener('submit', function (e) {
@@ -369,7 +407,7 @@
         var f = e.target;
         if (!f.text.value.trim()) { return; }
         post({ janet_action: 'memory_add', text: f.text.value, scope: f.scope.value, kind: f.scope.value === 'geral' ? 'conhecimento' : 'pessoal' })
-            .then(function (d) { f.text.value = ''; state.memories = d.memories; renderMem(); }).catch(function (er) { toast(er.message); });
+            .then(function (d) { f.text.value = ''; memDone(d); }).catch(function (er) { toast(er.message); });
     });
 
     root.addEventListener('click', function (e) {

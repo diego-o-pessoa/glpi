@@ -17,7 +17,26 @@ final class Prompt
     public static function system(int $me): string
     {
         $base = (string) @file_get_contents(PLUGIN_JANETIA_DIR . '/resources/janet.md');
-        return $base . "\n\n" . self::context($me) . "\n\n" . self::memories($me);
+        return $base
+            . (JanetConfig::subagents() ? "\n\n" . Agents::guide() : '')
+            . "\n\n" . self::context($me) . "\n\n" . self::profile($me) . self::memories($me);
+    }
+
+    /** Jeito de escrever e assuntos que a pessoa mais pergunta (aprendidos sozinhos). */
+    private static function profile(int $me): string
+    {
+        $p = Profile::get($me);
+        if ($p['style'] === '' && $p['topics'] === []) {
+            return '';
+        }
+        $out = "# Como esta pessoa costuma conversar (aprendido)\n";
+        if ($p['style'] !== '') {
+            $out .= '- Jeito de escrever e de gostar das respostas: ' . $p['style'] . "\n";
+        }
+        if ($p['topics'] !== []) {
+            $out .= '- Assuntos que mais pergunta: ' . implode(', ', array_slice(array_keys($p['topics']), 0, 8)) . "\n";
+        }
+        return $out . "- Adapte o tom e o formato a isso, sem comentar que aprendeu.\n\n";
     }
 
     private static function context(int $me): string

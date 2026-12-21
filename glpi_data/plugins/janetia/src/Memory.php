@@ -157,4 +157,71 @@ final class Memory
         $DB->update(Schema::MEMORIES, ['content' => $content, 'norm' => mb_substr(self::norm($content), 0, 500), 'date_mod' => date('Y-m-d H:i:s')], ['id' => $id]);
         return true;
     }
+
+    /**
+     * Traz uma vez para o banco a memoria da Janet antiga (arquivos .md em
+     * GLPI_PLUGIN_DOC_DIR/ativacentral/Memória): fatos gerais ("Fato - X.md")
+     * viram conhecimento geral; na pasta de cada pessoa ("Nome (Atendente)",
+     * id em .usuario) os dados pessoais e os lembretes viram memoria pessoal.
+     * As perguntas aprendidas (receitas da Janet antiga) nao servem para a IA.
+     *
+     * @return int quantas memorias foram criadas
+     */
+    public static function migrateOld(): int
+    {
+        $marker = 'old_memory_v1';
+        $done = \Config::getConfigurationValues(JanetConfig::CONTEXT, [$marker]);
+        if (($done[$marker] ?? '') !== '') {
+            return 0;
+        }
+        \Config::setConfigurationValues(JanetConfig::CONTEXT, [$marker => date('Y-m-d H:i:s')]);
+        $root = GLPI_PLUGIN_DOC_DIR . '/ativacentral/Memória';
+        if (!is_dir($root)) {
+            return 0;
+        }
+        $field = static function (string $text, string $name): string {
+            return preg_match('/^-\s+' . $name . ':\s*(.*)$/mu', $text, $m) ? trim($m[1]) : '';
+        };
+        $n = 0;
+        $add = static function (int $owner, string $content, string $kind) use (&$n): void {
+            try {
+                // created_by = a propria pessoa (geral: 0, veio da Janet antiga)
+                if (self::save($owner, $content, $kind, $owner === 0)['novo']) {
+                    $n++;
+                }
+            } catch (\Throwable) {
+            }
+        };
+        foreach (glob($root . '/Fato - *.md') ?: [] as $file) {
+            $text = (string) @file_get_contents($file);
+            $key = $field($text, 'Assunto');
+            $value = $field($text, 'Resposta');
+            if ($key !== '' && $value !== '') {
+                $add(0, $key . ': ' . $value, 'conhecimento');
+            }
+        }
+        foreach (glob($root . '/*', GLOB_ONLYDIR) ?: [] as $dir) {
+            $uid = (int) trim((string) @file_get_contents($dir . '/.usuario'));
+            if ($uid <= 0) {
+                continue;
+            }
+            foreach (glob($dir . '/*.md') ?: [] as $file) {
+                $text = (string) @file_get_contents($file);
+                if (basename($file) === 'Lembretes.md') {
+                    preg_match_all('/^-\s+(.+)$/mu', $text, $m);
+                    foreach ($m[1] as $line) {
+                        $add($uid, 'Pediu para lembrar: ' . trim($line), 'pessoal');
+                    }
+                    continue;
+                }
+                $key = $field($text, 'Assunto');
+                $value = $field($text, 'Valor');
+                if ($key === '' || $value === '') {
+                    continue;
+                }
+                $add($uid, self::norm($key) === 'apelido' ? 'Apelido (como gosta que a Janet chame): ' . $value : $key . ': ' . $value, 'pessoal');
+            }
+        }
+        return $n;
+    }
 }

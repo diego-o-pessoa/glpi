@@ -49,3 +49,12 @@
     .jn-modes, .jn-grid { grid-template-columns: 1fr; }
 }
 .jn-diag { margin: 12px 0; padding: 12px; border: 1px solid #f3c4c0; border-radius: 10px; background: #fff8f7; }
+.jn-grid-3 { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); }
+.jn-check { display: flex; gap: 8px; align-items: center; font-size: 13px; cursor: pointer; }
+.jn-inline { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.jn-inline input { width: 110px; padding: 6px 8px; border: 1px solid var(--ac-line, #d0d5dd); border-radius: 8px; font: inherit; }
+.jn-spend { margin-top: 6px; font-size: 13px; }
+.jn-spend table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.jn-spend th, .jn-spend td { padding: 6px 8px; border-top: 1px solid var(--ac-line, #e5e7eb); text-align: left; }
+.jn-spend th { color: var(--ac-muted, #667085); font-weight: 600; }
+@media (max-width: 1100px) { .jn-grid-3 { grid-template-columns: 1fr; } }

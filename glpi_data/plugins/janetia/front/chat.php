@@ -6,6 +6,7 @@ use Glpi\Application\View\TemplateRenderer;
 use GlpiPlugin\Janetia\Chat;
 use GlpiPlugin\Janetia\JanetConfig;
 use GlpiPlugin\Janetia\Memory;
+use GlpiPlugin\Janetia\Profile;
 use GlpiPlugin\Janetia\Schema;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
@@ -18,6 +19,12 @@ if (!JanetConfig::canUse()) {
 }
 Schema::ensure();
 $me = (int) Session::getLoginUserID();
+// Memoria da Janet antiga (arquivos .md) vem para o banco uma vez
+try {
+    Memory::migrateOld();
+} catch (Throwable $e) {
+    Toolbox::logInFile('janetia', 'Migracao da memoria antiga: ' . $e->getMessage() . "\n");
+}
 
 $json = static function (array $out): void {
     header('Content-Type: application/json; charset=utf-8');
@@ -69,6 +76,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 break;
             case 'memories':
                 break;
+            case 'profile_reset':
+                Profile::reset($me);
+                $act = 'memories';
+                break;
             case 'memory_add':
                 Memory::save($me, (string) ($_POST['text'] ?? ''), (string) ($_POST['kind'] ?? 'pessoal'), $canGeneral && ($_POST['scope'] ?? '') === 'geral');
                 break;
@@ -87,6 +98,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
         if (str_starts_with($act, 'memor')) {
             $out['memories'] = Memory::listFor($me, 1000);
+            $p = Profile::get($me);
+            $out['profile'] = ['style' => $p['style'], 'topics' => array_slice(array_keys($p['topics']), 0, 10), 'questions' => $p['questions']];
         }
         $json($out);
     } catch (Throwable $e) {
@@ -116,6 +129,7 @@ TemplateRenderer::getInstance()->display('@janetia/chat.html.twig', [
         'conversations' => Chat::conversations($me),
         'open'         => (int) ($_GET['c'] ?? 0),
         'kinds'        => Memory::KINDS,
+        'suggest'      => Profile::get($me)['suggestions'],
         'tools'        => array_map(static fn ($v) => ['label' => $v[0], 'icon' => $v[1]], Chat::TOOL_LABELS),
     ],
 ]);

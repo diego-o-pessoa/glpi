@@ -28,6 +28,12 @@ final class JanetConfig
         'api_key'     => '',
         'model'       => 'claude-opus-5-5',
         'effort'      => 'medium',
+        // Etapa 2: subagentes e aprendizado (modelo mais barato) e limites de gasto
+        'sub_model'      => 'claude-haiku-5-5',
+        'subagents'      => '1',
+        'learn'          => '1',
+        'limit_question' => '1',
+        'limit_day'      => '10',
     ];
 
     /** Modelos oferecidos (id => [nome, observacao]). */
@@ -86,6 +92,20 @@ final class JanetConfig
         if (isset($out['effort']) && !isset(self::EFFORTS[$out['effort']])) {
             unset($out['effort']);
         }
+        if (isset($out['sub_model']) && !isset(self::MODELS[$out['sub_model']])) {
+            unset($out['sub_model']);
+        }
+        foreach (['subagents', 'learn'] as $k) {
+            if (isset($out[$k])) {
+                $out[$k] = $out[$k] === '1' ? '1' : '0';
+            }
+        }
+        foreach (['limit_question', 'limit_day'] as $k) {
+            if (isset($out[$k])) {
+                $n = (float) str_replace(',', '.', $out[$k]);
+                $out[$k] = (string) max(0, round($n, 2));
+            }
+        }
         if (isset($out['auth_mode']) && !in_array($out['auth_mode'], ['token', 'apikey', 'login'], true)) {
             unset($out['auth_mode']);
         }
@@ -116,6 +136,35 @@ final class JanetConfig
     {
         $e = self::get('effort');
         return isset(self::EFFORTS[$e]) ? $e : self::DEFAULTS['effort'];
+    }
+
+    /** Modelo dos subagentes e do aprendizado. */
+    public static function subModel(): string
+    {
+        $m = self::get('sub_model');
+        return isset(self::MODELS[$m]) ? $m : self::DEFAULTS['sub_model'];
+    }
+
+    public static function subagents(): bool
+    {
+        return self::get('subagents') === '1';
+    }
+
+    public static function learn(): bool
+    {
+        return self::get('learn') === '1';
+    }
+
+    /** Limite de gasto por pergunta em US$ (0 = sem limite). */
+    public static function limitQuestion(): float
+    {
+        return max(0.0, (float) self::get('limit_question'));
+    }
+
+    /** Limite de gasto por pessoa por dia em US$ (0 = sem limite). */
+    public static function limitDay(): float
+    {
+        return max(0.0, (float) self::get('limit_day'));
     }
 
     public static function canConfigure(): bool
