@@ -140,7 +140,7 @@ final class Tools
         $tools += Actions::tools($me, $jobId) + Kits::tools();
         if (Session::haveRight('config', UPDATE)) {
             $tools['consultar_banco'] = [
-                'Consulta SQL somente leitura no banco MySQL do GLPI (para o que as outras ferramentas não cobrem). Uma instrução SELECT/WITH por vez; até 200 linhas. Tabelas com senhas/segredos são bloqueadas. Use tabelas_banco para descobrir tabelas e colunas.',
+                'Consulta SQL somente leitura no banco MySQL do GLPI (para o que as outras ferramentas não cobrem). Uma instrução SELECT/WITH por vez; até 200 linhas. Tabelas com senhas/segredos são bloqueadas. Itens com is_deleted = 1 estão na lixeira (foram excluídos): filtre sempre is_deleted = 0 (e is_template = 0 onde existir), a não ser que perguntem da lixeira. Use tabelas_banco para descobrir tabelas e colunas.',
                 $obj(['sql' => $str('A consulta SELECT.')], ['sql']),
                 [self::class, 'sql'],
             ];

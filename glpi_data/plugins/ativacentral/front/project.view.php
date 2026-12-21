@@ -108,7 +108,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if (!$project->can($id, DELETE)) {
             throw new AccessDeniedHttpException();
         }
-        $project->delete(['id' => $id]);
+        // exclui de vez (com tarefas e equipe); antes ia para a lixeira e
+        // continuava aparecendo em consultas. Sem direito de apagar de vez,
+        // segue para a lixeira como antes
+        $project->delete(['id' => $id], $project->can($id, PURGE));
         Html::redirect(Shell::url('/front/projects.php'));
     }
     if (!$project->can($id, UPDATE)) {
