@@ -58,3 +58,8 @@
 .jn-spend th, .jn-spend td { padding: 6px 8px; border-top: 1px solid var(--ac-line, #e5e7eb); text-align: left; }
 .jn-spend th { color: var(--ac-muted, #667085); font-weight: 600; }
 @media (max-width: 1100px) { .jn-grid-3 { grid-template-columns: 1fr; } }
+.jn-kits { width: 100%; border-collapse: collapse; font-size: 13px; }
+.jn-kits th, .jn-kits td { padding: 7px 8px; border-top: 1px solid var(--ac-line, #e5e7eb); text-align: left; vertical-align: top; }
+.jn-kits th { color: var(--ac-muted, #667085); font-weight: 600; }
+.jn-kits small { color: var(--ac-muted, #667085); }
+.jn-muted { margin: 0 0 10px; color: var(--ac-muted, #667085); font-size: 13px; }

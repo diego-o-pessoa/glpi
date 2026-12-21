@@ -37,6 +37,16 @@ final class Chat
         'consultar_banco'     => ['Consultando o banco do GLPI', 'ti-database'],
         'tabelas_banco'       => ['Vendo as tabelas do banco', 'ti-database'],
         'Agent'               => ['Tarefa em paralelo', 'ti-subtask'],
+        'chamado_responder'   => ['Preparando a resposta do chamado', 'ti-message-plus'],
+        'chamado_status'      => ['Preparando a mudança de status', 'ti-status-change'],
+        'chamado_assumir'     => ['Preparando para assumir o chamado', 'ti-user-check'],
+        'chamado_atribuir'    => ['Preparando a troca de responsável', 'ti-user-share'],
+        'chamado_finalizar'   => ['Preparando a solução', 'ti-circle-check'],
+        'tarefa_criar'        => ['Preparando a nova tarefa', 'ti-subtask'],
+        'aprovacoes_pendentes' => ['Vendo suas aprovações', 'ti-checklist'],
+        'aprovacao_decidir'   => ['Preparando a aprovação', 'ti-gavel'],
+        'ferramentas'         => ['Vendo as ferramentas', 'ti-tool'],
+        'ferramenta_instalar' => ['Baixando e instalando ferramenta', 'ti-download'],
     ];
 
     private static function jobDir(int $jobId): string
@@ -75,6 +85,13 @@ final class Chat
         foreach ($DB->request(['FROM' => Schema::MESSAGES, 'WHERE' => ['conversations_id' => $id], 'ORDER' => 'id']) as $m) {
             $meta = json_decode((string) $m['meta'], true) ?: [];
             $msgs[] = ['id' => (int) $m['id'], 'role' => (string) $m['role'], 'content' => (string) $m['content'], 'meta' => $meta, 'date' => (string) $m['date_creation']];
+        }
+        // Cartoes das acoes propostas em cada resposta
+        $acts = Actions::forMessages($me, array_column(array_filter($msgs, static fn ($m) => $m['role'] === 'assistant'), 'id'));
+        foreach ($msgs as $k => $m) {
+            if (isset($acts[$m['id']])) {
+                $msgs[$k]['actions'] = $acts[$m['id']];
+            }
         }
         $running = $DB->request(['SELECT' => ['id'], 'FROM' => Schema::JOBS, 'WHERE' => ['conversations_id' => $id, 'status' => 'running'], 'LIMIT' => 1])->current();
         return ['id' => (int) $c['id'], 'title' => (string) $c['title'], 'pinned' => (bool) $c['is_pinned'], 'cost' => (float) $c['cost'],
@@ -254,6 +271,12 @@ final class Chat
             if ($m['role'] === 'user' && !empty($meta['files'])) {
                 $content .= "\n[anexou: " . implode(', ', array_column((array) $meta['files'], 'n')) . ']';
             }
+            if ($m['role'] === 'assistant') {
+                $note = Actions::historyNote((int) $m['id']);
+                if ($note !== '') {
+                    $content .= "\n" . $note;
+                }
+            }
             $lines[] = ($m['role'] === 'user' ? 'Pessoa' : 'Janet') . ': ' . $content;
         }
         return implode("\n\n", $lines);
@@ -382,7 +405,8 @@ final class Chat
         global $DB;
         if ($job['status'] !== 'running') {
             $msg = $DB->request(['FROM' => Schema::MESSAGES, 'WHERE' => ['conversations_id' => (int) $job['conversations_id'], 'role' => 'assistant', 'id' => ['>', (int) $job['messages_id']]], 'ORDER' => 'id', 'LIMIT' => 1])->current();
-            return ['done' => true, 'status' => $job['status'], 'message' => $msg ? ['id' => (int) $msg['id'], 'content' => (string) $msg['content'], 'meta' => json_decode((string) $msg['meta'], true) ?: []] : null];
+            return ['done' => true, 'status' => $job['status'], 'message' => $msg ? ['id' => (int) $msg['id'], 'content' => (string) $msg['content'], 'meta' => json_decode((string) $msg['meta'], true) ?: [],
+                'actions' => Actions::forMessages($me, [(int) $msg['id']])[(int) $msg['id']] ?? []] : null];
         }
         $dir = self::jobDir($jobId);
         $state = self::parse($dir . '/out.jsonl');
@@ -394,7 +418,7 @@ final class Chat
         // as tarefas terminam: so vale o resultado sem tarefa pendente (ou a CLI ter saido)
         $pending = count(array_filter($state['steps'], static fn ($s) => ($s['tool'] ?? '') === 'agent' && empty($s['done'])));
         if (($state['result'] === null || $pending > 0) && !$exited && ($alive || $pid === 0) && !$tooOld) {
-            return ['done' => false, 'text' => $state['text'], 'steps' => $state['steps'], 'thinking' => $state['thinking']];
+            return ['done' => false, 'text' => $state['text'], 'steps' => $state['steps'], 'thinking' => $state['thinking'], 'actions' => Actions::forJob($jobId)];
         }
         // Terminou: grava a resposta
         $err = '';
@@ -422,6 +446,7 @@ final class Chat
             'steps' => $state['steps'],
         ] + ($err !== '' ? ['error' => $err] : []);
         $msgId = self::saveAnswer((int) $job['conversations_id'], $answer !== '' ? $answer : '', $meta);
+        Actions::attach($jobId, $msgId);
         $DB->update(Schema::JOBS, ['status' => $err === '' ? 'done' : 'error', 'error' => $err ?: null, 'date_end' => date('Y-m-d H:i:s'),
             'cost' => (float) ($meta['cost'] ?? 0)], ['id' => $jobId]);
         if ($err === '') {
@@ -433,7 +458,7 @@ final class Chat
             $DB->update(Schema::CONVERSATIONS, ['cost' => new \Glpi\DBAL\QueryExpression('`cost` + ' . (float) $meta['cost'])], ['id' => (int) $job['conversations_id']]);
         }
         self::cleanup($dir);
-        return ['done' => true, 'status' => $err === '' ? 'done' : 'error', 'message' => ['id' => $msgId, 'content' => $answer, 'meta' => $meta]];
+        return ['done' => true, 'status' => $err === '' ? 'done' : 'error', 'message' => ['id' => $msgId, 'content' => $answer, 'meta' => $meta, 'actions' => Actions::forMessages($me, [$msgId])[$msgId] ?? []]];
     }
 
     private static function saveAnswer(int $conversationId, string $content, array $meta): int

@@ -184,3 +184,30 @@ body.vertical-layout .page-wrapper > .page-body:has(.jx) { margin-top: 0 !import
 .jx-ubox { display: flex; flex-direction: column; align-items: flex-end; max-width: 78%; }
 .jx-ubox .jx-bubble { max-width: 100%; }
 @media (max-width: 900px) { .jx-resize { display: none; } .jx-side { width: 272px !important; } }
+
+/* Acoes com confirmacao */
+.jx-acts { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; }
+.jx-act { border: 1px solid #c9d6ea; border-left: 4px solid var(--jx-blue); border-radius: 12px; background: #fff; overflow: hidden; }
+.jx-act.is-pending { border-left-color: #6d4bd8; box-shadow: 0 4px 16px rgba(109, 75, 216, .10); }
+.jx-act.is-done { border-left-color: #16833a; }
+.jx-act.is-error { border-left-color: #b42318; }
+.jx-act.is-cancelled, .jx-act.is-expired { border-left-color: #98a2b3; opacity: .75; }
+.jx-act-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--jx-soft); font-size: 13.5px; }
+.jx-act-h > .ti { color: #6d4bd8; font-size: 17px; }
+.jx-act-h b { flex: 1; min-width: 0; }
+.jx-act-st { padding: 2px 9px; border-radius: 99px; background: #f1ecfd; color: #5b3cc4; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.jx-act.is-done .jx-act-st { background: #e7f6ec; color: #16833a; }
+.jx-act.is-error .jx-act-st { background: #fdecea; color: #b42318; }
+.jx-act.is-cancelled .jx-act-st, .jx-act.is-expired .jx-act-st { background: #eef0f3; color: #667085; }
+.jx-act-fs { padding: 8px 12px 2px; }
+.jx-act-f { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px; padding: 4px 0; font-size: 13px; line-height: 1.5; }
+.jx-act-f > span { color: var(--jx-muted); font-weight: 600; }
+.jx-act-b { display: flex; align-items: center; gap: 8px; padding: 8px 12px 12px; }
+.jx-act-b a { margin-left: auto; color: var(--jx-blue); font-size: 12.5px; text-decoration: none; }
+.jx-act-ok { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--jx-ai); color: #fff; font-weight: 600; font-size: 13px; cursor: pointer; }
+.jx-act-no { height: 32px; padding: 0 12px; border: 1px solid var(--jx-line); border-radius: 9px; background: #fff; color: #344054; font-size: 13px; cursor: pointer; }
+.jx-act-ok:disabled, .jx-act-no:disabled { opacity: .5; cursor: wait; }
+.jx-act-r { padding: 8px 12px 10px; font-size: 13px; color: #344054; }
+.jx-act.is-done .jx-act-r .ti { color: #16833a; }
+.jx-act.is-error .jx-act-r { color: #b42318; }
+.jx-act-r a { color: var(--jx-blue); }

@@ -142,7 +142,7 @@ final class Attachments
             if ($size <= 30 * 1024 * 1024) {
                 return [self::text($info . ' (PDF a seguir)'), ['type' => 'document', 'source' => ['type' => 'base64', 'media_type' => 'application/pdf', 'data' => base64_encode((string) file_get_contents($path))], 'title' => $name]];
             }
-            return [self::text($info . "\n" . self::wrap($name, self::run(['pdftotext', '-layout', $path, '-'])))];
+            return [self::text($info . "\n" . self::wrap($name, self::run([Kits::bin('pdftotext') ?: 'pdftotext', '-layout', $path, '-'])))];
         }
         if (str_starts_with($type, 'video/')) {
             return self::video($path, $info);
@@ -211,11 +211,19 @@ final class Attachments
     /** Video: ate 8 quadros espalhados (ffmpeg), senao so o aviso. @return list<array<string, mixed>> */
     private static function video(string $path, string $info): array
     {
-        $ffmpeg = self::which('ffmpeg');
+        $ffmpeg = Kits::bin('ffmpeg');
         if ($ffmpeg === '') {
-            return [self::text($info . ': é um vídeo, mas o servidor não tem o ffmpeg para tirar quadros dele. Peça para a pessoa mandar prints ou descrever.')];
+            // Sem ffmpeg: a Janet baixa e instala sozinha (lista permitida) para a proxima vez
+            try {
+                $st = Kits::install('ffmpeg');
+            } catch (\Throwable $e) {
+                $st = 'erro: ' . $e->getMessage();
+            }
+            return [self::text($info . ': é um vídeo, mas ainda não tenho o ffmpeg para tirar quadros dele. '
+                . (str_starts_with($st, 'erro') ? 'Tentei instalar e não deu (' . $st . '). Peça prints ou uma descrição.'
+                    : 'Já comecei a baixar e instalar o ffmpeg (1 a 2 minutos): avise a pessoa que está baixando e instalando a ferramenta e peça para mandar o vídeo de novo daqui a pouco.'))];
         }
-        $dur = (float) trim(self::run([self::which('ffprobe') ?: 'ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $path]));
+        $dur = (float) trim(self::run([Kits::bin('ffprobe') ?: 'ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $path]));
         $tmp = sys_get_temp_dir() . '/janet-video-' . bin2hex(random_bytes(6));
         @mkdir($tmp, 0700);
         $n = $dur > 0 ? (int) min(8, max(1, ceil($dur / 5))) : 4;
@@ -275,16 +283,6 @@ final class Attachments
             }
         }
         return $out;
-    }
-
-    private static function which(string $bin): string
-    {
-        foreach (['/usr/bin/', '/usr/local/bin/', '/bin/'] as $d) {
-            if (is_executable($d . $bin)) {
-                return $d . $bin;
-            }
-        }
-        return '';
     }
 
     /** Roda um programa (lista de argumentos, sem shell) e devolve o stdout. */

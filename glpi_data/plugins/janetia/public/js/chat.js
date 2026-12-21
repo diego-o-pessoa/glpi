@@ -185,6 +185,19 @@
     thread.addEventListener('click', function (e) {
         var s = e.target.closest('[data-q]');
         if (s) { text.value = s.dataset.q; ask(); return; }
+        var ok = e.target.closest('[data-aok]'), no = e.target.closest('[data-ano]');
+        if (ok || no) {
+            var card = (ok || no).closest('.jx-act');
+            card.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+            if (ok) { card.querySelector('.jx-act-st').textContent = 'Fazendo…'; }
+            post({ janet_action: ok ? 'action_confirm' : 'action_cancel', id: ok ? ok.dataset.aok : no.dataset.ano }).then(function (d) {
+                card.outerHTML = actHtml(d.action);
+            }).catch(function (er) {
+                toast(er.message);
+                card.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+            });
+            return;
+        }
         var c = e.target.closest('[data-copy]');
         if (c) {
             var src = c.closest('.jx-msg').querySelector('.jx-md');
@@ -242,6 +255,27 @@
         (steps || []).forEach(function (s) { if (s.tool === 'agent') { t++; q += (s.sub || []).length; } else { q++; } });
         return { q: q, t: t };
     }
+    // ------------------------------------------------------------ acoes (com confirmacao)
+    var ACT_ICONS = { reply: 'ti-message-plus', status: 'ti-status-change', take: 'ti-user-check', assign: 'ti-user-share', solve: 'ti-circle-check', task: 'ti-subtask', decide: 'ti-gavel' };
+    var ACT_STATUS = { pending: 'Aguardando você', running: 'Fazendo…', done: 'Feito', cancelled: 'Cancelado', error: 'Não deu certo', expired: 'Expirou' };
+    function actHtml(a) {
+        var f = a.fields || {}, rows = Object.keys(f).map(function (k) {
+            return '<div class="jx-act-f"><span>' + esc(k) + '</span><div>' + esc(f[k]).replace(/\n/g, '<br>') + '</div></div>';
+        }).join('');
+        var foot = '';
+        if (a.status === 'pending') {
+            foot = '<div class="jx-act-b"><button type="button" class="jx-act-ok" data-aok="' + a.id + '"><i class="ti ti-check"></i> Confirmar</button>'
+                + '<button type="button" class="jx-act-no" data-ano="' + a.id + '">Cancelar</button>'
+                + (a.url ? '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">Abrir no GLPI <i class="ti ti-external-link"></i></a>' : '') + '</div>';
+        } else if (a.status === 'done' || a.status === 'error') {
+            var res = esc(a.result || '').replace(/(\/[^\s<]+\.php\?[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">abrir</a>');
+            foot = '<div class="jx-act-r">' + (a.status === 'done' ? '<i class="ti ti-circle-check"></i> ' : '<i class="ti ti-alert-triangle"></i> ') + res
+                + (a.url && a.status === 'done' ? ' · <a href="' + esc(a.url) + '" target="_blank" rel="noopener">Abrir no GLPI</a>' : '') + '</div>';
+        }
+        return '<div class="jx-act is-' + esc(a.status) + '" data-aid="' + a.id + '"><div class="jx-act-h"><i class="ti ' + (ACT_ICONS[a.type] || 'ti-bolt') + '"></i><b>' + esc(a.title) + '</b>'
+            + '<span class="jx-act-st">' + (ACT_STATUS[a.status] || a.status) + '</span></div>' + (rows ? '<div class="jx-act-fs">' + rows + '</div>' : '') + foot + '</div>';
+    }
+    function actsHtml(list) { return list && list.length ? '<div class="jx-acts">' + list.map(actHtml).join('') + '</div>' : ''; }
     function money(v) { return 'US$ ' + (+v).toFixed(v < 0.1 ? 4 : 2).replace('.', ','); }
     function aiHtml(m) {
         var meta = m.meta || {}, bits = [];
@@ -254,7 +288,7 @@
         var note = meta.cancelled ? '<div class="jx-note">Resposta parada por você.</div>'
             : meta.error ? '<div class="jx-note is-err"><i class="ti ti-alert-triangle"></i> ' + esc(meta.error) + '</div>' : '';
         return '<div class="jx-msg is-ai"><div class="jx-av"><i class="ti ti-sparkles"></i></div><div class="jx-body">'
-            + (m.content ? '<div class="jx-md">' + md(m.content) + '</div>' : '') + note
+            + (m.content ? '<div class="jx-md">' + md(m.content) + '</div>' : '') + actsHtml(m.actions) + note
             + '<div class="jx-foot">'
             + (used.length ? '<button type="button" class="jx-used"><i class="ti ' + (n.t ? 'ti-subtask' : 'ti-tools') + '"></i> ' + used.join(' · ') + '</button>' : '')
             + (bits.length ? '<span>' + esc(bits.join(' · ')) + '</span>' : '')

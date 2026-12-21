@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Glpi\Application\View\TemplateRenderer;
+use GlpiPlugin\Janetia\Actions;
 use GlpiPlugin\Janetia\Attachments;
 use GlpiPlugin\Janetia\Chat;
 use GlpiPlugin\Janetia\JanetConfig;
@@ -112,6 +113,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 break;
             case 'delete':
                 Chat::delete($me, (int) ($_POST['conversation'] ?? 0));
+                break;
+            case 'action_confirm':
+                $out['action'] = Actions::confirm($me, (int) ($_POST['id'] ?? 0));
+                break;
+            case 'action_cancel':
+                $out['action'] = Actions::cancel($me, (int) ($_POST['id'] ?? 0));
                 break;
             case 'memories':
                 break;

@@ -136,6 +136,8 @@ final class Tools
                 [self::class, 'memoryForget'],
             ],
         ];
+        // Acoes com confirmacao e ferramentas extras (etapa 3)
+        $tools += Actions::tools($me, $jobId) + Kits::tools();
         if (Session::haveRight('config', UPDATE)) {
             $tools['consultar_banco'] = [
                 'Consulta SQL somente leitura no banco MySQL do GLPI (para o que as outras ferramentas não cobrem). Uma instrução SELECT/WITH por vez; até 200 linhas. Tabelas com senhas/segredos são bloqueadas. Use tabelas_banco para descobrir tabelas e colunas.',
@@ -237,7 +239,7 @@ final class Tools
      *
      * @return list<int>
      */
-    private static function userIds(string $name): array
+    public static function userIds(string $name): array
     {
         global $DB;
         $name = trim($name);

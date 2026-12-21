@@ -18,6 +18,7 @@ final class Schema
     public const MEMORIES = 'glpi_plugin_janetia_memories';
     public const TOOLCALLS = 'glpi_plugin_janetia_toolcalls';
     public const PROFILES = 'glpi_plugin_janetia_profiles';
+    public const ACTIONS = 'glpi_plugin_janetia_actions';
 
     private static bool $done = false;
 
@@ -95,6 +96,23 @@ final class Schema
                 `questions` int unsigned NOT NULL DEFAULT 0,
                 `date_mod` timestamp NULL DEFAULT NULL,
                 PRIMARY KEY (`users_id`)",
+            // Acoes propostas pela Janet e o que a pessoa decidiu (registro de tudo)
+            self::ACTIONS => "`id` int unsigned NOT NULL AUTO_INCREMENT,
+                `users_id` int unsigned NOT NULL DEFAULT 0,
+                `jobs_id` int unsigned NOT NULL DEFAULT 0,
+                `conversations_id` int unsigned NOT NULL DEFAULT 0,
+                `messages_id` int unsigned NOT NULL DEFAULT 0,
+                `type` varchar(32) NOT NULL DEFAULT '',
+                `title` varchar(255) NOT NULL DEFAULT '',
+                `params` text,
+                `preview` text,
+                `status` varchar(16) NOT NULL DEFAULT 'pending',
+                `result` text,
+                `date_creation` timestamp NULL DEFAULT NULL,
+                `date_done` timestamp NULL DEFAULT NULL,
+                PRIMARY KEY (`id`),
+                KEY `jobs_id` (`jobs_id`),
+                KEY `messages_id` (`messages_id`)",
         ];
         foreach ($tables as $name => $cols) {
             if (!$DB->tableExists($name)) {

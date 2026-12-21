@@ -45,6 +45,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             Cli::startInstall();
             janetia_back('Instalação da CLI do Claude iniciada.');
         }
+        if ($act === 'kit_install') {
+            $st = \GlpiPlugin\Janetia\Kits::install((string) ($_POST['kit'] ?? ''));
+            janetia_back($st === 'já instalada' ? 'Essa ferramenta já está instalada.' : 'Baixando e instalando a ferramenta (1 a 2 minutos).');
+        }
         if ($act === 'forget') {
             JanetConfig::forget();
             janetia_back('Token e chave da API apagados.');
@@ -111,6 +115,7 @@ TemplateRenderer::getInstance()->display('@janetia/config.html.twig', [
     'spent_today' => array_sum(array_column($spendToday, 'total')),
     'spent_month' => array_sum(array_column($spendMonth, 'total')),
     'spending_month' => $spendMonth,
+    'kits'        => \GlpiPlugin\Janetia\Kits::status(),
     'chat_url'    => JanetConfig::url('chat.php'),
 ]);
 Html::footer();

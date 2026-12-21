@@ -142,6 +142,26 @@
                 {% endif %}
             </section>
 
+            <section class="ac-panel jn-card">
+                <h3><span class="jn-n">5</span> Ferramentas extras da Janet</h3>
+                <p class="jn-muted">A Janet baixa e instala sozinha, na pasta dela, quando precisa de uma destas (só desta lista). Também dá para instalar antes por aqui.</p>
+                <table class="jn-kits">
+                    <thead><tr><th>Ferramenta</th><th>Para que serve</th><th>Tamanho</th><th>Situação</th><th></th></tr></thead>
+                    <tbody>
+                        {% for k in kits %}
+                            <tr>
+                                <td><b>{{ k.nome }}</b>{% if k.onde %}<br><small>{{ k.onde }}</small>{% endif %}</td>
+                                <td>{{ k.para_que }}</td>
+                                <td>{{ k.tamanho }}</td>
+                                <td>{{ k.situacao }}{% if k.log %}<details><summary>Log</summary><pre class="jn-pre">{{ k.log }}</pre></details>{% endif %}</td>
+                                <td>{% if k.situacao == 'não instalada' %}<button class="ac-btn is-small" name="jn_action" value="kit_install" onclick="this.form.kit.value='{{ k.nome }}'"><i class="ti ti-download"></i> Instalar</button>{% endif %}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <input type="hidden" name="kit" value="">
+            </section>
+
             <div class="jn-actions">
                 <button class="ac-btn" name="jn_action" value="status" {{ installed ? '' : 'disabled' }}><i class="ti ti-user-check"></i> Ver conta conectada</button>
                 <button class="ac-btn" name="jn_action" value="test" {{ installed ? '' : 'disabled' }}><i class="ti ti-message-bolt"></i> Salvar e testar</button>
