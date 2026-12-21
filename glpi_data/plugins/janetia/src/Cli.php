@@ -41,6 +41,7 @@ final class Cli
         if ($bin !== null) {
             return $bin;
         }
+        self::fixPermissions();
         $link = self::link();
         if (@is_file($link)) {
             return $bin = $link;
@@ -59,6 +60,21 @@ final class Cli
     private static function pidFile(): string
     {
         return self::dir() . '/install.pid';
+    }
+
+    /**
+     * O instalador roda com a umask do Apache (027) e o programa pode ficar sem
+     * permissao de execucao (-rw-r-----): o dono e o proprio usuario do PHP, entao
+     * da para corrigir aqui.
+     */
+    private static function fixPermissions(): void
+    {
+        foreach (@glob(self::home() . '/.local/share/claude/versions/*') ?: [] as $f) {
+            if (@is_file($f) && !@is_executable($f)) {
+                @chmod($f, 0750);
+                clearstatcache(true, $f);
+            }
+        }
     }
 
     public static function installed(): bool
@@ -191,7 +207,8 @@ final class Cli
         }
         $inner = 'set -e; cd "$HOME"; echo "Baixando o instalador de ' . self::INSTALL_URL . '..."; '
             . 'curl -fsSL ' . escapeshellarg(self::INSTALL_URL) . ' -o "$JN_DIR/install.sh"; '
-            . 'bash "$JN_DIR/install.sh"; rm -f "$JN_DIR/install.sh"; '
+            . 'umask 022; bash "$JN_DIR/install.sh"; rm -f "$JN_DIR/install.sh"; '
+            . 'chmod u+x "$HOME"/.local/share/claude/versions/* 2>/dev/null || true; '
             . 'echo; echo "Versao instalada:"; "$HOME/.local/bin/claude" --version';
         $script = '(' . $inner . '); echo "__FIM__ $?"';
         $cmd = 'nohup bash -c ' . escapeshellarg($script) . ' > ' . escapeshellarg(self::logFile())
