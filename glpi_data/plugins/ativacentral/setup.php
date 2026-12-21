@@ -99,6 +99,7 @@ function plugin_init_ativacentral(): void
             \GlpiPlugin\Ativacentral\People::ensure();
             // Melhorias 219 e 220 fechadas sem o aceite: voltam para a aprovacao da entrega (1x)
             \GlpiPlugin\Ativacentral\Improvements::reaskAcceptOnce();
+            \GlpiPlugin\Ativacentral\Improvements::cleanConvertedNamesOnce();
             // Tipos de tarefa: so Fase, Tarefa, Validacao e Marco (1x)
             \GlpiPlugin\Ativacentral\TaskTypes::migrateOnce();
             // Anexos: qualquer extensao, menos as que executam codigo (1x)

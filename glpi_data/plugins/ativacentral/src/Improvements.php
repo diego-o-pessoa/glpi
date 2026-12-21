@@ -306,7 +306,42 @@ final class Improvements
         self::leaveImprovements($ticketId);
         Statuses::logEvent($ticketId, 'Tipo alterado de Melhoria para ' . Statuses::KINDS[$kind][0] . ' por ' . TaskApproval::userName($userId));
         // Virou chamado: o SLA conta a partir de agora.
-        Sla::sync($ticketId, true);
+        Sla::sync($ticketId, true);        // Assunto sem o "[Protheus] Melhoria – modulo –" da abertura
+        self::cleanName($ticketId);
+    }
+
+    /** Tira do assunto o que repete categoria, modulo e "Melhoria" (direto no banco, sem e-mail). */
+    public static function cleanName(int $ticketId): void
+    {
+        global $DB;
+        $row = $DB->request(['SELECT' => ['name', 'itilcategories_id'], 'FROM' => 'glpi_tickets', 'WHERE' => ['id' => $ticketId], 'LIMIT' => 1])->current();
+        if (!$row) {
+            return;
+        }
+        $name = (string) $row['name'];
+        $clean = self::cleanSubject($name, (int) $row['itilcategories_id'], TicketCategories::module($ticketId));
+        if ($clean !== '' && $clean !== $name) {
+            $DB->update('glpi_tickets', ['name' => $clean], ['id' => $ticketId]);
+        }
+    }
+
+    /** Uma vez: limpa o assunto das melhorias que ja viraram chamado. */
+    public static function cleanConvertedNamesOnce(): void
+    {
+        global $DB;
+        $mark = 'converted_names_v1';
+        $cfg = \Config::getConfigurationValues('plugin:ativacentral', [$mark]);
+        if (!empty($cfg[$mark]) || !$DB->tableExists(self::TABLE)) {
+            return;
+        }
+        \Config::setConfigurationValues('plugin:ativacentral', [$mark => date('Y-m-d H:i:s')]);
+        try {
+            foreach ($DB->request(['SELECT' => ['tickets_id'], 'FROM' => self::TABLE, 'WHERE' => ['status' => 'converted']]) as $r) {
+                self::cleanName((int) $r['tickets_id']);
+            }
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'cleanConvertedNamesOnce: ' . $e->getMessage() . "\n");
+        }
     }
 
     /**
