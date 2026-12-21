@@ -123,9 +123,9 @@ final class Nav
                 $attend['ac_kb'] = self::link('Base de conhecimento', 'ti ti-book', KnowledgeBase::url());
             }
         }
-        // Janet IA (chat com o Claude) quando configurada; senao a Janet antiga, sem IA
+        // Janet IA (chat com o Claude) com o plugin ativo; sem ele, a Janet antiga, sem IA
         $janetIa = \Plugin::isPluginActive('janetia') && class_exists(\GlpiPlugin\Janetia\JanetConfig::class)
-            && \GlpiPlugin\Janetia\JanetConfig::canUse() && \GlpiPlugin\Janetia\JanetConfig::ready();
+            && \GlpiPlugin\Janetia\JanetConfig::canUse();
         if ($janetIa) {
             $attend['ac_janetia_chat'] = self::link('Janet IA', 'ti ti-sparkles', '/plugins/janetia/front/chat.php');
         } elseif (Janet::canUse()) {
