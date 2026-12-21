@@ -1,0 +1,185 @@
+{# Janet IA: CLI do Claude no container, conta, modelo e esforco #}
+{% if app_css %}<link rel="stylesheet" type="text/css" href="{{ app_css }}">{% endif %}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew jn">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Janet IA · Configurações</div>
+            <h1 class="ac-title">Janet IA</h1>
+            <div class="ac-subtitle">CLI do Claude dentro do GLPI, conta conectada, modelo e esforço.</div>
+        </div>
+    </div>
+
+    <div class="jn-steps">
+        {# 1. CLI #}
+        <section class="ac-panel jn-card">
+            <h3><span class="jn-n">1</span> CLI do Claude</h3>
+            <div class="jn-state">
+                {% if installing %}
+                    <span class="jn-st is-wait"><i class="ti ti-loader-2 jn-spin"></i> Instalando…</span>
+                {% elseif installed %}
+                    <span class="jn-st is-ok"><i class="ti ti-check"></i> Instalada</span> <b>{{ version ?: 'versão desconhecida' }}</b>
+                {% else %}
+                    <span class="jn-st is-off"><i class="ti ti-download"></i> Não instalada</span>
+                {% endif %}
+            </div>
+            <p class="jn-note">Instalada pelo instalador oficial (<code>claude.ai/install.sh</code>) como o usuário <b>{{ user }}</b>, na pasta persistente <code>{{ home }}</code>. Não reinicia nem reinstala o container. O container precisa acessar <code>claude.ai</code>, <code>downloads.claude.ai</code> e <code>api.anthropic.com</code> e ter uns 512 MB de memória livre durante a instalação.</p>
+            <form method="post" action="{{ action }}">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <button class="ac-btn {{ installed ? '' : 'is-primary' }}" name="jn_action" value="install" {{ installing ? 'disabled' : '' }}>
+                    <i class="ti ti-{{ installed ? 'refresh' : 'download' }}"></i> {{ installed ? 'Atualizar CLI' : 'Instalar CLI' }}
+                </button>
+            </form>
+            <details class="jn-log" {{ installing or (last_exit is not null and last_exit != 0) ? 'open' : '' }}>
+                <summary>Log da instalação{% if last_exit is not null %} · {{ last_exit == 0 ? 'concluída' : 'falhou (código ' ~ last_exit ~ ')' }}{% endif %}</summary>
+                <pre id="jn-log" data-poll="{{ installing ? poll_url : '' }}">{{ log ?: 'Nenhuma instalação ainda.' }}</pre>
+            </details>
+        </section>
+
+        <form method="post" action="{{ action }}" autocomplete="off" class="jn-form">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+
+            {# 2. Conta #}
+            <section class="ac-panel jn-card">
+                <h3><span class="jn-n">2</span> Conta do Claude</h3>
+                <div class="jn-modes">
+                    <label class="jn-mode"><input type="radio" name="auth_mode" value="token" {{ auth_mode == 'token' ? 'checked' : '' }}>
+                        <span><b>Minha conta do Claude (token)</b><small>Plano Pro, Max, Team ou Enterprise. Token de 1 ano gerado pelo <code>claude setup-token</code>.</small></span></label>
+                    <label class="jn-mode"><input type="radio" name="auth_mode" value="apikey" {{ auth_mode == 'apikey' ? 'checked' : '' }}>
+                        <span><b>Chave da API</b><small>Do Claude Console (console.anthropic.com), cobrada por uso. A recomendada para o uso da equipe.</small></span></label>
+                    <label class="jn-mode"><input type="radio" name="auth_mode" value="login" {{ auth_mode == 'login' ? 'checked' : '' }}>
+                        <span><b>Login feito no terminal</b><small>Entrar uma vez pelo <code>claude auth login</code> no servidor; as credenciais ficam na pasta da CLI.</small></span></label>
+                </div>
+
+                <div class="jn-pane" data-mode="token">
+                    <label class="jn-field"><span>Token da conta</span>
+                        <input type="password" name="oauth_token" autocomplete="new-password" placeholder="{{ has_token ? 'guardado (vazio = manter)' : 'sk-ant-oat01-…' }}"></label>
+                    <p class="jn-note">Para gerar: rode no terminal do servidor o comando abaixo, abra o link no navegador, entre com a sua conta do Claude, cole o código de volta no terminal e copie o token que aparecer para o campo acima.</p>
+                    <div class="jn-cmd"><code>{{ cmd_token }}</code><button type="button" class="ac-btn jn-copy" data-copy="{{ cmd_token }}"><i class="ti ti-copy"></i> Copiar</button></div>
+                    <p class="jn-note">Também dá para gerar em qualquer computador com o Claude Code instalado (<code>claude setup-token</code>).</p>
+                </div>
+                <div class="jn-pane" data-mode="apikey">
+                    <label class="jn-field"><span>Chave da API</span>
+                        <input type="password" name="api_key" autocomplete="new-password" placeholder="{{ has_key ? 'guardada (vazio = manter)' : 'sk-ant-api03-…' }}"></label>
+                </div>
+                <div class="jn-pane" data-mode="login">
+                    <p class="jn-note">Rode no terminal do servidor, abra o link no navegador, entre com a sua conta e cole o código de volta no terminal:</p>
+                    <div class="jn-cmd"><code>{{ cmd_login }}</code><button type="button" class="ac-btn jn-copy" data-copy="{{ cmd_login }}"><i class="ti ti-copy"></i> Copiar</button></div>
+                </div>
+                <p class="jn-note jn-small"><i class="ti ti-lock"></i> Token e chave ficam criptografados no GLPI e só vão para a CLI na hora de rodar. O token da assinatura é para uso pessoal; para a Janet atender a equipe toda, prefira a chave da API.</p>
+                {% if has_token or has_key %}
+                    <button class="ac-btn jn-danger" name="jn_action" value="forget" formnovalidate onclick="return confirm('Apagar o token e a chave guardados?')"><i class="ti ti-trash"></i> Desconectar</button>
+                {% endif %}
+            </section>
+
+            {# 3. Modelo e esforco #}
+            <section class="ac-panel jn-card">
+                <h3><span class="jn-n">3</span> Modelo e esforço</h3>
+                <div class="jn-grid">
+                    <label class="jn-field"><span>Modelo</span>
+                        <select name="model" id="jn-model">
+                            {% for id, m in models %}
+                                <option value="{{ id }}" data-note="{{ m[1] }}" data-noeffort="{{ id in no_effort ? 1 : 0 }}" {{ id == model ? 'selected' : '' }}>{{ m[0] }}</option>
+                            {% endfor %}
+                        </select>
+                        <small id="jn-model-note"></small>
+                    </label>
+                    <div class="jn-field"><span>Esforço</span>
+                        <div class="jn-effort" id="jn-effort">
+                            {% for id, e in efforts %}
+                                <label title="{{ e[1] }}"><input type="radio" name="effort" value="{{ id }}" {{ id == effort ? 'checked' : '' }}><span>{{ e[0] }}</span></label>
+                            {% endfor %}
+                        </div>
+                        <small id="jn-effort-note"></small>
+                    </div>
+                </div>
+            </section>
+
+            <div class="jn-actions">
+                <button class="ac-btn" name="jn_action" value="status" {{ installed ? '' : 'disabled' }}><i class="ti ti-user-check"></i> Ver conta conectada</button>
+                <button class="ac-btn" name="jn_action" value="test" {{ installed ? '' : 'disabled' }}><i class="ti ti-message-bolt"></i> Salvar e testar</button>
+                <button class="ac-btn is-primary" name="jn_action" value="save"><i class="ti ti-device-floppy"></i> Salvar</button>
+            </div>
+        </form>
+
+        {% if status is not null %}
+            <section class="ac-panel jn-card">
+                <h3><i class="ti ti-user-check"></i> Conta conectada</h3>
+                <p class="jn-note {{ status.ok ? 'is-ok' : 'is-bad' }}"><i class="ti ti-{{ status.ok ? 'check' : 'alert-triangle' }}"></i> {{ status.ok ? 'A CLI está conectada.' : 'A CLI não está conectada.' }}</p>
+                {% if status.data %}
+                    <dl class="jn-dl">
+                        {% for k, v in status.data %}{% if v is not iterable and v is not null %}<dt>{{ k }}</dt><dd>{{ v is same as(true) ? 'sim' : (v is same as(false) ? 'não' : v) }}</dd>{% endif %}{% endfor %}
+                    </dl>
+                {% else %}
+                    <pre class="jn-pre">{{ status.raw }}</pre>
+                {% endif %}
+            </section>
+        {% endif %}
+
+        {% if test is not null %}
+            <section class="ac-panel jn-card">
+                <h3><i class="ti ti-message-bolt"></i> Teste</h3>
+                {% if test.ok %}
+                    <p class="jn-note is-ok"><i class="ti ti-check"></i> Respondeu em {{ test.seconds }} s com {{ models[test.model][0] ?? test.model }}{% if test.effort %}, esforço {{ efforts[test.effort][0] }}{% endif %}{% if test.cost is not null %} · custo US$ {{ test.cost|number_format(4, ',', '.') }}{% endif %}.</p>
+                    <blockquote class="jn-answer">{{ test.text }}</blockquote>
+                {% else %}
+                    <p class="jn-note is-bad"><i class="ti ti-alert-triangle"></i> Não funcionou ({{ test.seconds }} s):</p>
+                    <pre class="jn-pre">{{ test.error }}</pre>
+                {% endif %}
+            </section>
+        {% endif %}
+    </div>
+</div>
+<script>
+(function () {
+    var root = document.querySelector('.jn');
+    if (!root) { return; }
+    // Conta: mostra so o painel do modo escolhido
+    function mode() {
+        var on = root.querySelector('input[name=auth_mode]:checked');
+        root.querySelectorAll('.jn-pane').forEach(function (p) { p.hidden = !on || p.dataset.mode !== on.value; });
+        root.querySelectorAll('.jn-mode').forEach(function (l) { l.classList.toggle('is-on', l.querySelector('input').checked); });
+    }
+    root.querySelectorAll('input[name=auth_mode]').forEach(function (r) { r.addEventListener('change', mode); });
+    mode();
+    // Modelo: observacao e esforco desligado onde nao vale
+    var sel = document.getElementById('jn-model');
+    function model() {
+        var o = sel.options[sel.selectedIndex];
+        document.getElementById('jn-model-note').textContent = o.dataset.note || '';
+        var off = o.dataset.noeffort === '1';
+        root.querySelectorAll('#jn-effort input').forEach(function (i) { i.disabled = off; });
+        document.getElementById('jn-effort').classList.toggle('is-off', off);
+        effort();
+    }
+    function effort() {
+        var off = sel.options[sel.selectedIndex].dataset.noeffort === '1';
+        var on = root.querySelector('#jn-effort input:checked');
+        document.getElementById('jn-effort-note').textContent = off ? 'Este modelo não aceita esforço.' : (on ? on.closest('label').title : '');
+    }
+    sel.addEventListener('change', model);
+    root.querySelectorAll('#jn-effort input').forEach(function (i) { i.addEventListener('change', effort); });
+    model();
+    // Copiar comando
+    root.querySelectorAll('.jn-copy').forEach(function (b) {
+        b.addEventListener('click', function () {
+            navigator.clipboard.writeText(b.dataset.copy).then(function () {
+                b.innerHTML = '<i class="ti ti-check"></i> Copiado';
+                setTimeout(function () { b.innerHTML = '<i class="ti ti-copy"></i> Copiar'; }, 1500);
+            });
+        });
+    });
+    // Instalacao: acompanha o log e recarrega ao terminar
+    var log = document.getElementById('jn-log');
+    if (log && log.dataset.poll) {
+        var tick = function () {
+            fetch(log.dataset.poll, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+                log.textContent = d.log || '…';
+                log.scrollTop = log.scrollHeight;
+                if (d.installing) { setTimeout(tick, 2000); } else { location.reload(); }
+            }).catch(function () { setTimeout(tick, 4000); });
+        };
+        setTimeout(tick, 1500);
+    }
+})();
+</script>

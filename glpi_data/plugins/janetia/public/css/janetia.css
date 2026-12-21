@@ -1,0 +1,50 @@
+/* Janet IA: tela de configuracao sobre o estilo do Ativa Central (app.css) */
+.jn-steps { display: flex; flex-direction: column; gap: 16px; max-width: 980px; }
+.jn-form { display: flex; flex-direction: column; gap: 16px; }
+.jn-card { padding: 16px 18px; }
+.jn-card h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 15px; font-weight: 700; }
+.jn-n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ac-blue, #0953a0); color: #fff; font-size: 12px; }
+.jn-state { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; }
+.jn-st { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+.jn-st.is-ok { background: #e6f6ea; color: #16833a; }
+.jn-st.is-wait { background: #fff4e0; color: #9a5b00; }
+.jn-st.is-off { background: #f2f4f7; color: #667085; }
+.jn-spin { animation: jn-spin 1s linear infinite; }
+@keyframes jn-spin { to { transform: rotate(360deg); } }
+.jn-note { margin: 0 0 10px; color: var(--ac-muted, #667085); font-size: 13px; line-height: 1.5; }
+.jn-note.is-ok { color: #16833a; }
+.jn-note.is-bad { color: #b42318; }
+.jn-small { font-size: 12px; margin-top: 12px; }
+.jn-note code, .jn-mode code { padding: 1px 5px; border-radius: 5px; background: #f2f4f7; font-size: 12px; }
+.jn-log { margin-top: 12px; }
+.jn-log summary { cursor: pointer; color: var(--ac-muted, #667085); font-size: 13px; font-weight: 600; }
+.jn-log pre, .jn-pre { max-height: 260px; overflow: auto; margin: 8px 0 0; padding: 10px 12px; border-radius: 8px; background: #0f172a; color: #e2e8f0; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+.jn-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.jn-mode { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--ac-line, #e5e7eb); border-radius: 10px; cursor: pointer; }
+.jn-mode.is-on { border-color: var(--ac-blue, #0953a0); background: rgba(9, 83, 160, .05); }
+.jn-mode input { margin-top: 3px; }
+.jn-mode b { display: block; font-size: 13px; }
+.jn-mode small { display: block; margin-top: 3px; color: var(--ac-muted, #667085); font-size: 12px; line-height: 1.4; }
+.jn-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; font-size: 13px; }
+.jn-field > span { font-weight: 600; color: var(--ac-ink, #344054); }
+.jn-field small { color: var(--ac-muted, #667085); font-size: 12px; min-height: 16px; }
+.jn-field input[type=password], .jn-field select { width: 100%; padding: 8px 10px; border: 1px solid var(--ac-line, #d0d5dd); border-radius: 8px; background: #fff; font: inherit; }
+.jn-cmd { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; padding: 8px 8px 8px 12px; border-radius: 8px; background: #0f172a; }
+.jn-cmd code { flex: 1; min-width: 0; overflow-x: auto; color: #e2e8f0; background: none; font-size: 12px; white-space: nowrap; }
+.jn-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; }
+.jn-effort { display: inline-flex; flex-wrap: wrap; padding: 3px; border-radius: 10px; background: #f2f4f7; }
+.jn-effort label { cursor: pointer; }
+.jn-effort input { position: absolute; opacity: 0; pointer-events: none; }
+.jn-effort span { display: inline-block; padding: 7px 13px; border-radius: 8px; color: var(--ac-muted, #667085); font-size: 13px; font-weight: 600; }
+.jn-effort input:checked + span { background: #fff; color: var(--ac-ink, #101828); box-shadow: 0 1px 2px rgba(16, 24, 40, .1); }
+.jn-effort.is-off { opacity: .5; }
+.jn-effort.is-off label { cursor: not-allowed; }
+.jn-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.jn-danger { color: #b42318; }
+.jn-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 13px; }
+.jn-dl dt { color: var(--ac-muted, #667085); font-weight: 600; }
+.jn-dl dd { margin: 0; word-break: break-word; }
+.jn-answer { margin: 0; padding: 12px 14px; border-left: 3px solid var(--ac-blue, #0953a0); border-radius: 0 8px 8px 0; background: #f5f8fc; font-size: 14px; }
+@media (max-width: 800px) {
+    .jn-modes, .jn-grid { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+namespace GlpiPlugin\Janetia;
+
+use Config;
+use GLPIKey;
+use Session;
+use Throwable;
+
+/**
+ * Configuracao da Janet IA (glpi_configs, contexto plugin:janetia).
+ * Token da conta e chave da API ficam criptografados pelo GLPI (secure config)
+ * e so vao para a CLI como variavel de ambiente na hora de rodar.
+ */
+final class JanetConfig
+{
+    public const CONTEXT = 'plugin:janetia';
+
+    public const SECRETS = ['oauth_token', 'api_key'];
+
+    public const DEFAULTS = [
+        // token = CLAUDE_CODE_OAUTH_TOKEN (claude setup-token), apikey = ANTHROPIC_API_KEY,
+        // login = credenciais do "claude auth login" feito no terminal do container
+        'auth_mode'   => 'token',
+        'oauth_token' => '',
+        'api_key'     => '',
+        'model'       => 'claude-opus-5-5',
+        'effort'      => 'medium',
+    ];
+
+    /** Modelos oferecidos (id => [nome, observacao]). */
+    public const MODELS = [
+        'claude-opus-5-5'   => ['Claude Opus 5.5', 'Padrão. Melhor equilíbrio entre qualidade e custo.'],
+        'claude-sonnet-5-5' => ['Claude Sonnet 5.5', 'Mais rápido e mais barato, bom para o dia a dia.'],
+        'claude-haiku-5-5'  => ['Claude Haiku 5.5', 'O mais rápido e barato, para perguntas simples.'],
+        'claude-fable-5-2'  => ['Claude Fable 5.2', 'O mais capaz, para tarefas difíceis (mais caro).'],
+        'claude-opus-5'     => ['Claude Opus 5', 'Geração anterior.'],
+        'claude-sonnet-5'   => ['Claude Sonnet 5', 'Geração anterior.'],
+        'claude-opus-4-8'   => ['Claude Opus 4.8', 'Geração anterior.'],
+        'claude-haiku-4-5'  => ['Claude Haiku 4.5', 'Geração anterior (não aceita esforço).'],
+    ];
+
+    /** Niveis de esforco (--effort). */
+    public const EFFORTS = [
+        'low'    => ['Baixo', 'Respostas rápidas e curtas.'],
+        'medium' => ['Médio', 'Padrão do Opus 5.5 e do Haiku 5.5.'],
+        'high'   => ['Alto', 'Pensa mais antes de responder.'],
+        'xhigh'  => ['Muito alto', 'Para tarefas longas e complexas.'],
+        'max'    => ['Máximo', 'O mais cuidadoso, mais lento e mais caro.'],
+    ];
+
+    /** Modelos que nao aceitam --effort. */
+    public const NO_EFFORT = ['claude-haiku-4-5'];
+
+    public static function get(string $key): string
+    {
+        $values = Config::getConfigurationValues(self::CONTEXT, [$key]);
+        $value = $values[$key] ?? null;
+        if ($value === null || $value === '') {
+            return (string) (self::DEFAULTS[$key] ?? '');
+        }
+        if (in_array($key, self::SECRETS, true)) {
+            try {
+                return (string) (new GLPIKey())->decrypt((string) $value);
+            } catch (Throwable) {
+                return '';
+            }
+        }
+        return (string) $value;
+    }
+
+    /** @param array<string, mixed> $values */
+    public static function set(array $values): void
+    {
+        $out = [];
+        foreach ($values as $k => $v) {
+            if (array_key_exists($k, self::DEFAULTS) && is_scalar($v)) {
+                $out[$k] = trim((string) $v);
+            }
+        }
+        if (isset($out['model']) && !isset(self::MODELS[$out['model']])) {
+            unset($out['model']);
+        }
+        if (isset($out['effort']) && !isset(self::EFFORTS[$out['effort']])) {
+            unset($out['effort']);
+        }
+        if (isset($out['auth_mode']) && !in_array($out['auth_mode'], ['token', 'apikey', 'login'], true)) {
+            unset($out['auth_mode']);
+        }
+        // Token/chave vazio no formulario = manter o atual
+        foreach (self::SECRETS as $k) {
+            if (($out[$k] ?? '') === '') {
+                unset($out[$k]);
+            }
+        }
+        if ($out !== []) {
+            Config::setConfigurationValues(self::CONTEXT, $out);
+        }
+    }
+
+    /** Apaga o token e a chave guardados. */
+    public static function forget(): void
+    {
+        Config::deleteConfigurationValues(self::CONTEXT, self::SECRETS);
+    }
+
+    public static function model(): string
+    {
+        $m = self::get('model');
+        return isset(self::MODELS[$m]) ? $m : self::DEFAULTS['model'];
+    }
+
+    public static function effort(): string
+    {
+        $e = self::get('effort');
+        return isset(self::EFFORTS[$e]) ? $e : self::DEFAULTS['effort'];
+    }
+
+    public static function canConfigure(): bool
+    {
+        return (bool) Session::haveRight('config', UPDATE);
+    }
+
+    public static function url(string $page): string
+    {
+        global $CFG_GLPI;
+        return rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/') . '/plugins/janetia/front/' . $page;
+    }
+}
