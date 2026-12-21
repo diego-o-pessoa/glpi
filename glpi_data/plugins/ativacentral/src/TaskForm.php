@@ -653,4 +653,34 @@ final class TaskForm
         }
         $task->delete(['id' => $id], true);
     }
+
+    /**
+     * Apaga de vez (1x) os projetos que estavam na lixeira: antes o Excluir
+     * da tela do projeto so mandava para a lixeira e eles continuavam
+     * aparecendo em consultas. Tarefas e equipe vao junto (cleanDBonPurge).
+     */
+    public static function purgeTrashedProjectsOnce(): void
+    {
+        global $DB;
+        $mark = 'projects_trash_purge_v1';
+        $cfg = \Config::getConfigurationValues('plugin:ativacentral', [$mark]);
+        if (!empty($cfg[$mark])) {
+            return;
+        }
+        \Config::setConfigurationValues('plugin:ativacentral', [$mark => date('Y-m-d H:i:s')]);
+        try {
+            $names = [];
+            foreach ($DB->request(['SELECT' => ['id', 'name'], 'FROM' => 'glpi_projects', 'WHERE' => ['is_deleted' => 1, 'is_template' => 0]]) as $r) {
+                $project = new Project();
+                if ($project->getFromDB((int) $r['id']) && $project->delete(['id' => (int) $r['id']], true)) {
+                    $names[] = '#' . $r['id'] . ' ' . $r['name'];
+                }
+            }
+            if ($names !== []) {
+                \Toolbox::logInFile('ativacentral', 'Projetos da lixeira apagados de vez: ' . implode('; ', $names) . "\n");
+            }
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativacentral', 'purgeTrashedProjectsOnce: ' . $e->getMessage() . "\n");
+        }
+    }
 }

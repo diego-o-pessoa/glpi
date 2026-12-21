@@ -102,6 +102,8 @@ function plugin_init_ativacentral(): void
             \GlpiPlugin\Ativacentral\Improvements::cleanConvertedNamesOnce();
             // Tipos de tarefa: so Fase, Tarefa, Validacao e Marco (1x)
             \GlpiPlugin\Ativacentral\TaskTypes::migrateOnce();
+            // Projetos que estavam na lixeira: apagados de vez (1x)
+            \GlpiPlugin\Ativacentral\TaskForm::purgeTrashedProjectsOnce();
             // Anexos: qualquer extensao, menos as que executam codigo (1x)
             \GlpiPlugin\Ativacentral\DocumentTypes::ensure();
             // Chamado que herdou o cancelamento de um excluido com o mesmo id (1x)
