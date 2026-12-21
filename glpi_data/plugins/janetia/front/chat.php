@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Glpi\Application\View\TemplateRenderer;
+use GlpiPlugin\Janetia\Attachments;
 use GlpiPlugin\Janetia\Chat;
 use GlpiPlugin\Janetia\JanetConfig;
 use GlpiPlugin\Janetia\Memory;
@@ -32,6 +33,44 @@ $json = static function (array $out): void {
     echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 };
 
+// Anexo de uma mensagem (so de conversa da propria pessoa)
+if (isset($_GET['file'])) {
+    session_write_close();
+    global $DB;
+    $msg = $DB->request([
+        'SELECT' => ['m.id', 'm.meta'], 'FROM' => Schema::MESSAGES . ' AS m',
+        'INNER JOIN' => [Schema::CONVERSATIONS . ' AS c' => ['ON' => ['c' => 'id', 'm' => 'conversations_id']]],
+        'WHERE' => ['m.id' => (int) $_GET['file'], 'c.users_id' => $me], 'LIMIT' => 1,
+    ])->current();
+    $meta = $msg ? (json_decode((string) $msg['meta'], true) ?: []) : [];
+    $f = $meta['files'][(int) ($_GET['i'] ?? -1)] ?? null;
+    $path = $f ? Attachments::path((int) $msg['id'], (string) $f['f']) : null;
+    if ($path === null) {
+        http_response_code(404);
+        return;
+    }
+    $type = (string) ($f['t'] ?? 'application/octet-stream');
+    $inline = (str_starts_with($type, 'image/') && $type !== 'image/svg+xml') || str_starts_with($type, 'video/') || $type === 'application/pdf';
+    header('Content-Type: ' . ($inline ? $type : 'application/octet-stream'));
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Security-Policy: sandbox');
+    header('Cache-Control: private, max-age=86400');
+    header('Content-Length: ' . filesize($path));
+    header('Content-Disposition: ' . ($inline && empty($_GET['dl']) ? 'inline' : 'attachment') . "; filename*=UTF-8''" . rawurlencode((string) $f['n']));
+    readfile($path);
+    return;
+}
+
+// Largura da lateral de conversas (guardada por pessoa)
+if (($_POST['janet_action'] ?? '') === 'side') {
+    session_write_close();
+    $w = max(200, min(520, (int) ($_POST['width'] ?? 272)));
+    Config::setConfigurationValues(JanetConfig::CONTEXT, ['side_' . $me => (string) $w]);
+    header('Content-Type: application/json');
+    echo '{"ok":true}';
+    return;
+}
+
 // Andamento da resposta: a tela consulta a cada segundo (sem prender a sessao)
 if (isset($_GET['poll'])) {
     session_write_close();
@@ -50,7 +89,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $out = ['ok' => true];
         switch ($act) {
             case 'ask':
-                $out += Chat::ask($me, (int) ($_POST['conversation'] ?? 0), (string) ($_POST['text'] ?? ''));
+                $out += Chat::ask($me, (int) ($_POST['conversation'] ?? 0), (string) ($_POST['text'] ?? ''), (array) ($_FILES['files'] ?? []));
                 break;
             case 'cancel':
                 Chat::cancel($me, (int) ($_POST['job'] ?? 0));
@@ -130,6 +169,8 @@ TemplateRenderer::getInstance()->display('@janetia/chat.html.twig', [
         'open'         => (int) ($_GET['c'] ?? 0),
         'kinds'        => Memory::KINDS,
         'suggest'      => Profile::get($me)['suggestions'],
+        'side'         => (int) (Config::getConfigurationValues(JanetConfig::CONTEXT, ['side_' . $me])['side_' . $me] ?? 0),
+        'maxFiles'     => Attachments::MAX_FILES,
         'tools'        => array_map(static fn ($v) => ['label' => $v[0], 'icon' => $v[1]], Chat::TOOL_LABELS),
     ],
 ]);
