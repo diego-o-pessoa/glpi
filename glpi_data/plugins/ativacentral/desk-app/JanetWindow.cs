@@ -38,7 +38,21 @@ namespace AtivaAtendimento
         private readonly WrapPanel quick = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
         private readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
 
-        // Contexto: chamado aberto no programa (0 = conversa geral)
+        // Contexto: chamado/melhoria (ticketId) ou projeto (projectId) junto da conversa (0 = conversa geral)
+        private int projectId;
+        // Anexos da proxima pergunta
+        private readonly List<string> files = new List<string>();
+        private readonly WrapPanel filesRow = new WrapPanel { Margin = new Thickness(4, 2, 4, 4) };
+        private const int MaxFiles = 10;
+        private const long MaxBytes = 25L * 1024 * 1024;
+        // Seletor de chamado/melhoria/projeto
+        private readonly System.Windows.Controls.Primitives.Popup refPop = new System.Windows.Controls.Primitives.Popup { StaysOpen = false, AllowsTransparency = true, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        private readonly TextBox refSearch = new TextBox { BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(2, 6, 2, 6), FontSize = 13 };
+        private readonly StackPanel refList = new StackPanel();
+        private readonly StackPanel refTabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        private readonly DispatcherTimer refTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        private string refKind = "";
+        private int refSeq;
         private int ticketId;
         private string ticketLabel = "";
         private readonly DispatcherTimer syncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
@@ -84,9 +98,11 @@ namespace AtivaAtendimento
             var chipX = new Button { Content = "✕", FontSize = 10, Padding = new Thickness(5, 0, 5, 0), Margin = new Thickness(4, 0, 0, 0), ToolTip = "Conversar sem o chamado" };
             ApplyStyle(chipX, "BtnGhost");
             chipX.Click += (s, e) => SetTicket(0, "");
+            chipX.ToolTip = "Tirar da conversa";
             chip.Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { chipText, chipX } };
-            var newBtn = IconBtn("plus", "Nova conversa");
-            newBtn.Click += (s, e) => NewChat();
+            var newBtn = IconBtn("plus", "Adicionar um chamado, melhoria ou projeto à conversa");
+            newBtn.Click += async (s, e) => await OpenRefs(newBtn);
+            BuildRefPop();
             var listBtn = IconBtn("sidebar", "Mostrar/esconder as conversas");
             listBtn.Click += (s, e) => { sideOpen = !sideOpen; side.Visibility = sideOpen ? Visibility.Visible : Visibility.Collapsed; };
             var webBtn = IconBtn("external", "Abrir esta conversa no navegador");
@@ -108,6 +124,7 @@ namespace AtivaAtendimento
             input.TextChanged += (s, e) => hint.Visibility = input.Text == "" ? Visibility.Visible : Visibility.Collapsed;
             input.PreviewKeyDown += async (s, e) =>
             {
+                if (e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && PasteFiles()) { e.Handled = true; return; }
                 if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0)
                 {
                     e.Handled = true;
@@ -119,8 +136,26 @@ namespace AtivaAtendimento
             sendBtn.VerticalAlignment = VerticalAlignment.Bottom;
             sendBtn.Margin = new Thickness(8, 0, 0, 2);
             boxRow.Children.Add(sendBtn);
+            // + redondo dos anexos (como no navegador): arquivos, print colado (Ctrl+V) ou arrastar
+            var attachBtn = new Button { Width = 34, Height = 34, Padding = new Thickness(0), Margin = new Thickness(0, 0, 6, 2), VerticalAlignment = VerticalAlignment.Bottom,
+                ToolTip = "Anexar arquivos (ou cole um print com Ctrl+V, ou arraste para a janela)",
+                Content = new Ico { Kind = "plus", Size = 16, Thickness = 2.2 } };
+            ApplyStyle(attachBtn, "BtnIcon");
+            attachBtn.Background = Tones.B("#F1F2F8");
+            attachBtn.BorderBrush = Tones.B("#E1E4EE");
+            attachBtn.Template = RoundTemplate();
+            attachBtn.Click += (s, e) => PickFiles();
+            DockPanel.SetDock(attachBtn, Dock.Left);
+            boxRow.Children.Add(attachBtn);
             boxRow.Children.Add(new Grid { Children = { input, hint } });
-            var box = new Border { Background = Brushes.White, BorderBrush = Tones.B("#C7CCE0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(6), Child = boxRow };
+            var boxStack = new StackPanel();
+            boxStack.Children.Add(filesRow);
+            boxStack.Children.Add(boxRow);
+            filesRow.Visibility = Visibility.Collapsed;
+            var box = new Border { Background = Brushes.White, BorderBrush = Tones.B("#C7CCE0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(6), Child = boxStack };
+            AllowDrop = true;
+            PreviewDragOver += (s, e) => { e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
+            Drop += (s, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] dropped) AddFiles(dropped); };
             var foot = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
             foot.Children.Add(quick);
             foot.Children.Add(box);
@@ -157,7 +192,7 @@ namespace AtivaAtendimento
             if (!IsVisible) Show();
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate();
-            if (job == 0 && ticket != ticketId)
+            if (job == 0 && ticket > 0 && ticket != ticketId)
             {
                 SetTicket(ticket, label);
                 if (ticket > 0 && ticketConv.TryGetValue(ticket, out var c)) await Load(c);
@@ -187,18 +222,34 @@ namespace AtivaAtendimento
 
         private void SetTicket(int id, string label)
         {
-            ticketId = id;
+            SetRef(id, 0, label);
+        }
+
+        private void SetProject(int id, string label) => SetRef(0, id, label);
+
+        private void SetRef(int ticket, int project, string label)
+        {
+            ticketId = ticket;
+            projectId = project;
             ticketLabel = label;
-            chip.Visibility = id > 0 ? Visibility.Visible : Visibility.Collapsed;
+            bool any = ticket > 0 || project > 0;
+            chip.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
             chipText.Text = label;
+            bool imp = label.StartsWith("Melhoria");
             quick.Children.Clear();
-            if (id > 0)
+            if (ticket > 0)
             {
-                quick.Children.Add(QuickBtn("Resumir o chamado", "summary"));
+                quick.Children.Add(QuickBtn(imp ? "Resumir a melhoria" : "Resumir o chamado", "summary"));
                 quick.Children.Add(QuickBtn("Sugerir resposta", "draft"));
                 quick.Children.Add(QuickBtn("O que falta para resolver?", "next"));
             }
-            quick.Visibility = id > 0 ? Visibility.Visible : Visibility.Collapsed;
+            else if (project > 0)
+            {
+                quick.Children.Add(QuickBtn("Resumir o projeto", "summary"));
+                quick.Children.Add(QuickBtn("O que falta para concluir?", "next"));
+            }
+            quick.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+            if (conv == 0 && job == 0) Empty();
         }
 
         private void NewChat()
@@ -217,7 +268,7 @@ namespace AtivaAtendimento
             thread.Children.Clear();
             var p = new StackPanel { Margin = new Thickness(10, 30, 10, 0) };
             p.Children.Add(new Ico { Kind = "sparkle", Size = 34, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 10) });
-            p.Children.Add(new TextBlock { Text = ticketId > 0 ? "Posso resumir " + ticketLabel + ", sugerir a resposta ou ver o que falta." : "Pergunte sobre chamados, melhorias, projetos, computadores e pessoas.", TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Foreground = Tones.B("#4B5470"), FontSize = 13 });
+            p.Children.Add(new TextBlock { Text = ticketId > 0 ? "Posso resumir " + ticketLabel + ", sugerir a resposta ou ver o que falta." : projectId > 0 ? "Posso resumir o " + ticketLabel + " e mostrar o que falta para concluir." : "Pergunte sobre chamados, melhorias, projetos, computadores e pessoas.", TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Foreground = Tones.B("#4B5470"), FontSize = 13 });
             thread.Children.Add(p);
         }
 
@@ -235,7 +286,7 @@ namespace AtivaAtendimento
                 thread.Children.Clear();
                 foreach (var m in c.messages)
                 {
-                    if (m.role == "user") AddUser(Label(m.content));
+                    if (m.role == "user") AddUser(Label(m.content), FileNames(m));
                     else AddAnswer(m);
                 }
                 ScrollEnd();
@@ -268,6 +319,220 @@ namespace AtivaAtendimento
             }
             catch { }
             finally { syncing = false; }
+        }
+
+        // ------------------------------------------------------------- anexos
+
+        private void PickFiles()
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Anexar à pergunta" };
+            if (dlg.ShowDialog(this) == true) AddFiles(dlg.FileNames);
+            input.Focus();
+        }
+
+        /// <summary>Ctrl+V: print (imagem) ou arquivos copiados no Explorer.</summary>
+        private bool PasteFiles()
+        {
+            try
+            {
+                if (Clipboard.ContainsFileDropList())
+                {
+                    AddFiles(Clipboard.GetFileDropList().Cast<string>());
+                    return true;
+                }
+                if (!Clipboard.ContainsImage()) return false;
+                var img = Clipboard.GetImage();
+                if (img == null) return false;
+                var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "AtivaAtendimento");
+                System.IO.Directory.CreateDirectory(dir);
+                var file = System.IO.Path.Combine(dir, "print-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".png");
+                using (var fs = System.IO.File.Create(file))
+                {
+                    var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(img));
+                    enc.Save(fs);
+                }
+                AddFiles(new[] { file });
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private void AddFiles(IEnumerable<string> paths)
+        {
+            foreach (var p in paths)
+            {
+                if (!System.IO.File.Exists(p) || files.Contains(p)) continue;
+                if (files.Count >= MaxFiles) { Toast("Até " + MaxFiles + " arquivos por pergunta."); break; }
+                if (new System.IO.FileInfo(p).Length > MaxBytes) { Toast(System.IO.Path.GetFileName(p) + " passa de 25 MB."); continue; }
+                files.Add(p);
+            }
+            RenderFiles();
+        }
+
+        private void ClearFiles()
+        {
+            files.Clear();
+            RenderFiles();
+        }
+
+        private void RenderFiles()
+        {
+            filesRow.Children.Clear();
+            foreach (var p in files.ToList())
+            {
+                var path = p;
+                filesRow.Children.Add(FileChip(System.IO.Path.GetFileName(p), () => { files.Remove(path); RenderFiles(); }));
+            }
+            filesRow.Visibility = files.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private static Border FileChip(string name, Action remove)
+        {
+            var ext = System.IO.Path.GetExtension(name).ToLowerInvariant();
+            bool img = ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".gif" || ext == ".bmp" || ext == ".webp";
+            var ico = new Ico { Kind = img ? "image" : "clip", Size = 13, Margin = new Thickness(0, 0, 6, 0) };
+            TextElement.SetForeground(ico, Tones.B("#6D28D9"));
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(ico);
+            row.Children.Add(new TextBlock { Text = name, FontSize = 12, MaxWidth = 220, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Foreground = Tones.B("#273046") });
+            if (remove != null)
+            {
+                var x = new Button { Content = "✕", FontSize = 10, Padding = new Thickness(5, 0, 5, 0), Margin = new Thickness(4, 0, 0, 0), ToolTip = "Tirar" };
+                ApplyStyle(x, "BtnGhost");
+                x.Click += (s, e) => remove();
+                row.Children.Add(x);
+            }
+            return new Border { Background = Tones.B("#F5F3FF"), BorderBrush = Tones.B("#DDD6FE"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(8, 4, remove != null ? 2 : 8, 4), Margin = new Thickness(0, 0, 6, 4), Child = row, ToolTip = name };
+        }
+
+        private static ControlTemplate RoundTemplate()
+        {
+            var t = new ControlTemplate(typeof(Button));
+            var bd = new FrameworkElementFactory(typeof(Border));
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(17));
+            bd.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            bd.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("BorderBrush") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            bd.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp);
+            t.VisualTree = bd;
+            var hover = new Trigger { Property = IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(BackgroundProperty, Tones.B("#E7E4FB")));
+            t.Triggers.Add(hover);
+            return t;
+        }
+
+        // ------------------------------------------------------------- chamado, melhoria ou projeto na conversa
+
+        private static readonly (string kind, string label)[] RefKinds = { ("", "Todos"), ("ticket", "Chamados"), ("improvement", "Melhorias"), ("project", "Projetos") };
+
+        private void BuildRefPop()
+        {
+            var hintR = new TextBlock { Text = "Número (#36) ou parte do nome", Foreground = Tones.B("#9AA3B8"), FontSize = 13, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+            refSearch.TextChanged += (s, e) => { hintR.Visibility = refSearch.Text == "" ? Visibility.Visible : Visibility.Collapsed; refTimer.Stop(); refTimer.Start(); };
+            refSearch.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Escape) { refPop.IsOpen = false; e.Handled = true; }
+                else if (e.Key == Key.Enter) { var first = refList.Children.OfType<Border>().FirstOrDefault(b => b.Tag is JanetRef); if (first != null) ApplyRef((JanetRef)first.Tag); e.Handled = true; }
+            };
+            refTimer.Tick += async (s, e) => { refTimer.Stop(); await SearchRefs(); };
+            var sIco = new Ico { Kind = "search", Size = 14, Margin = new Thickness(2, 0, 6, 0) };
+            TextElement.SetForeground(sIco, Tones.B("#8A93AB"));
+            var sRow = new DockPanel();
+            DockPanel.SetDock(sIco, Dock.Left);
+            sRow.Children.Add(sIco);
+            sRow.Children.Add(new Grid { Children = { refSearch, hintR } });
+            var search = new Border { Background = Tones.B("#F3F4F9"), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 0, 0, 8), Child = sRow };
+            foreach (var k in RefKinds)
+            {
+                var kind = k.kind;
+                var b = new Button { Content = k.label, Tag = kind, FontSize = 12, Padding = new Thickness(11, 4, 11, 4), Margin = new Thickness(0, 0, 6, 0) };
+                b.Click += async (s, e) => { refKind = kind; PaintTabs(); await SearchRefs(); };
+                refTabs.Children.Add(b);
+            }
+            var panel = new StackPanel { Margin = new Thickness(14) };
+            panel.Children.Add(new TextBlock { Text = "Adicionar à conversa", FontSize = 14, FontWeight = FontWeights.Bold, Foreground = Tones.B("#111827") });
+            panel.Children.Add(new TextBlock { Text = "A Janet vai usar o item escolhido como contexto das próximas perguntas.", FontSize = 11.5, Foreground = Tones.B("#6B7490"), Margin = new Thickness(0, 2, 0, 10), TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(refTabs);
+            panel.Children.Add(search);
+            panel.Children.Add(new ScrollViewer { MaxHeight = 330, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = refList });
+            refPop.Child = new Border
+            {
+                Width = 400, Background = Brushes.White, BorderBrush = Tones.B("#E1E4EE"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 6, 14, 14),
+                Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 3, Opacity = 0.18, Color = Color.FromRgb(30, 27, 75) },
+                Child = panel,
+            };
+            refPop.Opened += (s, e) => refSearch.Focus();
+            PaintTabs();
+        }
+
+        private void PaintTabs()
+        {
+            foreach (var b in refTabs.Children.OfType<Button>()) ApplyStyle(b, (string)b.Tag == refKind ? "BtnPrimary" : "Btn");
+        }
+
+        private async Task OpenRefs(Button anchor)
+        {
+            refPop.PlacementTarget = anchor;
+            refPop.HorizontalOffset = anchor.ActualWidth - 400;
+            refSearch.Text = "";
+            refPop.IsOpen = true;
+            await SearchRefs();
+        }
+
+        private async Task SearchRefs()
+        {
+            var seq = ++refSeq;
+            try
+            {
+                var r = await client.Get<ApiReply>("janet_refs", "&q=" + Uri.EscapeDataString(refSearch.Text.Trim()) + "&kind=" + refKind);
+                if (seq != refSeq) return;
+                refList.Children.Clear();
+                var items = r.janet?.refs ?? new List<JanetRef>();
+                if (!r.ok || items.Count == 0)
+                {
+                    refList.Children.Add(new TextBlock { Text = !r.ok && r.error != "" ? r.error : "Nada encontrado.", Foreground = Tones.B("#8A93AB"), FontSize = 12.5, Margin = new Thickness(4, 8, 0, 8) });
+                    return;
+                }
+                foreach (var it in items) refList.Children.Add(RefRow(it));
+            }
+            catch (Exception ex) { if (seq == refSeq) { refList.Children.Clear(); refList.Children.Add(new TextBlock { Text = ex.Message, Foreground = Tones.B("#B91C1C"), TextWrapping = TextWrapping.Wrap }); } }
+        }
+
+        private static (string name, string fg, string bg) KindLook(string kind) =>
+            kind == "improvement" ? ("Melhoria", "#7C2D92", "#FAE8FF") : kind == "project" ? ("Projeto", "#047857", "#D1FAE5") : ("Chamado", "#1D4ED8", "#DBEAFE");
+
+        private Border RefRow(JanetRef it)
+        {
+            var look = KindLook(it.kind);
+            var badge = new Border { Background = Tones.B(look.bg), CornerRadius = new CornerRadius(6), Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock { Text = look.name, FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = Tones.B(look.fg) } };
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = "#" + it.number + " · " + it.title, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = Tones.B("#1F2937"), TextTrimming = TextTrimming.CharacterEllipsis });
+            if (it.status != "") text.Children.Add(new TextBlock { Text = it.status, FontSize = 11, Foreground = Tones.B("#8A93AB") });
+            var row = new DockPanel();
+            DockPanel.SetDock(badge, Dock.Left);
+            row.Children.Add(badge);
+            row.Children.Add(text);
+            var bd = new Border { Child = row, Tag = it, Padding = new Thickness(8, 7, 8, 7), CornerRadius = new CornerRadius(8), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = it.title };
+            bd.MouseEnter += (s, e) => bd.Background = Tones.B("#F3F4F9");
+            bd.MouseLeave += (s, e) => bd.Background = Brushes.Transparent;
+            bd.MouseLeftButtonUp += (s, e) => ApplyRef(it);
+            return bd;
+        }
+
+        private void ApplyRef(JanetRef it)
+        {
+            refPop.IsOpen = false;
+            var label = KindLook(it.kind).name + " #" + it.number;
+            if (it.kind == "project") SetProject(it.id, label);
+            else SetTicket(it.id, label);
+            if (it.kind != "project" && conv > 0) ticketConv[it.id] = conv;
+            input.Focus();
         }
 
         // ------------------------------------------------------------- lateral das conversas
@@ -396,17 +661,20 @@ namespace AtivaAtendimento
         private async Task Ask(string text, string mode)
         {
             text = (text ?? "").Trim();
-            if (job > 0 || (text == "" && mode == "")) return;
-            var shown = mode == "summary" ? "Resumir o chamado" : mode == "draft" ? "Sugerir resposta" + (text != "" ? ": " + text : "") : mode == "next" ? "O que falta para resolver?" : text;
+            if (job > 0 || (text == "" && mode == "" && files.Count == 0)) return;
+            var what = projectId > 0 ? "o projeto" : ticketLabel.StartsWith("Melhoria") ? "a melhoria" : "o chamado";
+            var shown = mode == "summary" ? "Resumir " + what : mode == "draft" ? "Sugerir resposta" + (text != "" ? ": " + text : "") : mode == "next" ? (projectId > 0 ? "O que falta para concluir?" : "O que falta para resolver?") : text;
+            var sent = files.ToList();
             if (conv == 0) thread.Children.Clear();
-            AddUser(shown);
+            AddUser(shown, sent.Select(System.IO.Path.GetFileName));
             input.Text = "";
+            ClearFiles();
             SetBusy(true);
             ShowLive("", null);
             try
             {
-                var data = new Dictionary<string, string> { ["text"] = text, ["mode"] = mode, ["conversation"] = conv.ToString(), ["ticket"] = ticketId.ToString() };
-                var r = await client.Post("janet_ask", data);
+                var data = new Dictionary<string, string> { ["text"] = text, ["mode"] = mode, ["conversation"] = conv.ToString(), ["ticket"] = ticketId.ToString(), ["project"] = projectId.ToString() };
+                var r = sent.Count > 0 ? await client.PostFiles("janet_ask", data, sent) : await client.Post("janet_ask", data);
                 if (!r.ok || r.janet == null)
                 {
                     RemoveLive();
@@ -487,15 +755,32 @@ namespace AtivaAtendimento
 
         // ------------------------------------------------------------- mensagens
 
-        private void AddUser(string text)
+        private void AddUser(string text, IEnumerable<string> names = null)
         {
-            thread.Children.Add(new Border
+            var list = (names ?? Enumerable.Empty<string>()).Where(n => !string.IsNullOrEmpty(n)).ToList();
+            var body = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(60, 6, 0, 6) };
+            if (list.Count > 0)
             {
-                Background = Tones.B("#EDE9FE"), CornerRadius = new CornerRadius(14, 14, 4, 14), Padding = new Thickness(12, 8, 12, 8),
-                Margin = new Thickness(60, 6, 0, 6), HorizontalAlignment = HorizontalAlignment.Right,
-                Child = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Tones.B("#1F1147"), FontSize = 13 },
-            });
+                var wrap = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 0, text != "" ? 4 : 0) };
+                foreach (var n in list) wrap.Children.Add(FileChip(n, null));
+                body.Children.Add(wrap);
+            }
+            if (text != "")
+                body.Children.Add(new Border
+                {
+                    Background = Tones.B("#EDE9FE"), CornerRadius = new CornerRadius(14, 14, 4, 14), Padding = new Thickness(12, 8, 12, 8), HorizontalAlignment = HorizontalAlignment.Right,
+                    Child = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Tones.B("#1F1147"), FontSize = 13 },
+                });
+            thread.Children.Add(body);
             ScrollEnd();
+        }
+
+        /// <summary>Nomes dos arquivos enviados com a mensagem (meta.files[].n).</summary>
+        private static IEnumerable<string> FileNames(JanetMsg m)
+        {
+            if (!m.MetaMap().TryGetValue("files", out var f) || !(f is System.Collections.IEnumerable list)) yield break;
+            foreach (var it in list)
+                if (it is Dictionary<string, object> d && d.TryGetValue("n", out var n)) yield return Convert.ToString(n, CultureInfo.InvariantCulture);
         }
 
         private void AddError(string text)
@@ -780,6 +1065,9 @@ namespace AtivaAtendimento
         private static string Label(string content)
         {
             var c = content ?? "";
+            if (c.StartsWith("Resuma o projeto")) return "Resumir o projeto";
+            if (c.StartsWith("Olhando o projeto")) return "O que falta para concluir?";
+            if (c.StartsWith("Resuma a melhoria")) return "Resumir a melhoria";
             if (c.StartsWith("Resuma ")) return "Resumir o chamado";
             if (c.StartsWith("Escreva um rascunho")) return "Sugerir resposta";
             if (c.StartsWith("Olhando ")) return "O que falta para resolver?";

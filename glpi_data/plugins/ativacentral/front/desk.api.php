@@ -101,7 +101,7 @@ try {
             }
             try {
                 if ($a === 'janet_ask') {
-                    $out(200, ['ok' => true, 'janet' => DeskJanet::ask($_POST)]);
+                    $out(200, ['ok' => true, 'janet' => DeskJanet::ask($_POST, (array) ($_FILES['files'] ?? []))]);
                 } elseif ($a === 'janet_action') {
                     $out(200, ['ok' => true, 'janet' => ['action' => DeskJanet::action((int) ($_POST['action_id'] ?? 0), (string) ($_POST['do'] ?? ''))]]);
                 } else {
@@ -115,6 +115,13 @@ try {
         case 'janet_poll':
             try {
                 $out(200, ['ok' => true, 'janet' => DeskJanet::poll((int) ($_GET['job'] ?? 0))]);
+            } catch (InvalidArgumentException $e) {
+                $out(200, ['ok' => false, 'error' => $e->getMessage()]);
+            }
+            return;
+        case 'janet_refs':
+            try {
+                $out(200, ['ok' => true, 'janet' => ['refs' => DeskJanet::refs((string) ($_GET['q'] ?? ''), (string) ($_GET['kind'] ?? ''))]]);
             } catch (InvalidArgumentException $e) {
                 $out(200, ['ok' => false, 'error' => $e->getMessage()]);
             }

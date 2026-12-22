@@ -26,19 +26,23 @@ final class DeskJanet
     }
 
     /** @return array<string, mixed> */
-    public static function ask(array $post): array
+    public static function ask(array $post, array $files = []): array
     {
         self::check();
         $me = (int) Session::getLoginUserID();
         $text = trim((string) ($post['text'] ?? ''));
         $mode = (string) ($post['mode'] ?? '');
         $ticketId = (int) ($post['ticket'] ?? 0);
-        if ($ticketId > 0) {
+        $projectId = (int) ($post['project'] ?? 0);
+        $hasFiles = array_filter((array) ($files['error'] ?? []), static fn ($e) => (int) $e !== UPLOAD_ERR_NO_FILE) !== [];
+        if ($ticketId > 0 && ($text !== '' || $mode !== '' || !$hasFiles)) {
             $text = self::withTicket($ticketId, $mode, $text);
-        } elseif ($text === '') {
+        } elseif ($projectId > 0 && ($text !== '' || $mode !== '' || !$hasFiles)) {
+            $text = self::withProject($projectId, $mode, $text);
+        } elseif ($text === '' && !$hasFiles) {
             throw new \InvalidArgumentException('Escreva a pergunta.');
         }
-        $r = \GlpiPlugin\Janetia\Chat::ask($me, (int) ($post['conversation'] ?? 0), $text);
+        $r = \GlpiPlugin\Janetia\Chat::ask($me, (int) ($post['conversation'] ?? 0), $text, $files);
         return ['conv' => $r['conversation'], 'job' => $r['job'], 'title' => $r['title']];
     }
 
@@ -92,6 +96,105 @@ final class DeskJanet
     }
 
     /** Pergunta com o chamado aberto no programa como contexto. */
+    /** Projeto como contexto da pergunta. */
+    private static function withProject(int $id, string $mode, string $text): string
+    {
+        $p = new \Project();
+        if (!$p->getFromDB($id) || !$p->canViewItem() || !empty($p->fields['is_deleted'])) {
+            throw new \InvalidArgumentException('Projeto não encontrado.');
+        }
+        $label = 'o projeto #' . Desk::projectNumber($id) . ' "' . $p->fields['name'] . '" (id interno ' . $id . ')';
+        return match ($mode) {
+            'summary' => 'Resuma ' . $label . ': objetivo, andamento, fases, o que está atrasado e o próximo passo. Curto, em tópicos.',
+            'next'    => 'Olhando ' . $label . ', o que falta para concluir? Liste as tarefas em aberto e atrasadas, quem está com elas e o que destravar primeiro.',
+            default   => '(Contexto: estou falando d' . $label . '.)' . "\n" . ($text !== '' ? $text : 'O que você me diz sobre este projeto?'),
+        };
+    }
+
+    /**
+     * Chamados, melhorias e projetos para anexar a conversa: pelo numero (#N) ou
+     * pelo nome; sem busca, os mais recentes. So o que a pessoa pode ver.
+     *
+     * @return list<array{kind:string,id:int,number:int,title:string,status:string}>
+     */
+    public static function refs(string $q, string $kind): array
+    {
+        global $DB;
+        self::check();
+        $q = trim(ltrim(trim($q), '#'));
+        $num = ctype_digit($q) ? (int) $q : 0;
+        $out = [];
+        $kinds = in_array($kind, ['ticket', 'improvement', 'project'], true) ? [$kind] : ['ticket', 'improvement', 'project'];
+        $per = count($kinds) === 1 ? 25 : 10;
+
+        if (array_intersect($kinds, ['ticket', 'improvement'])) {
+            $ids = [];
+            if ($num > 0) {
+                if (in_array('ticket', $kinds, true) && ($id = TicketNumbers::idOf($num)) > 0) {
+                    $ids[] = $id;
+                }
+                if (in_array('improvement', $kinds, true)) {
+                    foreach ($DB->request(['SELECT' => 'tickets_id', 'FROM' => Improvements::TABLE, 'WHERE' => ['number' => $num]]) as $r) {
+                        $ids[] = (int) $r['tickets_id'];
+                    }
+                }
+            }
+            $where = ['is_deleted' => 0];
+            if ($q !== '' && $num === 0) {
+                $where['name'] = ['LIKE', '%' . $q . '%'];
+            }
+            if ($q === '' || $num === 0) {
+                foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_tickets', 'WHERE' => $where, 'ORDER' => 'date_mod DESC', 'LIMIT' => 150]) as $r) {
+                    $ids[] = (int) $r['id'];
+                }
+            }
+            $count = ['ticket' => 0, 'improvement' => 0];
+            foreach (array_unique($ids) as $id) {
+                $t = new Ticket();
+                if (!$t->getFromDB($id) || !$t->canViewItem() || !empty($t->fields['is_deleted'])) {
+                    continue;
+                }
+                $k = Improvements::isImprovement($id) ? 'improvement' : 'ticket';
+                if (!in_array($k, $kinds, true) || $count[$k] >= $per) {
+                    continue;
+                }
+                $count[$k]++;
+                $out[] = ['kind' => $k, 'id' => $id, 'number' => TicketNumbers::of($id), 'title' => (string) $t->fields['name'],
+                    'status' => (string) Ticket::getStatus((int) $t->fields['status'])];
+            }
+        }
+
+        if (in_array('project', $kinds, true)) {
+            $nums = Desk::projectNumbers();
+            $ids = [];
+            if ($num > 0) {
+                $flip = array_flip($nums);
+                if (isset($flip[$num])) {
+                    $ids[] = (int) $flip[$num];
+                }
+            } else {
+                $where = ['is_deleted' => 0, 'is_template' => 0];
+                if ($q !== '') {
+                    $where['name'] = ['LIKE', '%' . $q . '%'];
+                }
+                foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_projects', 'WHERE' => $where, 'ORDER' => 'date_mod DESC', 'LIMIT' => 100]) as $r) {
+                    $ids[] = (int) $r['id'];
+                }
+            }
+            $n = 0;
+            foreach ($ids as $id) {
+                $p = new \Project();
+                if ($n >= $per || !$p->getFromDB($id) || !$p->canViewItem()) {
+                    continue;
+                }
+                $n++;
+                $out[] = ['kind' => 'project', 'id' => $id, 'number' => $nums[$id] ?? $id, 'title' => (string) $p->fields['name'],
+                    'status' => (int) $p->fields['projectstates_id'] > 0 ? (string) \Dropdown::getDropdownName('glpi_projectstates', (int) $p->fields['projectstates_id']) : ''];
+            }
+        }
+        return $out;
+    }
+
     private static function withTicket(int $id, string $mode, string $text): string
     {
         $t = new Ticket();

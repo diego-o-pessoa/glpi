@@ -121,6 +121,22 @@ namespace AtivaAtendimento
             return await Read<ApiReply>(await http.SendAsync(req));
         }
 
+        /// <summary>POST com arquivos (files[]) numa acao qualquer da API (ex.: pergunta a Janet com anexos).</summary>
+        public async Task<ApiReply> PostFiles(string action, Dictionary<string, string> data, IEnumerable<string> paths)
+        {
+            var form = new MultipartFormDataContent();
+            foreach (var kv in data) form.Add(new StringContent(kv.Value ?? ""), kv.Key);
+            foreach (var p in paths)
+            {
+                var bytes = new ByteArrayContent(File.ReadAllBytes(p));
+                bytes.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+                form.Add(bytes, "files[]", Path.GetFileName(p));
+            }
+            var req = new HttpRequestMessage(HttpMethod.Post, settings.ApiUrl + "?a=" + action) { Content = form };
+            req.Headers.Add("X-Glpi-Csrf-Token", csrf);
+            return await Read<ApiReply>(await http.SendAsync(req));
+        }
+
         /// <summary>Acao numa tarefa de projeto (iniciar, finalizar, atualizacao...).</summary>
         public async Task<ApiReply> TaskAct(int taskId, Dictionary<string, string> data)
         {

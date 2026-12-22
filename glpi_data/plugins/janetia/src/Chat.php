@@ -203,7 +203,9 @@ final class Chat
             $title = (string) $c['title'];
         } else {
             $names = array_filter(array_map('strval', (array) ($upload['name'] ?? [])));
-            $title = self::titleFrom($text !== '' ? $text : (string) (reset($names) ?: 'Anexo'));
+            // Sem o "(Contexto: ...)" que o Ativa Atendimento poe na frente (a IA troca o titulo depois)
+            $plain = trim((string) preg_replace('/^\(Contexto:[^\n]*\)\n?/u', '', $text));
+            $title = self::titleFrom($plain !== '' ? $plain : ($text !== '' ? $text : (string) (reset($names) ?: 'Anexo')));
             $DB->insert(Schema::CONVERSATIONS, ['users_id' => $me, 'title' => $title, 'date_creation' => $now, 'date_mod' => $now]);
             $conversationId = (int) $DB->insertId();
         }

@@ -385,8 +385,18 @@ namespace AtivaAtendimento
         public int job { get; set; }
     }
 
+    internal sealed class JanetRef
+    {
+        public string kind { get; set; } = "";
+        public int id { get; set; }
+        public int number { get; set; }
+        public string title { get; set; } = "";
+        public string status { get; set; } = "";
+    }
+
     internal sealed class JanetData
     {
+        public List<JanetRef> refs { get; set; }
         public JanetStamp stamp { get; set; }
         public int conv { get; set; }
         public int job { get; set; }
