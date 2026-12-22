@@ -185,6 +185,12 @@
     thread.addEventListener('click', function (e) {
         var s = e.target.closest('[data-q]');
         if (s) { text.value = s.dataset.q; ask(); return; }
+        if (e.target.closest('[data-aedit]')) {
+            if (!text.value.trim()) { text.value = 'Ajuste no artigo: '; }
+            text.focus();
+            text.setSelectionRange(text.value.length, text.value.length);
+            return;
+        }
         var ok = e.target.closest('[data-aok]'), no = e.target.closest('[data-ano]');
         if (ok || no) {
             var card = (ok || no).closest('.jx-act');
@@ -259,18 +265,36 @@
     var ACT_ICONS = { reply: 'ti-message-plus', status: 'ti-status-change', take: 'ti-user-check', assign: 'ti-user-share', solve: 'ti-circle-check', task: 'ti-subtask', decide: 'ti-gavel', open: 'ti-ticket', details: 'ti-edit', viewer: 'ti-eye-plus', approval: 'ti-user-question', cancel: 'ti-ban', reopen: 'ti-rotate',
         improvement: 'ti-gavel', taskdo: 'ti-player-play', tasknote: 'ti-message-plus', taskedit: 'ti-calendar-event', project: 'ti-briefcase', article: 'ti-book-upload', articleadd: 'ti-book' };
     var ACT_STATUS = { pending: 'Aguardando você', running: 'Fazendo…', done: 'Feito', cancelled: 'Cancelado', error: 'Não deu certo', expired: 'Expirou' };
+    // Artigo proposto: uma pagina de documento com os botoes no rodape
+    function articleHtml(a) {
+        var f = a.fields || {}, add = a.type === 'articleadd', closed = a.status === 'cancelled' || a.status === 'expired';
+        var ti = f['Quem vê'] && /^só/.test(f['Quem vê']), from = /#\d+/.exec(f['Veio do'] || ''), foot;
+        var meta = add ? '<span><i class="ti ti-plus"></i>Entra no fim do artigo; o texto atual não muda</span>'
+            : '<span><i class="ti ' + (ti ? 'ti-lock' : 'ti-users') + '"></i>' + (ti ? 'Só o T.I. vê' : 'Usuários também veem no portal') + '</span>'
+                + (from ? '<span title="' + esc(f['Veio do']) + '"><i class="ti ti-ticket"></i>Do chamado ' + from[0] + '</span>' : '');
+        if (a.status === 'pending') {
+            foot = '<button type="button" class="jx-act-ok" data-aok="' + a.id + '"><i class="ti ti-check"></i> ' + (add ? 'Acrescentar ao artigo' : 'Publicar artigo') + '</button>'
+                + '<button type="button" class="jx-act-no" data-aedit><i class="ti ti-pencil"></i> Pedir ajuste</button>'
+                + '<button type="button" class="jx-art-del" data-ano="' + a.id + '"><i class="ti ti-trash"></i> Descartar</button>';
+        } else {
+            foot = '<span class="jx-art-r">' + (a.status === 'done' ? '<i class="ti ti-circle-check"></i> ' : '') + esc(a.result || 'Fazendo…') + '</span>'
+                + (a.status === 'done' && a.url ? '<a class="jx-act-no" href="' + esc(a.url) + '" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> Abrir artigo</a>' : '');
+        }
+        return '<div class="jx-act jx-art is-' + esc(a.status) + '" data-aid="' + a.id + '"><div class="jx-art-h"><i class="ti ti-book"></i><div><small>' + (add ? 'Complemento de artigo' : 'Novo artigo da base de conhecimento') + '</small>'
+            + '<h2>' + esc(add ? f['Artigo'] : f['Título']) + '</h2><p>' + meta + '</p></div>'
+            + '<span class="jx-act-st">' + (a.status === 'done' && !add ? 'Publicado' : ACT_STATUS[a.status] || a.status) + '</span></div>'
+            // Cancelado ou vencido: so o cabecalho, para nao poluir a conversa
+            + (closed ? '' : '<div class="jx-art-b jx-md">' + md(add ? f['Acrescentar no fim'] : f['Artigo']) + '</div><div class="jx-art-f">' + foot + '</div>') + '</div>';
+    }
     function actHtml(a) {
+        if (a.type === 'article' || a.type === 'articleadd') { return articleHtml(a); }
         var f = a.fields || {}, rows = Object.keys(f).map(function (k) {
-            // Artigo: mostra como vai ficar publicado
-            if ((a.type === 'article' && k === 'Artigo') || (a.type === 'articleadd' && k === 'Acrescentar no fim')) {
-                return '<div class="jx-act-f is-doc"><div class="jx-md">' + md(f[k]) + '</div></div>';
-            }
             return '<div class="jx-act-f"><span>' + esc(k) + '</span><div>' + esc(f[k]).replace(/\n/g, '<br>') + '</div></div>';
         }).join('');
         var foot = '';
         if (a.status === 'pending') {
-            foot = '<div class="jx-act-b"><button type="button" class="jx-act-ok" data-aok="' + a.id + '"><i class="ti ti-check"></i> ' + (a.type === 'article' ? 'Publicar' : 'Confirmar') + '</button>'
-                + '<button type="button" class="jx-act-no" data-ano="' + a.id + '">Cancelar</button>'
+            foot = '<div class="jx-act-b"><button type="button" class="jx-act-ok" data-aok="' + a.id + '"><i class="ti ti-check"></i> ' + 'Confirmar' + '</button>'
+                + '<button type="button" class="jx-act-no" data-ano="' + a.id + '"><i class="ti ti-x"></i> Cancelar</button>'
                 + (a.url ? '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">Abrir no GLPI <i class="ti ti-external-link"></i></a>' : '') + '</div>';
         } else if (a.status === 'done' || a.status === 'error') {
             var res = esc(a.result || '').replace(/(\/[^\s<]+\.php\?[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">abrir</a>');

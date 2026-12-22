@@ -959,16 +959,186 @@ namespace AtivaAtendimento
             ["pending"] = "Aguardando você", ["running"] = "Fazendo…", ["done"] = "Feito", ["error"] = "Erro", ["cancelled"] = "Cancelada", ["expired"] = "Expirada",
         };
 
+        /// <summary>Botao dos cartoes: icone + texto, sempre com a mesma altura.</summary>
+        private Button CardButton(string icon, string text, string style)
+        {
+            var b = new Button { Height = 34, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0),
+                Content = new StackPanel { Orientation = Orientation.Horizontal, Children = {
+                    new Ico { Kind = icon, Size = 14, Thickness = 2, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center },
+                    new TextBlock { Text = text, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center } } } };
+            ApplyStyle(b, style);
+            return b;
+        }
+
+        private static Border StatusChip(JanetAction a) => new Border
+        {
+            CornerRadius = new CornerRadius(10), Padding = new Thickness(9, 2, 9, 3), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(10, 0, 0, 0),
+            Background = Tones.B(a.status == "done" ? "#DCFCE7" : a.status == "error" ? "#FEE2E2" : a.status == "pending" ? "#EDE9FE" : "#EEF1F7"),
+            Child = new TextBlock { Text = a.status == "done" && a.type == "article" ? "Publicado" : ActStatus.TryGetValue(a.status, out var t) ? t : a.status, FontSize = 11, FontWeight = FontWeights.SemiBold,
+                Foreground = Tones.B(a.status == "done" ? "#15803D" : a.status == "error" ? "#B91C1C" : a.status == "pending" ? "#6D28D9" : "#5B6582") },
+        };
+
+        /// <summary>Artigo proposto: uma pagina de documento (titulo, quem ve, secoes e passos numerados) com os botoes no rodape.</summary>
+        private Border ArticleCard(JanetAction a)
+        {
+            var f = a.fields as Dictionary<string, object> ?? new Dictionary<string, object>();
+            string F(string k) => f.TryGetValue(k, out var v) ? Convert.ToString(v, CultureInfo.InvariantCulture) : "";
+            bool add = a.type == "articleadd", closed = a.status == "cancelled" || a.status == "expired";
+            var all = new StackPanel();
+            var card = new Border
+            {
+                Background = Brushes.White, BorderBrush = Tones.B("#DDE1EC"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
+                MaxWidth = 780, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0), Child = all, Opacity = closed ? 0.6 : 1,
+            };
+
+            // Cabecalho: icone, tipo, titulo, quem ve e de onde veio
+            var top = new DockPanel { Margin = new Thickness(20, 18, 20, closed ? 18 : 16) };
+            var tile = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(10), Background = Tones.B("#F1ECFD"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 14, 0) };
+            var book = new Ico { Kind = "book", Size = 20, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            TextElement.SetForeground(book, Tones.B("#6D28D9"));
+            tile.Child = book;
+            DockPanel.SetDock(tile, Dock.Left);
+            top.Children.Add(tile);
+            var chip = StatusChip(a);
+            DockPanel.SetDock(chip, Dock.Right);
+            top.Children.Add(chip);
+            var tx = new StackPanel();
+            tx.Children.Add(new TextBlock { Text = add ? "Complemento de artigo" : "Novo artigo da base de conhecimento", FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Tones.B("#6D28D9") });
+            tx.Children.Add(new TextBlock { Text = add ? F("Artigo") : F("Título"), FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Tones.B("#1B2233"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            var meta = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
+            void Meta(string icon, string text, string tip)
+            {
+                var ic = new Ico { Kind = icon, Size = 13, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
+                TextElement.SetForeground(ic, Tones.B("#8A93AB"));
+                meta.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 16, 0), ToolTip = tip == "" ? null : tip, Children = {
+                    ic, new TextBlock { Text = text, FontSize = 12, Foreground = Tones.B("#5B6582"), VerticalAlignment = VerticalAlignment.Center } } });
+            }
+            if (add) Meta("plus", "Entra no fim do artigo; o texto atual não muda", "");
+            else
+            {
+                var who = F("Quem vê");
+                Meta(who.StartsWith("só") ? "lock" : "users", who.StartsWith("só") ? "Só o T.I. vê" : "Usuários também veem no portal", "");
+                var from = Regex.Match(F("Veio do"), @"#\d+");
+                if (from.Success) Meta("ticket", "Do chamado " + from.Value, F("Veio do"));
+            }
+            tx.Children.Add(meta);
+            top.Children.Add(tx);
+            all.Children.Add(top);
+            // Cancelado ou vencido: fica so o cabecalho, para nao poluir a conversa
+            if (closed) return card;
+
+            all.Children.Add(new Border { BorderBrush = Tones.B("#E9ECF4"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(24, 4, 24, 20), Child = ArticleBody(add ? F("Acrescentar no fim") : F("Artigo")) });
+
+            // Rodape: acoes a esquerda, descartar a direita
+            var bar = new DockPanel { LastChildFill = false };
+            all.Children.Add(new Border { Background = Tones.B("#F8F9FD"), BorderBrush = Tones.B("#E9ECF4"), BorderThickness = new Thickness(0, 1, 0, 0), CornerRadius = new CornerRadius(0, 0, 11, 11), Padding = new Thickness(20, 12, 20, 12), Child = bar });
+            if (a.status == "pending")
+            {
+                var ok = CardButton("check", add ? "Acrescentar ao artigo" : "Publicar artigo", "BtnViolet");
+                var edit = CardButton("pencil", "Pedir ajuste", "Btn");
+                var no = CardButton("trash", "Descartar", "BtnGhost");
+                no.Foreground = Tones.B("#B42318");
+                no.Margin = new Thickness(0);
+                DockPanel.SetDock(no, Dock.Right);
+                bar.Children.Add(no);
+                bar.Children.Add(ok);
+                bar.Children.Add(edit);
+                ok.Click += async (s, e) => await Decide(card, a, "confirm", ok, no);
+                no.Click += async (s, e) => await Decide(card, a, "cancel", ok, no);
+                edit.Click += (s, e) =>
+                {
+                    if (input.Text.Trim() == "") input.Text = "Ajuste no artigo: ";
+                    input.Focus();
+                    input.CaretIndex = input.Text.Length;
+                };
+            }
+            else
+            {
+                if (a.status == "done" && a.url != "")
+                {
+                    var open = CardButton("external", "Abrir artigo", "Btn");
+                    open.Margin = new Thickness(0);
+                    open.Click += (s, e) => openLink(a.url);
+                    DockPanel.SetDock(open, Dock.Right);
+                    bar.Children.Add(open);
+                }
+                bar.Children.Add(new TextBlock { Text = a.result == "" ? "Fazendo…" : a.result, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = Tones.B(a.status == "error" ? "#B91C1C" : a.status == "done" ? "#15803D" : "#5B6582") });
+            }
+            return card;
+        }
+
+        /// <summary>Texto do artigo: titulo de cada secao separado, passos com o numero num circulo, codigo em caixa.</summary>
+        private StackPanel ArticleBody(string md)
+        {
+            var body = new StackPanel();
+            var buf = new List<string>();
+            var step = "";
+            void Flush()
+            {
+                var text = string.Join("\n", buf).Trim('\n');
+                buf.Clear();
+                if (step == "")
+                {
+                    if (text.Trim() == "") return;
+                    var el = Markdown(text);
+                    el.Margin = new Thickness(-5, 4, 0, 2);
+                    body.Children.Add(el);
+                    return;
+                }
+                var g = new Grid { Margin = new Thickness(0, 5, 0, 5) };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.Children.Add(new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Background = Tones.B("#F1ECFD"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                    Child = new TextBlock { Text = step, FontSize = 11.5, FontWeight = FontWeights.Bold, Foreground = Tones.B("#6D28D9"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+                var t = Markdown(text);
+                t.Margin = new Thickness(-5, 1, 0, 0);
+                Grid.SetColumn(t, 1);
+                g.Children.Add(t);
+                body.Children.Add(g);
+                step = "";
+            }
+            var lines = (md ?? "").Replace("\r", "").Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var h = Regex.Match(lines[i], @"^#{1,4}\s+(.*)$");
+                var n = Regex.Match(lines[i], @"^(\d+)[.)]\s+(.*)$");
+                if (lines[i].TrimStart().StartsWith("```"))
+                {
+                    Flush();
+                    var code = new List<string>();
+                    for (i++; i < lines.Length && !lines[i].TrimStart().StartsWith("```"); i++) code.Add(lines[i]);
+                    body.Children.Add(new Border { Background = Tones.B("#F4F5FA"), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 6, 0, 6),
+                        Child = new TextBox { Text = string.Join("\n", code), IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, FontFamily = new FontFamily("Consolas"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap } });
+                }
+                else if (h.Success)
+                {
+                    Flush();
+                    body.Children.Add(new TextBlock { Text = h.Groups[1].Value.Replace("**", "").Replace("`", ""), FontSize = 14.5, FontWeight = FontWeights.Bold, Foreground = Tones.B("#1B2233"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 16, 0, 2) });
+                }
+                else if (n.Success)
+                {
+                    Flush();
+                    step = n.Groups[1].Value;
+                    buf.Add(n.Groups[2].Value);
+                }
+                else
+                {
+                    // Paragrafo novo depois do passo (linha sem recuo) sai da lista
+                    if (step != "" && lines[i].Trim() != "" && !char.IsWhiteSpace(lines[i][0])) Flush();
+                    buf.Add(lines[i]);
+                }
+            }
+            Flush();
+            return body;
+        }
+
         private Border ActionCard(JanetAction a)
         {
+            if (a.type == "article" || a.type == "articleadd") return ArticleCard(a);
             var p = new StackPanel();
             var head = new DockPanel();
-            var st = new Border
-            {
-                CornerRadius = new CornerRadius(8), Padding = new Thickness(7, 1, 7, 1),
-                Background = Tones.B(a.status == "done" ? "#DCFCE7" : a.status == "error" ? "#FEE2E2" : a.status == "pending" ? "#EDE9FE" : "#EEF1F7"),
-                Child = new TextBlock { Text = ActStatus.TryGetValue(a.status, out var t) ? t : a.status, FontSize = 11, Foreground = Tones.B(a.status == "done" ? "#15803D" : a.status == "error" ? "#B91C1C" : a.status == "pending" ? "#6D28D9" : "#5B6582") },
-            };
+            var st = StatusChip(a);
             DockPanel.SetDock(st, Dock.Right);
             head.Children.Add(st);
             head.Children.Add(new TextBlock { Text = a.title, FontWeight = FontWeights.SemiBold, Foreground = Tones.B("#1B2233"), TextWrapping = TextWrapping.Wrap });
@@ -977,16 +1147,6 @@ namespace AtivaAtendimento
             {
                 foreach (var kv in f)
                 {
-                    // Artigo: mostra como vai ficar publicado
-                    if ((a.type == "article" && kv.Key == "Artigo") || (a.type == "articleadd" && kv.Key == "Acrescentar no fim"))
-                    {
-                        p.Children.Add(new Border
-                        {
-                            Background = Brushes.White, BorderBrush = Tones.B("#E2E6F0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
-                            Padding = new Thickness(10, 6, 10, 8), Margin = new Thickness(0, 8, 0, 0), Child = Markdown(Convert.ToString(kv.Value, CultureInfo.InvariantCulture)),
-                        });
-                        continue;
-                    }
                     var row = new Grid { Margin = new Thickness(0, 6, 0, 0) };
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -999,23 +1159,18 @@ namespace AtivaAtendimento
             }
             var card = new Border
             {
-                Background = Tones.B("#FAFAFF"), BorderBrush = Tones.B(a.status == "done" ? "#86EFAC" : a.status == "error" ? "#FCA5A5" : "#DDD6FE"), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9, 12, 10), Margin = new Thickness(0, 8, 0, 0), Child = p,
+                Background = Brushes.White, BorderBrush = Tones.B(a.status == "done" ? "#86EFAC" : a.status == "error" ? "#FCA5A5" : "#DDE1EC"), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12), Padding = new Thickness(18, 14, 18, 14), Margin = new Thickness(0, 10, 0, 0), MaxWidth = 780, HorizontalAlignment = HorizontalAlignment.Left, Child = p,
             };
             if (a.status == "pending")
             {
-                var ok = new Button { Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(0, 0, 8, 0),
-                    Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ico { Kind = "check", Size = 13, Margin = new Thickness(0, 0, 6, 0) }, new TextBlock { Text = a.type == "article" ? "Publicar" : "Confirmar" } } } };
-                var no = new Button { Content = "Cancelar", Padding = new Thickness(12, 5, 12, 5) };
-                ApplyStyle(ok, "BtnPrimary");
-                ApplyStyle(no, "BtnGhost");
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0), Children = { ok, no } };
+                var ok = CardButton("check", "Confirmar", "BtnViolet");
+                var no = CardButton("x", "Cancelar", "Btn");
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0), Children = { ok, no } };
                 if (a.url != "")
                 {
-                    var link = new TextBlock { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-                    var h = new Hyperlink(new Run("Abrir no GLPI"));
-                    h.Click += (s, e) => openLink(a.url);
-                    link.Inlines.Add(h);
+                    var link = CardButton("external", "Abrir no GLPI", "BtnGhost");
+                    link.Click += (s, e) => openLink(a.url);
                     row.Children.Add(link);
                 }
                 p.Children.Add(row);

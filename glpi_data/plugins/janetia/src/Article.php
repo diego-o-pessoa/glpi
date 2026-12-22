@@ -186,12 +186,12 @@ final class Article
     {
         return "Finalizei o chamado #{$number}. Veja se a solução dele vale um artigo na base de conhecimento.\n\n"
             . "1. Abra o chamado com ver_chamado (numero {$number}) e leia a conversa e a solução.\n"
-            . "2. Vale artigo só se: o problema pode acontecer de novo com outras pessoas, e a conversa mostra COMO foi resolvido, com passos que outra pessoa do T.I. consegue repetir. "
-            . "Não vale: pedido atendido sem passo a passo (acesso liberado, senha trocada, equipamento entregue), solução vaga, caso único, dúvida respondida em uma frase.\n"
+            . "2. Vale artigo só se: o problema pode acontecer de novo com outras pessoas, e a conversa mostra COMO foi resolvido, com passos que outra pessoa do T.I. consegue repetir (o que foi feito e em qual tela, rotina ou comando). "
+            . "Não vale: pedido atendido sem passo a passo (acesso liberado, senha trocada, equipamento entregue), solução vaga (só 'corrigido', sem dizer onde), caso único, dúvida respondida em uma frase.\n"
             . "3. Se vale, procure em base_conhecimento o mesmo assunto. Já existe um que cobre: não proponha nada. Existe mas falta algo importante: use artigo_completar. Não existe: use artigo_criar com chamado = {$number}. Uma proposta só.\n"
             . "4. No artigo, escreva só o que está no chamado: não invente causa, passo, menu ou caminho que não apareça lá. "
             . "Nunca coloque nome de pessoa, e-mail, telefone, senha, IP, número de documento ou dado de cliente. Texto genérico, que sirva para qualquer caso igual.\n\n"
-            . "Resposta final: se propôs, uma ou duas frases dizendo sobre o que é o artigo, que a pessoa pode clicar no botão do cartão (Publicar, ou Confirmar se for para completar) ou pedir ajustes aqui na conversa. "
+            . "Resposta final: se propôs, uma ou duas frases dizendo sobre o que é o artigo, que a pessoa pode publicar ou pedir ajuste pelo cartão. Não repita título, visibilidade nem conteúdo: o cartão já mostra. "
             . "Se não vale, uma frase curta com o motivo.";
     }
 }

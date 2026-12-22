@@ -122,7 +122,7 @@ final class MoreActions
                 'Propõe publicar um artigo novo na base de conhecimento. Antes, procure em base_conhecimento se já existe um sobre o assunto. O texto vai em Markdown e nunca leva nome de pessoa, senha, IP, e-mail, telefone ou dado particular de um chamado.' . $note,
                 $obj([
                     'titulo' => $str('Título como a pessoa procuraria (ex.: "Impressora não imprime: fila travada").'),
-                    'texto' => $str('Artigo completo em Markdown: ## Quando acontece, ## Causa (se conhecida), ## Como resolver (passos numerados), ## Se não resolver.'),
+                    'texto' => $str('Artigo completo em Markdown: ## Quando acontece, ## Causa (se conhecida), ## Como resolver (passos numerados do que o T.I. faz e em qual tela; sem passos de atendimento), ## Se não resolver (só se houver algo útil).'),
                     'faq' => $bool('true = aparece também para os usuários no portal (só quando o próprio usuário consegue fazer). Padrão: false, só T.I.'),
                     'chamado' => $int('Número do chamado de onde saiu a solução (opcional; fica ligado ao artigo).'),
                 ], ['titulo', 'texto']),
