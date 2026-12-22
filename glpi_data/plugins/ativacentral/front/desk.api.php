@@ -119,6 +119,13 @@ try {
                 $out(200, ['ok' => false, 'error' => $e->getMessage()]);
             }
             return;
+        case 'janet_stamp':
+            try {
+                $out(200, ['ok' => true, 'janet' => ['stamp' => DeskJanet::stamp((int) ($_GET['c'] ?? 0))]]);
+            } catch (InvalidArgumentException $e) {
+                $out(200, ['ok' => false, 'error' => $e->getMessage()]);
+            }
+            return;
         case 'janet_load':
             try {
                 $c = (int) ($_GET['c'] ?? 0);

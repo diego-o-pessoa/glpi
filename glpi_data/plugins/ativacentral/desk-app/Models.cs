@@ -354,8 +354,10 @@ namespace AtivaAtendimento
         public int id { get; set; }
         public string role { get; set; } = "";
         public string content { get; set; } = "";
-        public Dictionary<string, object> meta { get; set; }
+        // object: o PHP manda {} ou [] (meta vazio vira lista no JSON)
+        public object meta { get; set; }
         public List<JanetAction> actions { get; set; }
+        public Dictionary<string, object> Meta => meta as Dictionary<string, object> ?? new Dictionary<string, object>();
     }
 
     internal sealed class JanetConv
@@ -375,8 +377,16 @@ namespace AtivaAtendimento
     }
 
     /// <summary>Resposta das acoes janet_* da API (cada uma preenche uma parte).</summary>
+    internal sealed class JanetStamp
+    {
+        public string list { get; set; } = "";
+        public string conv { get; set; } = "";
+        public int job { get; set; }
+    }
+
     internal sealed class JanetData
     {
+        public JanetStamp stamp { get; set; }
         public int conv { get; set; }
         public int job { get; set; }
         public string title { get; set; } = "";

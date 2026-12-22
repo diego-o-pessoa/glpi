@@ -379,6 +379,26 @@
             root.classList.remove('is-side');
         }).catch(function (e) { toast(e.message); newChat(); });
     }
+    // Sincronia com o Ativa Atendimento (e outras abas): carimbo a cada 5 s, so com a aba visivel
+    var sync = { list: null, conv: null, at: 0 };
+    function syncTick() {
+        if (document.hidden || state.job) { return; }
+        fetch(boot.url + '?stamp=1&c=' + (state.conv || 0), { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d.ok) { return; }
+                var convKey = state.conv + ':' + d.conv;
+                if (sync.list !== null && d.list !== sync.list) { reloadList(); }
+                if (sync.conv !== null && state.conv && sync.conv.indexOf(state.conv + ':') === 0 && convKey !== sync.conv && !state.job) {
+                    if (d.conv === 'gone') { newChat(); } else if (!text.value.trim()) { open(state.conv); }
+                }
+                sync.list = d.list;
+                sync.conv = convKey;
+            }).catch(function () {});
+    }
+    setInterval(syncTick, 5000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { syncTick(); } });
+
     function newChat() {
         stopPoll();
         state.conv = 0;

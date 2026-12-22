@@ -72,6 +72,17 @@ if (($_POST['janet_action'] ?? '') === 'side') {
     return;
 }
 
+// Sincronia com o Ativa Atendimento: a tela consulta o carimbo a cada poucos segundos
+if (isset($_GET['stamp'])) {
+    session_write_close();
+    try {
+        $json(['ok' => true] + Chat::stamp($me, (int) ($_GET['c'] ?? 0)));
+    } catch (Throwable $e) {
+        $json(['ok' => false, 'error' => $e->getMessage()]);
+    }
+    return;
+}
+
 // Andamento da resposta: a tela consulta a cada segundo (sem prender a sessao)
 if (isset($_GET['poll'])) {
     session_write_close();

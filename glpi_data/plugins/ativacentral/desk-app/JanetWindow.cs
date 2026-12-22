@@ -41,6 +41,9 @@ namespace AtivaAtendimento
         // Contexto: chamado aberto no programa (0 = conversa geral)
         private int ticketId;
         private string ticketLabel = "";
+        private readonly DispatcherTimer syncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        private string syncConv;
+        private bool syncing;
         private int conv;
         private int job;
         private bool polling;
@@ -79,7 +82,12 @@ namespace AtivaAtendimento
             var listBtn = IconBtn("chat", "Conversas anteriores");
             listBtn.Click += async (s, e) => await ShowList(listBtn);
             var webBtn = IconBtn("external", "Abrir esta conversa no navegador");
-            webBtn.Click += (s, e) => openLink(conv > 0 ? webUrl + "?c=" + conv : webUrl);
+            // Sempre no navegador (o openLink abre conversas dentro do programa)
+            webBtn.Click += (s, e) =>
+            {
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(conv > 0 ? webUrl + "?c=" + conv : webUrl) { UseShellExecute = true }); }
+                catch (Exception ex) { Toast(ex.Message); }
+            };
             var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { listBtn, newBtn, webBtn } };
             DockPanel.SetDock(tools, Dock.Right);
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
@@ -118,6 +126,9 @@ namespace AtivaAtendimento
             Content = root;
 
             timer.Tick += async (s, e) => await Poll();
+            // Sincronia com o navegador: a cada 5 s, com a janela aberta e sem resposta em andamento
+            syncTimer.Tick += async (s, e) => await Sync();
+            IsVisibleChanged += (s, e) => { if (IsVisible) syncTimer.Start(); else syncTimer.Stop(); };
             Closing += (s, e) => { e.Cancel = true; Hide(); };
             SetBusy(false);
             SetTicket(0, "");
@@ -215,6 +226,29 @@ namespace AtivaAtendimento
                 if (c.job > 0) StartPoll(c.job);
             }
             catch (Exception ex) { Toast(ex.Message); }
+        }
+
+        /// <summary>Conversa aberta mudou em outro lugar (navegador): recarrega, sem atrapalhar o que esta sendo escrito.</summary>
+        private async Task Sync()
+        {
+            if (syncing || job > 0 || conv == 0) return;
+            syncing = true;
+            try
+            {
+                var r = await client.Get<ApiReply>("janet_stamp", "&c=" + conv);
+                var st = r.janet?.stamp;
+                if (!r.ok || st == null) return;
+                var key = conv + ":" + st.conv;
+                if (syncConv != null && syncConv.StartsWith(conv + ":") && key != syncConv && job == 0)
+                {
+                    if (st.conv == "gone") NewChat();
+                    else if (input.Text.Trim() == "") await Load(conv);
+                    else return; // tenta de novo quando a caixa estiver vazia
+                }
+                syncConv = key;
+            }
+            catch { }
+            finally { syncing = false; }
         }
 
         private async Task ShowList(Button anchor)
@@ -357,7 +391,7 @@ namespace AtivaAtendimento
         {
             var body = new StackPanel();
             if ((m.content ?? "").Trim() != "") body.Children.Add(Markdown(m.content));
-            var err = m.meta != null && m.meta.TryGetValue("error", out var e) ? Convert.ToString(e, CultureInfo.InvariantCulture) : "";
+            var err = m.Meta.TryGetValue("error", out var e) ? Convert.ToString(e, CultureInfo.InvariantCulture) : "";
             if (!string.IsNullOrEmpty(err))
                 body.Children.Add(new TextBlock { Text = err, TextWrapping = TextWrapping.Wrap, Foreground = Tones.B("#B91C1C"), Margin = new Thickness(0, 6, 0, 0) });
             foreach (var a in m.actions ?? new List<JanetAction>()) body.Children.Add(ActionCard(a));
@@ -379,7 +413,7 @@ namespace AtivaAtendimento
                     bar.Children.Add(use);
                 }
             }
-            var info = Meta(m.meta);
+            var info = Meta(m.Meta);
             if (info != "") bar.Children.Add(new TextBlock { Text = info, Foreground = Tones.B("#9AA3B8"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
             if (bar.Children.Count > 0) body.Children.Add(bar);
 

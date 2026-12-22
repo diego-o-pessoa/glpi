@@ -70,6 +70,33 @@ final class Chat
     }
 
     /** @return array<string, mixed>|null */
+    /**
+     * Carimbo para sincronizar navegador e Ativa Atendimento: muda quando a lista de
+     * conversas muda (nova, renomeada, fixada, apagada) ou quando a conversa aberta
+     * ganha mensagem, acao decidida ou resposta em andamento.
+     */
+    public static function stamp(int $me, int $conv = 0): array
+    {
+        global $DB;
+        Schema::ensure();
+        $q = static fn (string $sql) => $DB->doQuery($sql)->fetch_row() ?: [];
+        $l = $q('SELECT COUNT(*), MAX(`date_mod`), SUM(CRC32(CONCAT(`id`, "|", `title`, "|", `is_pinned`))) FROM `' . Schema::CONVERSATIONS . '` WHERE `users_id` = ' . $me);
+        $out = ['list' => implode('|', array_map('strval', $l)), 'conv' => ''];
+        if ($conv > 0) {
+            $own = $q('SELECT `id` FROM `' . Schema::CONVERSATIONS . '` WHERE `id` = ' . $conv . ' AND `users_id` = ' . $me);
+            if (!$own) {
+                $out['conv'] = 'gone';
+                return $out;
+            }
+            $m = $q('SELECT COUNT(*), MAX(`id`) FROM `' . Schema::MESSAGES . '` WHERE `conversations_id` = ' . $conv);
+            $a = $q('SELECT SUM(CRC32(CONCAT(`id`, "|", `status`))) FROM `' . Schema::ACTIONS . '` WHERE `conversations_id` = ' . $conv);
+            $j = $q("SELECT MAX(`id`) FROM `" . Schema::JOBS . "` WHERE `conversations_id` = " . $conv . " AND `status` = 'running'");
+            $out['conv'] = implode('|', array_map('strval', array_merge($m, $a, $j)));
+            $out['job'] = (int) ($j[0] ?? 0);
+        }
+        return $out;
+    }
+
     public static function conversation(int $me, int $id): ?array
     {
         global $DB;

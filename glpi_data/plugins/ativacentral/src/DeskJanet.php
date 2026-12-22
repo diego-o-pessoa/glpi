@@ -63,6 +63,13 @@ final class DeskJanet
         return array_slice(\GlpiPlugin\Janetia\Chat::conversations((int) Session::getLoginUserID()), 0, 40);
     }
 
+    /** Carimbo da lista e da conversa aberta (sincronia com o navegador). @return array<string, mixed> */
+    public static function stamp(int $conv): array
+    {
+        self::check();
+        return \GlpiPlugin\Janetia\Chat::stamp((int) Session::getLoginUserID(), $conv);
+    }
+
     /** Confirmar ou cancelar uma acao proposta pela Janet. @return array<string, mixed> */
     public static function action(int $id, string $do): array
     {
