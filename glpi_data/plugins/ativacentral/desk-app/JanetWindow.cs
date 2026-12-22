@@ -942,7 +942,12 @@ namespace AtivaAtendimento
                 Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 6, 24, 6), Child = body,
             };
             bool stick = scroll.VerticalOffset >= scroll.ScrollableHeight - 30;
-            if (live != null && thread.Children.Contains(live)) thread.Children[thread.Children.IndexOf(live)] = bubble;
+            int at = live == null ? -1 : thread.Children.IndexOf(live);
+            if (at >= 0)
+            {
+                thread.Children.RemoveAt(at);
+                thread.Children.Insert(at, bubble);
+            }
             else thread.Children.Add(bubble);
             live = bubble;
             if (stick) ScrollEnd();
@@ -1200,7 +1205,13 @@ namespace AtivaAtendimento
                 var r = await client.Post("janet_action", new Dictionary<string, string> { ["action_id"] = a.id.ToString(), ["do"] = what });
                 if (!r.ok || r.janet?.action == null) { Toast(r.error != "" ? r.error : "Não deu certo."); ok.IsEnabled = no.IsEnabled = true; return; }
                 var parent = card.Parent as Panel;
-                if (parent != null) parent.Children[parent.Children.IndexOf(card)] = ActionCard(r.janet.action);
+                // O WPF nao troca um filho pelo indice: tira o cartao antigo e poe o novo no lugar
+                int at = parent == null ? -1 : parent.Children.IndexOf(card);
+                if (at >= 0)
+                {
+                    parent.Children.RemoveAt(at);
+                    parent.Children.Insert(at, ActionCard(r.janet.action));
+                }
                 if (r.janet.action.status == "done") Changed?.Invoke(this, EventArgs.Empty);
             }
             catch (Exception ex) { Toast(ex.Message); ok.IsEnabled = no.IsEnabled = true; }
