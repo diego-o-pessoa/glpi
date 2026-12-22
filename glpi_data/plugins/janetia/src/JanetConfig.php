@@ -41,6 +41,8 @@ final class JanetConfig
         // Artigo da base de conhecimento a partir do chamado finalizado
         'article'        => '1',
         'article_model'  => 'claude-haiku-5-5',
+        'triage'         => '1',
+        'triage_model'   => 'claude-haiku-5-5',
     ];
 
     /** Modelos oferecidos (id => [nome, observacao]). */
@@ -108,6 +110,9 @@ final class JanetConfig
         if (isset($out['article_model']) && !isset(self::MODELS[$out['article_model']])) {
             unset($out['article_model']);
         }
+        if (isset($out['triage_model']) && !isset(self::MODELS[$out['triage_model']])) {
+            unset($out['triage_model']);
+        }
         foreach (['digest_morning', 'digest_evening'] as $k) {
             if (isset($out[$k]) && $out[$k] !== '') {
                 if (!preg_match('/^([01]?\d|2[0-3]):([0-5]\d)$/', $out[$k], $hm)) {
@@ -117,7 +122,7 @@ final class JanetConfig
                 $out[$k] = sprintf('%02d:%02d', (int) $hm[1], (int) $hm[2]);
             }
         }
-        foreach (['subagents', 'learn', 'article'] as $k) {
+        foreach (['subagents', 'learn', 'article', 'triage'] as $k) {
             if (isset($out[$k])) {
                 $out[$k] = $out[$k] === '1' ? '1' : '0';
             }
@@ -184,6 +189,18 @@ final class JanetConfig
     {
         $m = self::get('article_model');
         return isset(self::MODELS[$m]) ? $m : self::DEFAULTS['article_model'];
+    }
+
+    /** Sugerir responsavel, categoria e prioridade nos chamados novos? */
+    public static function triage(): bool
+    {
+        return self::get('triage') === '1';
+    }
+
+    public static function triageModel(): string
+    {
+        $m = self::get('triage_model');
+        return isset(self::MODELS[$m]) ? $m : self::DEFAULTS['triage_model'];
     }
 
     /** Hora do resumo (HH:MM) ou '' = desligado. */

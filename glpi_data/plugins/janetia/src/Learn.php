@@ -82,7 +82,7 @@ final class Learn
     }
 
     /** Roda a CLI em segundo plano e depois o bin/learn.php na pasta. */
-    private static function spawn(string $dir, array $args, int $seconds): void
+    public static function spawn(string $dir, array $args, int $seconds): void
     {
         $cmd = 'timeout -k 10 ' . $seconds . ' ' . escapeshellarg(Cli::bin());
         foreach ($args as $a) {
@@ -165,6 +165,9 @@ final class Learn
                 $DB->update(Schema::CONVERSATIONS, ['title' => $t], ['id' => (int) ($meta['conversations_id'] ?? 0), 'title' => (string) ($meta['provisional'] ?? '')]);
             }
             return ['titulo' => $t];
+        }
+        if (($meta['type'] ?? '') === 'triage') {
+            return Triage::apply($meta, $out);
         }
         $me = (int) ($meta['users_id'] ?? 0);
         if ($me <= 0) {

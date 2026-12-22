@@ -70,6 +70,7 @@ final class Desk
                 $parts[] = (string) ($DB->request(['SELECT' => ['MAX' => 'id AS m'], 'FROM' => $table])->current()['m'] ?? 0);
             }
         }
+        $parts[] = DeskJanet::triageStamp();
         return md5(implode('|', $parts));
     }
 
@@ -299,6 +300,7 @@ final class Desk
                 'prio_label' => TicketForm::PRIORITIES[min(5, max(2, (int) $t['priority']))] ?? $t['priority_label'],
                 'requester' => $t['requester'],
                 'techs'     => $t['techs'],
+                'suggest'   => (string) ($t['suggest'] ?? ''),
                 'mine'      => $t['mine'],
                 'watching'  => $t['watching'],
                 'open'      => $t['open'],

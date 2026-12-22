@@ -116,7 +116,11 @@
                             </small>
                         </div>
                         <div class="ac-tk-person">{{ t.requester ?: '—' }}</div>
-                        <div class="ac-tk-person {{ t.techs ? '' : 'is-empty' }}">{{ t.techs ?: 'Sem atendente' }}</div>
+                        {% if not t.techs and t.suggest %}
+                            <div class="ac-tk-person"><span class="ac-tk-suggest" title="Sem atendente. A Janet sugere: {{ t.suggest }}"><i class="ti ti-sparkles"></i>{{ t.suggest }}</span></div>
+                        {% else %}
+                            <div class="ac-tk-person {{ t.techs ? '' : 'is-empty' }}">{{ t.techs ?: 'Sem atendente' }}</div>
+                        {% endif %}
                         <span class="ac-tk-sitcol"><span class="ac-tk-sit is-{{ t.sit_tone }}">{{ t.sit_label }}</span></span>
                         <span class="ac-tk-stcol"><span class="ac-tk-sit is-{{ t.st_tone }}">{{ t.st_label }}</span></span>
                         <span class="ac-tk-stcol ac-tk-slacol">{% if t.sla %}<span class="ac-tk-sla is-{{ t.sla.tone }}" title="SLA · prazo {{ t.sla.due|date('d/m/Y H:i') }}"><i class="ti ti-clock"></i>{{ t.sla.label }}</span>{% else %}<span class="ac-tk-sla-none">—</span>{% endif %}</span>

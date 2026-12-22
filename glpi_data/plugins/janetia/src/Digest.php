@@ -58,7 +58,7 @@ final class Digest
     public static function cronDigest(CronTask $task): int
     {
         Schema::ensure();
-        $did = self::finish() + Article::tick();
+        $did = self::finish() + Article::tick() + Triage::tick();
         if (!JanetConfig::ready()) {
             return $did > 0 ? 1 : 0;
         }

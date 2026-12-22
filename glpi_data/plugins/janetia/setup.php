@@ -34,7 +34,11 @@ function plugin_init_janetia(): void
     }
     $PLUGIN_HOOKS[Hooks::CONFIG_PAGE]['janetia'] = 'front/config.php';
     // Chamado finalizado: entra na fila para virar artigo da base de conhecimento
-    $PLUGIN_HOOKS[Hooks::ITEM_ADD]['janetia'] = ['ITILSolution' => [\GlpiPlugin\Janetia\Article::class, 'onSolutionAdd']];
+    $PLUGIN_HOOKS[Hooks::ITEM_ADD]['janetia'] = [
+        'ITILSolution' => [\GlpiPlugin\Janetia\Article::class, 'onSolutionAdd'],
+        // Chamado novo: a Janet sugere responsavel, categoria e prioridade (so para o T.I.)
+        'Ticket'       => [\GlpiPlugin\Janetia\Triage::class, 'onTicketAdd'],
+    ];
     // Etapa 4: acao automatica dos resumos da manha e do fim do dia (registrada 1x)
     try {
         \GlpiPlugin\Janetia\Digest::ensureCron();

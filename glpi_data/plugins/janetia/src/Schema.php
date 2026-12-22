@@ -22,6 +22,7 @@ final class Schema
     public const DIGESTS = 'glpi_plugin_janetia_digests';
 
     public const ARTICLES = 'glpi_plugin_janetia_articles';
+    public const TRIAGE = 'glpi_plugin_janetia_triage';
 
     private static bool $done = false;
 
@@ -131,6 +132,18 @@ final class Schema
                 UNIQUE KEY `one` (`users_id`, `day`, `kind`),
                 KEY `status` (`status`)",
             // Chamados finalizados que podem virar artigo (um por chamado)
+            self::TRIAGE => "`id` int unsigned NOT NULL AUTO_INCREMENT,
+                `tickets_id` int unsigned NOT NULL DEFAULT 0,
+                `status` varchar(16) NOT NULL DEFAULT 'queued',
+                `tries` int NOT NULL DEFAULT 0,
+                `data` text,
+                `feedback` varchar(8) NOT NULL DEFAULT '',
+                `cost` decimal(12,6) NOT NULL DEFAULT 0,
+                `date_creation` timestamp NULL DEFAULT NULL,
+                `date_mod` timestamp NULL DEFAULT NULL,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `tickets_id` (`tickets_id`),
+                KEY `status` (`status`)",
             self::ARTICLES => "`id` int unsigned NOT NULL AUTO_INCREMENT,
                 `tickets_id` int unsigned NOT NULL DEFAULT 0,
                 `users_id` int unsigned NOT NULL DEFAULT 0,

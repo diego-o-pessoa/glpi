@@ -1674,6 +1674,8 @@ namespace AtivaAtendimento
                 Panel.Children.Add(Card(new DockPanel { Children = { av, info } }));
             }
 
+            if (t.triage != null) RenderTriage(t);
+
             if (t.sla != null)
             {
                 Panel.Children.Add(new TextBlock { Text = "PRAZOS (SLA)", Style = (Style)FindResource("H4") });
@@ -1755,6 +1757,65 @@ namespace AtivaAtendimento
                 }
             }
             filling = false;
+        }
+
+        /// <summary>Cartao da triagem (o mesmo do navegador): nada muda sem o clique.</summary>
+        private void RenderTriage(TicketData t)
+        {
+            var g = t.triage;
+            var mut = Tones.B("#6B7490");
+            var line = Tones.B("#EEF1F7");
+            Panel.Children.Add(new TextBlock { Text = g.state == "ok" ? "✦ QUEM COSTUMA RESOLVER ISSO" : "✦ SUGESTÃO DA JANET", Style = (Style)FindResource("H4"), Foreground = Tones.B("#6D28D9") });
+            var sp = new StackPanel();
+            if (g.state == "pending" || g.state == "none")
+                sp.Children.Add(new TextBlock { Text = g.state == "pending" ? "Procurando quem já resolveu algo parecido…" : "Ainda não sei quem costuma resolver isso: não achei chamado parecido já finalizado. Aprendo quando este for.", Foreground = mut, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+
+            void Add(UIElement body, string button, bool primary, Dictionary<string, string> data)
+            {
+                var row = new DockPanel();
+                if (t.can_update)
+                {
+                    var b = new Button { Style = (Style)FindResource(primary ? "BtnPrimary" : "Btn"), Content = button, Padding = new Thickness(10, 5, 10, 5), FontSize = 12, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8, 0, 0, 0) };
+                    b.Click += async (s, e) => { b.IsEnabled = false; if (!await Act(data)) b.IsEnabled = true; };
+                    DockPanel.SetDock(b, Dock.Right);
+                    row.Children.Add(b);
+                }
+                row.Children.Add(body);
+                bool first = sp.Children.Count == 0;
+                sp.Children.Add(new Border { BorderBrush = line, BorderThickness = new Thickness(0, first ? 0 : 1, 0, 0), Padding = new Thickness(0, first ? 0 : 9, 0, 9), Child = row });
+            }
+
+            for (int i = 0; i < g.people.Count; i++)
+            {
+                var p = g.people[i];
+                var body = new StackPanel();
+                body.Children.Add(new TextBlock { Text = p.name, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                body.Children.Add(new TextBlock { Text = p.why, Foreground = mut, FontSize = 11.5, TextWrapping = TextWrapping.Wrap });
+                Add(body, "Atribuir", i == 0, new Dictionary<string, string> { ["ticket_action"] = "assign", ["users_id"] = p.id.ToString() });
+            }
+            foreach (var (label, c, action) in new[] { ("Categoria", g.category, "triage_category"), ("Prioridade", g.priority, "triage_priority") })
+            {
+                if (c == null) continue;
+                var body = new StackPanel();
+                body.Children.Add(new TextBlock { Text = label, Foreground = mut, FontSize = 11 });
+                body.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Inlines = { new System.Windows.Documents.Run(c.from) { Foreground = mut, TextDecorations = TextDecorations.Strikethrough }, new System.Windows.Documents.Run("  →  ") { Foreground = mut }, new System.Windows.Documents.Run(c.to) { FontWeight = FontWeights.SemiBold } } });
+                if (!string.IsNullOrEmpty(c.why)) body.Children.Add(new TextBlock { Text = c.why, Foreground = mut, FontSize = 11.5, TextWrapping = TextWrapping.Wrap });
+                Add(body, "Aplicar", false, new Dictionary<string, string> { ["ticket_action"] = action });
+            }
+            if (g.people.Count > 0 || g.category != null || g.priority != null)
+            {
+                var foot = new DockPanel();
+                if (t.can_update)
+                {
+                    var no = new TextBlock { Text = "Não ajudou", Foreground = Tones.B("#5B3CC4"), FontWeight = FontWeights.SemiBold, FontSize = 11.5, Cursor = Cursors.Hand, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Esconde esta sugestão e a Janet leva em conta nos próximos" };
+                    no.MouseLeftButtonUp += async (s, e) => { no.IsEnabled = false; if (!await Act(new Dictionary<string, string> { ["ticket_action"] = "triage_refuse" })) no.IsEnabled = true; };
+                    DockPanel.SetDock(no, Dock.Right);
+                    foot.Children.Add(no);
+                }
+                foot.Children.Add(new TextBlock { Text = g.similar.Count > 0 ? "Baseado em " + string.Join(", ", g.similar.Select(x => x.label)) : "", Foreground = mut, FontSize = 11.5, TextWrapping = TextWrapping.Wrap });
+                sp.Children.Add(new Border { BorderBrush = line, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 8, 0, 0), Child = foot });
+            }
+            Panel.Children.Add(Card(sp));
         }
 
         // Barra do SLA anima so ao entrar no chamado, nao a cada atualizacao.

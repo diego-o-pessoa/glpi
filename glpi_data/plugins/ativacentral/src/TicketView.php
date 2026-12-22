@@ -245,6 +245,8 @@ final class TicketView
             'validators'    => $techs + self::managers(),
             'validations'   => $validations,
             'improvement'   => $improvement,
+            // Sugestao da Janet enquanto ninguem assumiu (so T.I.)
+            'triage'        => $tab === 'chat' && $improvement === null ? DeskJanet::triage($ticket) : null,
             // Numero proprio do chamado (#1, #2...), o ID do GLPI fica so nos links
             'number'        => TicketNumbers::of($id),
             'sla'           => $improvement === null ? Sla::info($f, Sla::states([$id])[$id] ?? null) : null,
@@ -600,6 +602,26 @@ final class TicketView
                     TicketCategories::saveModule($id, (int) $input['itilcategories_id'], (string) ($post['module'] ?? ''), false);
                 }
                 return 'Dados do chamado salvos.';
+
+            case 'triage_category':
+            case 'triage_priority':
+            case 'triage_refuse':
+                self::requireUpdate($ticket);
+                if (DeskJanet::triage($ticket) === null) {
+                    throw new \InvalidArgumentException('Esta sugestão não vale mais.');
+                }
+                if ($action === 'triage_refuse') {
+                    \GlpiPlugin\Janetia\Triage::refuse($id);
+                    return 'Certo, vou levar isso em conta nos próximos.';
+                }
+                $what = $action === 'triage_category' ? 'category' : 'priority';
+                $value = \GlpiPlugin\Janetia\Triage::suggested($id, $what);
+                if ($value <= 0) {
+                    throw new \InvalidArgumentException('Esta sugestão não vale mais.');
+                }
+                self::handle($ticket, ['ticket_action' => 'details'] + ($what === 'category'
+                    ? ['itilcategories_id' => $value, 'module' => TicketCategories::module($id)] : ['priority' => $value]));
+                return $what === 'category' ? 'Categoria trocada.' : 'Prioridade trocada.';
 
             case 'approval':
                 $uid = (int) ($post['validator'] ?? 0);

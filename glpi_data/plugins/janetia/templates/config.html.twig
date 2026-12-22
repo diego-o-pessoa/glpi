@@ -232,6 +232,26 @@
                 {% endif %}
             </section>
 
+            <section class="ac-panel jn-card">
+                <h3><i class="ti ti-user-search"></i> 8. Triagem dos chamados novos</h3>
+                <p class="jn-muted">Quando chega um chamado sem responsável, a Janet mostra para o T.I. quem costuma resolver aquilo e, se for o caso, outra categoria ou prioridade. Ela compara com os chamados e melhorias já resolvidos. Nada muda sem o clique, e o Self-Service não mostra nada.</p>
+                <div class="jn-grid jn-grid-3">
+                    <div class="jn-field">
+                        <input type="hidden" name="triage" value="0">
+                        <label class="jn-check"><input type="checkbox" name="triage" value="1" {{ triage ? 'checked' : '' }}> <b>Sugerir nos chamados novos</b></label>
+                        <small>Hoje: {{ triage_today.n }} {{ triage_today.n == 1 ? 'chamado' : 'chamados' }}, US$ {{ triage_today.cost|number_format(4, ',', '.') }}. Para no limite do dia por pessoa ou em 100 chamados.</small>
+                    </div>
+                    <label class="jn-field"><span>Modelo da triagem</span>
+                        <select name="triage_model">
+                            {% for id, m in models %}
+                                <option value="{{ id }}" {{ id == triage_model ? 'selected' : '' }}>{{ m[0] }}</option>
+                            {% endfor %}
+                        </select>
+                        <small>O Haiku 5.5 é o mais barato e basta para isso.</small>
+                    </label>
+                </div>
+            </section>
+
             <div class="jn-actions">
                 <button class="ac-btn" name="jn_action" value="status" {{ installed ? '' : 'disabled' }}><i class="ti ti-user-check"></i> Ver conta conectada</button>
                 <button class="ac-btn" name="jn_action" value="test" {{ installed ? '' : 'disabled' }}><i class="ti ti-message-bolt"></i> Salvar e testar</button>

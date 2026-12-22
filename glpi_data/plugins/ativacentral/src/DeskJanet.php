@@ -25,6 +25,38 @@ final class DeskJanet
             && \GlpiPlugin\Janetia\JanetConfig::ready();
     }
 
+    /** Cartao "Quem costuma resolver isso" do chamado sem responsavel (null = nao mostrar). */
+    public static function triage(Ticket $ticket): ?array
+    {
+        try {
+            return self::hasTriage() ? \GlpiPlugin\Janetia\Triage::card($ticket) : null;
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativacentral', 'Triagem (chamado ' . $ticket->getID() . '): ' . $e->getMessage() . "\n");
+            return null;
+        }
+    }
+
+    /** Sugestao de responsavel na lista. @param list<int> $ids @return array<int, string> */
+    public static function triageNames(array $ids): array
+    {
+        try {
+            return self::hasTriage() ? \GlpiPlugin\Janetia\Triage::names($ids) : [];
+        } catch (\Throwable $e) {
+            \Toolbox::logInFile('ativacentral', 'Triagem (lista): ' . $e->getMessage() . "\n");
+            return [];
+        }
+    }
+
+    public static function triageStamp(): string
+    {
+        return self::hasTriage() ? \GlpiPlugin\Janetia\Triage::stamp() : '';
+    }
+
+    private static function hasTriage(): bool
+    {
+        return (new \Plugin())->isActivated('janetia') && class_exists(\GlpiPlugin\Janetia\Triage::class);
+    }
+
     /** @return array<string, mixed> */
     public static function ask(array $post, array $files = []): array
     {

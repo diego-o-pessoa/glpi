@@ -34,6 +34,7 @@ final class TicketsList
                 $parts[] = (string) ($DB->request(['SELECT' => ['MAX' => 'id AS m'], 'FROM' => $table])->current()['m'] ?? 0);
             }
         }
+        $parts[] = DeskJanet::triageStamp();
         return md5(implode('|', $parts));
     }
 
@@ -117,6 +118,7 @@ final class TicketsList
         $slaStates = Sla::states($ids);
         $slaCount = ['late' => 0, 'soon' => 0];
         $numbers = TicketNumbers::map(array_keys($rows));
+        $suggest = DeskJanet::triageNames(array_values(array_filter($ids, static fn ($i) => (int) $rows[$i]['status'] < 5 && empty($actors[$i][2]))));
         foreach ($rows as $id => $row) {
             $status = (int) $row['status'];
             $techs = $actors[$id][2] ?? [];
@@ -158,6 +160,7 @@ final class TicketsList
                 'priority_label' => Ticket::getPriorityName((int) $row['priority']),
                 'requester'  => implode(', ', array_map($name, $actors[$id][1] ?? [])),
                 'techs'      => implode(', ', array_map($name, $techs)),
+                'suggest'    => $suggest[$id] ?? '',
                 'mine'       => $mine,
                 'watching'   => in_array($me, $actors[$id][3] ?? [], true),
                 'ts'         => (int) strtotime((string) $row['date']),

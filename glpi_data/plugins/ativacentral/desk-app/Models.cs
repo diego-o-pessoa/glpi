@@ -84,6 +84,8 @@ namespace AtivaAtendimento
         public string prio_label { get; set; } = "";
         public string requester { get; set; } = "";
         public string techs { get; set; } = "";
+        /// <summary>Sugestao da Janet para o chamado sem responsavel ("Ana ou Bruno").</summary>
+        public string suggest { get; set; } = "";
         public bool mine { get; set; }
         public bool watching { get; set; }
         public bool open { get; set; }
@@ -124,8 +126,8 @@ namespace AtivaAtendimento
         public string DateDay => date.Split(' ').FirstOrDefault() ?? "";
         public string DateTime => date.Contains(" ") ? date.Substring(date.IndexOf(' ') + 1) : "";
         public string RequesterText => string.IsNullOrEmpty(requester) ? "—" : requester;
-        public string TechText => string.IsNullOrEmpty(techs) ? "Não definido" : techs;
-        public Brush TechBrush => string.IsNullOrEmpty(techs) ? Tones.B("#8B93A8") : Tones.B("#1D2433");
+        public string TechText => !string.IsNullOrEmpty(techs) ? techs : !string.IsNullOrEmpty(suggest) ? "✦ " + suggest + "?" : "Não definido";
+        public Brush TechBrush => !string.IsNullOrEmpty(techs) ? Tones.B("#1D2433") : !string.IsNullOrEmpty(suggest) ? Tones.B("#6D28D9") : Tones.B("#8B93A8");
         public Brush StFg => Tones.Fg(st_tone);
         public Brush StBg => Tones.Bg(st_tone);
         public Brush StBd => Tones.Bd(st_tone);
@@ -265,7 +267,39 @@ namespace AtivaAtendimento
         public RatingInfo rating { get; set; }
         public List<Message> messages { get; set; } = new List<Message>();
         public List<QuickReply> quick { get; set; }
+        public TriageInfo triage { get; set; }
         public string web_url { get; set; } = "";
+    }
+
+    /// <summary>Sugestao da Janet enquanto ninguem assumiu: quem costuma resolver, categoria e prioridade.</summary>
+    internal sealed class TriageInfo
+    {
+        public string state { get; set; } = "";
+        public List<TriagePerson> people { get; set; } = new List<TriagePerson>();
+        public TriageChange category { get; set; }
+        public TriageChange priority { get; set; }
+        public List<TriageRef> similar { get; set; } = new List<TriageRef>();
+    }
+
+    internal sealed class TriagePerson
+    {
+        public int id { get; set; }
+        public string name { get; set; } = "";
+        public string initials { get; set; } = "";
+        public string why { get; set; } = "";
+    }
+
+    internal sealed class TriageChange
+    {
+        public string from { get; set; } = "";
+        public string to { get; set; } = "";
+        public string why { get; set; } = "";
+    }
+
+    internal sealed class TriageRef
+    {
+        public string label { get; set; } = "";
+        public string url { get; set; } = "";
     }
 
     /// <summary>Resposta pronta com o texto ja preenchido pelo GLPI ({x} = dado que faltou).</summary>

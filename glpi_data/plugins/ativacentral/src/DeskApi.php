@@ -131,6 +131,7 @@ final class DeskApi
             'rating'      => $v['rating'] === null ? null : ['value' => (int) $v['rating']['rating'], 'label' => (string) $v['rating']['label'], 'color' => (string) $v['rating']['color'], 'bg' => (string) $v['rating']['bg'],
                 'comment' => (string) $v['rating']['comment'], 'date' => $v['rating']['date'] !== '' ? date('d/m/Y H:i', strtotime($v['rating']['date'])) : ''],
             'validations' => array_map(static fn ($x) => ['who' => $x['who'], 'label' => $x['label'], 'date' => $x['date'], 'comment' => $x['comment']], $v['validations']),
+            'triage'      => $v['triage'] ?? null,
             'messages'    => $msgs,
             // Respostas prontas (texto ja preenchido com os dados do chamado)
             'quick'       => QuickReplies::forDesk($v['quick'] ?? null),

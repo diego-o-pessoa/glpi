@@ -1,0 +1,68 @@
+{# Sugestao da Janet: quem costuma resolver, categoria e prioridade (chamado sem responsavel, so T.I.) #}
+{% if triage %}
+    <section class="ac-panel ac-tv-card ac-tri" id="ac-triage" data-state="{{ triage.state }}">
+        <h3><i class="ti ti-sparkles"></i> {{ triage.state == 'ok' ? 'Quem costuma resolver isso' : 'Sugestão da Janet' }}</h3>
+        {% if triage.state == 'pending' %}
+            <p class="ac-tri-note"><i class="ti ti-loader-2 ac-tri-spin"></i> Procurando quem já resolveu algo parecido…</p>
+        {% else %}
+            {% if triage.state == 'none' %}
+                <p class="ac-tri-note">Ainda não sei quem costuma resolver isso: não achei chamado parecido já finalizado. Aprendo quando este for.</p>
+            {% endif %}
+            {% for p in triage.people %}
+                <div class="ac-tri-p">
+                    <span class="ac-tv-avatar is-blue">{{ p.initials }}{% if p.avatar %}<img src="{{ p.avatar }}" alt="" onerror="this.remove()">{% endif %}</span>
+                    <div><b>{{ p.name }}</b><small>{{ p.why }}</small></div>
+                    {% if can_update %}
+                        <form method="post" action="{{ action }}">
+                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                            <input type="hidden" name="users_id" value="{{ p.id }}">
+                            <button class="ac-btn is-small {{ loop.first ? 'is-primary' : '' }}" name="ticket_action" value="assign">Atribuir</button>
+                        </form>
+                    {% endif %}
+                </div>
+            {% endfor %}
+            {% for key, label in {category: 'Categoria', priority: 'Prioridade'} %}
+                {% set s = attribute(triage, key) %}
+                {% if s %}
+                    <div class="ac-tri-c">
+                        <div><small>{{ label }}</small><span><s>{{ s.from }}</s> <i class="ti ti-arrow-right"></i> <b>{{ s.to }}</b></span>{% if s.why is defined and s.why %}<em>{{ s.why }}</em>{% endif %}</div>
+                        {% if can_update %}
+                            <form method="post" action="{{ action }}">
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                                <button class="ac-btn is-small" name="ticket_action" value="triage_{{ key }}">Aplicar</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            {% endfor %}
+            {% if triage.state == 'ok' or triage.category or triage.priority %}
+                <div class="ac-tri-f">
+                    <span>{% if triage.similar %}Baseado em {% for s in triage.similar %}<a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.label }}</a>{{ loop.last ? '' : (loop.revindex == 2 ? ' e ' : ', ') }}{% endfor %}{% endif %}</span>
+                    {% if can_update %}
+                        <form method="post" action="{{ action }}">
+                            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                            <button name="ticket_action" value="triage_refuse" title="Esconde esta sugestão e a Janet leva em conta nos próximos">Não ajudou</button>
+                        </form>
+                    {% endif %}
+                </div>
+            {% endif %}
+        {% endif %}
+    </section>
+    {% if triage.state == 'pending' %}
+        <script>
+        // Troca so este cartao quando a analise termina (cerca de 10 s)
+        (function () {
+            var n = 0, t = setInterval(function () {
+                if (++n > 20) { clearInterval(t); return; }
+                fetch(location.href, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) {
+                    var now = document.getElementById('ac-triage');
+                    var el = new DOMParser().parseFromString(h, 'text/html').getElementById('ac-triage');
+                    if (!now || (el && el.dataset.state === 'pending')) { return; }
+                    clearInterval(t);
+                    if (el) { now.replaceWith(document.adoptNode(el)); } else { now.remove(); }
+                }).catch(function () {});
+            }, 5000);
+        })();
+        </script>
+    {% endif %}
+{% endif %}
