@@ -33,6 +33,8 @@ function plugin_init_janetia(): void
         return;
     }
     $PLUGIN_HOOKS[Hooks::CONFIG_PAGE]['janetia'] = 'front/config.php';
+    // Chamado finalizado: entra na fila para virar artigo da base de conhecimento
+    $PLUGIN_HOOKS[Hooks::ITEM_ADD]['janetia'] = ['ITILSolution' => [\GlpiPlugin\Janetia\Article::class, 'onSolutionAdd']];
     // Etapa 4: acao automatica dos resumos da manha e do fim do dia (registrada 1x)
     try {
         \GlpiPlugin\Janetia\Digest::ensureCron();

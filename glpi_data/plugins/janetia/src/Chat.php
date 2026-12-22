@@ -44,6 +44,19 @@ final class Chat
         'chamado_atribuir'    => ['Preparando a troca de responsável', 'ti-user-share'],
         'chamado_finalizar'   => ['Preparando a solução', 'ti-circle-check'],
         'tarefa_criar'        => ['Preparando a nova tarefa', 'ti-subtask'],
+        'chamado_abrir'       => ['Preparando o chamado novo', 'ti-ticket'],
+        'chamado_dados'       => ['Preparando a mudança do chamado', 'ti-edit'],
+        'chamado_visualizador' => ['Preparando o visualizador', 'ti-eye-plus'],
+        'chamado_pedir_aprovacao' => ['Preparando o pedido de aprovação', 'ti-user-question'],
+        'chamado_cancelar'    => ['Preparando o cancelamento', 'ti-ban'],
+        'chamado_reabrir'     => ['Preparando para reabrir', 'ti-rotate'],
+        'melhoria_aprovar'    => ['Preparando a aprovação da melhoria', 'ti-gavel'],
+        'tarefa_andamento'    => ['Preparando a mudança da tarefa', 'ti-player-play'],
+        'tarefa_comentar'     => ['Preparando a atualização da tarefa', 'ti-message-plus'],
+        'tarefa_alterar'      => ['Preparando a mudança da tarefa', 'ti-calendar-event'],
+        'projeto_criar'       => ['Preparando o novo projeto', 'ti-briefcase'],
+        'artigo_criar'        => ['Escrevendo o artigo', 'ti-book-upload'],
+        'artigo_completar'    => ['Completando o artigo', 'ti-book'],
         'aprovacoes_pendentes' => ['Vendo suas aprovações', 'ti-checklist'],
         'aprovacao_decidir'   => ['Preparando a aprovação', 'ti-gavel'],
         'ferramentas'         => ['Vendo as ferramentas', 'ti-tool'],
@@ -258,9 +271,11 @@ final class Chat
      * tivesse perguntado (mesmas ferramentas, com o perfil dela). Roda fora da
      * sessao da pessoa (acao automatica), entao perfil e direitos vem de fora.
      *
+     * $hidden: a conversa nasce sem dono (nao aparece) ate quem chamou liberar.
+     *
      * @return array{conversation:int, job:int}
      */
-    public static function startDigest(int $me, int $profileId, string $profileName, bool $admin, string $title, string $label, string $instruction, string $model): array
+    public static function startDigest(int $me, int $profileId, string $profileName, bool $admin, string $title, string $label, string $instruction, string $model, string $kind = 'digest', bool $hidden = false): array
     {
         global $DB;
         Schema::ensure();
@@ -268,14 +283,14 @@ final class Chat
             throw new \RuntimeException('A Janet IA ainda não está configurada.');
         }
         $now = date('Y-m-d H:i:s');
-        $DB->insert(Schema::CONVERSATIONS, ['users_id' => $me, 'title' => mb_substr($title, 0, 255), 'date_creation' => $now, 'date_mod' => $now]);
+        $DB->insert(Schema::CONVERSATIONS, ['users_id' => $hidden ? 0 : $me, 'title' => mb_substr($title, 0, 255), 'date_creation' => $now, 'date_mod' => $now]);
         $conversationId = (int) $DB->insertId();
         $DB->insert(Schema::MESSAGES, ['conversations_id' => $conversationId, 'role' => 'user', 'content' => $label, 'meta' => (string) json_encode(['digest' => true]), 'date_creation' => $now]);
         $userMsg = (int) $DB->insertId();
         $token = bin2hex(random_bytes(32));
         $effort = in_array($model, JanetConfig::NO_EFFORT, true) ? '' : 'low';
         $DB->insert(Schema::JOBS, [
-            'users_id' => $me, 'profiles_id' => $profileId, 'kind' => 'digest',
+            'users_id' => $me, 'profiles_id' => $profileId, 'kind' => $kind,
             'conversations_id' => $conversationId, 'messages_id' => $userMsg,
             'token' => hash('sha256', $token), 'status' => 'running', 'model' => $model, 'effort' => $effort,
             'date_creation' => $now,
@@ -525,7 +540,7 @@ final class Chat
         Actions::attach($jobId, $msgId);
         $DB->update(Schema::JOBS, ['status' => $err === '' ? 'done' : 'error', 'error' => $err ?: null, 'date_end' => date('Y-m-d H:i:s'),
             'cost' => (float) ($meta['cost'] ?? 0)], ['id' => $jobId]);
-        if ($err === '' && ($job['kind'] ?? '') !== 'digest') {
+        if ($err === '' && ($job['kind'] ?? '') === '') {
             // Aprende com a conversa em segundo plano (memorias, estilo, assuntos, sugestoes)
             $q = $DB->request(['SELECT' => ['content'], 'FROM' => Schema::MESSAGES, 'WHERE' => ['id' => (int) $job['messages_id']], 'LIMIT' => 1])->current();
             Learn::launch($job + ['answer_id' => $msgId, 'can_general' => JanetConfig::canManage()], (string) ($q['content'] ?? ''), $answer, $state['steps']);

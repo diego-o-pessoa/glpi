@@ -977,6 +977,16 @@ namespace AtivaAtendimento
             {
                 foreach (var kv in f)
                 {
+                    // Artigo: mostra como vai ficar publicado
+                    if ((a.type == "article" && kv.Key == "Artigo") || (a.type == "articleadd" && kv.Key == "Acrescentar no fim"))
+                    {
+                        p.Children.Add(new Border
+                        {
+                            Background = Brushes.White, BorderBrush = Tones.B("#E2E6F0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+                            Padding = new Thickness(10, 6, 10, 8), Margin = new Thickness(0, 8, 0, 0), Child = Markdown(Convert.ToString(kv.Value, CultureInfo.InvariantCulture)),
+                        });
+                        continue;
+                    }
                     var row = new Grid { Margin = new Thickness(0, 6, 0, 0) };
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -995,7 +1005,7 @@ namespace AtivaAtendimento
             if (a.status == "pending")
             {
                 var ok = new Button { Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(0, 0, 8, 0),
-                    Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ico { Kind = "check", Size = 13, Margin = new Thickness(0, 0, 6, 0) }, new TextBlock { Text = "Confirmar" } } } };
+                    Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ico { Kind = "check", Size = 13, Margin = new Thickness(0, 0, 6, 0) }, new TextBlock { Text = a.type == "article" ? "Publicar" : "Confirmar" } } } };
                 var no = new Button { Content = "Cancelar", Padding = new Thickness(12, 5, 12, 5) };
                 ApplyStyle(ok, "BtnPrimary");
                 ApplyStyle(no, "BtnGhost");
@@ -1015,6 +1025,14 @@ namespace AtivaAtendimento
             else if (a.result != "")
             {
                 p.Children.Add(new TextBlock { Text = a.result, TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 8, 0, 0), Foreground = Tones.B(a.status == "error" ? "#B91C1C" : "#15803D") });
+                if (a.status == "done" && a.url != "")
+                {
+                    var open = new TextBlock { FontSize = 12, Margin = new Thickness(0, 4, 0, 0) };
+                    var h = new Hyperlink(new Run("Abrir no GLPI"));
+                    h.Click += (s, e) => openLink(a.url);
+                    open.Inlines.Add(h);
+                    p.Children.Add(open);
+                }
             }
             return card;
         }

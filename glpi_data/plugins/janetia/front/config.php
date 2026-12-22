@@ -126,6 +126,9 @@ TemplateRenderer::getInstance()->display('@janetia/config.html.twig', [
     'digest_morning' => JanetConfig::digestTime('morning'),
     'digest_evening' => JanetConfig::digestTime('evening'),
     'digest_model'   => JanetConfig::digestModel(),
+    'article'        => JanetConfig::article(),
+    'article_model'  => JanetConfig::articleModel(),
+    'articles'       => \GlpiPlugin\Janetia\Article::recent(),
     'digests'        => \GlpiPlugin\Janetia\Digest::today(),
     'chat_url'    => JanetConfig::url('chat.php'),
 ]);

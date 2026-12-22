@@ -104,11 +104,29 @@ final class Actions
                 $obj(['tipo' => $str('Tipo devolvido por aprovacoes_pendentes.'), 'id' => $int('Id devolvido por aprovacoes_pendentes.'), 'aprovar' => $bool('true = aprovar, false = recusar.'), 'motivo' => $str('Motivo (obrigatório para recusar).')], ['tipo', 'id', 'aprovar']),
                 [self::class, 'proposeDecision'],
             ],
-        ];
+        ] + MoreActions::tools($note);
+    }
+
+    /** Quem esta perguntando. */
+    public static function me(): int
+    {
+        return self::$me;
+    }
+
+    /** Proposta nova do mesmo tipo na conversa substitui a que ainda esperava. */
+    public static function dropPending(string $type): void
+    {
+        global $DB;
+        Schema::ensure();
+        $conv = (int) ($DB->request(['SELECT' => ['conversations_id'], 'FROM' => Schema::JOBS, 'WHERE' => ['id' => self::$job], 'LIMIT' => 1])->current()['conversations_id'] ?? 0);
+        if ($conv > 0) {
+            $DB->update(Schema::ACTIONS, ['status' => 'cancelled', 'result' => 'Trocada por uma versão mais nova.', 'date_done' => date('Y-m-d H:i:s')],
+                ['conversations_id' => $conv, 'users_id' => self::$me, 'type' => $type, 'status' => 'pending']);
+        }
     }
 
     /** Chamado pelo numero (o mesmo que aparece no GLPI). */
-    private static function ticket(array $a): \Ticket
+    public static function ticket(array $a): \Ticket
     {
         global $DB;
         $num = (int) ($a['numero'] ?? 0);
@@ -128,7 +146,7 @@ final class Actions
         return $t;
     }
 
-    private static function ticketLabel(\Ticket $t): string
+    public static function ticketLabel(\Ticket $t): string
     {
         global $DB;
         $id = (int) $t->getID();
@@ -138,7 +156,7 @@ final class Actions
     }
 
     /** Uma pessoa ativa pelo nome (mais de uma = erro com os nomes). */
-    private static function person(string $name): int
+    public static function person(string $name): int
     {
         global $DB;
         $ids = Tools::userIds($name);
@@ -164,10 +182,12 @@ final class Actions
      * @param array<string, string> $show campos mostrados no cartao
      * @return array<string, mixed>
      */
-    private static function propose(string $type, string $title, array $params, array $show, string $url = ''): array
+    public static function propose(string $type, string $title, array $params, array $show, string $url = ''): array
     {
         global $DB;
         Schema::ensure();
+        // "Cancelar o Melhoria #3" -> "Cancelar a Melhoria #3"
+        $title = (string) preg_replace_callback('/ (o|do|no) Melhoria #/u', static fn ($m) => ' ' . ['o' => 'a', 'do' => 'da', 'no' => 'na'][$m[1]] . ' Melhoria #', $title, 1);
         $n = (int) $DB->request(['COUNT' => 'n', 'FROM' => Schema::ACTIONS, 'WHERE' => ['jobs_id' => self::$job]])->current()['n'];
         if (self::$job > 0 && $n >= self::MAX_PER_JOB) {
             throw new \InvalidArgumentException('Já há ' . self::MAX_PER_JOB . ' ações propostas nesta resposta; peça para a pessoa confirmar estas antes.');
@@ -454,7 +474,13 @@ final class Actions
         $p = json_decode((string) $r['params'], true) ?: [];
         try {
             $result = self::run((string) $r['type'], $p, $me);
-            $DB->update(Schema::ACTIONS, ['status' => 'done', 'result' => $result, 'date_done' => date('Y-m-d H:i:s')], ['id' => $id]);
+            $done = ['status' => 'done', 'result' => $result, 'date_done' => date('Y-m-d H:i:s')];
+            // "Chamado #9 aberto: /plugins/..." vira o texto + o link do cartao
+            if (preg_match('~^(.*?):\s*(\S*/plugins/\S+)$~su', $result, $m) === 1) {
+                $done['result'] = $m[1] . '.';
+                $done['preview'] = (string) json_encode(['url' => $m[2]] + (json_decode((string) $r['preview'], true) ?: []), JSON_UNESCAPED_UNICODE);
+            }
+            $DB->update(Schema::ACTIONS, $done, ['id' => $id]);
         } catch (\Throwable $e) {
             $DB->update(Schema::ACTIONS, ['status' => 'error', 'result' => mb_substr($e->getMessage(), 0, 1000), 'date_done' => date('Y-m-d H:i:s')], ['id' => $id]);
         }
@@ -510,11 +536,11 @@ final class Actions
             case 'decide':
                 return MyApprovals::decide((string) $p['type'], (int) $p['id'], !empty($p['approve']), (string) ($p['reason'] ?? ''), $me, self::groups());
         }
-        throw new \RuntimeException('Ação desconhecida.');
+        return MoreActions::run($type, $p, $me) ?? throw new \RuntimeException('Ação desconhecida.');
     }
 
     /** Texto da Janet (markdown simples) em HTML para o GLPI. */
-    private static function html(string $text): string
+    public static function html(string $text): string
     {
         $text = trim($text);
         if ($text === '') {
@@ -540,7 +566,13 @@ final class Actions
         $lines = [];
         foreach ($DB->request(['FROM' => Schema::ACTIONS, 'WHERE' => ['messages_id' => $messageId], 'ORDER' => 'id']) as $r) {
             $c = self::card($r);
-            $lines[] = '[ação proposta: ' . $c['title'] . ' — ' . ($names[$c['status']] ?? $c['status']) . ($c['result'] !== '' ? ': ' . mb_substr($c['result'], 0, 200) : '') . ']';
+            $lines[] = '[ação proposta: ' . $c['title'] . ' — ' . ($names[$c['status']] ?? $c['status']) . ($c['result'] !== '' ? ': ' . mb_substr($c['result'], 0, 200) : '')
+                . ($c['status'] === 'done' && $c['url'] !== '' ? ' (' . $c['url'] . ')' : '') . ']';
+            // Artigo esperando: o texto vai junto para a pessoa poder pedir ajustes
+            if ($c['type'] === 'article' && $c['status'] === 'pending') {
+                $p = json_decode((string) $r['params'], true) ?: [];
+                $lines[] = '[texto do artigo proposto' . (!empty($p['tickets_id']) ? ', chamado ' . TicketNumbers::label((int) $p['tickets_id']) : '') . (!empty($p['faq']) ? ', FAQ' : ', só T.I.') . "]\n" . (string) ($p['text'] ?? '');
+            }
         }
         return implode("\n", $lines);
     }

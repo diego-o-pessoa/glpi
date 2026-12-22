@@ -51,14 +51,14 @@ final class Digest
 
     public static function cronInfo(string $name): array
     {
-        return $name === 'Digest' ? ['description' => 'Janet IA: resumo da manhã e do fim do dia para o T.I.'] : [];
+        return $name === 'Digest' ? ['description' => 'Janet IA: resumos da manhã e do fim do dia e artigos dos chamados finalizados'] : [];
     }
 
     /** 1 = mandou ou comecou algum resumo, 0 = nada a fazer. */
     public static function cronDigest(CronTask $task): int
     {
         Schema::ensure();
-        $did = self::finish();
+        $did = self::finish() + Article::tick();
         if (!JanetConfig::ready()) {
             return $did > 0 ? 1 : 0;
         }

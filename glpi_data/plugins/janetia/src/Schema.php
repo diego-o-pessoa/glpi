@@ -21,6 +21,8 @@ final class Schema
     public const ACTIONS = 'glpi_plugin_janetia_actions';
     public const DIGESTS = 'glpi_plugin_janetia_digests';
 
+    public const ARTICLES = 'glpi_plugin_janetia_articles';
+
     private static bool $done = false;
 
     public static function ensure(): void
@@ -128,6 +130,19 @@ final class Schema
                 PRIMARY KEY (`id`),
                 UNIQUE KEY `one` (`users_id`, `day`, `kind`),
                 KEY `status` (`status`)",
+            // Chamados finalizados que podem virar artigo (um por chamado)
+            self::ARTICLES => "`id` int unsigned NOT NULL AUTO_INCREMENT,
+                `tickets_id` int unsigned NOT NULL DEFAULT 0,
+                `users_id` int unsigned NOT NULL DEFAULT 0,
+                `status` varchar(16) NOT NULL DEFAULT 'queued',
+                `conversations_id` int unsigned NOT NULL DEFAULT 0,
+                `jobs_id` int unsigned NOT NULL DEFAULT 0,
+                `note` text,
+                `date_creation` timestamp NULL DEFAULT NULL,
+                `date_mod` timestamp NULL DEFAULT NULL,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `tickets_id` (`tickets_id`),
+                KEY `status` (`status`)",
         ];
         foreach ($tables as $name => $cols) {
             if (!$DB->tableExists($name)) {
@@ -138,7 +153,7 @@ final class Schema
         if (!$DB->fieldExists(self::JOBS, 'cost', false)) {
             $DB->doQuery('ALTER TABLE `' . self::JOBS . '` ADD `cost` decimal(12,6) NOT NULL DEFAULT 0');
         }
-        // Tipo do job: '' = pergunta da pessoa, digest = resumo automatico
+        // Tipo do job: '' = pergunta da pessoa, digest = resumo automatico, article = artigo do chamado
         if (!$DB->fieldExists(self::JOBS, 'kind', false)) {
             $DB->doQuery("ALTER TABLE `" . self::JOBS . "` ADD `kind` varchar(16) NOT NULL DEFAULT ''");
         }

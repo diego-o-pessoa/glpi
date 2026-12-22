@@ -144,7 +144,8 @@ final class Tools
         // Acoes com confirmacao e ferramentas extras (etapa 3)
         $tools += Actions::tools($me, $jobId) + Kits::tools();
         // Resumo automatico (manha/fim do dia): so consulta, sem propor acoes nem instalar nada
-        if ($jobId > 0 && ($GLOBALS['DB']->request(['SELECT' => ['kind'], 'FROM' => Schema::JOBS, 'WHERE' => ['id' => $jobId]])->current()['kind'] ?? '') === 'digest') {
+        $kind = $jobId > 0 ? (string) ($GLOBALS['DB']->request(['SELECT' => ['kind'], 'FROM' => Schema::JOBS, 'WHERE' => ['id' => $jobId]])->current()['kind'] ?? '') : '';
+        if ($kind === 'digest') {
             $keep = array_flip(['aprovacoes_pendentes']);
             foreach (array_keys(Actions::tools($me, $jobId) + Kits::tools()) as $name) {
                 if (!isset($keep[$name])) {
@@ -163,6 +164,10 @@ final class Tools
                 $obj(['filtro' => $str('Parte do nome da tabela.'), 'tabela' => $str('Nome exato da tabela para ver as colunas.')]),
                 [self::class, 'schema'],
             ];
+        }
+        // Artigo do chamado finalizado (Article): so le o chamado e a base e propoe o artigo
+        if ($kind === 'article') {
+            $tools = array_intersect_key($tools, array_flip(Article::TOOLS));
         }
         return $tools;
     }
@@ -876,7 +881,7 @@ final class Tools
         foreach ($rows as $t) {
             $done = (int) $t['percent_done'] >= 100;
             $out[] = array_filter([
-                'tarefa' => (string) $t['name'], 'projeto' => (string) $t['project'],
+                'id' => (int) $t['id'], 'tarefa' => (string) $t['name'], 'projeto' => (string) $t['project'],
                 'equipe' => implode(', ', $team[(int) $t['id']] ?? []) ?: null,
                 'andamento' => (int) $t['percent_done'] . '%',
                 'prazo' => self::date($t['plan_end_date'] ?? null, false),
@@ -1020,7 +1025,7 @@ final class Tools
         usort($scored, static fn ($x, $y) => $y[0] <=> $x[0]);
         $out = [];
         foreach (array_slice($scored, 0, 6) as [, $r]) {
-            $out[] = ['titulo' => (string) $r['name'], 'faq' => (bool) $r['is_faq'], 'atualizado' => self::date($r['date_mod'] ?? null, false),
+            $out[] = ['id' => (int) $r['id'], 'titulo' => (string) $r['name'], 'faq' => (bool) $r['is_faq'], 'atualizado' => self::date($r['date_mod'] ?? null, false),
                 'texto' => self::text((string) $r['answer'], 2500), 'url' => Shell::url('/front/knowledge.view.php?id=' . (int) $r['id'])];
         }
         return ['encontrados' => count($scored), 'artigos' => $out];

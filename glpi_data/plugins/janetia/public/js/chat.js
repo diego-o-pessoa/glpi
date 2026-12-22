@@ -256,15 +256,20 @@
         return { q: q, t: t };
     }
     // ------------------------------------------------------------ acoes (com confirmacao)
-    var ACT_ICONS = { reply: 'ti-message-plus', status: 'ti-status-change', take: 'ti-user-check', assign: 'ti-user-share', solve: 'ti-circle-check', task: 'ti-subtask', decide: 'ti-gavel' };
+    var ACT_ICONS = { reply: 'ti-message-plus', status: 'ti-status-change', take: 'ti-user-check', assign: 'ti-user-share', solve: 'ti-circle-check', task: 'ti-subtask', decide: 'ti-gavel', open: 'ti-ticket', details: 'ti-edit', viewer: 'ti-eye-plus', approval: 'ti-user-question', cancel: 'ti-ban', reopen: 'ti-rotate',
+        improvement: 'ti-gavel', taskdo: 'ti-player-play', tasknote: 'ti-message-plus', taskedit: 'ti-calendar-event', project: 'ti-briefcase', article: 'ti-book-upload', articleadd: 'ti-book' };
     var ACT_STATUS = { pending: 'Aguardando você', running: 'Fazendo…', done: 'Feito', cancelled: 'Cancelado', error: 'Não deu certo', expired: 'Expirou' };
     function actHtml(a) {
         var f = a.fields || {}, rows = Object.keys(f).map(function (k) {
+            // Artigo: mostra como vai ficar publicado
+            if ((a.type === 'article' && k === 'Artigo') || (a.type === 'articleadd' && k === 'Acrescentar no fim')) {
+                return '<div class="jx-act-f is-doc"><div class="jx-md">' + md(f[k]) + '</div></div>';
+            }
             return '<div class="jx-act-f"><span>' + esc(k) + '</span><div>' + esc(f[k]).replace(/\n/g, '<br>') + '</div></div>';
         }).join('');
         var foot = '';
         if (a.status === 'pending') {
-            foot = '<div class="jx-act-b"><button type="button" class="jx-act-ok" data-aok="' + a.id + '"><i class="ti ti-check"></i> Confirmar</button>'
+            foot = '<div class="jx-act-b"><button type="button" class="jx-act-ok" data-aok="' + a.id + '"><i class="ti ti-check"></i> ' + (a.type === 'article' ? 'Publicar' : 'Confirmar') + '</button>'
                 + '<button type="button" class="jx-act-no" data-ano="' + a.id + '">Cancelar</button>'
                 + (a.url ? '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">Abrir no GLPI <i class="ti ti-external-link"></i></a>' : '') + '</div>';
         } else if (a.status === 'done' || a.status === 'error') {

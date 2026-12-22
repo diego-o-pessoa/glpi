@@ -202,6 +202,36 @@
                 </div>
             </section>
 
+            <section class="ac-panel jn-card">
+                <h3><span class="jn-n">7</span> Artigo da base de conhecimento a partir do chamado</h3>
+                <p class="jn-muted">Quando alguém do T.I. finaliza um chamado, a Janet lê a conversa e, se a solução servir para outros casos, escreve um artigo. Quem finalizou recebe no sino e decide: publicar, pedir ajustes na conversa ou cancelar. Nada é publicado sozinho. Melhorias, chamados administrativos e soluções muito curtas ficam de fora.</p>
+                <div class="jn-grid jn-grid-3">
+                    <div class="jn-field">
+                        <input type="hidden" name="article" value="0">
+                        <label class="jn-check"><input type="checkbox" name="article" value="1" {{ article ? 'checked' : '' }}> <b>Propor artigos</b></label>
+                        <small>Até 40 chamados por dia; o gasto entra no limite do dia de quem finalizou.</small>
+                    </div>
+                    <label class="jn-field"><span>Modelo que escreve os artigos</span>
+                        <select name="article_model">
+                            {% for id, m in models %}
+                                <option value="{{ id }}" {{ id == article_model ? 'selected' : '' }}>{{ m[0] }}</option>
+                            {% endfor %}
+                        </select>
+                        <small>O Haiku 5.5 é o mais barato; o Sonnet 5.5 escreve melhor.</small>
+                    </label>
+                </div>
+                {% if articles %}
+                    <table class="jn-kits">
+                        <thead><tr><th>Chamado</th><th>Quem finalizou</th><th>Situação</th><th>Detalhe</th></tr></thead>
+                        <tbody>
+                            {% for a in articles %}
+                                <tr><td><a href="{{ a.url }}">{{ a.ticket }}</a></td><td>{{ a.who }}</td><td>{{ a.state }}</td><td>{{ a.note }}</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                {% endif %}
+            </section>
+
             <div class="jn-actions">
                 <button class="ac-btn" name="jn_action" value="status" {{ installed ? '' : 'disabled' }}><i class="ti ti-user-check"></i> Ver conta conectada</button>
                 <button class="ac-btn" name="jn_action" value="test" {{ installed ? '' : 'disabled' }}><i class="ti ti-message-bolt"></i> Salvar e testar</button>
