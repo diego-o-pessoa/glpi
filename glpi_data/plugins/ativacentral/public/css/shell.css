@@ -803,3 +803,24 @@ html:not(.ac-nav-ready) .sidebar #navbar-menu .navbar-nav {
     animation: ac-nav-show 0s linear 1.5s forwards;
 }
 @keyframes ac-nav-show { to { visibility: visible; } }
+
+/* ------------------------------------------- notebook (1366x768 e zoom do Windows) */
+/* O topo fica sempre numa linha so: a lupa e a trilha nao quebram */
+body.vertical-layout header.navbar .header-container { flex-wrap: nowrap; }
+body.vertical-layout header.navbar .input-group-flat:has(#global-search) { flex-wrap: nowrap; }
+body.vertical-layout header.navbar .breadcrumb { flex-wrap: nowrap; white-space: nowrap; }
+@media (min-width: 992px) {
+    body.vertical-layout header.navbar .header-container > nav { min-width: 0; overflow: hidden; }
+    body.vertical-layout header.navbar .header-container > .navbar-nav { flex: none; flex-wrap: nowrap; }
+}
+@media (min-width: 992px) and (max-width: 1400px) {
+    body.vertical-layout header.navbar #global-search { min-width: 0; width: 210px; }
+    body.vertical-layout header.navbar .breadcrumb .breadcrumb-item:not(:first-child):not(:last-child) { display: none; }
+}
+@media (min-width: 992px) and (max-width: 1250px) {
+    body.vertical-layout header.navbar #global-search { width: 170px; }
+}
+/* Tela baixa: sem a faixa vazia antes do titulo */
+@media (min-width: 992px) and (max-height: 720px) {
+    body.vertical-layout .page-wrapper > .page-body { margin-top: 0; padding-top: 12px; }
+}

@@ -283,11 +283,20 @@ if (!function_exists('painel_kpi_styles')) {
         .is-orange { --ac-tone: #f59f32; --ac-tone-rgb: 245, 159, 50; }
         .is-green  { --ac-tone: #2fb67c; --ac-tone-rgb: 47, 182, 124; }
         .is-violet { --ac-tone: #8b6cf6; --ac-tone-rgb: 139, 108, 246; }
-        @media (max-width: 1100px) {
+        @media (max-width: 900px) {
             .ac-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
         @media (max-width: 640px) {
             .ac-kpi-grid { grid-template-columns: minmax(0, 1fr); }
+        }
+        /* Notebook (1366x768): cards mais baixos, a lista aparece sem rolar */
+        @media (min-width: 901px) and (max-height: 700px) {
+            .container { margin-top: 18px !important; }
+            .ac-kpi-grid { gap: 12px; }
+            .ac-kpi { padding: 12px 16px; }
+            .ac-kpi-value { margin-top: 4px; font-size: 26px; }
+            .ac-kpi-note { margin-top: 5px; min-height: 0; }
+            .ac-kpi-bar { margin-top: 8px; }
         }
 CSS;
     }

@@ -6573,3 +6573,48 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tkl) { margin-top: 0 !im
     .ac-tkl-bar { flex-wrap: wrap; padding-bottom: 8px; } .ac-tkl-tabs { flex: 1 0 100%; }
 }
 @media (max-width: 620px) { .ac-tkl-head { flex-wrap: wrap; } .ac-tkl-search { order: 3; width: 100%; max-width: none; } }
+
+/* Notebook (1366x768): titulo e indicadores mais baixos e numa linha so,
+   para a lista aparecer sem rolar. Nao mexe em telas maiores */
+@media (min-width: 992px) and (max-height: 720px) {
+    .ac-head { gap: 10px 20px; margin-bottom: 14px; }
+    .ac-eyebrow { margin-bottom: 3px; }
+    .ac-app .ac-title { font-size: 23px; }
+    .ac-kpi { padding: 13px 16px 12px; }
+    .ac-kpi-value { margin-top: 6px; font-size: 26px; }
+    .ac-kpi-note { margin-top: 6px; }
+    .ac-sup-kpis { gap: 12px; margin-bottom: 14px; }
+    .ac-sup-kpi { gap: 11px; padding: 10px 14px; }
+    .ac-sup-kpi b { font-size: 20px; }
+    .ac-sup-kpi-icon { flex-basis: 36px; width: 36px; height: 36px; font-size: 18px; }
+    .ac-pend-kpis { gap: 12px; }
+}
+@media (min-width: 992px) and (max-width: 1250px) {
+    .ac-grid.is-kpis, .ac-sup-kpis:not(.is-5):not(.is-6), .ac-pend-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .ac-sup-kpis.is-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+    .ac-sup-kpis.is-5 .ac-sup-kpi { gap: 9px; padding: 10px; }
+}
+/* Chamado no notebook: dados e abas numa linha so, sobra altura para a conversa */
+@media (min-width: 981px) and (max-width: 1440px) {
+    .ac-tv.is-imp .ac-tv-hfact { padding: 0 11px; }
+    .ac-tv.is-imp .ac-tv-hfact:first-child { padding-left: 0; }
+}
+@media (min-width: 981px) and (max-width: 1250px) {
+    .ac-tv.is-imp .ac-tv-hfact { padding: 0 8px; }
+    .ac-tv.is-imp .ac-tv-hfact small { font-size: 9.5px; letter-spacing: 0; }
+    .ac-tv.is-imp .ac-tv-hfact b { max-width: 130px; font-size: 12px; }
+    .ac-tv.is-imp .ac-tv-tabs { gap: 0; }
+    .ac-tv.is-imp .ac-tv-tabs a { padding: 6px 7px; font-size: 12px; }
+    .ac-tv.is-imp .ac-tv-tabs a i { display: none; }
+    .ac-tv.is-imp .ac-tv-grid { grid-template-columns: minmax(0, 1fr) 300px; }
+}
+/* Melhorias no notebook: a tabela cabe sem rolar para o lado e o Aprovar aparece */
+@media (min-width: 992px) and (max-width: 1440px) {
+    .ac-imp-table th, .ac-imp-table td { padding-left: 7px; padding-right: 7px; }
+    .ac-imp-table th { font-size: 10.5px; letter-spacing: 0; }
+    .ac-imp-table td { font-size: 12.5px; }
+    .ac-imp-table td.subject { min-width: 170px; }
+    .ac-imp-table .ac-imp-btn.is-sm { padding: 0 8px; font-size: 12px; }
+}
+/* Aprovacoes pendentes: os botoes ficam sempre a vista, mesmo se rolar */
+.ac-imp-box.is-pending .ac-imp-table th.act, .ac-imp-box.is-pending .ac-imp-table td.act { position: sticky; right: 0; z-index: 1; box-shadow: -8px 0 10px -10px rgba(15, 23, 42, .35); }

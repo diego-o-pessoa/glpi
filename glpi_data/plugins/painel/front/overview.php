@@ -317,15 +317,15 @@ $token = static fn (): string => Session::getNewCSRFToken();
         .ov-ap-empty i { display: block; margin-bottom: 6px; color: #2f8a4e; font-size: 20px; }
         .ov-ap-foot { display: block; margin-top: 4px; padding: 10px 16px 4px; border-top: 1px solid #eef0f4; color: #0b457e; font-size: 12.5px; font-weight: 700; }
         .ov-ap-foot:hover { text-decoration: underline; }
-        @media (max-width: 1250px) { .ov-grid { grid-template-columns: 230px minmax(0, 1fr); } .ov-right { grid-column: 1 / -1; } .ov-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 960px) { .ov-grid { grid-template-columns: 230px minmax(0, 1fr); } .ov-right { grid-column: 1 / -1; } .ov-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         @media (max-width: 760px) { .container.ov { padding: 0 16px; } .ov-grid { grid-template-columns: minmax(0, 1fr); } .ov-tiles { grid-template-columns: minmax(0, 1fr); } }
         /* Tela que cabe na janela (notebook e monitor): sem rolar a pagina,
            medidas pela altura da janela, categorias alinhadas com o card da TI */
         .ov-cats { display: flex; flex-direction: column; gap: 14px; }
-        @media (min-width: 1251px) and (min-height: 600px) {
+        @media (min-width: 961px) {
             .container.ov { --g: clamp(10px, 1.8vh, 22px); --pad: clamp(10px, 1.6vh, 16px);
                 --fs: clamp(11.5px, 1.6vh, 15px); --fs-s: clamp(10.5px, 1.35vh, 13px);
-                height: calc(100vh - var(--ov-top, 64px)); margin: 0 auto; padding: var(--g) 36px; }
+                height: max(calc(100vh - var(--ov-top, 64px)), 400px); margin: 0 auto; padding: var(--g) 36px; }
             .ov-grid { height: 100%; grid-template-columns: 260px minmax(0, 1fr) 350px; grid-template-rows: minmax(0, 1fr); gap: var(--g); align-items: stretch; }
             .ov-grid.has-flash { grid-template-rows: auto minmax(0, 1fr); }
             .ov-col { min-height: 0; gap: var(--g); }
@@ -354,10 +354,47 @@ $token = static fn (): string => Session::getNewCSRFToken();
             .ov-right > .ov-ti:first-child { flex: 1; }
             .ov-ti-body { height: clamp(96px, 16vh, 170px); overflow: auto; }
         }
-        @media (min-width: 1251px) and (max-height: 700px) {
+        @media (min-width: 961px) and (max-height: 700px) {
             .ov-tile span { -webkit-line-clamp: 1; }
-            .ov-tile strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .ov-tile strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.2; }
+            .ov-sum { padding: 11px 14px 12px; }
+            .ov-sum-top span { font-size: 12.5px; }
+            .ov-sum b { margin: 3px 0 2px; font-size: 22px; }
+            .ov-sum small { font-size: 11.5px; line-height: 1.3; }
+            .ov-bar { margin-top: 8px; }
+            .ov-ti-head { padding: 9px 14px 7px; }
+            .ov-ti-body { height: clamp(88px, 100vh - 400px, 156px); padding: 8px 14px 4px; font-size: 12px; line-height: 1.45; }
+            .ov-ti-dots { padding: 6px 14px 9px; }
         }
+        /* Notebook (1366 px): colunas do lado mais estreitas e, no lugar da
+           descricao cortada, o nome inteiro (a descricao aparece com o mouse) */
+        @media (min-width: 961px) and (max-width: 1440px) {
+            .container.ov { padding-left: 20px; padding-right: 20px; }
+            .ov-grid { grid-template-columns: 220px minmax(0, 1fr) 310px; }
+            .ov-tile { gap: 9px; padding: 3px 6px; }
+            .ov-tile strong { font-size: max(var(--fs), 12.5px); }
+            .ov-cat:not(.is-wide) .ov-tile span:not(.ic) { display: none; }
+        }
+        @media (min-width: 961px) and (max-width: 1250px) {
+            .container.ov { padding-left: 14px; padding-right: 14px; }
+            .ov-grid { grid-template-columns: 176px minmax(0, 1fr) 262px; }
+            .ov-tile strong { font-size: 12px; }
+            .ov-cat-head { padding-left: 12px; padding-right: 12px; }
+            .ov-tiles { gap: 0 4px; padding-left: 5px; padding-right: 5px; }
+            .ov-ap-head, .ov-it { padding-left: 12px; padding-right: 12px; }
+            .ov-ap-tabs { margin: 8px 12px 4px; }
+            .ov-ap-head b { font-size: 14px; white-space: nowrap; }
+            .ov-ap-badge { padding: 2px 8px; font-size: 11px; white-space: nowrap; }
+            .ov-ap-tabs button { gap: 4px; font-size: 11.5px; white-space: nowrap; }
+        }
+        @media (min-width: 961px) and (max-width: 1060px) {
+            .ov-grid { grid-template-columns: 150px minmax(0, 1fr) 236px; }
+            .ov-tile { gap: 7px; padding: 3px 4px; }
+            .ov-tile strong { font-size: 11.5px; }
+            .ov-ap-tabs button span { min-width: 0; padding: 1px 5px; }
+            .ov-ap-badge { display: none; }
+        }
+        @media (min-width: 961px) and (max-height: 530px) { .ov-tiles .ov-tile span { display: none; } }
         /* Nossa TI: missao, visao e valores */
         .ov-ti { overflow: hidden; }
         .ov-ti-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
@@ -408,7 +445,7 @@ $token = static fn (): string => Session::getNewCSRFToken();
                         <div class="ov-tiles">
                             <?php foreach ($sec['items'] as $it):
                                 $tag = $it['url'] !== '' ? 'a' : 'div'; ?>
-                                <<?= $tag ?> class="ov-tile"<?= $it['url'] !== '' ? ' href="' . $h($it['url']) . '"' : '' ?> data-search="<?= $h(mb_strtolower($sec['name'] . ' ' . $it['name'] . ' ' . $it['desc'])) ?>">
+                                <<?= $tag ?> class="ov-tile"<?= $it['url'] !== '' ? ' href="' . $h($it['url']) . '"' : '' ?> title="<?= $h($it['desc']) ?>" data-search="<?= $h(mb_strtolower($sec['name'] . ' ' . $it['name'] . ' ' . $it['desc'])) ?>">
                                     <i class="ic <?= $h($it['icon']) ?>" style="color: <?= $h($sec['color']) ?>; background: <?= $h($sec['color']) ?>14"></i>
                                     <div><strong><?= $h($it['name']) ?></strong><span><?= $h($it['desc']) ?></span></div>
                                 </<?= $tag ?>>
