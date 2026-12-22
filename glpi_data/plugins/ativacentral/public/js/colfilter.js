@@ -1,19 +1,33 @@
 /* Filtro por coluna como no Excel (mesmo das Melhorias; copia do Ativa Usuarios):
  * titulo com menu para classificar, pesquisar e marcar valores; datas em arvore.
  * Uso: AcColFilter({table, key, pass(row) -> bool, onApply(visibleRows), clear}).
- * Valor da celula = data-f, senao o texto; ordenacao = data-v, senao o valor. */
+ * Valor da celula = data-f, senao o texto; ordenacao = data-v, senao o valor.
+ * No th (opcional): data-asc/data-desc = nomes das ordens; data-order = ordem dos
+ * valores na lista (separados por |); data-quick = atalhos Hoje/Semana/Mes na data. */
 window.AcColFilter = function (opt) {
     var table = opt.table;
     if (!table) { return null; }
     var rows = Array.prototype.slice.call(table.tBodies[0].rows).filter(function (r) { return !r.hasAttribute('data-skip'); });
     var EMPTY = '(Vazias)';
-    var state = {sort: null, ex: {}};
-    try { var saved = JSON.parse(localStorage.getItem(opt.key) || 'null'); if (saved) { state.sort = saved.sort || null; state.ex = saved.ex || {}; } } catch (e) {}
+    var state = {sort: null, ex: {}, quick: {}};
+    try { var saved = JSON.parse(localStorage.getItem(opt.key) || 'null'); if (saved) { state.sort = saved.sort || null; state.ex = saved.ex || {}; state.quick = saved.quick || {}; } } catch (e) {}
     function save() { try { localStorage.setItem(opt.key, JSON.stringify(state)); } catch (e) {} }
     var ths = Array.prototype.slice.call(table.querySelectorAll('th.ac-xf'));
     var colIdx = {};
     ths.forEach(function (th) { colIdx[th.getAttribute('data-col')] = Array.prototype.indexOf.call(th.parentNode.children, th); });
     Object.keys(state.ex).forEach(function (c) { if (colIdx[c] === undefined) { delete state.ex[c]; } });
+    Object.keys(state.quick).forEach(function (c) { if (colIdx[c] === undefined) { delete state.quick[c]; } });
+    function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+    // Atalho de data: calculado na hora, entao "Hoje" salvo ontem vale para hoje
+    function quickFrom(k) {
+        var d = new Date();
+        if (k === 'week') { d.setDate(d.getDate() - (d.getDay() + 6) % 7); }
+        if (k === 'month') { d.setDate(1); }
+        return iso(d);
+    }
+    function outQuick(col, v) { return !!state.quick[col] && String(v).slice(0, 10) < quickFrom(state.quick[col]); }
+    function active(col) { return !!state.quick[col] || !!(state.ex[col] && state.ex[col].length); }
+    function filtered() { return Object.keys(colIdx).filter(active); }
     function cellText(r, col) {
         var c = r.cells[colIdx[col]];
         if (!c) { return EMPTY; }
@@ -30,6 +44,7 @@ window.AcColFilter = function (opt) {
         return [cellText(r, col)];
     }
     function hidden(r, col) {
+        if (state.quick[col]) { return outQuick(col, cellSort(r, col, 'date')); }
         var ex = state.ex[col];
         return !!(ex && ex.length) && cellVals(r, col).some(function (v) { return ex.indexOf(v) !== -1; });
     }
@@ -39,13 +54,12 @@ window.AcColFilter = function (opt) {
         if (type === 'num') { return Number(v) || 0; }
         return v === EMPTY ? '' : v;
     }
+    var moved = false;
     function apply() {
-        var shown = [];
+        var shown = [], cols = filtered();
         rows.forEach(function (r) {
             var ok = !opt.pass || opt.pass(r);
-            for (var col in state.ex) {
-                if (ok && colIdx[col] !== undefined && hidden(r, col)) { ok = false; }
-            }
+            if (ok && cols.some(function (col) { return hidden(r, col); })) { ok = false; }
             if (ok) { shown.push(r); }
         });
         if (state.sort && colIdx[state.sort.col] !== undefined) {
@@ -58,15 +72,20 @@ window.AcColFilter = function (opt) {
             });
             sorted.forEach(function (r) { table.tBodies[0].appendChild(r); });
             shown = sorted.filter(function (r) { return shown.indexOf(r) !== -1; });
+            moved = true;
+        } else if (moved) {
+            // Sem ordem escolhida: volta para a ordem em que a tela veio
+            rows.forEach(function (r) { table.tBodies[0].appendChild(r); });
+            moved = false;
         }
         ths.forEach(function (th) {
             var col = th.getAttribute('data-col');
-            var f = !!(state.ex[col] && state.ex[col].length);
+            var f = active(col);
             th.classList.toggle('is-filtered', f);
             th.querySelector('.ac-xf-btn i').className = 'ti ' + (f ? 'ti-filter' : 'ti-chevron-down');
             th.setAttribute('data-dir', state.sort && state.sort.col === col ? state.sort.dir : '');
         });
-        if (opt.onApply) { opt.onApply(shown, rows, Object.keys(state.ex).some(function (k) { return state.ex[k] && state.ex[k].length; }) || !!state.sort); }
+        if (opt.onApply) { opt.onApply(shown, rows, filtered().length > 0 || !!state.sort); }
     }
 
     var menu = document.createElement('div');
@@ -85,7 +104,7 @@ window.AcColFilter = function (opt) {
             rows.forEach(function (r) {
                 var term = '';
                 if (opt.pass && !opt.pass(r)) { return; }
-                for (var c in state.ex) { if (c !== col && hidden(r, c)) { return; } }
+                if (filtered().some(function (c) { return c !== col && hidden(r, c); })) { return; }
                 cellVals(r, col).forEach(function (t) {
                     counts[t] = (counts[t] || 0) + 1;
                     if (!(t in sortKey)) { sortKey[t] = r.cells[colIdx[col]].hasAttribute('data-fm') ? t : cellSort(r, col, type); }
@@ -97,7 +116,9 @@ window.AcColFilter = function (opt) {
                 var va = sortKey[a], vb = sortKey[b];
                 return type === 'text' ? String(va).localeCompare(String(vb), 'pt-BR', {numeric: true}) : (va < vb ? -1 : (va > vb ? 1 : 0));
             });
-            var ex = state.ex[col] || [];
+            var order = (th.getAttribute('data-order') || '').split('|').filter(Boolean);
+            if (order.length) { vals.sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); }); }
+            var ex = state.quick[col] ? vals.filter(function (v) { return outQuick(col, sortKey[v]); }) : (state.ex[col] || []);
             function leaf(v, label) { return '<label data-t="' + esc(v.toLowerCase()) + '"><input type="checkbox" value="' + esc(v) + '"' + (ex.indexOf(v) === -1 ? ' checked' : '') + '> <span>' + esc(label) + '</span><small>' + counts[v] + '</small></label>'; }
             function group(label, n, inner) {
                 return '<div class="ac-xf-g"><div class="ac-xf-gh"><button type="button" class="ac-xf-tg" title="Abrir"><i class="ti ti-plus"></i></button><label><input type="checkbox" data-g> <span>' + esc(label) + '</span><small>' + n + '</small></label></div><div class="ac-xf-gc" hidden>' + inner + '</div></div>';
@@ -126,9 +147,11 @@ window.AcColFilter = function (opt) {
                 }).join('') + rest.map(function (v) { return leaf(v, v); }).join('');
             }
             var lbl = type === 'text' ? ['Classificar de A a Z', 'Classificar de Z a A'] : (type === 'num' ? ['Do menor para o maior', 'Do maior para o menor'] : ['Do mais antigo para o mais novo', 'Do mais novo para o mais antigo']);
+            lbl = [th.getAttribute('data-asc') || lbl[0], th.getAttribute('data-desc') || lbl[1]];
             menu.innerHTML = '<button type="button" class="ac-xf-item" data-sort="asc"><i class="ti ti-sort-ascending-letters"></i> ' + lbl[0] + '</button>'
                 + '<button type="button" class="ac-xf-item" data-sort="desc"><i class="ti ti-sort-descending-letters"></i> ' + lbl[1] + '</button>'
-                + '<hr><button type="button" class="ac-xf-item" data-clear' + (ex.length ? '' : ' disabled') + '><i class="ti ti-filter-off"></i> Limpar filtro de "' + esc(th.textContent.trim()) + '"</button>'
+                + '<hr><button type="button" class="ac-xf-item" data-clear' + (active(col) ? '' : ' disabled') + '><i class="ti ti-filter-off"></i> Limpar filtro de "' + esc(th.textContent.trim()) + '"</button>'
+                + (th.hasAttribute('data-quick') ? '<div class="ac-xf-quick">' + [['today', 'Hoje'], ['week', 'Esta semana'], ['month', 'Este mês']].map(function (q) { return '<button type="button" data-q="' + q[0] + '"' + (state.quick[col] === q[0] ? ' class="is-on"' : '') + '>' + q[1] + '</button>'; }).join('') + '</div>' : '')
                 + '<div class="ac-xf-search"><i class="ti ti-search"></i><input type="search" placeholder="Pesquisar"></div>'
                 + '<div class="ac-xf-list"><label class="is-all"><input type="checkbox" data-all> (Selecionar tudo)</label>'
                 + listHtml()
@@ -173,10 +196,22 @@ window.AcColFilter = function (opt) {
             menu.querySelectorAll('[data-sort]').forEach(function (b) {
                 b.addEventListener('click', function () { state.sort = {col: col, dir: b.getAttribute('data-sort')}; save(); apply(); closeMenu(); });
             });
-            menu.querySelector('[data-clear]').addEventListener('click', function () { delete state.ex[col]; save(); apply(); closeMenu(); });
+            menu.querySelectorAll('[data-q]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    // Clicar de novo no atalho ligado desliga
+                    var k = b.getAttribute('data-q');
+                    if (state.quick[col] === k) { delete state.quick[col]; } else { state.quick[col] = k; }
+                    delete state.ex[col];
+                    save(); apply(); closeMenu();
+                });
+            });
+            menu.querySelector('[data-clear]').addEventListener('click', function () { delete state.ex[col]; delete state.quick[col]; save(); apply(); closeMenu(); });
             menu.querySelector('[data-cancel]').addEventListener('click', closeMenu);
             menu.querySelector('[data-ok]').addEventListener('click', function () {
                 var off = boxes.filter(function (b) { return !b.checked; }).map(function (b) { return b.value; });
+                // Atalho ligado e nada mudou na lista: o atalho continua
+                if (state.quick[col] && off.length === ex.length && off.every(function (v) { return ex.indexOf(v) !== -1; })) { closeMenu(); return; }
+                delete state.quick[col];
                 if (off.length) { state.ex[col] = off; } else { delete state.ex[col]; }
                 save(); apply(); closeMenu();
             });
@@ -199,6 +234,7 @@ window.AcColFilter = function (opt) {
 
     return {
         apply: apply,
-        clear: function () { state.ex = {}; state.sort = null; save(); apply(); }
+        isOpen: function () { return !menu.hidden; },
+        clear: function () { state.ex = {}; state.quick = {}; state.sort = null; save(); apply(); }
     };
 };

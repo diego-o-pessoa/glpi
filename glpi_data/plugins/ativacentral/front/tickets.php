@@ -19,7 +19,7 @@ Html::header('Chamados', '', 'helpdesk', 'ticket');
 // Erro ao montar a lista: mostra o motivo na tela e grava no log, em vez do
 // "erro inesperado" do GLPI (que nao diz o que houve).
 try {
-    $html = TemplateRenderer::getInstance()->render('@ativacentral/tickets.html.twig', TicketsList::data());
+    $html = TemplateRenderer::getInstance()->render('@ativacentral/tickets.html.twig', TicketsList::data(TicketsList::PAGE_LIMIT));
     echo $html;
 } catch (Throwable $e) {
     Toolbox::logInFile('ativacentral', sprintf(

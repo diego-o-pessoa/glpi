@@ -1,89 +1,31 @@
-{# Tela "Chamados" do Super-Admin: cards por situacao e fila com filtro. #}
+{# Tela "Chamados" do Super-Admin: abas, tabela com filtro por coluna (como no Excel) e paginas que cabem na janela. #}
 <link rel="stylesheet" type="text/css" href="{{ css_url }}">
-<div class="ac-tk-layout" id="ac-tk-layout">
-    <aside class="ac-tk-side" id="ac-tk-side">
-        <button type="button" class="ac-tk-side-toggle" id="ac-tk-side-toggle" title="Expandir ou recolher filtros">
-            <i class="ti ti-layout-sidebar-left-collapse"></i><span>Filtros</span>
-        </button>
-        <div class="ac-tk-side-sec" data-sec="view">
-            <small role="button" tabindex="0" title="Mostrar ou esconder">Visão<i class="ti ti-chevron-down"></i></small>
-            <button type="button" data-filter="open" title="Todos abertos"><i class="ti ti-inbox"></i><span>Todos abertos</span><em>{{ open_count }}</em></button>
-            <button type="button" data-filter="mine" title="Meus chamados"><i class="ti ti-user-check"></i><span>Meus chamados</span><em>{{ kpis.mine }}</em></button>
-            <button type="button" data-filter="sit:finished" title="Finalizados"><i class="ti ti-circle-check"></i><span>Finalizados</span><em>{{ kpis.finished }}</em></button>
-        </div>
-        <div class="ac-tk-side-sec" data-sec="sla">
-            <small role="button" tabindex="0" title="Mostrar ou esconder">SLA<i class="ti ti-chevron-down"></i></small>
-            <button type="button" data-filter="sla:late" title="SLA estourado"><i class="ti ti-alarm ac-tk-sla-ic is-bad"></i><span>SLA estourado</span><em>{{ sla_count.late }}</em></button>
-            <button type="button" data-filter="sla:soon" title="SLA vencendo (1h ou 75% do prazo)"><i class="ti ti-hourglass-high ac-tk-sla-ic is-warn"></i><span>Vencendo</span><em>{{ sla_count.soon }}</em></button>
-        </div>
-        <div class="ac-tk-side-sec" data-sec="sit">
-            <small role="button" tabindex="0" title="Mostrar ou esconder">Situação<i class="ti ti-chevron-down"></i></small>
-            {% for s in situations %}{% if s.key != 'finished' %}
-                <button type="button" data-filter="sit:{{ s.key }}" title="{{ s.label }}"><i class="ac-tk-dot is-{{ s.tone }}"></i><span>{{ s.label }}</span><em>{{ s.count }}</em></button>
-            {% endif %}{% endfor %}
-        </div>
-        <div class="ac-tk-side-sec" data-sec="status">
-            <small role="button" tabindex="0" title="Mostrar ou esconder">Status<i class="ti ti-chevron-down"></i></small>
-            {% for s in statuses %}
-                <button type="button" data-filter="st:{{ s.key }}" title="{{ s.label }}"><i class="ac-tk-dot is-{{ s.tone }}"></i><span>{{ s.label }}</span><em>{{ s.count }}</em></button>
-            {% endfor %}
-        </div>
-        <div class="ac-tk-side-sec" data-sec="prio">
-            <small role="button" tabindex="0" title="Mostrar ou esconder">Prioridade<i class="ti ti-chevron-down"></i></small>
-            {% for p in priorities %}
-                <button type="button" data-filter="prio:{{ p.key }}" title="{{ p.label }}"><i class="ti ti-flag ac-tk-flag is-p{{ p.key }}"></i><span>{{ p.label }}</span><em>{{ p.count }}</em></button>
-            {% endfor %}
-        </div>
-        <div class="ac-tk-side-sec" data-sec="cat">
-            <small role="button" tabindex="0" title="Mostrar ou esconder">Categoria<i class="ti ti-chevron-down"></i></small>
-            {% for c in categories %}
-                <button type="button" data-filter="cat:{{ c.key }}" title="{{ c.key }}"><i class="ti {{ c.icon }}"></i><span>{{ c.key }}</span><em>{{ c.count }}</em></button>
-            {% endfor %}
-        </div>
-        <div class="ac-tk-side-sec">
-            <small>Operação</small>
-            <a href="{{ more_url }}" title="Problemas e mudanças"><i class="ti ti-layout-grid"></i><span>Problemas e mudanças</span></a>
-        </div>
-    </aside>
-<div class="ac-app ac-sup ac-tk">
-    <div class="ac-head ac-tk-head">
-        <h1 class="ac-title">Chamados</h1>
-        <div class="ac-actions">
-            {% if new_url %}
-                <a class="ac-btn is-primary" href="{{ new_url }}"><i class="ti ti-plus"></i> Novo chamado</a>
-            {% endif %}
-        </div>
+{% macro th(cls, col, type, label, attrs) %}
+    <th class="ac-xf {{ cls }}" data-col="{{ col }}" data-type="{{ type }}" {{ attrs|raw }}><button type="button" class="ac-xf-btn" title="Ordenar e filtrar">{{ label }} <i class="ti ti-chevron-down"></i></button></th>
+{% endmacro %}
+{% import _self as m %}
+<div class="ac-app ac-tkl" id="ac-tkl">
+    <div class="ac-tkl-head">
+        <h1>Chamados</h1>
+        <label class="ac-tkl-search">
+            <i class="ti ti-search"></i>
+            <input type="search" id="ac-tkl-q" placeholder="Buscar por número, assunto ou pessoa" autocomplete="off">
+        </label>
+        {% if new_url %}<a class="ac-btn is-primary" href="{{ new_url }}"><i class="ti ti-plus"></i> Novo chamado</a>{% endif %}
     </div>
-
-    <div class="ac-sup-kpis ac-tk-kpis is-5">
-        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="all" title="Todos os chamados">
-            <span class="ac-sup-kpi-icon is-blue"><i class="ti ti-list"></i></span>
-            <b>{{ tickets|length }}</b><small>Todos</small>
-        </button>
-        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="sit:waiting_tech" title="Novos, ainda sem atendente">
-            <span class="ac-sup-kpi-icon is-blue"><i class="ti ti-inbox"></i></span>
-            <b>{{ kpis.new }}</b><small>Sem atendente</small>
-        </button>
-        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="sit:in_progress" title="Em atendimento{% if kpis.mine %} ({{ kpis.mine }} com você){% endif %}">
-            <span class="ac-sup-kpi-icon is-violet"><i class="ti ti-headset"></i></span>
-            <b>{{ kpis.assigned }}</b><small>Em atendimento{% if kpis.mine %} <em>{{ kpis.mine }} com você</em>{% endif %}</small>
-        </button>
-        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="group:waiting" title="Aguardando usuário, terceiro ou aprovação">
-            <span class="ac-sup-kpi-icon is-orange"><i class="ti ti-hourglass"></i></span>
-            <b>{{ kpis.waiting }}</b><small>Aguardando</small>
-        </button>
-        <button type="button" class="ac-panel ac-sup-kpi ac-tk-kpi" data-filter="sit:finished" title="Encerrados recentes">
-            <span class="ac-sup-kpi-icon is-green"><i class="ti ti-circle-check"></i></span>
-            <b>{{ kpis.finished }}</b><small>Encerrados</small>
-        </button>
-    </div>
-
-    <div class="ac-panel ac-sup-list">
-        <div class="ac-sup-toolbar ac-tk-toolbar">
-            <label class="ac-sup-search">
-                <i class="ti ti-search"></i>
-                <input type="search" id="ac-list-search" placeholder="Buscar por número, título, usuário, categoria…">
-            </label>
+    <div class="ac-panel ac-tkl-card">
+        <div class="ac-tkl-bar">
+            <div class="ac-tkl-tabs">
+                {% for key, tab in {
+                    'all': ['Todos', tickets|length, 'Todos os chamados'],
+                    'new': ['Sem atendente', tabs.new, 'Ninguém assumiu ainda'],
+                    'doing': ['Em atendimento', tabs.doing, 'Com um atendente'],
+                    'waiting': ['Aguardando', tabs.waiting, 'Aguardando usuário, terceiro, aprovação ou aceite'],
+                    'finished': ['Encerrados', tabs.finished, 'Concluídos e cancelados'],
+                } %}
+                    <button type="button" data-tab="{{ key }}" title="{{ tab[2] }}">{{ tab[0] }} <em>{{ tab[1] }}</em></button>
+                {% endfor %}
+            </div>
             {% if can_delete and tickets is not empty %}
                 <form method="post" action="{{ delete_url }}" class="ac-bulk" id="ac-bulk" hidden>
                     <input type="hidden" name="_glpi_csrf_token" value="{{ del_csrf }}">
@@ -91,146 +33,212 @@
                     <button class="ac-bulk-btn"><i class="ti ti-trash"></i> <span id="ac-bulk-count"></span></button>
                 </form>
             {% endif %}
+            <button type="button" class="ac-tkl-chip" id="ac-tkl-clear" hidden><i class="ti ti-filter-off"></i> Limpar filtros</button>
+            <button type="button" class="ac-tkl-chip" id="ac-tkl-mine" title="Chamados em que você é o responsável"><i class="ti ti-user"></i> Só os meus</button>
         </div>
-
-        {% if tickets is empty %}
-            <div class="ac-ptasks-empty"><i class="ti ti-ticket"></i><b>Nenhum chamado</b><span>Quando alguém abrir um chamado, ele aparece aqui.</span></div>
-        {% else %}
-            <div class="ac-tk-list">
-                <div class="ac-tk-row ac-tk-headrow{{ can_delete ? ' has-check' : '' }}">
-                    {% if can_delete %}<label class="ac-chk" title="Selecionar todos os chamados visíveis"><input type="checkbox" class="ac-bulk-all"></label>{% endif %}
-                    <span>Chamado</span><span>Requerente</span><span>Atendente</span><span>Situação</span><span>Status</span><span>SLA</span><span></span>
-                </div>
-                {% for t in tickets %}
-                    <a class="ac-tk-row ac-list-row{{ can_delete ? ' has-check' : '' }}" href="{{ t.url }}"
-                       data-sit="{{ t.situation }}" data-st="{{ t.st }}" data-prio="{{ min(5, max(2, t.priority)) }}" data-open="{{ t.open ? 1 : 0 }}" data-mine="{{ t.mine ? 1 : 0 }}" data-cat="{{ t.cat_root }}" data-sla="{{ t.sla_key }}"
-                       data-search="{{ ('#' ~ t.number ~ ' ' ~ t.number ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category ~ ' ' ~ t.module)|lower }}">
-                        {% if can_delete %}<span class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ t.id }}" tabindex="-1"></span>{% endif %}
-                        <div class="ac-tk-main">
-                            <b title="{{ t.name }}"><span class="ac-tk-id">#{{ t.number }}</span> {{ t.short }}</b>
-                            <small>
-                                <span class="ac-tk-prio is-p{{ t.priority }}">{{ t.priority_label }}</span>
-                                {% if t.category %}<span>{{ t.category }}</span>{% endif %}
-                                {% if t.module %}<span class="ac-tk-module">{{ t.module }}</span>{% endif %}
-                                <span title="{{ t.date }}"><i class="ti ti-clock"></i> {{ t.age }}</span>
-                            </small>
-                        </div>
-                        <div class="ac-tk-person">{{ t.requester ?: '—' }}</div>
-                        {% if not t.techs and t.suggest %}
-                            <div class="ac-tk-person"><span class="ac-tk-suggest" title="Sem atendente. A Janet sugere: {{ t.suggest }}"><i class="ti ti-sparkles"></i>{{ t.suggest }}</span></div>
-                        {% else %}
-                            <div class="ac-tk-person {{ t.techs ? '' : 'is-empty' }}">{{ t.techs ?: 'Sem atendente' }}</div>
-                        {% endif %}
-                        <span class="ac-tk-sitcol"><span class="ac-tk-sit is-{{ t.sit_tone }}">{{ t.sit_label }}</span></span>
-                        <span class="ac-tk-stcol"><span class="ac-tk-sit is-{{ t.st_tone }}">{{ t.st_label }}</span></span>
-                        <span class="ac-tk-stcol ac-tk-slacol">{% if t.sla %}<span class="ac-tk-sla is-{{ t.sla.tone }}" title="SLA · prazo {{ t.sla.due|date('d/m/Y H:i') }}"><i class="ti ti-clock"></i>{{ t.sla.label }}</span>{% else %}<span class="ac-tk-sla-none">—</span>{% endif %}</span>
-                        <i class="ti ti-chevron-right ac-sup-go"></i>
-                    </a>
-                {% endfor %}
-            </div>
-            <div class="ac-ptasks-empty" id="ac-list-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outro termo ou filtro.</span></div>
-            <div class="ac-tk-foot">Finalizados: mostra os {{ finished_limit }} mais recentes.</div>
-        {% endif %}
+        <div class="ac-tkl-body" id="ac-tkl-body">
+            {% if tickets is empty %}
+                <div class="ac-ptasks-empty"><i class="ti ti-ticket"></i><b>Nenhum chamado</b><span>Quando alguém abrir um chamado, ele aparece aqui.</span></div>
+            {% else %}
+                <table class="ac-tkl-table">
+                    <thead><tr>
+                        {% if can_delete %}<th class="c-chk"><label class="ac-chk" title="Selecionar os chamados desta página"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}
+                        {{ m.th('c-num', 'num', 'num', '#', '') }}
+                        {{ m.th('c-sub', 'sub', 'text', 'Assunto', '') }}
+                        {{ m.th('c-cat', 'cat', 'text', 'Categoria', '') }}
+                        {{ m.th('c-mod', 'mod', 'text', 'Módulo', '') }}
+                        {{ m.th('c-pri', 'pri', 'num', 'Prioridade', 'data-asc="Da mais baixa para a mais alta" data-desc="Da mais alta para a mais baixa" data-order="Urgente|Alta|Normal|Baixa"') }}
+                        {{ m.th('c-req', 'req', 'text', 'Solicitante', '') }}
+                        {{ m.th('c-tec', 'tec', 'text', 'Responsável', '') }}
+                        {{ m.th('c-st', 'st', 'text', 'Status', 'data-order="' ~ status_order ~ '"') }}
+                        {{ m.th('c-sla', 'sla', 'num', 'SLA', 'data-asc="Prazo mais próximo primeiro" data-desc="Prazo mais distante primeiro" data-order="Estourado|Vencendo|No prazo|Pausado|Cumprido|Sem SLA"') }}
+                        {{ m.th('c-dat', 'dat', 'date', 'Aberto em', 'data-quick data-asc="Mais antigo primeiro" data-desc="Mais novo primeiro"') }}
+                    </tr></thead>
+                    <tbody>
+                    {% for t in tickets %}
+                        {% set cat = t.category|split(' › ') %}
+                        <tr data-tab="{{ t.tab }}"{{ t.mine ? ' data-mine' : '' }} hidden
+                            data-q="{{ '#' ~ t.number ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category ~ ' ' ~ t.module }}">
+                            {% if can_delete %}<td class="c-chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ t.id }}" aria-label="Selecionar #{{ t.number }}"></label></td>{% endif %}
+                            <td class="c-num" data-v="{{ t.number }}">#{{ t.number }}</td>
+                            <td class="c-sub" data-f="{{ t.short }}"><a href="{{ t.url }}" title="{{ t.name }}">{{ t.short }}</a></td>
+                            <td class="c-cat" data-f="{{ t.category }}" title="{{ t.category }}{{ t.module ? ' · ' ~ t.module }}">
+                                {%- if t.category %}{{ cat|last }}{% if cat|length > 1 or t.module %}<small>{{ cat|length > 1 ? cat[0] }}{% if t.module %}<span class="m">{{ cat|length > 1 ? ' · ' }}{{ t.module }}</span>{% endif %}</small>{% endif %}{% else %}<span class="is-none">—</span>{% endif -%}
+                            </td>
+                            <td class="c-mod is-soft" title="{{ t.module }}">{{ t.module ?: '—' }}</td>
+                            <td class="c-pri" data-f="{{ t.prio_label }}" data-v="{{ t.prio }}"><span class="ac-tkl-pri is-{{ t.prio }}"><i class="ti ti-flag-filled"></i>{{ t.prio_label }}</span></td>
+                            <td class="c-req" title="{{ t.requester }}">{{ t.requester ?: '—' }}</td>
+                            <td class="c-tec" data-f="{{ t.techs ?: 'Sem atendente' }}" title="{{ t.techs }}">
+                                {%- if t.techs %}{{ t.techs }}{% elseif t.suggest %}<span class="ac-tk-suggest" title="Sem atendente. A Janet sugere: {{ t.suggest }}"><i class="ti ti-sparkles"></i>{{ t.suggest }}</span>{% else %}<span class="is-none">Sem atendente</span>{% endif -%}
+                            </td>
+                            <td class="c-st" data-f="{{ t.st_label }}"><span class="ac-tkl-st"><i class="ac-tk-dot is-{{ t.st_tone }}"></i>{{ t.st_label }}</span></td>
+                            <td class="c-sla" data-f="{{ t.sla_group }}" data-v="{{ t.sla_sort }}">
+                                {%- if t.sla %}<span class="ac-tkl-sla is-{{ t.sla.tone }}" title="{{ t.sla.label }} · prazo {{ t.sla.due|date('d/m/Y H:i') }}">{{ t.sla_text }}</span>{% else %}<span class="is-none">—</span>{% endif -%}
+                            </td>
+                            <td class="c-dat is-soft" data-f="{{ t.day }}" data-v="{{ t.iso }}" title="{{ t.date }}">{{ t.when }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                <div class="ac-ptasks-empty" id="ac-tkl-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outro termo, aba ou filtro.</span></div>
+            {% endif %}
+        </div>
+        <div class="ac-tkl-foot" id="ac-tkl-foot"{{ finished_cut ? ' title="Dos encerrados, a lista traz os ' ~ finished_limit ~ ' mais recentes."' }}></div>
     </div>
 </div>
-</div>
-<script>
-    (function () {
-        var rows = Array.prototype.slice.call(document.querySelectorAll('.ac-tk-list .ac-list-row'));
-        var search = document.getElementById('ac-list-search');
-        var none = document.getElementById('ac-list-none');
-        // Todos e o filtro principal: a tela sempre abre nele
-        var filter = 'all';
-        var groups = { waiting: ['waiting_user', 'waiting_approval', 'waiting_third', 'waiting_accept'] };
-        function match(r) {
-            var sit = r.getAttribute('data-sit');
-            if (filter === 'open') { return r.getAttribute('data-open') === '1'; }
-            if (filter === 'mine') { return r.getAttribute('data-mine') === '1' && r.getAttribute('data-open') === '1'; }
-            if (filter.indexOf('sit:') === 0) { return sit === filter.slice(4); }
-            if (filter.indexOf('prio:') === 0) { return r.getAttribute('data-open') === '1' && r.getAttribute('data-prio') === filter.slice(5); }
-            if (filter.indexOf('cat:') === 0) { return r.getAttribute('data-open') === '1' && r.getAttribute('data-cat') === filter.slice(4); }
-            if (filter.indexOf('sla:') === 0) { return r.getAttribute('data-open') === '1' && r.getAttribute('data-sla') === filter.slice(4); }
-            if (filter.indexOf('st:') === 0) { return r.getAttribute('data-st') === filter.slice(3); }
-            if (filter.indexOf('group:') === 0) { return groups[filter.slice(6)].indexOf(r.getAttribute('data-st')) !== -1; }
-            return true;
-        }
-        function apply() {
-            var q = (search && search.value || '').trim().toLowerCase();
-            var shown = 0;
-            rows.forEach(function (r) {
-                var ok = match(r) && (!q || r.getAttribute('data-search').indexOf(q) !== -1);
-                r.hidden = !ok;
-                shown += ok ? 1 : 0;
-            });
-            if (none) { none.hidden = shown > 0; }
-            if (window.acBulkSync) { window.acBulkSync(); }
-            document.querySelectorAll('[data-filter]').forEach(function (x) { x.classList.toggle('is-active', x.getAttribute('data-filter') === filter); });
-            try { sessionStorage.setItem('ac-tk-filter', filter); } catch (e) {}
-        }
-        document.querySelectorAll('[data-filter]').forEach(function (b) {
-            b.addEventListener('click', function () {
-                // Clicar de novo no card ativo volta para Todos.
-                var f = b.getAttribute('data-filter');
-                filter = filter === f ? 'all' : f;
-                apply();
-            });
-        });
-        if (search) { search.addEventListener('input', apply); }
-        // Barra de filtros: recolhida (so icones) ou expandida; lembrada no navegador.
-        var layout = document.getElementById('ac-tk-layout');
-        try { if (localStorage.getItem('ac-tk-side') === 'open') { layout.classList.add('is-expanded'); } } catch (e) {}
-        document.getElementById('ac-tk-side-toggle').addEventListener('click', function () {
-            layout.classList.toggle('is-expanded');
-            try { localStorage.setItem('ac-tk-side', layout.classList.contains('is-expanded') ? 'open' : 'closed'); } catch (e) {}
-        });
-        // Grupos da barra (Status, Prioridade...) abrem e fecham clicando no titulo; o
-        // grupo fechado continua mostrando o filtro ativo. Lembrado no navegador.
-        var closed = { prio: true, cat: true };
-        try { var saved = JSON.parse(localStorage.getItem('ac-tk-secs') || 'null'); if (saved) { closed = saved; } } catch (e) {}
-        document.querySelectorAll('#ac-tk-side .ac-tk-side-sec[data-sec]').forEach(function (sec) {
-            var key = sec.getAttribute('data-sec');
-            var title = sec.querySelector('small');
-            sec.classList.toggle('is-closed', !!closed[key]);
-            var flip = function () {
-                closed[key] = !closed[key];
-                sec.classList.toggle('is-closed', closed[key]);
-                try { localStorage.setItem('ac-tk-secs', JSON.stringify(closed)); } catch (e) {}
-            };
-            title.addEventListener('click', flip);
-            title.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
-        });
-        // Volta do recarregamento automatico: mantem filtro, busca e rolagem
-        var keep = null;
-        try { keep = JSON.parse(sessionStorage.getItem('ac-tk-refresh') || 'null'); sessionStorage.removeItem('ac-tk-refresh'); } catch (e) {}
-        if (keep) {
-            filter = keep.f || 'all';
-            if (search && keep.q) { search.value = keep.q; }
-        }
-        apply();
-        if (keep && keep.y) { window.scrollTo(0, keep.y); }
-        // Lista ao vivo: consulta o carimbo dos chamados a cada 15 s e recarrega
-        // quando chega chamado novo ou alguma mudanca (nao no meio de uma selecao).
-        var stampUrl = location.pathname.replace(/tickets\.php$/, 'tickets.stamp.php');
-        var last = null;
-        function check() {
-            if (document.hidden) { return; }
-            fetch(stampUrl, { credentials: 'same-origin', cache: 'no-store' })
-                .then(function (r) { return r.ok ? r.json() : null; })
-                .then(function (d) {
-                    if (!d || !d.stamp) { return; }
-                    if (last === null) { last = d.stamp; return; }
-                    if (d.stamp === last) { return; }
-                    if (document.querySelector('.ac-bulk-one:checked')) { return; }
-                    try { sessionStorage.setItem('ac-tk-refresh', JSON.stringify({ f: filter, q: search ? search.value : '', y: window.scrollY })); } catch (e) {}
-                    location.reload();
-                })
-                .catch(function () {});
-        }
-        if (/tickets\.php$/.test(location.pathname)) {
-            check();
-            setInterval(check, 15000);
-            document.addEventListener('visibilitychange', check);
-        }
-    })();
-</script>
+<script src="{{ colfilter_url }}"></script>
 {% if can_delete %}{% include '@ativacentral/_bulk_delete.html.twig' %}{% endif %}
+<script>
+(function () {
+    var root = document.getElementById('ac-tkl');
+    var q = document.getElementById('ac-tkl-q');
+    var body = document.getElementById('ac-tkl-body');
+    var foot = document.getElementById('ac-tkl-foot');
+    var none = document.getElementById('ac-tkl-none');
+    var clearBtn = document.getElementById('ac-tkl-clear');
+    var mineBtn = document.getElementById('ac-tkl-mine');
+    var table = root.querySelector('.ac-tkl-table');
+    var tabs = Array.prototype.slice.call(root.querySelectorAll('[data-tab]')).filter(function (b) { return b.tagName === 'BUTTON'; });
+    // Todos e o filtro principal: a tela sempre abre nele, na primeira pagina
+    var view = {tab: 'all', mine: false, page: 1}, shown = [], per = 10, xf = null;
+    var ROW = 48;
+    function norm(s) { return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+
+    // Volta do recarregamento automatico: mantem aba, busca e pagina
+    try {
+        var keep = JSON.parse(sessionStorage.getItem('ac-tkl-refresh') || 'null');
+        sessionStorage.removeItem('ac-tkl-refresh');
+        if (keep) { view = keep.v; q.value = keep.q; if (keep.focus) { q.focus(); } }
+    } catch (e) {}
+
+    var all = table ? Array.prototype.slice.call(table.tBodies[0].rows) : [];
+    all.forEach(function (r) { r._q = norm(r.getAttribute('data-q')); });
+
+    // Altura da tela = o que sobra da janela; linhas por pagina = o que cabe nela
+    function fit() {
+        root.style.setProperty('--tkl-h', Math.max(400, window.innerHeight - (root.getBoundingClientRect().top + window.scrollY) - 14) + 'px');
+        if (!table) { return; }
+        var room = body.clientHeight - table.tHead.offsetHeight;
+        per = Math.max(3, Math.floor(room / ROW));
+        table.style.setProperty('--tkl-row', Math.floor(room / per) + 'px');
+    }
+    function go(p) { view.page = p; draw(); }
+    function button(html, page, on, off, title) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.innerHTML = html; b.disabled = !!off;
+        if (on) { b.className = 'is-on'; b.setAttribute('aria-current', 'page'); }
+        if (title) { b.title = title; b.setAttribute('aria-label', title); }
+        b.addEventListener('click', function () { go(page); });
+        foot.appendChild(b);
+    }
+    function draw() {
+        var pages = Math.max(1, Math.ceil(shown.length / per));
+        view.page = Math.min(Math.max(1, view.page), pages);
+        var from = (view.page - 1) * per, page = shown.slice(from, from + per);
+        all.forEach(function (r) { r.hidden = true; });
+        page.forEach(function (r) { r.hidden = false; });
+        if (none) { none.hidden = shown.length > 0; }
+        foot.textContent = '';
+        var s = document.createElement('span');
+        s.textContent = shown.length ? (from + 1) + ' a ' + (from + page.length) + ' de ' + shown.length + (shown.length === 1 ? ' chamado' : ' chamados') : 'Nenhum chamado';
+        foot.appendChild(s);
+        if (pages > 1) {
+            button('<i class="ti ti-chevron-left"></i>', view.page - 1, false, view.page === 1, 'Página anterior');
+            var last = 0;
+            for (var p = 1; p <= pages; p++) {
+                if (p !== 1 && p !== pages && Math.abs(p - view.page) > 2) { continue; }
+                if (last && p - last > 1) { foot.appendChild(document.createTextNode('…')); }
+                button(String(p), p, p === view.page, false, '');
+                last = p;
+            }
+            button('<i class="ti ti-chevron-right"></i>', view.page + 1, false, view.page === pages, 'Próxima página');
+        }
+        if (window.acBulkSync) { window.acBulkSync(); }
+    }
+    function marks() {
+        tabs.forEach(function (b) {
+            var k = b.getAttribute('data-tab');
+            b.classList.toggle('is-on', k === view.tab);
+            b.querySelector('em').textContent = all.filter(function (r) { return (k === 'all' || r.getAttribute('data-tab') === k) && (!view.mine || r.hasAttribute('data-mine')); }).length;
+        });
+        mineBtn.classList.toggle('is-on', view.mine);
+        mineBtn.setAttribute('aria-pressed', view.mine ? 'true' : 'false');
+    }
+    var term = '', keepPage = true;
+    function refresh() {
+        term = norm(q.value.trim());
+        marks();
+        if (xf) { xf.apply(); }
+    }
+    fit();
+    if (table && window.AcColFilter) {
+        xf = AcColFilter({
+            table: table,
+            key: 'ac-tkl-cols',
+            pass: function (r) {
+                return (view.tab === 'all' || r.getAttribute('data-tab') === view.tab) && (!view.mine || r.hasAttribute('data-mine')) && (!term || r._q.indexOf(term) !== -1);
+            },
+            onApply: function (list, rows, any) {
+                shown = list;
+                // Mudou aba, busca, filtro ou ordem: volta para a primeira pagina
+                if (!keepPage) { view.page = 1; }
+                keepPage = false;
+                clearBtn.hidden = !any;
+                draw();
+            }
+        });
+        refresh();
+    } else { marks(); }
+
+    tabs.forEach(function (b) { b.addEventListener('click', function () { view.tab = b.getAttribute('data-tab'); refresh(); }); });
+    mineBtn.addEventListener('click', function () { view.mine = !view.mine; refresh(); });
+    q.addEventListener('input', refresh);
+    clearBtn.addEventListener('click', function () { xf.clear(); });
+    var timer = null;
+    window.addEventListener('resize', function () {
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+            // Continua mostrando o chamado que estava no alto da pagina
+            var first = (view.page - 1) * per;
+            fit();
+            view.page = Math.floor(first / per) + 1;
+            if (table) { draw(); }
+        }, 80);
+    });
+    // A linha inteira abre o chamado; Ctrl ou botao do meio abre em outra aba
+    if (table) {
+        table.tBodies[0].addEventListener('click', function (e) {
+            if (e.target.closest('a, .c-chk') || String(window.getSelection())) { return; }
+            var url = e.target.closest('tr').querySelector('.c-sub a').href;
+            if (e.ctrlKey || e.metaKey) { window.open(url, '_blank'); } else { location.href = url; }
+        });
+        table.tBodies[0].addEventListener('auxclick', function (e) {
+            if (e.button !== 1 || e.target.closest('a, .c-chk')) { return; }
+            window.open(e.target.closest('tr').querySelector('.c-sub a').href, '_blank');
+        });
+    }
+
+    // Lista ao vivo: consulta o carimbo dos chamados a cada 15 s e recarrega quando
+    // algo muda (nao no meio de uma selecao nem com o menu do filtro aberto).
+    var stampUrl = location.pathname.replace(/tickets\.php$/, 'tickets.stamp.php');
+    var last = null;
+    function check() {
+        if (document.hidden) { return; }
+        fetch(stampUrl, {credentials: 'same-origin', cache: 'no-store'})
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) {
+                if (!d || !d.stamp) { return; }
+                if (last === null) { last = d.stamp; return; }
+                if (d.stamp === last || (xf && xf.isOpen()) || document.querySelector('.ac-bulk-one:checked')) { return; }
+                try { sessionStorage.setItem('ac-tkl-refresh', JSON.stringify({v: view, q: q.value, focus: document.activeElement === q})); } catch (e) {}
+                location.reload();
+            })
+            .catch(function () {});
+    }
+    if (/tickets\.php$/.test(location.pathname)) {
+        check();
+        setInterval(check, 15000);
+        document.addEventListener('visibilitychange', check);
+    }
+})();
+</script>

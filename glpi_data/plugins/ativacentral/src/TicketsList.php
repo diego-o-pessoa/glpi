@@ -15,6 +15,12 @@ final class TicketsList
 {
     private const FINISHED_LIMIT = 200;
 
+    /** Na tela do navegador (com filtro por data) vao mais encerrados. */
+    public const PAGE_LIMIT = 1000;
+
+    /** Grupo do SLA no filtro da coluna: chave de Sla::part => nome. */
+    private const SLA_GROUPS = ['late' => 'Estourado', 'missed' => 'Estourado', 'soon' => 'Vencendo', 'ok' => 'No prazo', 'paused' => 'Pausado', 'met' => 'Cumprido'];
+
     public static function url(): string
     {
         return Shell::url('/front/tickets.php');
@@ -39,7 +45,7 @@ final class TicketsList
     }
 
     /** @return array<string, mixed> */
-    public static function data(): array
+    public static function data(int $limit = self::FINISHED_LIMIT): array
     {
         global $DB;
         $me = (int) Session::getLoginUserID();
@@ -74,7 +80,7 @@ final class TicketsList
                 'ORDER'     => $i === 0 ? 't.date DESC' : 't.date_mod DESC',
             ];
             if ($i === 1) {
-                $req['LIMIT'] = self::FINISHED_LIMIT;
+                $req['LIMIT'] = $limit;
             }
             foreach ($DB->request($req) as $row) {
                 $rows[(int) $row['id']] = $row;
@@ -117,6 +123,8 @@ final class TicketsList
         $cancelled = Statuses::cancelled($ids);
         $slaStates = Sla::states($ids);
         $slaCount = ['late' => 0, 'soon' => 0];
+        $tabs = ['new' => 0, 'doing' => 0, 'waiting' => 0, 'finished' => 0];
+        $finished = 0;
         $numbers = TicketNumbers::map(array_keys($rows));
         $suggest = DeskJanet::triageNames(array_values(array_filter($ids, static fn ($i) => (int) $rows[$i]['status'] < 5 && empty($actors[$i][2]))));
         foreach ($rows as $id => $row) {
@@ -146,8 +154,26 @@ final class TicketsList
             if ($status < 5 && isset($slaCount[$slaKey])) {
                 $slaCount[$slaKey]++;
             }
+            // Abas da tela: cada chamado fica em uma so
+            $tab = $sit === 'waiting_tech' ? 'new' : (str_starts_with($st, 'waiting_') ? 'waiting' : ($status >= 5 ? 'finished' : 'doing'));
+            $tabs[$tab]++;
+            $finished += $status >= 5 ? 1 : 0;
+            $main = $sla['main'] ?? null;
+            $prio = min(5, max(2, (int) $row['priority']));
+            $ts = (int) strtotime((string) $row['date']);
+            $due = $main !== null ? (int) strtotime((string) $main['due']) : 0;
             $tickets[] = [
-                'sla'        => $sla['main'] ?? null,
+                'tab'        => $tab,
+                'prio'       => $prio,
+                'prio_label' => TicketForm::PRIORITIES[$prio],
+                'day'        => date('d/m/Y', $ts),
+                'when'       => date(date('Y', $ts) === date('Y') ? 'd/m · H:i' : 'd/m/Y · H:i', $ts),
+                'iso'        => (string) $row['date'],
+                'sla_group'  => $main !== null ? (self::SLA_GROUPS[$main['key']] ?? 'No prazo') : 'Sem SLA',
+                'sla_text'   => $main !== null ? (in_array($main['key'], ['soon', 'ok'], true) ? 'Faltam ' . $main['big'] : $main['label']) : '',
+                // Ordem do SLA: em aberto pelo prazo, depois os encerrados e por ultimo sem SLA
+                'sla_sort'   => $due === 0 ? 90000000000 : $due + ($status >= 5 ? 10000000000 : 0),
+                'sla'        => $main,
                 'sla_key'    => $slaKey,
                 'id'         => $id,
                 'number'     => $numbers[$id] ?? $id,
@@ -228,7 +254,11 @@ final class TicketsList
             'open_count' => count(array_filter($tickets, static fn (array $t): bool => $t['open'])),
             'new_url'    => Session::haveRight('ticket', CREATE) ? TicketForm::newUrl() : '',
             'more_url'   => Shell::glpiUrl(Nav::hubUrl('helpdesk')),
-            'finished_limit' => self::FINISHED_LIMIT,
+            'finished_limit' => $limit,
+            'finished_cut' => $finished >= $limit,
+            'tabs'       => $tabs,
+            'status_order' => implode('|', array_column(Statuses::STATUS, 0)),
+            'colfilter_url' => Shell::assetUrl('js/colfilter.js'),
             'css_url'    => Shell::assetUrl('css/app.css'),
         ];
     }
