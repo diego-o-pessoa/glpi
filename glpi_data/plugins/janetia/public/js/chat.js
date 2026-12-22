@@ -530,10 +530,21 @@
                 + ((p.topics || []).length ? '<div class="jx-chips">' + p.topics.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>' : '')
                 + '<button type="button" data-act="preset"><i class="ti ti-eraser"></i> Esquecer meu jeito</button></div>';
         }
-        $('jx-mem-list').innerHTML = prof + block('Sobre você', groups.pessoal, true) + block('Conhecimento geral', groups.geral, boot.canGeneral);
+        var dg = state.digest || {}, dig = '';
+        if (dg.recipient && (dg.morning || dg.evening)) {
+            dig = '<h4>Resumos automáticos</h4><label class="jx-dig"><input type="checkbox" data-act="digest"' + (dg.on ? ' checked' : '') + '>'
+                + '<span>Receber de segunda a sexta' + (dg.morning ? ' o resumo da manhã (' + esc(dg.morning) + ')' : '')
+                + (dg.morning && dg.evening ? ' e' : '') + (dg.evening ? ' o do fim do dia (' + esc(dg.evening) + ')' : '') + ', no sino e no Windows.</span></label>';
+        }
+        $('jx-mem-list').innerHTML = dig + prof + block('Sobre você', groups.pessoal, true) + block('Conhecimento geral', groups.geral, boot.canGeneral);
     }
-    function memDone(d) { state.memories = d.memories; state.profile = d.profile; renderMem(); }
+    function memDone(d) { state.memories = d.memories; state.profile = d.profile; state.digest = d.digest; renderMem(); }
     function loadMem() { return post({ janet_action: 'memories' }).then(memDone); }
+    $('jx-mem-list').addEventListener('change', function (e) {
+        if (e.target.dataset.act === 'digest') {
+            post({ janet_action: 'digest_pref', on: e.target.checked ? '1' : '' }).then(memDone).catch(function (er) { toast(er.message); });
+        }
+    });
     $('jx-mem-list').addEventListener('click', function (e) {
         var b = e.target.closest('button'), it = e.target.closest('.jx-mem-i');
         if (b && b.dataset.act === 'preset') {

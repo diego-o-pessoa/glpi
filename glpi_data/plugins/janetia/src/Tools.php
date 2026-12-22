@@ -116,6 +116,11 @@ final class Tools
                 $obj([]),
                 [self::class, 'summary'],
             ],
+            'meu_dia' => [
+                'O dia de hoje de quem pergunta (para o resumo do fim do dia ou "o que eu fiz hoje"): chamados e melhorias que resolveu hoje, chamados em que respondeu hoje, tarefas de projeto concluídas hoje, chamados dele parados (sem movimento hoje) e o que vence amanhã.',
+                $obj([]),
+                [self::class, 'myDay'],
+            ],
             'memoria_buscar' => [
                 'Procura no que você (Janet) já aprendeu: memórias pessoais de quem pergunta e o conhecimento geral.',
                 $obj(['texto' => $str('Assunto.')]),
@@ -138,6 +143,15 @@ final class Tools
         ];
         // Acoes com confirmacao e ferramentas extras (etapa 3)
         $tools += Actions::tools($me, $jobId) + Kits::tools();
+        // Resumo automatico (manha/fim do dia): so consulta, sem propor acoes nem instalar nada
+        if ($jobId > 0 && ($GLOBALS['DB']->request(['SELECT' => ['kind'], 'FROM' => Schema::JOBS, 'WHERE' => ['id' => $jobId]])->current()['kind'] ?? '') === 'digest') {
+            $keep = array_flip(['aprovacoes_pendentes']);
+            foreach (array_keys(Actions::tools($me, $jobId) + Kits::tools()) as $name) {
+                if (!isset($keep[$name])) {
+                    unset($tools[$name]);
+                }
+            }
+        }
         if (Session::haveRight('config', UPDATE)) {
             $tools['consultar_banco'] = [
                 'Consulta SQL somente leitura no banco MySQL do GLPI (para o que as outras ferramentas não cobrem). Uma instrução SELECT/WITH por vez; até 200 linhas. Tabelas com senhas/segredos são bloqueadas. Itens com is_deleted = 1 estão na lixeira (foram excluídos): filtre sempre is_deleted = 0 (e is_template = 0 onde existir), a não ser que perguntem da lixeira. Use tabelas_banco para descobrir tabelas e colunas.',
@@ -1023,6 +1037,76 @@ final class Tools
         $html = (string) preg_replace('/<li>/i', "\n- ", $html);
         $html = (string) preg_replace('/<small>/i', ' — ', $html);
         return self::text($html, 8000);
+    }
+
+    /**
+     * O dia de hoje de quem pergunta (resumo do fim do dia).
+     *
+     * @return array<string, mixed>
+     */
+    public static function myDay(array $a): array
+    {
+        global $DB;
+        $me = self::$me;
+        $today = date('Y-m-d 00:00:00');
+        $tomorrow = date('Y-m-d 00:00:00', strtotime('+1 day'));
+        $after = date('Y-m-d 00:00:00', strtotime('+2 days'));
+        $hasImp = self::kindsReady() && $DB->tableExists(Improvements::TABLE);
+        $join = $hasImp ? ['LEFT JOIN' => [Improvements::TABLE . ' AS im' => ['ON' => ['im' => 'tickets_id', 't' => 'id']]]] : [];
+        $select = ['t.id', 't.name', 't.status', 't.priority', 't.date', 't.solvedate', 't.closedate', 't.time_to_resolve', 't.itilcategories_id', 't.date_mod'];
+        if ($hasImp) {
+            $select = array_merge($select, ['im.number AS imp_number', 'im.status AS imp_status', 'im.it_due_date', 'im.hours']);
+        }
+        $mine = ['t.id' => new QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['users_id' => $me, 'type' => 2]])];
+        $query = static function (array $extra, string $order, int $limit) use ($DB, $select, $join, $mine): array {
+            $where = self::ticketScope();
+            $where[] = $mine;
+            foreach ($extra as $k => $v) {
+                if (is_int($k)) {
+                    $where[] = $v;
+                } else {
+                    $where[$k] = $v;
+                }
+            }
+            $base = ['FROM' => 'glpi_tickets AS t', 'WHERE' => $where] + $join;
+            $total = (int) ($DB->request($base + ['COUNT' => 'n'])->current()['n'] ?? 0);
+            $rows = iterator_to_array($DB->request($base + ['SELECT' => $select, 'ORDER' => $order, 'LIMIT' => $limit]), false);
+            return ['total' => $total, 'itens' => self::ticketRows($rows)];
+        };
+        $solved = $query([['t.solvedate' => ['>=', $today]]], 't.solvedate DESC', 30);
+        // Respostas publicas ou notas que a pessoa escreveu hoje
+        $replied = [];
+        foreach ($DB->request(['SELECT' => ['items_id'], 'DISTINCT' => true, 'FROM' => 'glpi_itilfollowups', 'WHERE' => ['itemtype' => 'Ticket', 'users_id' => $me, 'date' => ['>=', $today]]]) as $r) {
+            $replied[] = (int) $r['items_id'];
+        }
+        $answered = $replied === [] ? ['total' => 0, 'itens' => []] : $query([['t.id' => $replied]], 't.date_mod DESC', 30);
+        // Abertos com a pessoa que nao mexeram hoje (nem resposta dela nem alteracao)
+        $stale = $query(array_filter([['t.status' => self::OPEN], ['t.date_mod' => ['<', $today]], $replied ? ['NOT' => ['t.id' => $replied]] : null]), 't.date_mod ASC', 15);
+        $dueTomorrow = $query([['t.status' => self::OPEN], ['OR' => array_filter([
+            ['AND' => [['t.time_to_resolve' => ['>=', $tomorrow]], ['t.time_to_resolve' => ['<', $after]]]],
+            $hasImp ? ['im.it_due_date' => date('Y-m-d', strtotime('+1 day'))] : null,
+        ])]], 't.time_to_resolve', 20);
+        // Tarefas de projeto da pessoa: concluidas hoje e que vencem amanha
+        $taskWhere = ['pt.is_deleted' => 0, 'p.is_deleted' => 0, 'pt.id' => new QuerySubQuery(['SELECT' => 'projecttasks_id', 'FROM' => 'glpi_projecttaskteams', 'WHERE' => ['itemtype' => 'User', 'items_id' => $me]])];
+        $tasks = static function (array $extra) use ($DB, $taskWhere): array {
+            $out = [];
+            foreach ($DB->request(['SELECT' => ['pt.id', 'pt.name', 'pt.plan_end_date', 'p.name AS project'], 'FROM' => 'glpi_projecttasks AS pt',
+                'INNER JOIN' => ['glpi_projects AS p' => ['ON' => ['p' => 'id', 'pt' => 'projects_id']]], 'WHERE' => $taskWhere + $extra, 'LIMIT' => 20]) as $t) {
+                $out[] = ['tarefa' => (string) $t['name'], 'projeto' => (string) $t['project'], 'prazo' => self::date($t['plan_end_date'] ?? null, false), 'url' => TaskForm::editUrl((int) $t['id'])];
+            }
+            return $out;
+        };
+        $done = $tasks([['OR' => [['pt.real_end_date' => ['>=', $today]], ['AND' => [['pt.percent_done' => ['>=', 100]], ['pt.date_mod' => ['>=', $today]]]]]]]);
+        $tasksTomorrow = $tasks([['pt.percent_done' => ['<', 100]], ['pt.plan_end_date' => ['>=', $tomorrow]], ['pt.plan_end_date' => ['<', $after]]]);
+        return [
+            'hoje' => date('d/m/Y'),
+            'resolvidos_hoje' => $solved,
+            'respondidos_hoje' => $answered,
+            'parados_comigo' => $stale + ['explicacao' => 'em aberto com você e sem nenhuma alteração nem resposta sua hoje (os mais antigos primeiro)'],
+            'vencem_amanha' => $dueTomorrow,
+            'tarefas_concluidas_hoje' => $done,
+            'tarefas_vencem_amanha' => $tasksTomorrow,
+        ];
     }
 
     // ------------------------------------------------------------ memoria

@@ -53,6 +53,8 @@ final class DeskApi
             'can_create' => (bool) Session::haveRight('ticket', CREATE),
             'can_delete' => (bool) Session::haveRight('ticket', PURGE),
             'new_url'    => TicketForm::newUrl(),
+            // Janet IA no programa (plugin janetia ativo e configurado)
+            'janet'      => DeskJanet::ready(),
         ];
     }
 

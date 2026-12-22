@@ -14,12 +14,17 @@ final class Prompt
 {
     private const WEEKDAYS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 
-    public static function system(int $me): string
+    /**
+     * @param array{profile?:string, admin?:bool, agents?:bool}|null $as perfil/direitos de quem
+     *        pergunta quando a pergunta nao vem da sessao dela (resumo automatico)
+     */
+    public static function system(int $me, ?array $as = null): string
     {
         $base = (string) @file_get_contents(PLUGIN_JANETIA_DIR . '/resources/janet.md');
+        $agents = $as['agents'] ?? JanetConfig::subagents();
         return $base
-            . (JanetConfig::subagents() ? "\n\n" . Agents::guide() : '')
-            . "\n\n" . self::context($me) . "\n\n" . self::profile($me) . self::memories($me);
+            . ($agents ? "\n\n" . Agents::guide() : '')
+            . "\n\n" . self::context($me, $as) . "\n\n" . self::profile($me) . self::memories($me);
     }
 
     /** Jeito de escrever e assuntos que a pessoa mais pergunta (aprendidos sozinhos). */
@@ -39,7 +44,7 @@ final class Prompt
         return $out . "- Adapte o tom e o formato a isso, sem comentar que aprendeu.\n\n";
     }
 
-    private static function context(int $me): string
+    private static function context(int $me, ?array $as = null): string
     {
         global $DB;
         $user = new \User();
@@ -70,9 +75,9 @@ final class Prompt
         if ($location !== '') {
             $lines[] = '- Local: ' . $location;
         }
-        $lines[] = '- Perfil no GLPI: ' . (string) ($_SESSION['glpiactiveprofile']['name'] ?? '');
+        $lines[] = '- Perfil no GLPI: ' . (string) ($as['profile'] ?? ($_SESSION['glpiactiveprofile']['name'] ?? ''));
         $lines[] = '- Papel: ' . ($manager ? 'gestor do T.I. (aprova melhorias)' : ($isTI ? 'equipe do T.I.' : 'usuário'));
-        if (Session::haveRight('config', UPDATE)) {
+        if ($as['admin'] ?? (bool) Session::haveRight('config', UPDATE)) {
             $lines[] = '- É administrador do GLPI: pode usar consultar_banco/tabelas_banco para o que as outras ferramentas não cobrem.';
         }
         $lines[] = '- Quando a pessoa disser "eu", "meu", "meus chamados", use "eu" nos filtros das ferramentas.';

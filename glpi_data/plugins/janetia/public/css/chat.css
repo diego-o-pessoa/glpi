@@ -211,3 +211,7 @@ body.vertical-layout .page-wrapper > .page-body:has(.jx) { margin-top: 0 !import
 .jx-act.is-done .jx-act-r .ti { color: #16833a; }
 .jx-act.is-error .jx-act-r { color: #b42318; }
 .jx-act-r a { color: var(--jx-blue); }
+
+/* Resumos automaticos no painel O que eu sei */
+.jx-dig{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.45;color:#374151;background:#F5F3FF;border:1px solid #E4DEFC;border-radius:10px;padding:9px 11px;margin:0 0 6px;cursor:pointer}
+.jx-dig input{margin-top:2px;accent-color:#6D4AE8}

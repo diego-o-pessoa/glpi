@@ -64,6 +64,7 @@ namespace AtivaAtendimento
         private readonly List<FrameworkElement> sideText = new List<FrameworkElement>();
         private readonly string sideFile = System.IO.Path.Combine(Settings.DataDir, "lateral.txt");
         private int balloonTicket;
+        private int balloonJanet;
 
         internal MainWindow(Settings settings, GlpiClient client)
         {
@@ -88,7 +89,12 @@ namespace AtivaAtendimento
             tray.Text = "Ativa Atendimento";
             tray.Visible = true;
             tray.DoubleClick += (s, e) => ShowMain();
-            tray.BalloonTipClicked += async (s, e) => { ShowMain(); if (balloonTicket > 0) await OpenTicket(balloonTicket); };
+            tray.BalloonTipClicked += async (s, e) =>
+            {
+                ShowMain();
+                if (balloonTicket > 0) await OpenTicket(balloonTicket);
+                else if (balloonJanet > 0 && me != null && me.janet) await Janet().ShowConversation(balloonJanet);
+            };
             tray.ContextMenuStrip = BuildTrayMenu();
 
             LoadKnown();
@@ -154,6 +160,7 @@ namespace AtivaAtendimento
                 return;
             }
             UserName.Text = me.name;
+            JanetSideBtn.Visibility = me.janet ? Visibility.Visible : Visibility.Collapsed;
             // Iniciar com o Windows aponta sempre para a pasta atual (mudou para a do usuario na 1.8)
             try { if (StartsWithWindows()) SetStartsWithWindows(true); } catch { }
             StartUpdates();
@@ -1416,6 +1423,8 @@ namespace AtivaAtendimento
             SolveBtn.Visibility = t.is_open && !t.is_solved && t.can_update ? Visibility.Visible : Visibility.Collapsed;
             ReopenBtn.Visibility = !t.is_open && t.can_update ? Visibility.Visible : Visibility.Collapsed;
             TkDeleteBtn.Visibility = me.can_delete ? Visibility.Visible : Visibility.Collapsed;
+            JanetBtn.Visibility = me.janet ? Visibility.Visible : Visibility.Collapsed;
+            JanetDraftBtn.Visibility = me.janet && t.can_reply ? Visibility.Visible : Visibility.Collapsed;
             BoxBorder.IsEnabled = SendBtn.IsEnabled = t.can_reply;
             Box.ToolTip = t.can_reply ? null : (!string.IsNullOrEmpty(t.locked_by) && t.is_open ? "Chamado com " + t.locked_by + ": só o responsável ou o gestor do T.I. respondem." : "Chamado encerrado: não aceita resposta.");
 
@@ -1887,6 +1896,81 @@ namespace AtivaAtendimento
 
         private async void Send_Click(object sender, RoutedEventArgs e) => await Send();
 
+        // ------------------------------------------------------------- Janet IA
+
+        private JanetWindow janet;
+
+        private void Janet_Click(object sender, RoutedEventArgs e) => _ = OpenJanet("");
+
+        /** "Sugerir com a Janet": o que ja estiver escrito na caixa vira a orientacao do rascunho. */
+        private void JanetDraft_Click(object sender, RoutedEventArgs e)
+        {
+            var hint = Box.Text.Trim();
+            _ = OpenJanet("draft", hint == SolutionDefault ? "" : hint);
+        }
+
+        private JanetWindow Janet()
+        {
+            if (janet != null) return janet;
+            janet = new JanetWindow(this, client, Absolute("/plugins/janetia/front/chat.php"), JanetLink, UseJanetText,
+                tk => ticket != null && ticket.id == tk && ticket.can_reply);
+            // Acao confirmada na Janet (responder, assumir, status...): atualiza o chamado e a lista
+            janet.Changed += async (s, e) =>
+            {
+                if (ticket != null) await OpenTicket(ticket.id, true);
+                await LoadList(true);
+            };
+            return janet;
+        }
+
+        /** Abre a Janet com o chamado aberto como contexto (sem chamado = conversa geral). */
+        private async Task OpenJanet(string mode, string text = "")
+        {
+            if (me == null || !me.janet) { ShowToast("A Janet IA não está disponível no GLPI."); return; }
+            bool inTicket = ticket != null && TicketView.Visibility == Visibility.Visible;
+            var label = inTicket ? (ticket.improvement ? "Melhoria #" : "Chamado #") + (ticket.number > 0 ? ticket.number : ticket.id) : "";
+            var w = Janet();
+            if (mode == "draft" && text != "") w.Prefill(text);
+            await w.ShowFor(inTicket ? ticket.id : 0, label, mode);
+        }
+
+        /** Links das respostas da Janet: chamado abre no programa, conversa na Janet, o resto no navegador. */
+        private bool JanetLink(string url)
+        {
+            var m = Regex.Match(url ?? "", @"ticket\.(?:view|form)\.php\?(?:.*&)?id=(\d+)");
+            if (m.Success)
+            {
+                ShowMain();
+                _ = OpenTicket(int.Parse(m.Groups[1].Value));
+                return true;
+            }
+            var c = Regex.Match(url ?? "", @"janetia/front/chat\.php\?c=(\d+)");
+            if (c.Success && janet != null)
+            {
+                _ = janet.ShowConversation(int.Parse(c.Groups[1].Value));
+                return true;
+            }
+            OpenExternal(Absolute(url));
+            return true;
+        }
+
+        /** Texto da Janet na caixa de resposta (a pessoa revisa e envia). */
+        private void UseJanetText(string text, int tk)
+        {
+            if (ticket == null || ticket.id != tk || !ticket.can_reply)
+            {
+                ShowToast("Abra o chamado de novo para usar o texto.");
+                return;
+            }
+            var cur = Box.Text.Trim();
+            Box.Text = cur == "" || cur == SolutionDefault ? text : Box.Text.TrimEnd() + "\n\n" + text;
+            ShowMain();
+            Activate();
+            Box.Focus();
+            Box.CaretIndex = Box.Text.Length;
+            ShowToast("Texto da Janet na caixa de resposta. Revise antes de enviar.");
+        }
+
         // ------------------------------------------------------------- respostas prontas
 
         private readonly List<int> quickIds = new List<int>();
@@ -2187,6 +2271,11 @@ namespace AtivaAtendimento
                 e.Handled = true;
                 OpenQuick();
             }
+            else if (e.Key == Key.J && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && me != null && me.janet)
+            {
+                e.Handled = true;
+                await OpenJanet("");
+            }
             else if (e.Key == Key.L && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && ticket != null)
             {
                 e.Handled = true;
@@ -2253,6 +2342,8 @@ namespace AtivaAtendimento
                 var first = fresh[0];
                 var m = Regex.Match(first.url ?? "", @"ticket\.(?:view|form)\.php\?(?:.*&)?id=(\d+)");
                 balloonTicket = fresh.Count == 1 && m.Success ? int.Parse(m.Groups[1].Value) : 0;
+                var jc = Regex.Match(first.url ?? "", @"janetia/front/chat\.php\?c=(\d+)");
+                balloonJanet = fresh.Count == 1 && jc.Success ? int.Parse(jc.Groups[1].Value) : 0;
                 string title = fresh.Count == 1 ? first.title : fresh.Count + " novidades no GLPI";
                 string text = fresh.Count == 1 ? first.sub : string.Join("\n", fresh.Take(3).Select(f => "• " + f.title)) + (fresh.Count > 3 ? "\n+ " + (fresh.Count - 3) + " novidade(s)" : "");
                 tray.ShowBalloonTip(8000, title == "" ? "Ativa Atendimento" : title, text == "" ? " " : text, WinForms.ToolTipIcon.Info);
@@ -2295,6 +2386,7 @@ namespace AtivaAtendimento
             var menu = new WinForms.ContextMenuStrip();
             menu.Items.Add("Abrir Ativa Atendimento", null, (s, e) => ShowMain());
             menu.Items.Add("Atualizar", null, async (s, e) => { ShowMain(); await LoadList(false); });
+            menu.Items.Add("Janet IA", null, async (s, e) => { ShowMain(); await OpenJanet(""); });
             var startup = new WinForms.ToolStripMenuItem("Iniciar com o Windows") { Checked = StartsWithWindows(), CheckOnClick = true };
             startup.CheckedChanged += (s, e) => SetStartsWithWindows(startup.Checked);
             menu.Items.Add(startup);

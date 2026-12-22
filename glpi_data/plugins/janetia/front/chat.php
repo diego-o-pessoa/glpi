@@ -122,6 +122,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 break;
             case 'memories':
                 break;
+            case 'digest_pref':
+                // Resumo da manha e do fim do dia: liga/desliga so para a propria pessoa
+                \GlpiPlugin\Janetia\Digest::setEnabled($me, !empty($_POST['on']));
+                $act = 'memories';
+                break;
             case 'profile_reset':
                 Profile::reset($me);
                 $act = 'memories';
@@ -146,6 +151,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $out['memories'] = Memory::listFor($me, 1000);
             $p = Profile::get($me);
             $out['profile'] = ['style' => $p['style'], 'topics' => array_slice(array_keys($p['topics']), 0, 10), 'questions' => $p['questions']];
+            $out['digest'] = ['recipient' => \GlpiPlugin\Janetia\Digest::isRecipient($me), 'on' => \GlpiPlugin\Janetia\Digest::enabledFor($me),
+                'morning' => JanetConfig::digestTime('morning'), 'evening' => JanetConfig::digestTime('evening')];
         }
         $json($out);
     } catch (Throwable $e) {

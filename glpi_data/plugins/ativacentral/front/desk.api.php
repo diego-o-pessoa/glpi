@@ -5,6 +5,7 @@ declare(strict_types=1);
 use GlpiPlugin\Ativacentral\Desk;
 use GlpiPlugin\Ativacentral\DeskApi;
 use GlpiPlugin\Ativacentral\DeskClients;
+use GlpiPlugin\Ativacentral\DeskJanet;
 use GlpiPlugin\Ativacentral\DeskRelease;
 use GlpiPlugin\Ativacentral\DeskTasks;
 use GlpiPlugin\Ativacentral\NotificationsMenu;
@@ -41,7 +42,7 @@ $a = (string) ($_GET['a'] ?? '');
 // consulta a cada 5 s. Uma requisicao lenta (ex.: download do instalador numa
 // rede ruim) fazia as seguintes esperarem a trava por minutos, cada uma
 // prendendo um processo do Apache, ate esgotar todos e o GLPI cair para todos.
-if (!in_array($a, ['act', 'task_act', 'delete'], true)) {
+if (!in_array($a, ['act', 'task_act', 'delete', 'janet_ask', 'janet_action', 'janet_cancel'], true)) {
     $csrf = Session::getNewCSRFToken();
     session_write_close();
 }
@@ -89,6 +90,43 @@ try {
                 $task->getFromDB((int) $task->getID());
             }
             $out(200, ['ok' => true, 'message' => $msg, 'task' => DeskTasks::data($task, $proj)]);
+            return;
+        case 'janet_ask':
+        case 'janet_action':
+        case 'janet_cancel':
+            // Janet IA no programa (mesmas conversas e regras do navegador)
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+                $out(405, ['ok' => false, 'error' => 'Use POST.']);
+                return;
+            }
+            try {
+                if ($a === 'janet_ask') {
+                    $out(200, ['ok' => true, 'janet' => DeskJanet::ask($_POST)]);
+                } elseif ($a === 'janet_action') {
+                    $out(200, ['ok' => true, 'janet' => ['action' => DeskJanet::action((int) ($_POST['action_id'] ?? 0), (string) ($_POST['do'] ?? ''))]]);
+                } else {
+                    DeskJanet::cancel((int) ($_POST['job'] ?? 0));
+                    $out(200, ['ok' => true]);
+                }
+            } catch (InvalidArgumentException | RuntimeException $e) {
+                $out(200, ['ok' => false, 'error' => $e->getMessage()]);
+            }
+            return;
+        case 'janet_poll':
+            try {
+                $out(200, ['ok' => true, 'janet' => DeskJanet::poll((int) ($_GET['job'] ?? 0))]);
+            } catch (InvalidArgumentException $e) {
+                $out(200, ['ok' => false, 'error' => $e->getMessage()]);
+            }
+            return;
+        case 'janet_load':
+            try {
+                $c = (int) ($_GET['c'] ?? 0);
+                $conv = $c > 0 ? DeskJanet::load($c) : null;
+                $out(200, ['ok' => true, 'janet' => ['conversation' => $conv, 'list' => DeskJanet::conversations()]]);
+            } catch (InvalidArgumentException $e) {
+                $out(200, ['ok' => false, 'error' => $e->getMessage()]);
+            }
             return;
         case 'update':
             $out(200, ['ok' => true, 'update' => DeskRelease::info()]);

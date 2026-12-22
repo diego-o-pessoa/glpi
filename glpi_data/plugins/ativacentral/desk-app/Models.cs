@@ -160,6 +160,8 @@ namespace AtivaAtendimento
         public bool can_create { get; set; }
         public bool can_delete { get; set; }
         public string new_url { get; set; } = "";
+        // Janet IA disponivel (plugin janetia ativo e configurado)
+        public bool janet { get; set; }
     }
 
     internal sealed class Person
@@ -319,6 +321,75 @@ namespace AtivaAtendimento
         public List<NoticeGroup> groups { get; set; }
         public ProjectData project { get; set; }
         public TaskInfo task { get; set; }
+        public JanetData janet { get; set; }
+    }
+
+    // ------------------------------------------------------------- Janet IA
+
+    /// <summary>Acao proposta pela Janet (so acontece quando a pessoa confirma).</summary>
+    internal sealed class JanetAction
+    {
+        public int id { get; set; }
+        public string type { get; set; } = "";
+        public string title { get; set; } = "";
+        public string url { get; set; } = "";
+        public string status { get; set; } = "";
+        public string result { get; set; } = "";
+        // Objeto rotulo => valor (vazio vem como lista)
+        public object fields { get; set; }
+    }
+
+    internal sealed class JanetStep
+    {
+        public string tool { get; set; } = "";
+        public string label { get; set; } = "";
+        public string detail { get; set; } = "";
+        public bool done { get; set; }
+        public bool error { get; set; }
+        public List<JanetStep> sub { get; set; }
+    }
+
+    internal sealed class JanetMsg
+    {
+        public int id { get; set; }
+        public string role { get; set; } = "";
+        public string content { get; set; } = "";
+        public Dictionary<string, object> meta { get; set; }
+        public List<JanetAction> actions { get; set; }
+    }
+
+    internal sealed class JanetConv
+    {
+        public int id { get; set; }
+        public string title { get; set; } = "";
+        public List<JanetMsg> messages { get; set; } = new List<JanetMsg>();
+        public int job { get; set; }
+    }
+
+    internal sealed class JanetConvItem
+    {
+        public int id { get; set; }
+        public string title { get; set; } = "";
+        public bool pinned { get; set; }
+        public string date { get; set; } = "";
+    }
+
+    /// <summary>Resposta das acoes janet_* da API (cada uma preenche uma parte).</summary>
+    internal sealed class JanetData
+    {
+        public int conv { get; set; }
+        public int job { get; set; }
+        public string title { get; set; } = "";
+        public bool done { get; set; }
+        public string status { get; set; } = "";
+        public string text { get; set; } = "";
+        public string error { get; set; } = "";
+        public List<JanetStep> steps { get; set; }
+        public List<JanetAction> actions { get; set; }
+        public JanetMsg message { get; set; }
+        public JanetConv conversation { get; set; }
+        public List<JanetConvItem> list { get; set; }
+        public JanetAction action { get; set; }
     }
 
     internal sealed class TaskNote

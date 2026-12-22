@@ -31,6 +31,7 @@ final class Chat
         'buscar_computadores' => ['Consultando computadores', 'ti-device-desktop'],
         'base_conhecimento'   => ['Lendo a base de conhecimento', 'ti-book'],
         'meu_resumo'          => ['Montando o seu resumo', 'ti-list-check'],
+        'meu_dia'             => ['Vendo o seu dia', 'ti-calendar-check'],
         'memoria_buscar'      => ['Lembrando', 'ti-brain'],
         'memoria_salvar'      => ['Guardando na memória', 'ti-brain'],
         'memoria_esquecer'    => ['Esquecendo', 'ti-eraser'],
@@ -152,11 +153,12 @@ final class Chat
         if (!JanetConfig::ready()) {
             throw new \RuntimeException('A Janet IA ainda não está configurada (CLI do Claude e conta).');
         }
-        $busy = $DB->request(['SELECT' => ['id', 'date_creation'], 'FROM' => Schema::JOBS, 'WHERE' => ['users_id' => $me, 'status' => 'running']]);
+        // O resumo automatico rodando nao segura a pergunta da pessoa
+        $busy = $DB->request(['SELECT' => ['id', 'date_creation'], 'FROM' => Schema::JOBS, 'WHERE' => ['users_id' => $me, 'status' => 'running', 'kind' => '']]);
         foreach ($busy as $b) {
             self::poll($me, (int) $b['id']);
         }
-        if ($DB->request(['COUNT' => 'n', 'FROM' => Schema::JOBS, 'WHERE' => ['users_id' => $me, 'status' => 'running']])->current()['n'] > 0) {
+        if ($DB->request(['COUNT' => 'n', 'FROM' => Schema::JOBS, 'WHERE' => ['users_id' => $me, 'status' => 'running', 'kind' => '']])->current()['n'] > 0) {
             throw new \RuntimeException('Ainda estou respondendo a sua pergunta anterior. Espere ou clique em Parar.');
         }
         $limit = JanetConfig::limitDay();
@@ -221,6 +223,48 @@ final class Chat
         return ['conversation' => $conversationId, 'job' => $jobId, 'user_msg' => $userMsg, 'title' => $title, 'files' => $files];
     }
 
+    /**
+     * Resumo automatico (manha/fim do dia): cria a conversa com a etiqueta como
+     * mensagem da pessoa e roda a Janet com as instrucoes, como se a pessoa
+     * tivesse perguntado (mesmas ferramentas, com o perfil dela). Roda fora da
+     * sessao da pessoa (acao automatica), entao perfil e direitos vem de fora.
+     *
+     * @return array{conversation:int, job:int}
+     */
+    public static function startDigest(int $me, int $profileId, string $profileName, bool $admin, string $title, string $label, string $instruction, string $model): array
+    {
+        global $DB;
+        Schema::ensure();
+        if (!JanetConfig::ready()) {
+            throw new \RuntimeException('A Janet IA ainda não está configurada.');
+        }
+        $now = date('Y-m-d H:i:s');
+        $DB->insert(Schema::CONVERSATIONS, ['users_id' => $me, 'title' => mb_substr($title, 0, 255), 'date_creation' => $now, 'date_mod' => $now]);
+        $conversationId = (int) $DB->insertId();
+        $DB->insert(Schema::MESSAGES, ['conversations_id' => $conversationId, 'role' => 'user', 'content' => $label, 'meta' => (string) json_encode(['digest' => true]), 'date_creation' => $now]);
+        $userMsg = (int) $DB->insertId();
+        $token = bin2hex(random_bytes(32));
+        $effort = in_array($model, JanetConfig::NO_EFFORT, true) ? '' : 'low';
+        $DB->insert(Schema::JOBS, [
+            'users_id' => $me, 'profiles_id' => $profileId, 'kind' => 'digest',
+            'conversations_id' => $conversationId, 'messages_id' => $userMsg,
+            'token' => hash('sha256', $token), 'status' => 'running', 'model' => $model, 'effort' => $effort,
+            'date_creation' => $now,
+        ]);
+        $jobId = (int) $DB->insertId();
+        try {
+            self::launch($jobId, $token, $me, $instruction, '', $model, $effort, $conversationId, $userMsg, [], [
+                'system' => Prompt::system($me, ['profile' => $profileName, 'admin' => $admin, 'agents' => false]),
+                'agents' => false,
+            ]);
+        } catch (\Throwable $e) {
+            $DB->update(Schema::JOBS, ['status' => 'error', 'error' => $e->getMessage(), 'date_end' => date('Y-m-d H:i:s')], ['id' => $jobId]);
+            self::saveAnswer($conversationId, 'Não consegui montar o resumo: ' . $e->getMessage(), ['error' => $e->getMessage()]);
+            throw $e;
+        }
+        return ['conversation' => $conversationId, 'job' => $jobId];
+    }
+
     /** Quanto a pessoa ja gastou hoje (respostas + aprendizado), em US$. */
     public static function spentToday(int $me): float
     {
@@ -283,14 +327,17 @@ final class Chat
     }
 
     /** Monta os arquivos da pergunta e abre a CLI em segundo plano. */
-    private static function launch(int $jobId, string $token, int $me, string $text, string $history, string $model, string $effort, int $conversationId = 0, int $userMsg = 0, array $files = []): void
+    /**
+     * @param array{system?:string, agents?:bool, admin?:bool} $opt
+     */
+    private static function launch(int $jobId, string $token, int $me, string $text, string $history, string $model, string $effort, int $conversationId = 0, int $userMsg = 0, array $files = [], array $opt = []): void
     {
         global $DB;
         $dir = self::jobDir($jobId);
         if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
             throw new \RuntimeException('Não consegui criar a pasta ' . $dir . '.');
         }
-        file_put_contents($dir . '/system.md', Prompt::system($me));
+        file_put_contents($dir . '/system.md', $opt['system'] ?? Prompt::system($me));
         $prompt = ($history !== '' ? "<historico_da_conversa>\n" . $history . "\n</historico_da_conversa>\n\n" : '')
             . "Pergunta atual da pessoa:\n" . ($text !== '' ? $text : '(sem texto: veja e analise o que foi anexado)');
         // Anexos: os desta pergunta e os das 2 perguntas anteriores (para continuar falando deles)
@@ -322,10 +369,10 @@ final class Chat
             '--mcp-config', $dir . '/mcp.json', '--strict-mcp-config',
             '--max-turns', '30',
             '--no-session-persistence', '--setting-sources', '', '--disable-slash-commands'];
-        if (JanetConfig::subagents()) {
+        if ($opt['agents'] ?? JanetConfig::subagents()) {
             // So a ferramenta de subagentes (Agent) entre as da CLI; o resto e do servidor MCP
             array_push($args, '--tools', 'Agent', '--allowedTools', 'mcp__janet,Agent',
-                '--agents', Agents::json((bool) \Session::haveRight('config', UPDATE), JanetConfig::subModel()));
+                '--agents', Agents::json($opt['admin'] ?? (bool) \Session::haveRight('config', UPDATE), JanetConfig::subModel()));
         } else {
             array_push($args, '--tools', '', '--allowedTools', 'mcp__janet');
         }
@@ -449,7 +496,7 @@ final class Chat
         Actions::attach($jobId, $msgId);
         $DB->update(Schema::JOBS, ['status' => $err === '' ? 'done' : 'error', 'error' => $err ?: null, 'date_end' => date('Y-m-d H:i:s'),
             'cost' => (float) ($meta['cost'] ?? 0)], ['id' => $jobId]);
-        if ($err === '') {
+        if ($err === '' && ($job['kind'] ?? '') !== 'digest') {
             // Aprende com a conversa em segundo plano (memorias, estilo, assuntos, sugestoes)
             $q = $DB->request(['SELECT' => ['content'], 'FROM' => Schema::MESSAGES, 'WHERE' => ['id' => (int) $job['messages_id']], 'LIMIT' => 1])->current();
             Learn::launch($job + ['answer_id' => $msgId, 'can_general' => JanetConfig::canManage()], (string) ($q['content'] ?? ''), $answer, $state['steps']);

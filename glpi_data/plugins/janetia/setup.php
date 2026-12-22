@@ -33,6 +33,11 @@ function plugin_init_janetia(): void
         return;
     }
     $PLUGIN_HOOKS[Hooks::CONFIG_PAGE]['janetia'] = 'front/config.php';
+    // Etapa 4: acao automatica dos resumos da manha e do fim do dia (registrada 1x)
+    try {
+        \GlpiPlugin\Janetia\Digest::ensureCron();
+    } catch (\Throwable $e) {
+    }
 }
 
 function plugin_version_janetia(): array

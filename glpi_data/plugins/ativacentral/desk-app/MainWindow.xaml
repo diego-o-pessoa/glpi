@@ -32,10 +32,16 @@
                             <TextBlock Text="Atendimento" Foreground="#9FB0E6" FontSize="11.5"/>
                         </StackPanel>
                     </DockPanel>
-                    <Button x:Name="NewBtn" Style="{StaticResource BtnViolet}" Margin="0,0,0,14" Click="NewTicket_Click" ToolTip="Abrir um chamado novo">
+                    <Button x:Name="NewBtn" Style="{StaticResource BtnViolet}" Margin="0,0,0,8" Click="NewTicket_Click" ToolTip="Abrir um chamado novo">
                         <StackPanel Orientation="Horizontal">
                             <local:Ico Kind="plus" Size="15" Thickness="2.4"/>
                             <TextBlock x:Name="NewText" Text="Novo chamado" Margin="8,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="JanetSideBtn" Visibility="Collapsed" Style="{StaticResource BtnViolet}" Margin="0,0,0,14" Click="Janet_Click" ToolTip="Conversar com a Janet IA (Ctrl+J)">
+                        <StackPanel Orientation="Horizontal">
+                            <local:Ico Kind="sparkle" Size="15"/>
+                            <TextBlock x:Name="JanetSideText" Text="Janet IA" Margin="8,0,0,0"/>
                         </StackPanel>
                     </Button>
                     <StackPanel x:Name="Side"/>
@@ -386,6 +392,9 @@
                                     <Button x:Name="AssignBtn" Style="{StaticResource Btn}" Margin="0,0,6,0" Click="Assign_Click">
                                         <StackPanel Orientation="Horizontal"><local:Ico Kind="userplus" Size="15" Margin="0,0,7,0"/><TextBlock Text="Assumir"/></StackPanel>
                                     </Button>
+                                    <Button x:Name="JanetBtn" Visibility="Collapsed" Style="{StaticResource Btn}" Margin="0,0,6,0" Click="Janet_Click" ToolTip="Janet IA com este chamado: resumir, sugerir resposta, o que falta (Ctrl+J)">
+                                        <StackPanel Orientation="Horizontal"><local:Ico Kind="sparkle" Size="15" Margin="0,0,7,0"/><TextBlock Text="Janet"/></StackPanel>
+                                    </Button>
                                     <Button x:Name="LogBtn" Style="{StaticResource Btn}" Margin="0,0,6,0" Click="Log_Click" ToolTip="Ver tudo o que foi alterado (Ctrl+L)">
                                         <StackPanel Orientation="Horizontal"><local:Ico Kind="clock" Size="15" Margin="0,0,7,0"/><TextBlock Text="Log de alterações"/></StackPanel>
                                     </Button>
@@ -446,6 +455,12 @@
                                                 <StackPanel Orientation="Horizontal">
                                                     <local:Ico Kind="bolt" Size="15"/>
                                                     <TextBlock Text="Respostas prontas" Margin="6,0,0,0" FontSize="12" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button x:Name="JanetDraftBtn" Visibility="Collapsed" DockPanel.Dock="Left" Style="{StaticResource BtnGhost}" Click="JanetDraft_Click" ToolTip="A Janet escreve um rascunho da resposta (o que já estiver na caixa vira a orientação); você revisa antes de enviar" Padding="8,4" Margin="0,0,8,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <local:Ico Kind="sparkle" Size="15"/>
+                                                    <TextBlock Text="Sugerir com a Janet" Margin="6,0,0,0" FontSize="12" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
                                             <TextBlock x:Name="BoxHint" Foreground="{StaticResource Mut}" FontSize="11.5" VerticalAlignment="Center" Text="Ctrl+Enter envia"/>

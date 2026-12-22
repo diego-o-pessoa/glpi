@@ -34,6 +34,10 @@ final class JanetConfig
         'learn'          => '1',
         'limit_question' => '1',
         'limit_day'      => '10',
+        // Etapa 4: resumos automaticos (hora HH:MM, vazio = desligado) e o modelo deles
+        'digest_morning' => '08:00',
+        'digest_evening' => '17:30',
+        'digest_model'   => 'claude-haiku-5-5',
     ];
 
     /** Modelos oferecidos (id => [nome, observacao]). */
@@ -95,6 +99,18 @@ final class JanetConfig
         if (isset($out['sub_model']) && !isset(self::MODELS[$out['sub_model']])) {
             unset($out['sub_model']);
         }
+        if (isset($out['digest_model']) && !isset(self::MODELS[$out['digest_model']])) {
+            unset($out['digest_model']);
+        }
+        foreach (['digest_morning', 'digest_evening'] as $k) {
+            if (isset($out[$k]) && $out[$k] !== '') {
+                if (!preg_match('/^([01]?\d|2[0-3]):([0-5]\d)$/', $out[$k], $hm)) {
+                    unset($out[$k]);
+                    continue;
+                }
+                $out[$k] = sprintf('%02d:%02d', (int) $hm[1], (int) $hm[2]);
+            }
+        }
         foreach (['subagents', 'learn'] as $k) {
             if (isset($out[$k])) {
                 $out[$k] = $out[$k] === '1' ? '1' : '0';
@@ -143,6 +159,20 @@ final class JanetConfig
     {
         $m = self::get('sub_model');
         return isset(self::MODELS[$m]) ? $m : self::DEFAULTS['sub_model'];
+    }
+
+    /** Modelo dos resumos automaticos (manha e fim do dia). */
+    public static function digestModel(): string
+    {
+        $m = self::get('digest_model');
+        return isset(self::MODELS[$m]) ? $m : self::DEFAULTS['digest_model'];
+    }
+
+    /** Hora do resumo (HH:MM) ou '' = desligado. */
+    public static function digestTime(string $kind): string
+    {
+        $t = self::get($kind === 'evening' ? 'digest_evening' : 'digest_morning');
+        return preg_match('/^\d{2}:\d{2}$/', $t) ? $t : '';
     }
 
     public static function subagents(): bool

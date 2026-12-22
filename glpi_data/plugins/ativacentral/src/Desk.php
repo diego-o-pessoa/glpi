@@ -76,6 +76,10 @@ final class Desk
     /** Aviso do feed que leva a chamado, melhoria ou projeto/tarefa. */
     private static function isWorkNotice(string $url): bool
     {
+        // Resumos da Janet IA (manha e fim do dia) tambem chegam pelo programa
+        if (str_contains($url, '/janetia/front/chat.php')) {
+            return true;
+        }
         return (bool) preg_match('~(ticket|improvement|project|task)[a-z_.]*\.php~i', $url)
             && !preg_match('~(shift|certificate)~i', $url);
     }

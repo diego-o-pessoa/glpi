@@ -49,6 +49,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $st = \GlpiPlugin\Janetia\Kits::install((string) ($_POST['kit'] ?? ''));
             janetia_back($st === 'já instalada' ? 'Essa ferramenta já está instalada.' : 'Baixando e instalando a ferramenta (1 a 2 minutos).');
         }
+        if ($act === 'digest_now') {
+            // Teste: monta agora o resumo de quem esta configurando (refaz o de hoje)
+            $kind = (string) ($_POST['digest_kind'] ?? 'morning');
+            $conv = \GlpiPlugin\Janetia\Digest::start((int) Session::getLoginUserID(), $kind, true);
+            Session::addMessageAfterRedirect(htmlescape('A Janet está montando o resumo. Ele chega no sino em 1 a 2 minutos (a ação automática Digest termina e avisa).'));
+            Html::redirect(JanetConfig::url('chat.php?c=' . $conv));
+        }
         if ($act === 'forget') {
             JanetConfig::forget();
             janetia_back('Token e chave da API apagados.');
@@ -116,6 +123,10 @@ TemplateRenderer::getInstance()->display('@janetia/config.html.twig', [
     'spent_month' => array_sum(array_column($spendMonth, 'total')),
     'spending_month' => $spendMonth,
     'kits'        => \GlpiPlugin\Janetia\Kits::status(),
+    'digest_morning' => JanetConfig::digestTime('morning'),
+    'digest_evening' => JanetConfig::digestTime('evening'),
+    'digest_model'   => JanetConfig::digestModel(),
+    'digests'        => \GlpiPlugin\Janetia\Digest::today(),
     'chat_url'    => JanetConfig::url('chat.php'),
 ]);
 Html::footer();

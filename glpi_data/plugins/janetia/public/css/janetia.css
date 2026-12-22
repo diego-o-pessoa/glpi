@@ -63,3 +63,5 @@
 .jn-kits th { color: var(--ac-muted, #667085); font-weight: 600; }
 .jn-kits small { color: var(--ac-muted, #667085); }
 .jn-muted { margin: 0 0 10px; color: var(--ac-muted, #667085); font-size: 13px; }
+
+.jn-inline-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
