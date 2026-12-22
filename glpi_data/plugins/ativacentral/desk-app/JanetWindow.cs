@@ -564,7 +564,13 @@ namespace AtivaAtendimento
             foreach (Match m in Inline.Matches(text))
             {
                 if (m.Index > at) into.Add(new Run(text.Substring(at, m.Index - at)));
-                if (m.Groups[1].Success) into.Add(new Bold(new Run(m.Groups[1].Value)));
+                if (m.Groups[1].Success)
+                {
+                    // Negrito pode ter link dentro (**[Chamado #36](url): ...**)
+                    var b = new Bold();
+                    AddInlines(b.Inlines, m.Groups[1].Value);
+                    into.Add(b);
+                }
                 else if (m.Groups[2].Success) into.Add(new Run(m.Groups[2].Value) { FontFamily = new FontFamily("Consolas"), Background = Tones.B("#F1F3F9") });
                 else
                 {

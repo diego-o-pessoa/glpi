@@ -32,16 +32,26 @@
                             <TextBlock Text="Atendimento" Foreground="#9FB0E6" FontSize="11.5"/>
                         </StackPanel>
                     </DockPanel>
-                    <Button x:Name="NewBtn" Style="{StaticResource BtnViolet}" Margin="0,0,0,8" Click="NewTicket_Click" ToolTip="Abrir um chamado novo">
+                    <Button x:Name="NewBtn" Style="{StaticResource BtnNew}" Margin="0,0,0,8" Click="NewTicket_Click" ToolTip="Abrir um chamado novo">
                         <StackPanel Orientation="Horizontal">
                             <local:Ico Kind="plus" Size="15" Thickness="2.4"/>
                             <TextBlock x:Name="NewText" Text="Novo chamado" Margin="8,0,0,0"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="JanetSideBtn" Visibility="Collapsed" Style="{StaticResource BtnViolet}" Margin="0,0,0,14" Click="Janet_Click" ToolTip="Conversar com a Janet IA (Ctrl+J)">
+                    <Button x:Name="JanetSideBtn" Visibility="Collapsed" Style="{StaticResource BtnJanet}" Margin="0,0,0,14" Click="Janet_Click" ToolTip="Conversar com a Janet IA (Ctrl+J)" HorizontalContentAlignment="Stretch">
                         <StackPanel Orientation="Horizontal">
-                            <local:Ico Kind="sparkle" Size="15"/>
-                            <TextBlock x:Name="JanetSideText" Text="Janet IA" Margin="8,0,0,0"/>
+                            <local:Ico Kind="sparkle" Size="16" Thickness="1.8">
+                                <TextElement.Foreground>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#C4B5FD" Offset="0"/>
+                                        <GradientStop Color="#F9A8D4" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </TextElement.Foreground>
+                            </local:Ico>
+                            <TextBlock x:Name="JanetSideText" Text="Janet IA" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                            <Border x:Name="JanetSideKey" Background="#26FFFFFF" CornerRadius="5" Padding="6,1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="Ctrl J" FontSize="10.5" FontWeight="SemiBold" Foreground="#D9D3FF"/>
+                            </Border>
                         </StackPanel>
                     </Button>
                     <StackPanel x:Name="Side"/>

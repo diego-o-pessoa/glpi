@@ -121,6 +121,39 @@
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="FontSize" Value="13"/>
         </Style>
+        <!-- Lateral: Novo chamado (acao principal, azul para violeta) -->
+        <Style x:Key="BtnNew" TargetType="Button" BasedOn="{StaticResource Btn}">
+            <Setter Property="Background">
+                <Setter.Value>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#2F6BFF" Offset="0"/>
+                        <GradientStop Color="#5B4BF0" Offset="1"/>
+                    </LinearGradientBrush>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="BorderBrush" Value="#4D7BFF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <!-- Lateral: Janet IA (vidro escuro com borda em degrade, diferente do Novo chamado) -->
+        <Style x:Key="BtnJanet" TargetType="Button" BasedOn="{StaticResource Btn}">
+            <Setter Property="Background" Value="#1AFFFFFF"/>
+            <Setter Property="BorderBrush">
+                <Setter.Value>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#A78BFA" Offset="0"/>
+                        <GradientStop Color="#F472B6" Offset="1"/>
+                    </LinearGradientBrush>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="BorderThickness" Value="1.2"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
         <!-- Botao redondo so com icone -->
         <Style x:Key="BtnIcon" TargetType="Button" BasedOn="{StaticResource Btn}">
             <Setter Property="Padding" Value="0"/>

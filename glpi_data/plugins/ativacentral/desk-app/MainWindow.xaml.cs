@@ -355,6 +355,7 @@ namespace AtivaAtendimento
                 Counts();
                 Brand.Visibility = vis;
                 NewText.Visibility = vis;
+                JanetSideText.Visibility = JanetSideKey.Visibility = vis;
             };
             if (!animate)
             {
