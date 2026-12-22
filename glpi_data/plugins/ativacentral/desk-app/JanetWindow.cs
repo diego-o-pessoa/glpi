@@ -46,6 +46,13 @@ namespace AtivaAtendimento
         private bool syncing;
         private int conv;
         private int job;
+        // Lateral das conversas
+        private readonly Border side = new Border { Width = 250, Background = Brushes.White, BorderBrush = Tones.B("#E4E7F0"), BorderThickness = new Thickness(0, 0, 1, 0) };
+        private readonly StackPanel sideList = new StackPanel { Margin = new Thickness(8, 0, 8, 10) };
+        private readonly TextBox sideSearch = new TextBox { BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(2, 5, 2, 5), FontSize = 12.5, VerticalContentAlignment = VerticalAlignment.Center };
+        private List<JanetConvItem> convs = new List<JanetConvItem>();
+        private string syncList;
+        private static bool sideOpen = true;
         private bool polling;
         private Border live;
         // Ultima conversa usada com cada chamado (enquanto o programa estiver aberto)
@@ -61,7 +68,8 @@ namespace AtivaAtendimento
             Owner = owner;
             Title = "Janet IA";
             Icon = owner.Icon;
-            Width = 560;
+            Width = 860;
+            MinWidth = 520;
             Height = Math.Max(560, owner.ActualHeight - 60);
             Left = owner.Left + Math.Max(0, owner.ActualWidth - Width - 20);
             Top = owner.Top + 30;
@@ -79,8 +87,8 @@ namespace AtivaAtendimento
             chip.Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { chipText, chipX } };
             var newBtn = IconBtn("plus", "Nova conversa");
             newBtn.Click += (s, e) => NewChat();
-            var listBtn = IconBtn("chat", "Conversas anteriores");
-            listBtn.Click += async (s, e) => await ShowList(listBtn);
+            var listBtn = IconBtn("sidebar", "Mostrar/esconder as conversas");
+            listBtn.Click += (s, e) => { sideOpen = !sideOpen; side.Visibility = sideOpen ? Visibility.Visible : Visibility.Collapsed; };
             var webBtn = IconBtn("external", "Abrir esta conversa no navegador");
             // Sempre no navegador (o openLink abre conversas dentro do programa)
             webBtn.Click += (s, e) =>
@@ -88,11 +96,12 @@ namespace AtivaAtendimento
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(conv > 0 ? webUrl + "?c=" + conv : webUrl) { UseShellExecute = true }); }
                 catch (Exception ex) { Toast(ex.Message); }
             };
-            var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { listBtn, newBtn, webBtn } };
+            var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { newBtn, webBtn } };
             DockPanel.SetDock(tools, Dock.Right);
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
             head.Children.Add(tools);
-            head.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { ico, title, chip } });
+            listBtn.Margin = new Thickness(0, 0, 6, 0);
+            head.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { listBtn, ico, title, chip } });
 
             // Caixa de texto + enviar/parar
             sendBtn.Click += async (s, e) => { if (job > 0) await Stop(); else await Ask(input.Text, ""); };
@@ -123,12 +132,17 @@ namespace AtivaAtendimento
             root.Children.Add(head);
             root.Children.Add(foot);
             root.Children.Add(scroll);
-            Content = root;
+            BuildSide();
+            var shell = new DockPanel();
+            DockPanel.SetDock(side, Dock.Left);
+            shell.Children.Add(side);
+            shell.Children.Add(root);
+            Content = shell;
 
             timer.Tick += async (s, e) => await Poll();
             // Sincronia com o navegador: a cada 5 s, com a janela aberta e sem resposta em andamento
             syncTimer.Tick += async (s, e) => await Sync();
-            IsVisibleChanged += (s, e) => { if (IsVisible) syncTimer.Start(); else syncTimer.Stop(); };
+            IsVisibleChanged += async (s, e) => { if (IsVisible) { syncTimer.Start(); await LoadList(); } else syncTimer.Stop(); };
             Closing += (s, e) => { e.Cancel = true; Hide(); };
             SetBusy(false);
             SetTicket(0, "");
@@ -195,6 +209,7 @@ namespace AtivaAtendimento
             title.Text = "Janet IA";
             thread.Children.Clear();
             Empty();
+            RenderList();
         }
 
         private void Empty()
@@ -215,6 +230,7 @@ namespace AtivaAtendimento
                 if (!r.ok || c == null) { Toast(r.error != "" ? r.error : "Conversa não encontrada."); NewChat(); return; }
                 conv = c.id;
                 if (ticketId > 0) ticketConv[ticketId] = conv;
+                RenderList();
                 title.Text = c.title;
                 thread.Children.Clear();
                 foreach (var m in c.messages)
@@ -231,13 +247,16 @@ namespace AtivaAtendimento
         /// <summary>Conversa aberta mudou em outro lugar (navegador): recarrega, sem atrapalhar o que esta sendo escrito.</summary>
         private async Task Sync()
         {
-            if (syncing || job > 0 || conv == 0) return;
+            if (syncing || job > 0) return;
             syncing = true;
             try
             {
                 var r = await client.Get<ApiReply>("janet_stamp", "&c=" + conv);
                 var st = r.janet?.stamp;
                 if (!r.ok || st == null) return;
+                if (syncList != null && st.list != syncList) await LoadList();
+                syncList = st.list;
+                if (conv == 0) return;
                 var key = conv + ":" + st.conv;
                 if (syncConv != null && syncConv.StartsWith(conv + ":") && key != syncConv && job == 0)
                 {
@@ -251,23 +270,125 @@ namespace AtivaAtendimento
             finally { syncing = false; }
         }
 
-        private async Task ShowList(Button anchor)
+        // ------------------------------------------------------------- lateral das conversas
+
+        private void BuildSide()
+        {
+            var newBtn = new Button { Margin = new Thickness(12, 14, 12, 10), HorizontalContentAlignment = HorizontalAlignment.Center,
+                Content = new StackPanel { Orientation = Orientation.Horizontal, Children = {
+                    new Ico { Kind = "plus", Size = 14, Thickness = 2.4, Margin = new Thickness(0, 0, 7, 0) },
+                    new TextBlock { Text = "Nova conversa" } } } };
+            ApplyStyle(newBtn, "BtnNew");
+            newBtn.Click += (s, e) => { if (job > 0) Toast("Espere a Janet terminar de responder."); else NewChat(); };
+
+            var hintS = new TextBlock { Text = "Buscar conversas", Foreground = Tones.B("#9AA3B8"), FontSize = 12.5, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+            sideSearch.TextChanged += (s, e) => { hintS.Visibility = sideSearch.Text == "" ? Visibility.Visible : Visibility.Collapsed; RenderList(); };
+            var searchRow = new DockPanel();
+            var sIco = new Ico { Kind = "search", Size = 13, Margin = new Thickness(2, 0, 6, 0) };
+            TextElement.SetForeground(sIco, Tones.B("#8A93AB"));
+            DockPanel.SetDock(sIco, Dock.Left);
+            searchRow.Children.Add(sIco);
+            searchRow.Children.Add(new Grid { Children = { sideSearch, hintS } });
+            var search = new Border { Background = Tones.B("#F3F4F9"), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(12, 0, 12, 8), Child = searchRow };
+
+            var sc = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = sideList };
+            var dock = new DockPanel();
+            DockPanel.SetDock(newBtn, Dock.Top);
+            DockPanel.SetDock(search, Dock.Top);
+            dock.Children.Add(newBtn);
+            dock.Children.Add(search);
+            dock.Children.Add(sc);
+            side.Child = dock;
+            side.Visibility = sideOpen ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private async Task LoadList()
         {
             try
             {
                 var r = await client.Get<ApiReply>("janet_load", "&c=0");
-                var menu = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, MaxHeight = 460 };
-                foreach (var it in r.janet?.list ?? new List<JanetConvItem>())
-                {
-                    var item = it;
-                    var mi = new MenuItem { Header = (it.pinned ? "📌 " : "") + it.title, ToolTip = Date(it.date) };
-                    mi.Click += async (s, e) => { if (job == 0) await Load(item.id); };
-                    menu.Items.Add(mi);
-                }
-                if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = "Nenhuma conversa ainda", IsEnabled = false });
-                menu.IsOpen = true;
+                if (!r.ok) return;
+                convs = r.janet?.list ?? new List<JanetConvItem>();
+                RenderList();
             }
-            catch (Exception ex) { Toast(ex.Message); }
+            catch { }
+        }
+
+        private static string Bucket(JanetConvItem c)
+        {
+            if (c.pinned) return "Fixadas";
+            if (!DateTime.TryParse(c.date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) return "Mais antigas";
+            var days = (DateTime.Today - d.Date).TotalDays;
+            return days <= 0 ? "Hoje" : days <= 1 ? "Ontem" : days <= 7 ? "Últimos 7 dias" : days <= 30 ? "Últimos 30 dias" : "Mais antigas";
+        }
+
+        private void RenderList()
+        {
+            sideList.Children.Clear();
+            var q = Fold(sideSearch.Text.Trim());
+            var items = convs.Where(c => q == "" || Fold(c.title).Contains(q)).ToList();
+            if (items.Count == 0)
+            {
+                sideList.Children.Add(new TextBlock { Text = q != "" ? "Nada encontrado." : "Nenhuma conversa ainda.", Foreground = Tones.B("#8A93AB"), FontSize = 12, Margin = new Thickness(8, 10, 0, 0) });
+                return;
+            }
+            string last = null;
+            foreach (var c in items)
+            {
+                var b = Bucket(c);
+                if (b != last)
+                {
+                    sideList.Children.Add(new TextBlock { Text = b.ToUpperInvariant(), FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = Tones.B("#8A93AB"), Margin = new Thickness(8, last == null ? 4 : 14, 0, 4) });
+                    last = b;
+                }
+                sideList.Children.Add(Row(c));
+            }
+        }
+
+        private Border Row(JanetConvItem c)
+        {
+            bool on = c.id == conv;
+            var t = new TextBlock { Text = c.title == "" ? "Sem título" : c.title, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis,
+                FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, Foreground = Tones.B(on ? "#4C1D95" : "#273046") };
+            var when = DateTime.TryParse(c.date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+                ? (d.Date == DateTime.Today ? d.ToString("HH:mm") : d.ToString("dd/MM")) : "";
+            var w = new TextBlock { Text = when, FontSize = 10.5, Foreground = Tones.B(on ? "#7C3AED" : "#9AA3B8"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var row = new DockPanel();
+            DockPanel.SetDock(w, Dock.Right);
+            row.Children.Add(w);
+            if (c.pinned)
+            {
+                var pin = new Ico { Kind = "flag", Size = 11, Margin = new Thickness(0, 0, 6, 0) };
+                TextElement.SetForeground(pin, Tones.B("#7C3AED"));
+                DockPanel.SetDock(pin, Dock.Left);
+                row.Children.Add(pin);
+            }
+            row.Children.Add(t);
+            var idle = on ? Tones.B("#EDE9FE") : Brushes.Transparent;
+            var bd = new Border { Child = row, Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(0, 1, 0, 1), CornerRadius = new CornerRadius(8),
+                Background = idle, BorderBrush = Tones.B("#8B5CF6"), BorderThickness = new Thickness(on ? 3 : 0, 0, 0, 0), Cursor = Cursors.Hand, ToolTip = c.title };
+            bd.MouseEnter += (s, e) => { if (c.id != conv) bd.Background = Tones.B("#F3F4F9"); };
+            bd.MouseLeave += (s, e) => bd.Background = c.id == conv ? Tones.B("#EDE9FE") : Brushes.Transparent;
+            bd.MouseLeftButtonUp += async (s, e) =>
+            {
+                if (c.id == conv) return;
+                if (job > 0) { Toast("Espere a Janet terminar de responder para trocar de conversa."); return; }
+                SetTicket(0, "");
+                bd.Opacity = 0.6;
+                await Load(c.id);
+            };
+            var menu = new ContextMenu();
+            var web = new MenuItem { Header = "Abrir no navegador" };
+            web.Click += (s, e) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(webUrl + "?c=" + c.id) { UseShellExecute = true }); } catch { } };
+            menu.Items.Add(web);
+            bd.ContextMenu = menu;
+            return bd;
+        }
+
+        private static string Fold(string s)
+        {
+            var n = (s ?? "").ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
+            return new string(n.Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark).ToArray());
         }
 
         // ------------------------------------------------------------- perguntar
@@ -345,6 +466,7 @@ namespace AtivaAtendimento
             job = 0;
             RemoveLive();
             SetBusy(false);
+            _ = LoadList();
         }
 
         private async Task Stop()
@@ -391,7 +513,7 @@ namespace AtivaAtendimento
         {
             var body = new StackPanel();
             if ((m.content ?? "").Trim() != "") body.Children.Add(Markdown(m.content));
-            var err = m.Meta.TryGetValue("error", out var e) ? Convert.ToString(e, CultureInfo.InvariantCulture) : "";
+            var err = m.MetaMap().TryGetValue("error", out var e) ? Convert.ToString(e, CultureInfo.InvariantCulture) : "";
             if (!string.IsNullOrEmpty(err))
                 body.Children.Add(new TextBlock { Text = err, TextWrapping = TextWrapping.Wrap, Foreground = Tones.B("#B91C1C"), Margin = new Thickness(0, 6, 0, 0) });
             foreach (var a in m.actions ?? new List<JanetAction>()) body.Children.Add(ActionCard(a));
@@ -413,7 +535,7 @@ namespace AtivaAtendimento
                     bar.Children.Add(use);
                 }
             }
-            var info = Meta(m.Meta);
+            var info = Meta(m.MetaMap());
             if (info != "") bar.Children.Add(new TextBlock { Text = info, Foreground = Tones.B("#9AA3B8"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
             if (bar.Children.Count > 0) body.Children.Add(bar);
 

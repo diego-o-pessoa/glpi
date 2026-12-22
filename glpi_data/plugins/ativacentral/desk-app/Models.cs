@@ -357,7 +357,8 @@ namespace AtivaAtendimento
         // object: o PHP manda {} ou [] (meta vazio vira lista no JSON)
         public object meta { get; set; }
         public List<JanetAction> actions { get; set; }
-        public Dictionary<string, object> Meta => meta as Dictionary<string, object> ?? new Dictionary<string, object>();
+        // Metodo (nao propriedade): "Meta" e "meta" juntos dao "equivalencia ambigua" no JavaScriptSerializer
+        public Dictionary<string, object> MetaMap() => meta as Dictionary<string, object> ?? new Dictionary<string, object>();
     }
 
     internal sealed class JanetConv
