@@ -6,7 +6,7 @@
     var boot = JSON.parse(document.getElementById('jx-boot').textContent || '{}');
     var $ = function (id) { return document.getElementById(id); };
     var list = $('jx-list'), thread = $('jx-thread'), scroll = $('jx-scroll'), text = $('jx-text'), send = $('jx-send');
-    var state = { convs: boot.conversations || [], conv: 0, job: 0, timer: 0, bubble: null, memories: [], files: [] };
+    var state = { convs: boot.conversations || [], conv: 0, job: 0, timer: 0, bubble: null, memories: [], files: [], refs: [] };
 
     // ------------------------------------------------------------ utilidades
     function esc(s) {
@@ -238,8 +238,27 @@
                 + (isImg ? '<img src="' + esc(url) + '" alt="' + esc(f.n) + '">' : chipHtml(f.n, f.s, f.t, '', 0)) + '</a>';
         }).join('') + '</div>';
     }
-    function userHtml(t, files, msgId) {
-        return '<div class="jx-msg is-user"><div class="jx-ubox">' + attHtml(files, msgId)
+    // Chamado, melhoria ou projeto posto na conversa pelo +
+    var REF_KINDS = { ticket: ['Chamado', 'ti-ticket'], improvement: ['Melhoria', 'ti-bulb'], project: ['Projeto', 'ti-briefcase'] };
+    function refUrl(r) { return boot.url.replace(/janetia\/front\/chat\.php.*$/, 'ativacentral/front/' + (r.kind === 'project' ? 'project' : 'ticket') + '.view.php?id=' + r.id); }
+    function refHtml(r, i) {
+        var k = REF_KINDS[r.kind], in_ = '<i class="ti ' + k[1] + '"></i><span><b>' + k[0] + ' #' + r.number + '</b>' + (r.title ? ' ' + esc(r.title) : '') + '</span>';
+        return i === undefined ? '<a class="jx-ref" href="' + esc(refUrl(r)) + '" target="_blank" rel="noopener" title="' + esc(r.title || '') + '">' + in_ + '</a>'
+            : '<span class="jx-ref" title="' + esc(r.title || '') + '">' + in_ + '<button type="button" data-unref="' + i + '" title="Tirar"><i class="ti ti-x"></i></button></span>';
+    }
+    // A pergunta guardada comeca com "(Contexto: ...)": vira etiqueta em vez de texto
+    function splitContext(t) {
+        var m = /^\(Contexto:([^\n]*)\)(?:\n|$)/.exec(t || ''), refs = [];
+        if (!m) { return { text: t, refs: refs }; }
+        m[1].replace(/(chamado|melhoria|projeto) #(\d+)(?: "([^"]*)")? \(id interno (\d+)\)/g, function (all, k, n, name, id) {
+            refs.push({ kind: k === 'projeto' ? 'project' : k === 'melhoria' ? 'improvement' : 'ticket', number: +n, title: name || '', id: +id });
+        });
+        return refs.length ? { text: t.slice(m[0].length), refs: refs } : { text: t, refs: refs };
+    }
+    function userHtml(t, files, msgId, refs) {
+        var c = refs ? { text: t, refs: refs } : splitContext(t);
+        t = c.text;
+        return '<div class="jx-msg is-user"><div class="jx-ubox">' + (c.refs.length ? '<div class="jx-refrow">' + c.refs.map(function (r) { return refHtml(r); }).join('') + '</div>' : '') + attHtml(files, msgId)
             + (t ? '<div class="jx-bubble">' + esc(t).replace(/\n/g, '<br>') + '</div>' : '') + '</div></div>';
     }
     function stepsHtml(steps, live) {
@@ -440,20 +459,22 @@
     }
 
     function ask() {
-        var t = text.value.trim(), files = state.files.slice();
-        if ((!t && !files.length) || state.job || !boot.ready) { return; }
+        var t = text.value.trim(), files = state.files.slice(), refs = state.refs.slice();
+        if ((!t && !files.length && !refs.length) || state.job || !boot.ready) { return; }
         if (!state.conv) { thread.innerHTML = ''; }
         thread.insertAdjacentHTML('beforeend', userHtml(t, files.map(function (f) {
             return { n: f.name, s: f.size, t: f.type, local: /^image\//.test(f.type) ? URL.createObjectURL(f) : '' };
-        }), 0));
+        }), 0, refs));
         text.value = '';
         state.files = [];
+        state.refs = [];
+        closePlus();
         renderFiles();
         grow();
         state.bubble = null;
         startPoll(-1);
         clearTimeout(state.timer);
-        var data = { janet_action: 'ask', conversation: state.conv, text: t };
+        var data = { janet_action: 'ask', conversation: state.conv, text: t, refs: refs.map(function (r) { return r.kind + ':' + r.id; }).join(',') };
         files.forEach(function (f, i) { data['files[' + i + ']'] = f; });
         post(data).then(function (d) {
             var first = !state.conv;
@@ -472,14 +493,15 @@
             setBusy(false);
             text.value = t;
             state.files = files;
+            state.refs = refs;
             renderFiles();
             grow();
         });
     }
     function renderFiles() {
         var box = $('jx-files');
-        box.hidden = !state.files.length;
-        box.innerHTML = state.files.map(function (f, i) {
+        box.hidden = !state.files.length && !state.refs.length;
+        box.innerHTML = state.refs.map(refHtml).join('') + state.files.map(function (f, i) {
             if (/^image\//.test(f.type) && !f._url) { f._url = URL.createObjectURL(f); }
             return chipHtml(f.name, f.size, f.type, f._url || '', i + 1);
         }).join('');
@@ -494,9 +516,81 @@
         renderFiles();
         text.focus();
     }
-    $('jx-add').addEventListener('click', function () { $('jx-file').click(); });
+    // ------------------------------------------------------------ botao +: arquivo, chamado, melhoria ou projeto
+    var plus = $('jx-plus'), refsBox = $('jx-refs'), refKind = '', refList = [], refTimer = 0, refSeq = 0;
+    function closePlus() { plus.hidden = true; if (refsBox) { refsBox.hidden = true; } $('jx-add').classList.remove('is-on'); }
+    function loadRefs() {
+        var seq = ++refSeq, box = $('jx-refs-l');
+        $('jx-refs-k').querySelectorAll('button').forEach(function (b) { b.classList.toggle('is-on', b.dataset.k === refKind); });
+        if (!box.children.length) { box.innerHTML = '<div class="jx-none">Buscando…</div>'; }
+        fetch(boot.url + '?refs=1&kind=' + refKind + '&q=' + encodeURIComponent($('jx-refs-q').value.trim()), { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); }).then(function (d) {
+                if (seq !== refSeq) { return; }
+                if (!d.ok) { throw new Error(d.error || 'Erro'); }
+                refList = d.refs;
+                box.innerHTML = refList.map(function (r, i) {
+                    var k = REF_KINDS[r.kind];
+                    return '<button type="button" data-ref="' + i + '"' + (i ? '' : ' class="is-sel"') + '><i class="ti ' + k[1] + '" title="' + k[0] + '"></i><b>#' + r.number + '</b><span>' + esc(r.title) + '</span><small>' + esc(r.status) + '</small></button>';
+                }).join('') || '<div class="jx-none">Nada encontrado.</div>';
+                box.scrollTop = 0;
+            }).catch(function (e) { if (seq === refSeq) { refList = []; box.innerHTML = '<div class="jx-none">' + esc(e.message) + '</div>'; } });
+    }
+    function pickRef(r) {
+        if (!r) { return; }
+        var has = state.refs.some(function (x) { return x.id === r.id && (x.kind === 'project') === (r.kind === 'project'); });
+        if (!has && state.refs.length >= 5) { toast('No máximo 5 itens por pergunta.'); return; }
+        if (!has) { state.refs.push(r); }
+        closePlus();
+        renderFiles();
+        text.focus();
+    }
+    $('jx-add').addEventListener('click', function () {
+        var open_ = plus.hidden && (!refsBox || refsBox.hidden);
+        closePlus();
+        if (open_) { plus.hidden = false; this.classList.add('is-on'); }
+    });
+    plus.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-plus]');
+        if (!b) { return; }
+        closePlus();
+        if (b.dataset.plus === 'file') { $('jx-file').click(); return; }
+        refKind = b.dataset.plus;
+        $('jx-refs-q').value = '';
+        $('jx-refs-l').innerHTML = '';
+        refsBox.hidden = false;
+        $('jx-add').classList.add('is-on');
+        loadRefs();
+        $('jx-refs-q').focus();
+    });
+    if (refsBox) {
+        $('jx-refs-q').addEventListener('input', function () { clearTimeout(refTimer); refTimer = setTimeout(loadRefs, 250); });
+        $('jx-refs-q').addEventListener('keydown', function (e) {
+            var items = Array.prototype.slice.call($('jx-refs-l').querySelectorAll('[data-ref]')), at = items.findIndex(function (b) { return b.classList.contains('is-sel'); });
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!items.length) { return; }
+                if (at >= 0) { items[at].classList.remove('is-sel'); }
+                at = (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+                items[at].classList.add('is-sel');
+                items[at].scrollIntoView({ block: 'nearest' });
+            } else if (e.key === 'Enter') {
+                // Nao envia a pergunta: escolhe o item marcado
+                e.preventDefault();
+                if (at >= 0) { pickRef(refList[+items[at].dataset.ref]); }
+            }
+        });
+        refsBox.addEventListener('click', function (e) {
+            var k = e.target.closest('[data-k]'), r = e.target.closest('[data-ref]');
+            if (k) { refKind = k.dataset.k; loadRefs(); $('jx-refs-q').focus(); }
+            if (r) { pickRef(refList[+r.dataset.ref]); }
+        });
+    }
+    document.addEventListener('click', function (e) { if (!e.target.closest('#jx-plus, #jx-refs, #jx-add')) { closePlus(); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('jx-add').classList.contains('is-on')) { closePlus(); text.focus(); } });
     $('jx-file').addEventListener('change', function (e) { addFiles(e.target.files); e.target.value = ''; });
     $('jx-files').addEventListener('click', function (e) {
+        var u = e.target.closest('[data-unref]');
+        if (u) { state.refs.splice(+u.dataset.unref, 1); renderFiles(); return; }
         var b = e.target.closest('[data-rm]');
         if (b) { state.files.splice(+b.dataset.rm - 1, 1); renderFiles(); }
     });

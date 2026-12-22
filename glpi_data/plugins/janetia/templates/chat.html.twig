@@ -24,9 +24,27 @@
         </section>
         <footer class="jx-compose">
             <form id="jx-form" autocomplete="off">
+                <div class="jx-plus" id="jx-plus" role="menu" hidden>
+                    <button type="button" data-plus="file"><i class="ti ti-paperclip"></i> Anexar arquivos</button>
+                    {% if boot.refs %}
+                        <hr>
+                        <button type="button" data-plus="ticket"><i class="ti ti-ticket"></i> Chamado</button>
+                        <button type="button" data-plus="improvement"><i class="ti ti-bulb"></i> Melhoria</button>
+                        <button type="button" data-plus="project"><i class="ti ti-briefcase"></i> Projeto</button>
+                    {% endif %}
+                </div>
+                {% if boot.refs %}
+                    <div class="jx-refs" id="jx-refs" hidden>
+                        <label class="jx-search"><i class="ti ti-search"></i><input type="search" id="jx-refs-q" placeholder="Número (#36) ou parte do nome"></label>
+                        <div class="jx-refs-k" id="jx-refs-k">
+                            <button type="button" data-k="">Todos</button><button type="button" data-k="ticket">Chamados</button><button type="button" data-k="improvement">Melhorias</button><button type="button" data-k="project">Projetos</button>
+                        </div>
+                        <div class="jx-refs-l" id="jx-refs-l"></div>
+                    </div>
+                {% endif %}
                 <div class="jx-files" id="jx-files" hidden></div>
                 <div class="jx-row">
-                <button type="button" class="jx-add" id="jx-add" title="Anexar fotos, vídeos, documentos e arquivos" {{ boot.ready ? '' : 'disabled' }}><i class="ti ti-plus"></i></button>
+                <button type="button" class="jx-add" id="jx-add" title="Adicionar arquivo, chamado, melhoria ou projeto" {{ boot.ready ? '' : 'disabled' }}><i class="ti ti-plus"></i></button>
                 <input type="file" id="jx-file" multiple hidden>
                 <textarea id="jx-text" rows="1" placeholder="Pergunte qualquer coisa sobre chamados, melhorias, projetos, ativos, pessoas…" {{ boot.ready ? '' : 'disabled' }}></textarea>
                 <button type="submit" class="jx-send" id="jx-send" title="Enviar (Enter)" {{ boot.ready ? '' : 'disabled' }}><i class="ti ti-arrow-up"></i></button>

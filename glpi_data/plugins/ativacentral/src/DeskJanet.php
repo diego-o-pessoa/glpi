@@ -195,6 +195,36 @@ final class DeskJanet
         return $out;
     }
 
+    /**
+     * Chamados, melhorias e projetos escolhidos no "+" do chat do navegador vao
+     * na frente da pergunta. A tela le esta linha para mostrar as etiquetas.
+     *
+     * @param list<string> $refs "ticket:ID", "improvement:ID" ou "project:ID"
+     */
+    public static function withRefs(array $refs, string $text): string
+    {
+        self::check();
+        $labels = [];
+        foreach (array_slice(array_unique($refs), 0, 5) as $ref) {
+            [$kind, $id] = array_pad(explode(':', (string) $ref, 2), 2, '');
+            $id = (int) $id;
+            $item = $kind === 'project' ? new \Project() : new Ticket();
+            if ($id <= 0 || !$item->getFromDB($id) || !$item->canViewItem() || !empty($item->fields['is_deleted'])) {
+                throw new \InvalidArgumentException($kind === 'project' ? 'Projeto não encontrado.' : 'Chamado não encontrado.');
+            }
+            $what = $kind === 'project' ? 'projeto #' . Desk::projectNumber($id)
+                : (Improvements::isImprovement($id) ? 'melhoria' : 'chamado') . ' #' . TicketNumbers::of($id);
+            // O nome fica entre aspas numa linha so
+            $name = trim((string) preg_replace('/\s+/u', ' ', str_replace('"', "'", (string) $item->fields['name'])));
+            $labels[] = $what . ' "' . $name . '" (id interno ' . $id . ')';
+        }
+        if ($labels === []) {
+            return $text;
+        }
+        $default = count($labels) > 1 ? 'O que você me diz sobre estes itens?' : 'O que você me diz sobre este item?';
+        return '(Contexto: estou falando de ' . implode('; ', $labels) . '.)' . "\n" . ($text !== '' ? $text : $default);
+    }
+
     private static function withTicket(int $id, string $mode, string $text): string
     {
         $t = new Ticket();

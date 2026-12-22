@@ -83,6 +83,17 @@ if (isset($_GET['stamp'])) {
     return;
 }
 
+// Botao + do chat: chamados, melhorias e projetos para por na conversa
+if (isset($_GET['refs'])) {
+    session_write_close();
+    try {
+        $json(['ok' => true, 'refs' => \GlpiPlugin\Ativacentral\DeskJanet::refs((string) ($_GET['q'] ?? ''), (string) ($_GET['kind'] ?? ''))]);
+    } catch (Throwable $e) {
+        $json(['ok' => false, 'error' => $e->getMessage()]);
+    }
+    return;
+}
+
 // Andamento da resposta: a tela consulta a cada segundo (sem prender a sessao)
 if (isset($_GET['poll'])) {
     session_write_close();
@@ -101,7 +112,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $out = ['ok' => true];
         switch ($act) {
             case 'ask':
-                $out += Chat::ask($me, (int) ($_POST['conversation'] ?? 0), (string) ($_POST['text'] ?? ''), (array) ($_FILES['files'] ?? []));
+                $text = trim((string) ($_POST['text'] ?? ''));
+                $refs = array_filter(explode(',', (string) ($_POST['refs'] ?? '')));
+                if ($refs !== []) {
+                    $text = \GlpiPlugin\Ativacentral\DeskJanet::withRefs(array_values($refs), $text);
+                }
+                $out += Chat::ask($me, (int) ($_POST['conversation'] ?? 0), $text, (array) ($_FILES['files'] ?? []));
                 break;
             case 'cancel':
                 Chat::cancel($me, (int) ($_POST['job'] ?? 0));
@@ -195,6 +211,7 @@ TemplateRenderer::getInstance()->display('@janetia/chat.html.twig', [
         'kinds'        => Memory::KINDS,
         'suggest'      => Profile::get($me)['suggestions'],
         'side'         => (int) (Config::getConfigurationValues(JanetConfig::CONTEXT, ['side_' . $me])['side_' . $me] ?? 0),
+        'refs'         => class_exists(\GlpiPlugin\Ativacentral\DeskJanet::class),
         'maxFiles'     => Attachments::MAX_FILES,
         'tools'        => array_map(static fn ($v) => ['label' => $v[0], 'icon' => $v[1]], Chat::TOOL_LABELS),
     ],
