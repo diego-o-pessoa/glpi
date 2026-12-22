@@ -28,6 +28,8 @@ namespace AtivaAtendimento
             ["chat"] = "M4,5 H20 V16 H10 L6,19.5 V16 H4 Z M8,9.5 H16 M8,12.5 H13",
             ["lock"] = "M6,11 H18 V20 H6 Z M8.5,11 V8 A3.5,3.5 0 0 1 15.5,8 V11",
             ["check"] = "M5,12.5 L10,17 L19,7",
+            // copiar (dois quadrados arredondados, como no Claude)
+            ["copy"] = "M10,8 H18 A2,2 0 0 1 20,10 V18 A2,2 0 0 1 18,20 H10 A2,2 0 0 1 8,18 V10 A2,2 0 0 1 10,8 Z M16,8 V6 A2,2 0 0 0 14,4 H6 A2,2 0 0 0 4,6 V14 A2,2 0 0 0 6,16 H8",
             ["done"] = "M12,3 A9,9 0 1 1 11.99,3 Z M8,12.5 L11,15.5 L16.5,9.5",
             ["list"] = "M9,6 H20 M9,12 H20 M9,18 H20 M4.5,6 H5 M4.5,12 H5 M4.5,18 H5",
             ["inbox"] = "M4,13 L6.5,5 H17.5 L20,13 V19 H4 Z M4,13 H9 L10,15.5 H14 L15,13 H20",

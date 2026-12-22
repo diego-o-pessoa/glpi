@@ -57,6 +57,10 @@ namespace AtivaAtendimento
         private string ticketLabel = "";
         private readonly DispatcherTimer syncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         private string syncConv;
+        // Conversa nova esperando o titulo resumido pela IA (mostra "criando titulo" em vez do provisorio)
+        private int pendingConv;
+        private string pendingTitle = "";
+        private DateTime pendingSince;
         private bool syncing;
         private int conv;
         private int job;
@@ -257,7 +261,10 @@ namespace AtivaAtendimento
             if (job > 0) return;
             conv = 0;
             if (ticketId > 0) ticketConv.Remove(ticketId);
+            title.BeginAnimation(OpacityProperty, null);
             title.Text = "Janet IA";
+            title.Opacity = 1;
+            pendingConv = 0;
             thread.Children.Clear();
             Empty();
             RenderList();
@@ -282,7 +289,7 @@ namespace AtivaAtendimento
                 conv = c.id;
                 if (ticketId > 0) ticketConv[ticketId] = conv;
                 RenderList();
-                title.Text = c.title;
+                if (c.id == pendingConv) TitleArrived(c.id, c.title); else { title.BeginAnimation(OpacityProperty, null); title.Opacity = 1; title.Text = c.title; }
                 thread.Children.Clear();
                 foreach (var m in c.messages)
                 {
@@ -298,6 +305,8 @@ namespace AtivaAtendimento
         /// <summary>Conversa aberta mudou em outro lugar (navegador): recarrega, sem atrapalhar o que esta sendo escrito.</summary>
         private async Task Sync()
         {
+            // Titulo resumido que nao veio em 40 s: fica o provisorio
+            if (pendingConv > 0 && (DateTime.Now - pendingSince).TotalSeconds >= 40) TitleArrived(pendingConv, pendingTitle);
             if (syncing || job > 0) return;
             syncing = true;
             try
@@ -574,6 +583,8 @@ namespace AtivaAtendimento
                 var r = await client.Get<ApiReply>("janet_load", "&c=0");
                 if (!r.ok) return;
                 convs = r.janet?.list ?? new List<JanetConvItem>();
+                var pend = convs.FirstOrDefault(x => x.id == pendingConv);
+                if (pend != null) TitleArrived(pend.id, pend.title, false);
                 RenderList();
             }
             catch { }
@@ -613,8 +624,12 @@ namespace AtivaAtendimento
         private Border Row(JanetConvItem c)
         {
             bool on = c.id == conv;
-            var t = new TextBlock { Text = c.title == "" ? "Sem título" : c.title, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis,
-                FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, Foreground = Tones.B(on ? "#4C1D95" : "#273046") };
+            bool waiting = c.id == pendingConv;
+            var t = new TextBlock { Text = waiting ? "Criando título…" : c.title == "" ? "Sem título" : c.title, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis,
+                FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, Foreground = Tones.B(waiting ? "#9AA3B8" : on ? "#4C1D95" : "#273046"),
+                FontStyle = waiting ? FontStyles.Italic : FontStyles.Normal };
+            if (waiting) Pulse(t);
+            if (c.id == justTitled) { justTitled = 0; Anim.FadeIn(t, 0); }
             var when = DateTime.TryParse(c.date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
                 ? (d.Date == DateTime.Today ? d.ToString("HH:mm") : d.ToString("dd/MM")) : "";
             var w = new TextBlock { Text = when, FontSize = 10.5, Foreground = Tones.B(on ? "#7C3AED" : "#9AA3B8"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -650,6 +665,39 @@ namespace AtivaAtendimento
             return bd;
         }
 
+        private int justTitled;
+
+        /// <summary>Titulo da conversa nova: so troca quando vier o resumido pela IA (ou depois de 40 s).</summary>
+        private void TitleArrived(int id, string t, bool render = true)
+        {
+            if (id != pendingConv || string.IsNullOrEmpty(t)) { if (id == conv && id != pendingConv && !string.IsNullOrEmpty(t)) title.Text = t; return; }
+            if (t == pendingTitle && (DateTime.Now - pendingSince).TotalSeconds < 40) return;
+            pendingConv = 0;
+            justTitled = id;
+            var item = convs.FirstOrDefault(x => x.id == id);
+            if (item != null) item.title = t;
+            if (id == conv)
+            {
+                title.BeginAnimation(OpacityProperty, null);
+                title.Text = t;
+                title.Opacity = 1;
+                Anim.FadeIn(title, 0);
+            }
+            if (render) RenderList();
+        }
+
+        private void PendingHeader()
+        {
+            title.Text = "Criando título…";
+            Pulse(title);
+        }
+
+        private static void Pulse(UIElement el)
+        {
+            el.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.45, 1, TimeSpan.FromMilliseconds(900))
+                { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
+        }
+
         private static string Fold(string s)
         {
             var n = (s ?? "").ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
@@ -682,9 +730,20 @@ namespace AtivaAtendimento
                     AddError(r.error != "" ? r.error : "Não consegui perguntar.");
                     return;
                 }
+                bool fresh = conv == 0;
                 conv = r.janet.conv;
                 if (ticketId > 0) ticketConv[ticketId] = conv;
-                if (r.janet.title != "" && title.Text == "Janet IA") title.Text = r.janet.title;
+                if (fresh)
+                {
+                    // Entra na lista na hora; o titulo aparece ja resumido quando a IA devolver
+                    pendingConv = conv;
+                    pendingTitle = r.janet.title ?? "";
+                    pendingSince = DateTime.Now;
+                    PendingHeader();
+                    convs.RemoveAll(x => x.id == conv);
+                    convs.Insert(0, new JanetConvItem { id = conv, title = "", date = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") });
+                    RenderList();
+                }
                 StartPoll(r.janet.job);
             }
             catch (Exception ex)
@@ -712,7 +771,7 @@ namespace AtivaAtendimento
                 var r = await client.Get<ApiReply>("janet_poll", "&job=" + job);
                 var d = r.janet;
                 if (!r.ok || d == null) { Finish(); AddError(r.error != "" ? r.error : "Não consegui acompanhar a resposta."); return; }
-                if (d.title != "") title.Text = d.title;
+                if (d.title != "") TitleArrived(conv, d.title);
                 if (!d.done)
                 {
                     ShowLive(d.text ?? "", d.steps);
@@ -769,10 +828,28 @@ namespace AtivaAtendimento
                 body.Children.Add(new Border
                 {
                     Background = Tones.B("#EDE9FE"), CornerRadius = new CornerRadius(14, 14, 4, 14), Padding = new Thickness(12, 8, 12, 8), HorizontalAlignment = HorizontalAlignment.Right,
-                    Child = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Tones.B("#1F1147"), FontSize = 13 },
+                    Child = UserText(text),
                 });
             thread.Children.Add(body);
             ScrollEnd();
+        }
+
+        private FrameworkElement UserText(string text)
+        {
+            var doc = Doc();
+            doc.Foreground = Tones.B("#1F1147");
+            foreach (var l in text.Replace("\r", "").Split('\n')) doc.Blocks.Add(new Paragraph(new Run(l)) { Margin = new Thickness(0) });
+            var r = Reader(doc);
+            // Bolha do tamanho do texto (ate a largura da conversa)
+            r.MaxWidth = 460;
+            r.Width = Math.Min(460, Math.Max(40, text.Replace("\r", "").Split('\n').Max(l => MeasureWidth(l)) + 12));
+            return r;
+        }
+
+        private static double MeasureWidth(string s)
+        {
+            var ft = new FormattedText(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 13, Brushes.Black, 1.0);
+            return ft.WidthIncludingTrailingWhitespace;
         }
 
         /// <summary>Nomes dos arquivos enviados com a mensagem (meta.files[].n).</summary>
@@ -808,8 +885,21 @@ namespace AtivaAtendimento
             var text = Plain(m.content ?? "");
             if (text != "")
             {
-                var copy = SmallBtn("Copiar");
-                copy.Click += (s, ev) => { try { Clipboard.SetText(text); copy.Content = "Copiado ✓"; } catch { } };
+                var copy = new Button { Width = 28, Height = 28, Padding = new Thickness(0), Margin = new Thickness(0, 0, 4, 0), ToolTip = "Copiar",
+                    Content = new Ico { Kind = "copy", Size = 15 } };
+                ApplyStyle(copy, "BtnGhost");
+                var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.6) };
+                tick.Tick += (s, ev) => { tick.Stop(); copy.Content = new Ico { Kind = "copy", Size = 15 }; copy.ToolTip = "Copiar"; };
+                copy.Click += (s, ev) =>
+                {
+                    try { Clipboard.SetText(text); } catch { return; }
+                    var ok = new Ico { Kind = "check", Size = 15, Thickness = 2.2 };
+                    TextElement.SetForeground(ok, Tones.B("#16A34A"));
+                    copy.Content = ok;
+                    copy.ToolTip = "Copiado";
+                    tick.Stop();
+                    tick.Start();
+                };
                 bar.Children.Add(copy);
                 var tk = ticketId;
                 if (tk > 0 && canReply(tk))
@@ -951,10 +1041,12 @@ namespace AtivaAtendimento
         private static readonly Regex Inline = new Regex(@"\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?://[^\s)]+)");
 
         /** Markdown da Janet em controles: titulos, listas, negrito, codigo, links e tabelas. */
+        /// <summary>Resposta em Markdown num RichTextBox so de leitura: da para selecionar e copiar qualquer trecho.</summary>
         private FrameworkElement Markdown(string md)
         {
-            var panel = new StackPanel();
+            var doc = Doc();
             var lines = (md ?? "").Replace("\r", "").Split('\n');
+            double gap = 0;
             for (int i = 0; i < lines.Length; i++)
             {
                 var line = lines[i];
@@ -964,12 +1056,20 @@ namespace AtivaAtendimento
                     var rows = new List<string>();
                     while (i < lines.Length && lines[i].Trim().StartsWith("|")) rows.Add(lines[i++].Trim());
                     i--;
-                    panel.Children.Add(Table(rows));
+                    var tb = Table(rows);
+                    tb.Margin = new Thickness(0, 4 + gap, 0, 4);
+                    doc.Blocks.Add(tb);
+                    gap = 0;
                     continue;
                 }
-                if (t == "") { panel.Children.Add(new Border { Height = 6 }); continue; }
-                if (Regex.IsMatch(t, @"^-{3,}$")) { panel.Children.Add(new Border { Height = 1, Background = Tones.B("#E6E9F0"), Margin = new Thickness(0, 6, 0, 6) }); continue; }
-                var tb = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13, LineHeight = 19, Foreground = Tones.B("#1F2937") };
+                if (t == "") { gap = 6; continue; }
+                if (Regex.IsMatch(t, @"^-{3,}$"))
+                {
+                    doc.Blocks.Add(new Paragraph { Margin = new Thickness(0, 6, 0, 6), BorderBrush = Tones.B("#E6E9F0"), BorderThickness = new Thickness(0, 0, 0, 1), FontSize = 1 });
+                    gap = 0;
+                    continue;
+                }
+                var p = new Paragraph { Margin = new Thickness(0, gap, 0, 0), LineHeight = 19 };
                 var h = Regex.Match(t, @"^(#{1,4})\s+(.*)$");
                 var bullet = Regex.Match(line, @"^(\s*)[-*•]\s+(.*)$");
                 var num = Regex.Match(line, @"^(\s*)(\d+[.)])\s+(.*)$");
@@ -977,26 +1077,52 @@ namespace AtivaAtendimento
                 if (h.Success)
                 {
                     content = h.Groups[2].Value;
-                    tb.FontWeight = FontWeights.Bold;
-                    tb.FontSize = h.Groups[1].Value.Length <= 2 ? 15 : 13.5;
-                    tb.Margin = new Thickness(0, 4, 0, 2);
+                    p.FontWeight = FontWeights.Bold;
+                    p.FontSize = h.Groups[1].Value.Length <= 2 ? 15 : 13.5;
+                    p.Margin = new Thickness(0, 4 + gap, 0, 2);
                 }
                 else if (bullet.Success)
                 {
                     content = bullet.Groups[2].Value;
-                    tb.Margin = new Thickness(8 + Math.Min(3, bullet.Groups[1].Value.Length / 2) * 14, 1, 0, 1);
-                    tb.Inlines.Add(new Run("•  ") { Foreground = Tones.B("#8B5CF6") });
+                    p.Margin = new Thickness(8 + Math.Min(3, bullet.Groups[1].Value.Length / 2) * 14, 1 + gap, 0, 1);
+                    p.Inlines.Add(new Run("•  ") { Foreground = Tones.B("#8B5CF6") });
                 }
                 else if (num.Success)
                 {
                     content = num.Groups[3].Value;
-                    tb.Margin = new Thickness(8 + Math.Min(3, num.Groups[1].Value.Length / 2) * 14, 1, 0, 1);
-                    tb.Inlines.Add(new Run(num.Groups[2].Value + " ") { FontWeight = FontWeights.SemiBold });
+                    p.Margin = new Thickness(8 + Math.Min(3, num.Groups[1].Value.Length / 2) * 14, 1 + gap, 0, 1);
+                    p.Inlines.Add(new Run(num.Groups[2].Value + " ") { FontWeight = FontWeights.SemiBold });
                 }
-                AddInlines(tb.Inlines, content);
-                panel.Children.Add(tb);
+                AddInlines(p.Inlines, content);
+                doc.Blocks.Add(p);
+                gap = 0;
             }
-            return panel;
+            return Reader(doc);
+        }
+
+        private static FlowDocument Doc() => new FlowDocument
+        {
+            PagePadding = new Thickness(0), FontFamily = new FontFamily("Segoe UI"), FontSize = 13, Foreground = Tones.B("#1F2937"),
+            TextAlignment = TextAlignment.Left,
+        };
+
+        /// <summary>RichTextBox de leitura que cresce com o texto e deixa a rolagem para a conversa.</summary>
+        private RichTextBox Reader(FlowDocument doc)
+        {
+            var rtb = new RichTextBox
+            {
+                Document = doc, IsReadOnly = true, IsDocumentEnabled = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
+                Padding = new Thickness(0), IsReadOnlyCaretVisible = false, Cursor = Cursors.IBeam,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                SelectionBrush = Tones.B("#8B5CF6"), FocusVisualStyle = null,
+            };
+            // A roda do mouse rola a conversa, nao o texto
+            rtb.PreviewMouseWheel += (s, e) =>
+            {
+                e.Handled = true;
+                scroll.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = MouseWheelEvent, Source = s });
+            };
+            return rtb;
         }
 
         private void AddInlines(InlineCollection into, string text)
@@ -1017,7 +1143,7 @@ namespace AtivaAtendimento
                 {
                     var label = m.Groups[3].Success ? m.Groups[3].Value : m.Groups[5].Value;
                     var url = m.Groups[4].Success ? m.Groups[4].Value : m.Groups[5].Value;
-                    var link = new Hyperlink(new Run(label)) { Foreground = Tones.B("#5B3FD6"), ToolTip = url };
+                    var link = new Hyperlink(new Run(label)) { Foreground = Tones.B("#5B3FD6"), ToolTip = url, Cursor = Cursors.Hand };
                     link.Click += (s, e) => openLink(url);
                     into.Add(link);
                 }
@@ -1026,27 +1152,27 @@ namespace AtivaAtendimento
             if (at < text.Length) into.Add(new Run(text.Substring(at)));
         }
 
-        private FrameworkElement Table(List<string> rows)
+        private Table Table(List<string> rows)
         {
             var cells = rows.Where(r => !Regex.IsMatch(r, @"^\|?[\s:|-]+\|?$"))
                 .Select(r => r.Trim('|').Split('|').Select(c => c.Trim()).ToList()).ToList();
-            var grid = new Grid { Margin = new Thickness(0, 4, 0, 4) };
+            var table = new Table { CellSpacing = 0, BorderBrush = Tones.B("#E6E9F0"), BorderThickness = new Thickness(1, 1, 1, 0) };
             int cols = cells.Count == 0 ? 0 : cells.Max(c => c.Count);
-            for (int c = 0; c < cols; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            for (int c = 0; c < cols; c++) table.Columns.Add(new TableColumn());
+            var group = new TableRowGroup();
             for (int r = 0; r < cells.Count; r++)
             {
-                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                for (int c = 0; c < cells[r].Count; c++)
+                var row = new TableRow { Background = r == 0 ? Tones.B("#F5F3FF") : Brushes.Transparent };
+                for (int c = 0; c < cols; c++)
                 {
-                    var tb = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 260, FontSize = 12, FontWeight = r == 0 ? FontWeights.SemiBold : FontWeights.Normal };
-                    AddInlines(tb.Inlines, cells[r][c]);
-                    var b = new Border { Child = tb, Padding = new Thickness(7, 4, 7, 4), BorderBrush = Tones.B("#E6E9F0"), BorderThickness = new Thickness(0, 0, 0, 1), Background = r == 0 ? Tones.B("#F5F3FF") : Brushes.Transparent };
-                    Grid.SetRow(b, r);
-                    Grid.SetColumn(b, c);
-                    grid.Children.Add(b);
+                    var para = new Paragraph { Margin = new Thickness(0), FontSize = 12, FontWeight = r == 0 ? FontWeights.SemiBold : FontWeights.Normal };
+                    if (c < cells[r].Count) AddInlines(para.Inlines, cells[r][c]);
+                    row.Cells.Add(new TableCell(para) { Padding = new Thickness(7, 4, 7, 4), BorderBrush = Tones.B("#E6E9F0"), BorderThickness = new Thickness(0, 0, 0, 1) });
                 }
+                group.Rows.Add(row);
             }
-            return new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = grid };
+            table.RowGroups.Add(group);
+            return table;
         }
 
         /** Texto sem Markdown (para copiar e para a caixa de resposta). */
