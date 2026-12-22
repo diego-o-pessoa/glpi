@@ -534,12 +534,13 @@ namespace AtivaAtendimento
             if (secNow == "imp") list = ApplyImpCols(baseRows);
             // Projetos sempre do menor para o maior numero (#1, #2, #3...)
             else if (secNow == "proj") list = baseRows.OrderBy(r => r.number > 0 ? r.number : r.id);
+            // Chamados pelo numero, como no navegador: a data de abertura pode ter sido mudada
             else switch (sort)
             {
-                case "old": list = list.OrderBy(r => r.ts); break;
-                case "prio": list = list.OrderByDescending(r => r.prio).ThenByDescending(r => r.ts); break;
-                case "sla": list = list.OrderBy(r => rank.TryGetValue(r.sla_key ?? "", out var n) ? n : 3).ThenBy(r => r.ts); break;
-                default: list = list.OrderByDescending(r => r.ts); break;
+                case "old": list = list.OrderBy(r => r.number); break;
+                case "prio": list = list.OrderByDescending(r => r.prio).ThenByDescending(r => r.number); break;
+                case "sla": list = list.OrderBy(r => rank.TryGetValue(r.sla_key ?? "", out var n) ? n : 3).ThenBy(r => r.number); break;
+                default: list = list.OrderByDescending(r => r.number); break;
             }
             var items = list.ToList();
             int? selected = (Tickets.SelectedItem as Row)?.id;
@@ -586,7 +587,14 @@ namespace AtivaAtendimento
         {
             // Enter com um numero abre o chamado direto.
             var m = Regex.Match(Search.Text.Trim(), @"^#?(\d+)$");
-            if (e.Key == Key.Enter && m.Success) await OpenTicket(int.Parse(m.Groups[1].Value));
+            if (e.Key == Key.Enter && m.Success)
+            {
+                // O numero mostrado nao e o ID do GLPI: acha a linha pelo numero
+                string kind = Section(filter) == "imp" ? "imp" : "ticket";
+                var row = int.TryParse(m.Groups[1].Value, out var num) ? rows.FirstOrDefault(r => r.kind == kind && r.number == num) : null;
+                if (row != null) await OpenTicket(row.id);
+                else ShowToast("Chamado não encontrado na lista.");
+            }
             else if (e.Key == Key.Down && Tickets.Items.Count > 0) { Tickets.SelectedIndex = 0; Tickets.Focus(); }
         }
 
