@@ -1,6 +1,7 @@
 <?php
 // Evita envio duplo dos formularios do Self-Service: o token de seguranca
 // (CSRF) vale uma vez so, entao o segundo clique caia na tela de "sem permissao".
+// Repeticao que passar daqui e barrada no servidor (plugin_painel_already_sent).
 ?>
 <script>
 (function () {
@@ -21,7 +22,7 @@
             });
         }, 0);
         // Download ou resposta sem trocar de pagina: libera de novo
-        setTimeout(function () { painelRelease(form); }, 8000);
+        setTimeout(function () { painelRelease(form); }, 30000);
     });
     function painelRelease(form) {
         delete form.dataset.painelSending;

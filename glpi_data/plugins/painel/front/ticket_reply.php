@@ -25,6 +25,19 @@ if (isset($_POST['add_reply']) && isset($_POST['tickets_id']) && ($reply_text !=
         Html::redirect($CFG_GLPI['root_doc'] . '/front/ticket.form.php?id=' . $ticket_id);
     }
     
+    // Mesma mensagem mandada de novo logo depois (ex.: rascunho recuperado): ja esta na conversa
+    if ($reply_files === []) {
+        global $DB, $CFG_GLPI;
+        $plain = static fn (string $h): string => trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($h), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+        foreach ($DB->request(['FROM' => 'glpi_itilfollowups', 'WHERE' => ['itemtype' => 'Ticket', 'items_id' => $ticket_id, 'is_private' => 0], 'ORDER' => 'id DESC', 'LIMIT' => 1]) as $last) {
+            if ((int) $last['users_id'] === (int) $uid && strtotime((string) $last['date_creation']) > strtotime((string) $_SESSION['glpi_currenttime']) - 120
+                && $plain((string) $last['content']) === $plain((string) $content)) {
+                header('Location: ' . $CFG_GLPI['root_doc'] . '/front/ticket.form.php?id=' . $ticket_id);
+                exit;
+            }
+        }
+    }
+
     // Identifica qual o perfil ativo NO MOMENTO do envio (para separar Atendente e Usuário na mesma conta)
     if (isset($_SESSION['glpiactiveprofile']) && $_SESSION['glpiactiveprofile']['interface'] == 'central') {
         $content .= "\n<!-- ATENDENTE_REPLY -->";

@@ -60,6 +60,10 @@ function plugin_painel_post_init() {
         if (strpos($clean_uri, 'front/ticket.form.php') !== false) {
             // Renderiza a visualização do chamado internamente mantendo a URL original
             if (strpos($uri, 'front/ticket.form.php') !== false && isset($_GET['id'])) {
+                if (plugin_painel_already_sent()) {
+                    header('Location: ' . $CFG_GLPI['root_doc'] . '/front/ticket.form.php?id=' . (int) $_GET['id']);
+                    exit;
+                }
                 if (isset($_POST['add_reply'])) {
                     include GLPI_ROOT . '/plugins/painel/front/ticket_reply.php';
                     exit;
@@ -71,6 +75,10 @@ function plugin_painel_post_init() {
         
         if (strpos($uri, 'front/helpdesk.public.php') !== false && strpos($uri, 'create_ticket') !== false) {
             if (isset($_POST['add'])) {
+                if (plugin_painel_already_sent()) {
+                    header('Location: ' . $CFG_GLPI['root_doc'] . '/?chamados=1');
+                    exit;
+                }
                 include GLPI_ROOT . '/plugins/painel/front/create_ticket_submit.php';
                 exit;
             }
@@ -114,6 +122,29 @@ function plugin_painel_post_init() {
             }
         }
     }
+}
+
+/**
+ * O mesmo formulario enviado de novo (clicar em Enviar outra vez com a rede
+ * lenta, recarregar a pagina)? Estas telas gravam no post_init, antes de o
+ * GLPI conferir o token de uso unico, entao a repeticao era gravada 2 vezes.
+ * So conta como repetido se tudo for igual: outro texto na mesma pagina passa.
+ * A sessao fica travada durante o envio, entao o segundo espera o primeiro.
+ */
+function plugin_painel_already_sent(): bool {
+    $token = $_POST['_glpi_csrf_token'] ?? '';
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || !is_string($token) || $token === '') {
+        return false;
+    }
+    $files = array_map(static fn ($f) => [$f['name'] ?? '', $f['size'] ?? 0], $_FILES);
+    $key = sha1((string) json_encode([strtok((string) $_SERVER['REQUEST_URI'], '#'), $_POST, $files], JSON_PARTIAL_OUTPUT_ON_ERROR));
+    $sent = (array) ($_SESSION['painel_sent'] ?? []);
+    if (isset($sent[$key])) {
+        return true;
+    }
+    $sent[$key] = time();
+    $_SESSION['painel_sent'] = array_slice($sent, -30, null, true);
+    return false;
 }
 
 function plugin_painel_projecttask_changed(CommonDBTM $task) {
