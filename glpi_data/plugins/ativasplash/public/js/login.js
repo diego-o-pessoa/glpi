@@ -101,6 +101,10 @@
         input.parentNode.insertBefore(wrap, input);
         wrap.appendChild(el("i", "ti " + name));
         wrap.appendChild(input);
+        // Inline e com important: o CSS personalizado da entidade (gravado no
+        // banco) carrega depois do login.css e tirava o espaco do icone.
+        input.style.setProperty("padding-left", "41px", "important");
+        input.style.setProperty("text-indent", "0", "important");
     }
 
     function eye(pass) {
@@ -115,6 +119,7 @@
             b.firstChild.className = "ti " + (show ? "ti-eye-off" : "ti-eye");
             pass.focus();
         });
+        pass.style.setProperty("padding-right", "48px", "important");
         pass.parentNode.appendChild(b);
     }
 

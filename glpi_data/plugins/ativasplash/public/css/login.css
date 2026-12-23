@@ -109,7 +109,7 @@ body.welcome-anonymous #page .form-check-input:checked {
 body.welcome-anonymous #page .btn-primary {
     min-height: 46px;
     border: 0 !important;
-    border-radius: 12px;
+    border-radius: 12px !important;
     background: var(--al-blue) !important;
     color: #fff !important;
     font-size: 15px;
