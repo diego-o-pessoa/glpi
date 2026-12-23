@@ -26,11 +26,14 @@ function painel_task_icon(array $node): array
     };
 }
 
-/** Texto do prazo da linha ("Até 27/11/2026", "Atrasada · 25/11/2026"). */
+/** Texto do prazo da linha ("Inicia em 28/12", "Até 27/11/2026", "Atrasada · 25/11/2026"). */
 function painel_task_due_text(array $node): string
 {
     if (($node['done_date'] ?? '') !== '') {
         return 'Concluída em ' . $node['done_date'];
+    }
+    if (($node['starts_in'] ?? '') !== '') {
+        return 'Inicia em ' . $node['starts_in'];
     }
     $end = (string) ($node['end_date'] ?? '');
     if ($end === '') {
@@ -860,6 +863,7 @@ $client_payload = painel_project_client_payload($project);
 
         function dueText(t) {
             if (t.done_date) return 'Concluída em ' + t.done_date;
+            if (t.starts_in) return 'Inicia em ' + t.starts_in;
             if (!t.end_date) return t.start_date ? 'Início ' + t.start_date : 'Sem prazo';
             if (t.due_tone === 'late') return 'Atrasada · ' + t.end_date;
             if (t.due_tone === 'soon') return 'Vence ' + t.end_date;

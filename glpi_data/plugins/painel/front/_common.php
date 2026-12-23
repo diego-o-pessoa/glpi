@@ -1092,6 +1092,11 @@ if (!function_exists('painel_project_detail')) {
                     $dueTone = 'soon';
                 }
             }
+            // Ainda nao chegou o inicio previsto: a linha mostra "Inicia em dd/mm" no lugar do prazo
+            // (mesma regra do Minhas tarefas: ano so em data a mais de 6 meses).
+            $startTs = (int) strtotime(substr((string) ($t['plan_start_date'] ?? ''), 0, 10));
+            $startsIn = $kind === 'todo' && !$done && $dueTone !== 'late' && $startTs > strtotime($today)
+                ? date($startTs - time() < 180 * 86400 ? 'd/m' : 'd/m/Y', $startTs) : '';
 
             $assignees = [];
             // Minha = estou na equipe da tarefa (abaixo); quem so criou a tarefa
@@ -1160,7 +1165,8 @@ if (!function_exists('painel_project_detail')) {
                 'kind_label'   => $kind === 'done' && mb_strtolower(trim((string) $st['name'])) === 'aprovado' ? 'Aprovado' : ($kindLabels[$kind] ?? $st['name']),
                 'leaf_total'   => (int) ($prog['leaf_total'] ?? 0),
                 'leaf_done'    => (int) ($prog['leaf_done'] ?? 0),
-                'due_tone'     => $dueTone,
+                'due_tone'     => $startsIn !== '' ? '' : $dueTone,
+                'starts_in'    => $startsIn,
                 'end_raw'      => $endRaw,
                 'state'        => $st['name'],
                 'state_color'  => $st['color'],
