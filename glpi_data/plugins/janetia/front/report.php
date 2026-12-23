@@ -98,6 +98,7 @@ TemplateRenderer::getInstance()->display('@janetia/report.html.twig', [
         'me'      => $me,
         'today'   => date('Y-m-d'),
         'month'   => date('Y-m-01'),
+        'logo'    => $root . '/plugins/janetia/img/ativa-logo.png',
     ],
 ]);
 Html::footer();
