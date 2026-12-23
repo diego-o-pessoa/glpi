@@ -1,26 +1,29 @@
-{# Lista de "Minhas tarefas": um bloco por tipo (chamados e melhorias nunca somados). #}
+{# Lista de "Minhas tarefas": tarefas juntas por projeto; chamados e melhorias cada um no seu bloco. #}
+{% set icons = {'todo': 'ti-circle', 'running': 'ti-circle-half-2', 'waiting': 'ti-hourglass', 'approve': 'ti-circle-check'} %}
 {% for e in errors %}<div class="mw-err"><i class="ti ti-alert-triangle"></i> Não foi possível ler: {{ e }}.</div>{% endfor %}
 {% for type, g in groups %}
-    <section class="mw-group" data-group="{{ type }}" data-count="{{ g.count }}" data-late="{{ g.late }}" data-one="{{ g.one }}" data-many="{{ g.many }}">
-        <h2><i class="ti {{ g.icon }}"></i> {{ g.title }} <em></em></h2>
-        {% for t in g.rows %}
-            <div class="mw-row" data-key="{{ t.key }}" data-type="{{ t.type }}" data-id="{{ t.id }}" data-state="{{ t.state }}"{{ t.late ? ' data-late' }}{{ t.soon ? ' data-soon' }}{{ t.managed ? ' data-managed' }}
-                 data-q="{{ (t.ref ~ ' ' ~ t.title ~ ' ' ~ t.sub ~ ' ' ~ t.status)|lower }}">
-                <button type="button" class="mw-open">
-                    <span class="mw-ico is-{{ t.type }}"><i class="ti {{ g.icon }}"></i></span>
-                    <span class="mw-main">
-                        <b title="{{ t.title }}">{% if t.ref %}<em>{{ t.ref }}</em> {% endif %}{{ t.title }}</b>
-                        <small title="{{ t.sub }}">{{ t.sub ?: '—' }}</small>
-                    </span>
-                    <span class="mw-side">
-                        <span class="mw-when {{ t.late ? 'is-late' : (t.soon ? 'is-soon') }}">{{ t.when ?: 'Sem prazo' }}</span>
-                        <span class="mw-st is-{{ t.tone }}">{{ t.status }}</span>
-                    </span>
-                </button>
-                <span class="mw-act">{% if t.can_start %}<button type="button" class="mw-start" data-do="start"><i class="ti ti-player-play-filled"></i> Iniciar</button>{% endif %}</span>
-            </div>
+    <div class="mw-group" data-group="{{ type }}" data-count="{{ g.count }}" data-late="{{ g.late }}">
+        {% for b in g.blocks %}
+            <section class="mw-block">
+                <h2><i class="ti {{ g.icon }} is-{{ type }}"></i><span title="{{ b.title }}">{{ b.title }}</span>
+                    {% if b.total %}<small class="mw-hprog" title="Tarefas concluídas do projeto"><span><i style="width: {{ (b.done * 100 / b.total)|round }}%"></i></span>{{ b.done }} de {{ b.total }}</small>{% else %}<em></em>{% endif %}</h2>
+                {% for t in b.rows %}
+                    <div class="mw-row" data-key="{{ t.key }}" data-type="{{ t.type }}" data-id="{{ t.id }}" data-state="{{ t.state }}"{{ t.late ? ' data-late' }}{{ t.soon ? ' data-soon' }}{{ t.managed ? ' data-managed' }}
+                         data-q="{{ (t.ref ~ ' ' ~ t.title ~ ' ' ~ t.search ~ ' ' ~ t.sub ~ ' ' ~ t.status)|lower }}">
+                        <button type="button" class="mw-open">
+                            <i class="ti {{ icons[t.state] ?? 'ti-circle' }} mw-dot is-{{ t.tone }}"></i>
+                            <span class="mw-main">
+                                <b>{% if t.ref %}<em>{{ t.ref }}</em> {% endif %}{{ t.title }}</b>
+                                <small><span class="is-{{ t.tone }}">{{ t.status }}</span>{% if t.sub %} · {{ t.sub }}{% endif %}</small>
+                            </span>
+                            <span class="mw-when {{ t.late ? 'is-late' : (t.soon and not t.future ? 'is-soon') }}">{{ t.when ?: 'Sem prazo' }}</span>
+                        </button>
+                        <span class="mw-act">{% if t.can_start %}<button type="button" class="mw-start" data-do="start">Iniciar</button>{% else %}<i class="ti ti-chevron-right"></i>{% endif %}</span>
+                    </div>
+                {% endfor %}
+            </section>
         {% endfor %}
-    </section>
+    </div>
 {% endfor %}
 <div class="mw-none" hidden><i class="ti ti-circle-check"></i><b></b><span></span></div>
 <span id="mw-managed-count" hidden>{{ managed }}</span>

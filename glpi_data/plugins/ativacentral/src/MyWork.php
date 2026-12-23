@@ -49,22 +49,88 @@ final class MyWork
                 $errors[] = ['approvals' => 'aprovações', 'tasks' => 'tarefas dos projetos', 'tickets' => 'chamados e melhorias'][$part];
             }
         }
+        $projects = self::projects($items);
         $groups = [];
         $managed = 0;
         foreach (self::TYPES as $type => [$title, $icon, $one, $many]) {
             $rows = array_values(array_filter($items, static fn (array $i): bool => $i['type'] === $type));
-            // Esperando a pessoa, atrasadas (mais antiga antes), pelo prazo, sem prazo; o que espera outros no fim
-            usort($rows, static fn (array $a, array $b): int => [
-                $a['state'] === 'waiting' ? 1 : 0, $a['state'] === 'approve' ? 0 : 1, $a['due'] === '' ? 1 : 0, $a['due'], $a['id'],
-            ] <=> [
-                $b['state'] === 'waiting' ? 1 : 0, $b['state'] === 'approve' ? 0 : 1, $b['due'] === '' ? 1 : 0, $b['due'], $b['id'],
-            ]);
+            // Esperando a pessoa, atrasadas (mais antiga antes), pelo prazo, sem prazo; as que ainda
+            // vao comecar pela data de inicio; o que espera outros no fim
+            $rank = static fn (array $i): array => [
+                $i['state'] === 'waiting' ? 3 : ($i['future'] ? 2 : ($i['state'] === 'approve' ? 0 : 1)),
+                $i['future'] ? $i['start'] : '', $i['due'] === '' ? 1 : 0, $i['due'], $i['id'],
+            ];
+            usort($rows, static fn (array $a, array $b): int => $rank($a) <=> $rank($b));
             $mine = array_filter($rows, static fn (array $i): bool => !$i['managed']);
             $managed += count($rows) - count($mine);
-            $groups[$type] = ['title' => $title, 'icon' => $icon, 'one' => $one, 'many' => $many, 'rows' => $rows,
+            $groups[$type] = ['title' => $title, 'icon' => $icon, 'one' => $one, 'many' => $many, 'blocks' => self::blocks($type, $title, $rows, $projects),
                 'count' => count($mine), 'late' => count(array_filter($mine, static fn (array $i): bool => $i['late']))];
         }
         return ['groups' => $groups, 'managed' => $managed, 'errors' => $errors];
+    }
+
+    /**
+     * Tarefas juntas por projeto (o projeto entra pela tarefa mais urgente);
+     * chamados e melhorias ficam num bloco so.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function blocks(string $type, string $title, array $rows, array $projects): array
+    {
+        $blocks = [];
+        foreach ($rows as $i) {
+            $pid = $type === 'project' ? (int) ($i['project_id'] ?? 0) : 0;
+            $blocks[$pid] ??= ['title' => $pid > 0 ? (string) $projects[$pid]['name'] : $title,
+                'done' => $projects[$pid]['done'] ?? 0, 'total' => $projects[$pid]['total'] ?? 0, 'rows' => []];
+            $blocks[$pid]['rows'][] = $i;
+        }
+        return array_values($blocks);
+    }
+
+    /**
+     * Projeto e fase de cada tarefa da lista, e o andamento do projeto (tarefas
+     * concluidas, sem fases nem canceladas).
+     *
+     * @param array<string, array<string, mixed>> $items
+     * @return array<int, array{name: string, done: int, total: int}>
+     */
+    private static function projects(array &$items): array
+    {
+        global $DB;
+        $ids = array_column(array_filter($items, static fn (array $i): bool => $i['type'] === 'project'), 'id');
+        if ($ids === []) {
+            return [];
+        }
+        $out = [];
+        foreach ($DB->request([
+            'SELECT'     => ['t.id', 't.projects_id', 'p.name AS project', 'f.name AS phase'],
+            'FROM'       => 'glpi_projecttasks AS t',
+            'INNER JOIN' => ['glpi_projects AS p' => ['ON' => ['t' => 'projects_id', 'p' => 'id']]],
+            'LEFT JOIN'  => ['glpi_projecttasks AS f' => ['ON' => ['t' => 'projecttasks_id', 'f' => 'id']]],
+            'WHERE'      => ['t.id' => $ids],
+        ]) as $r) {
+            $key = 'project:' . (int) $r['id'];
+            $pid = (int) $r['projects_id'];
+            $items[$key]['project_id'] = $pid;
+            $items[$key]['search'] = (string) $r['project'];
+            $items[$key]['sub'] = implode(' · ', array_filter([(string) $r['phase'], (string) $items[$key]['sub']]));
+            $out[$pid] = ['name' => (string) ($r['project'] ?: 'Projeto #' . $pid), 'done' => 0, 'total' => 0];
+        }
+        $rows = iterator_to_array($DB->request([
+            'SELECT'    => ['t.id', 't.projects_id', 't.projecttasks_id', 't.percent_done', 's.name AS state', 's.is_finished'],
+            'FROM'      => 'glpi_projecttasks AS t',
+            'LEFT JOIN' => ['glpi_projectstates AS s' => ['ON' => ['t' => 'projectstates_id', 's' => 'id']]],
+            'WHERE'     => ['t.projects_id' => array_keys($out), 't.is_deleted' => 0, 't.is_template' => 0],
+        ]), false);
+        $phases = array_flip(array_map('intval', array_column($rows, 'projecttasks_id')));
+        foreach ($rows as $r) {
+            if (isset($phases[(int) $r['id']]) || str_contains(mb_strtolower((string) $r['state']), 'cancel')) {
+                continue;
+            }
+            $out[(int) $r['projects_id']]['total']++;
+            $out[(int) $r['projects_id']]['done'] += (int) $r['is_finished'] === 1 || (int) $r['percent_done'] >= 100 ? 1 : 0;
+        }
+        return $out;
     }
 
     /** @param array<string, mixed> $x */
@@ -80,13 +146,27 @@ final class MyWork
             $late = $days < 0;
             $soon = !$late && $days <= 3;
             $when = $late ? 'Atrasada há ' . -$days . ($days === -1 ? ' dia' : ' dias')
-                : ($days === 0 ? 'Vence hoje' : ($days === 1 ? 'Vence amanhã' : ($days <= 3 ? 'Vence em ' . $days . ' dias' : 'Até ' . date('d/m/Y', strtotime($day)))));
+                : ($days === 0 ? 'Vence hoje' : ($days === 1 ? 'Vence amanhã' : ($days <= 3 ? 'Vence em ' . $days . ' dias' : 'Até ' . self::day($day))));
+        }
+        // Ainda nao chegou o inicio previsto: vale a data de inicio, nao o prazo
+        $start = substr((string) ($x['start'] ?? ''), 0, 10);
+        $future = !$late && ($x['state'] ?? '') === 'todo' && $start > $today;
+        if ($future) {
+            $when = 'Inicia em ' . self::day($start);
         }
         return $x + [
             'key' => $type . ':' . $id, 'type' => $type, 'id' => $id, 'ref' => '', 'title' => '', 'sub' => '', 'state' => 'todo',
             'status' => '', 'tone' => 'gray', 'due' => $due, 'when' => $when, 'late' => $late, 'soon' => $soon,
+            'start' => $start, 'future' => $future, 'project_id' => 0, 'search' => '',
             'managed' => false, 'can_start' => false,
         ];
+    }
+
+    /** Dia e mes; o ano so aparece em data longe (mais de 6 meses). */
+    private static function day(string $date): string
+    {
+        $ts = (int) strtotime($date);
+        return date(abs($ts - time()) < 180 * 86400 ? 'd/m' : 'd/m/Y', $ts);
     }
 
     /** @return list<array<string, mixed>> o que espera a decisao da pessoa */
@@ -100,7 +180,7 @@ final class MyWork
             $type = 'project';
             $ref = '';
             $title = (string) $a['title'];
-            $sub = (string) $a['extra'];
+            $sub = '';
             if ($a['type'] === 'cert') {
                 continue;
             }
@@ -113,7 +193,7 @@ final class MyWork
                 $id = $tid;
                 $type = Improvements::isImprovement($tid) ? 'improvement' : 'ticket';
                 $ref = TicketNumbers::label($tid);
-                $title = (string) $ticket->fields['name'];
+                $title = self::short($ticket->fields);
                 $sub = (string) $a['kind'];
             }
             $out[] = self::item($type, $id, [
@@ -122,6 +202,13 @@ final class MyWork
             ]);
         }
         return $out;
+    }
+
+    /** Assunto sem repetir a categoria, que ja aparece embaixo. */
+    private static function short(array $t): string
+    {
+        [$cat, $sub] = TicketCategories::split((int) $t['itilcategories_id']) + ['', ''];
+        return TicketsList::shortTitle((string) $t['name'], implode(' > ', array_filter([$cat, $sub, 'Melhoria', 'Melhorias'])), TicketCategories::module((int) $t['id']));
     }
 
     private static function ticketOf(int $validationId): int
@@ -148,10 +235,9 @@ final class MyWork
         }
         $info = [];
         foreach ($DB->request([
-            'SELECT'    => ['t.id', 't.projects_id', 'f.name AS phase'],
-            'FROM'      => 'glpi_projecttasks AS t',
-            'LEFT JOIN' => ['glpi_projecttasks AS f' => ['ON' => ['t' => 'projecttasks_id', 'f' => 'id']]],
-            'WHERE'     => ['t.id' => array_column($rows, 'id')],
+            'SELECT' => ['id', 'projects_id', 'plan_start_date'],
+            'FROM'   => 'glpi_projecttasks',
+            'WHERE'  => ['id' => array_column($rows, 'id')],
         ]) as $r) {
             $info[(int) $r['id']] = $r;
         }
@@ -165,12 +251,12 @@ final class MyWork
             $wait = $t['kind'] === 'approval';
             $out[] = self::item('project', $id, [
                 'title'   => (string) $t['name'],
-                'sub'     => implode(' › ', array_filter([(string) $t['project'], (string) ($info[$id]['phase'] ?? '')]))
-                    . ($managed ? ' · ' . ($t['people'] !== '' ? $t['people'] : 'ninguém na tarefa') : ''),
+                'sub'     => $managed ? ($t['people'] !== '' ? $t['people'] : 'Ninguém na tarefa') : '',
                 'state'   => $wait ? 'waiting' : (string) $t['kind'],
                 'status'  => $wait ? 'Aguardando aprovação' : ($t['kind'] === 'running' ? 'Em andamento' : 'Não iniciada'),
                 'tone'    => $wait ? 'purple' : ($t['kind'] === 'running' ? 'cyan' : 'gray'),
                 'due'     => (string) $t['end_raw'],
+                'start'   => (string) ($info[$id]['plan_start_date'] ?? ''),
                 'managed' => $managed,
                 'can_start' => !$managed && $t['kind'] === 'todo' && !ProjectClosure::isClosingTask($id),
             ]);
@@ -232,7 +318,7 @@ final class MyWork
             $who = $asked[$id] ?? '';
             $x = [
                 'ref'    => TicketNumbers::label($id),
-                'title'  => (string) $r['name'],
+                'title'  => self::short($r),
                 'state'  => str_starts_with($st, 'waiting_') ? 'waiting' : ($st === 'running' ? 'running' : 'todo'),
                 'status' => $label,
                 'tone'   => $tone,

@@ -12,34 +12,33 @@
         <div class="mw-kick"><span class="mw-tag is-project">Projeto</span><span class="mw-st is-{{ {'running': 'cyan', 'done': 'green', 'approval': 'purple'}[t.status] ?? 'gray' }}">{{ t.status_label }}</span>{{ back|raw }}</div>
         <h2>{{ t.name }}</h2>
         <p>{{ t.project }}{% if t.phase %} › {{ t.phase }}{% endif %}</p>
+        <div class="mw-strip">
+            {% set begun = t.real_start and t.status in ['running', 'done', 'approval'] %}{{ m.fact(begun ? 'Iniciada em' : 'Início previsto', begun ? t.real_start : (t.start ?: 'Sem data')) }}{{ m.fact('Prazo', t.end ?: 'Sem prazo') }}{{ m.fact('Equipe', t.team|join(', ') ?: 'Ninguém na tarefa') }}
+        </div>
         <div class="mw-btns">
             {% if t.can_start %}<button type="button" class="ac-btn is-primary" data-do="start"><i class="ti ti-player-play-filled"></i> Iniciar</button>{% endif %}
             {% if t.can_finish and t.status == 'running' %}<button type="button" class="ac-btn is-primary" data-do="finish" data-sure="Confirmar: finalizar"><i class="ti ti-check"></i> Finalizar</button>{% endif %}
-            {% if t.can_stop %}<button type="button" class="ac-btn" data-do="todo">Voltar para não iniciada</button>{% endif %}
+            {% if t.can_stop %}<button type="button" class="ac-btn" data-do="todo" title="Voltar para não iniciada" aria-label="Voltar para não iniciada"><i class="ti ti-arrow-back-up"></i></button>{% endif %}
             {% if t.can_resubmit %}<button type="button" class="ac-btn is-primary" data-do="resubmit" data-sure="Confirmar: pedir de novo"><i class="ti ti-refresh"></i> Corrigi, pedir aprovação de novo</button>{% endif %}
             <a class="ac-btn" href="{{ d.url }}"><i class="ti ti-external-link"></i> Abrir tarefa</a>
         </div>
     </div>
     <div class="mw-tabs ac-tkl-tabs"><button type="button" data-tab="task" class="is-on">Tarefa</button>{% if p %}<button type="button" data-tab="project">Projeto <em>{{ p.tasks_done }}/{{ p.tasks_total }}</em></button>{% endif %}</div>
-    <div class="mw-dbody" data-pane="task">
+    <div class="mw-dbody is-task" data-pane="task">
         {% if t.can_approve %}
             <div class="mw-box is-ask"><b>Esta tarefa espera a sua aprovação</b>{{ m.decide('Aprovar', 'Comentário (obrigatório para reprovar)') }}</div>
         {% elseif t.approval and t.approval.state == 'rejected' %}
             <div class="mw-box is-bad"><b>Reprovada{{ t.approval.by ? ' por ' ~ t.approval.by }}</b>{{ t.approval.reason }}</div>
         {% endif %}
         {% if t.closing %}<div class="mw-box">Esta tarefa termina quando o solicitante avalia o projeto e o gerente o encerra.</div>{% endif %}
-        <div class="mw-facts">
-            {{ m.fact('Prazo', t.end ?: 'Sem prazo') }}{{ m.fact('Início planejado', t.start) }}{{ m.fact('Iniciada em', t.real_start) }}{{ m.fact('Equipe', t.team|join(', ') ?: 'Ninguém na tarefa') }}
-        </div>
-        <h3>Descrição</h3>
-        <div class="mw-textbox">{{ t.content ?: 'Sem descrição.' }}</div>
+        {% if t.content %}<h3>Descrição</h3><div class="mw-textbox is-desc">{{ t.content }}</div>{% endif %}
         {% if t.docs %}
             <h3>Anexos</h3>
             <div class="mw-docs">{% for x in t.docs %}<a href="{{ x.url }}" target="_blank" rel="noopener"><i class="ti ti-paperclip"></i> {{ x.name }} <small>{{ x.size }}</small></a>{% endfor %}</div>
         {% endif %}
-        <h3>Atualizações</h3>
-        {% for n in t.notes %}<div class="mw-msg"><div><b>{{ n.author }}</b><small>{{ n.date }}</small></div>{{ n.text }}</div>{% else %}<p class="mw-mute">Nenhuma atualização ainda.</p>{% endfor %}
-        {% if t.can_note %}<div class="mw-note"><textarea class="mw-text" name="text" rows="2" placeholder="Escreva o andamento da tarefa"></textarea><button type="button" class="ac-btn" data-do="note"><i class="ti ti-send"></i> Enviar</button></div>{% endif %}
+        <h3>Atualizações{% if t.notes %} <em>{{ t.notes|length }}</em>{% endif %}</h3>
+        <div class="mw-notes">{% for n in t.notes %}<div class="mw-msg"><div><b>{{ n.author }}</b><small>{{ n.date }}</small></div>{{ n.text }}</div>{% else %}<p class="mw-mute">Nenhuma atualização ainda. Conte aqui o que já foi feito.</p>{% endfor %}</div>
+        {% if t.can_note %}<div class="mw-note"><textarea class="mw-text" name="text" placeholder="Escreva o andamento da tarefa"></textarea><button type="button" class="ac-btn is-primary" data-do="note"><i class="ti ti-send"></i> Enviar</button></div>{% endif %}
     </div>
     {% if p %}
     <div class="mw-dbody" data-pane="project" hidden>

@@ -49,17 +49,19 @@
             shown += r.hidden ? 0 : 1;
             r.classList.toggle('is-open', r.dataset.key === open);
         });
-        [].forEach.call(rows.querySelectorAll('.mw-group'), function (g) {
+        [].forEach.call(rows.querySelectorAll('.mw-block'), function (g) {
             var n = g.querySelectorAll('.mw-row:not([hidden])').length;
             g.hidden = n === 0;
-            g.querySelector('h2 em').textContent = n;
+            var em = g.querySelector('h2 em');
+            if (em) { em.textContent = n; }
+        });
+        [].forEach.call(rows.querySelectorAll('.mw-group'), function (g) {
             var b = types.filter(function (t) { return t.dataset.type === g.dataset.group; })[0];
             var late = parseInt(g.dataset.late, 10);
-            var count = parseInt(g.dataset.count, 10);
-            b.querySelector('strong').textContent = count;
-            var small = b.querySelector('small');
-            small.textContent = late ? late + (g.dataset.group === 'ticket' ? ' atrasado' : ' atrasada') + (late === 1 ? '' : 's') : (count ? 'Em dia' : 'Nada pendente');
-            small.classList.toggle('is-late', late > 0);
+            var em = b.querySelector('em');
+            em.textContent = g.dataset.count;
+            em.classList.toggle('is-late', late > 0);
+            b.title = late ? late + ' em atraso' : '';
         });
         types.forEach(function (b) { var on = b.dataset.type === view.type; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on); });
         tabs.forEach(function (b) {
@@ -98,6 +100,9 @@
         tab = name;
         [].forEach.call(detail.querySelectorAll('[data-tab]'), function (b) { b.classList.toggle('is-on', b.dataset.tab === name); });
         [].forEach.call(detail.querySelectorAll('[data-pane]'), function (p) { p.hidden = p.dataset.pane !== name; });
+        // A ultima atualizacao fica embaixo, perto da caixa de escrever
+        var notes = detail.querySelector('.mw-notes');
+        if (notes) { notes.scrollTop = notes.scrollHeight; }
     }
 
     function blank() {

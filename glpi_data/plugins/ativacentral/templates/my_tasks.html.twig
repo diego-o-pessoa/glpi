@@ -4,14 +4,12 @@
 <div class="ac-app mw" id="mw">
     <div class="mw-head">
         <h1>Minhas tarefas</h1>
-        <button type="button" class="ac-tkl-chip" id="mw-managed" title="Tarefas em aberto de outras pessoas nos projetos em que você é o gerente" hidden><i class="ti ti-user-star"></i> Projetos que gerencio <em></em></button>
-        <label class="ac-tkl-search"><i class="ti ti-search"></i><input type="search" id="mw-q" placeholder="Buscar tarefa, projeto ou pessoa" autocomplete="off"></label>
-    </div>
-    <div class="mw-types" role="group" aria-label="Filtrar por tipo">
-        <button type="button" data-type="" class="is-all"><span class="mw-ico"><i class="ti ti-checklist"></i></span><span><b>Tudo</b><small>O que está pendente para você</small></span></button>
-        {% for type, g in groups %}
-            <button type="button" data-type="{{ type }}"><span class="mw-ico is-{{ type }}"><i class="ti {{ g.icon }}"></i></span><span><b>{{ g.title }}</b><small></small></span><strong></strong></button>
-        {% endfor %}
+        <div class="mw-types" role="group" aria-label="Filtrar por tipo">
+            <button type="button" data-type="">Tudo</button>
+            {% for type, g in groups %}<button type="button" data-type="{{ type }}"><i class="ti {{ g.icon }}"></i>{{ g.title }} <em></em></button>{% endfor %}
+        </div>
+        <button type="button" class="ac-tkl-chip" id="mw-managed" title="Projetos que gerencio: mostra também as tarefas em aberto das outras pessoas" hidden><i class="ti ti-user-star"></i> Sou gerente <em></em></button>
+        <label class="ac-tkl-search"><i class="ti ti-search"></i><input type="search" id="mw-q" placeholder="Buscar" aria-label="Buscar tarefa, projeto ou pessoa" autocomplete="off"></label>
     </div>
     <div class="mw-work">
         <div class="ac-panel mw-list">
