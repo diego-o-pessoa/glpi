@@ -139,10 +139,31 @@ final class DeskApi
         ];
     }
 
+    /**
+     * Linha em branco digitada no programa: ele manda um paragrafo para cada
+     * bloco, e sem espaco entre paragrafos ela sumia na conversa e no e-mail.
+     * Vira quebra explicita, que aparece igual em todo lugar.
+     *
+     * @param array<string, mixed> $post
+     * @return array<string, mixed>
+     */
+    public static function keepBlankLines(array $post): array
+    {
+        foreach (['content', 'solution'] as $k) {
+            if (isset($post[$k]) && is_string($post[$k])) {
+                $post[$k] = str_replace('</p><p>', '<br><br>', $post[$k]);
+            }
+        }
+        return $post;
+    }
+
     /** HTML da conversa em texto simples (o programa mostra texto). */
     public static function text(string $html): string
     {
-        $s = preg_replace('~<\s*br\s*/?>~i', "\n", $html) ?? $html;
+        // Paragrafos colados (</p><p>) sao a linha em branco digitada no programa
+        $s = preg_replace('~</p><p\b[^>]*>~i', "\n\n", $html) ?? $html;
+        // <br /> seguido de quebra no codigo (nl2br) e uma linha so
+        $s = preg_replace('~<\s*br\s*/?>\r?\n?~i', "\n", $s) ?? $s;
         $s = preg_replace('~</\s*(p|div|li|tr|h[1-6])\s*>~i', "\n", $s) ?? $s;
         $s = preg_replace('~<\s*li[^>]*>~i', '• ', $s) ?? $s;
         $s = html_entity_decode(strip_tags($s), ENT_QUOTES | ENT_HTML5, 'UTF-8');

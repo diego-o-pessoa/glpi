@@ -204,7 +204,7 @@ try {
                     }
                 }
                 try {
-                    $msg = TicketView::handle($ticket, $_POST);
+                    $msg = TicketView::handle($ticket, DeskApi::keepBlankLines($_POST));
                 } catch (InvalidArgumentException $e) {
                     $out(200, ['ok' => false, 'error' => $e->getMessage()]);
                     return;
