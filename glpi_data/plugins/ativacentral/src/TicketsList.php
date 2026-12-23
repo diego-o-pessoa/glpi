@@ -126,6 +126,7 @@ final class TicketsList
         $tabs = ['new' => 0, 'doing' => 0, 'waiting' => 0, 'finished' => 0];
         $finished = 0;
         $numbers = TicketNumbers::map(array_keys($rows));
+        $tomticket = TomTicket::protocols(array_keys($rows));
         $suggest = DeskJanet::triageNames(array_values(array_filter($ids, static fn ($i) => (int) $rows[$i]['status'] < 5 && empty($actors[$i][2]))));
         foreach ($rows as $id => $row) {
             $status = (int) $row['status'];
@@ -177,6 +178,7 @@ final class TicketsList
                 'sla_key'    => $slaKey,
                 'id'         => $id,
                 'number'     => $numbers[$id] ?? $id,
+                'tomticket'  => $tomticket[$id] ?? 0,
                 'name'       => (string) $row['name'],
                 'short'      => self::shortTitle((string) $row['name'], $catName, (string) ($modules[$id] ?? '')),
                 'category'   => str_replace(' > ', ' › ', $catName),
@@ -253,6 +255,7 @@ final class TicketsList
             'categories' => $categories,
             'open_count' => count(array_filter($tickets, static fn (array $t): bool => $t['open'])),
             'new_url'    => Session::haveRight('ticket', CREATE) ? TicketForm::newUrl() : '',
+            'tomticket_url' => TomTicket::canUse() ? TomTicket::url() : '',
             'more_url'   => Shell::glpiUrl(Nav::hubUrl('helpdesk')),
             'finished_limit' => $limit,
             'finished_cut' => $finished >= $limit,

@@ -10,6 +10,7 @@
                 {% else %}
                     <span class="ac-tv-kind is-ticket"><i class="ti ti-ticket"></i> Chamado #{{ number }}</span>
                 {% endif %}
+                {% if tomticket %}<span class="ac-ttk-tag" title="Importado em {{ tomticket.date|date('d/m/Y H:i') }}. No TomTicket estava: {{ [tomticket.situation, tomticket.status]|filter(v => v)|join(' · ') }}">TomTicket {{ tomticket.protocol }}</span>{% endif %}
             </div>
             <h1 class="ac-tv-title">{{ title }}</h1>
         </div>

@@ -11,6 +11,7 @@
             <i class="ti ti-search"></i>
             <input type="search" id="ac-tkl-q" placeholder="Buscar por número, assunto ou pessoa" autocomplete="off">
         </label>
+        {% if tomticket_url %}<a class="ac-btn" href="{{ tomticket_url }}"><i class="ti ti-file-import"></i> Importar do TomTicket</a>{% endif %}
         {% if new_url %}<a class="ac-btn is-primary" href="{{ new_url }}"><i class="ti ti-plus"></i> Novo chamado</a>{% endif %}
     </div>
     <div class="ac-panel ac-tkl-card">
@@ -58,10 +59,10 @@
                     {% for t in tickets %}
                         {% set cat = t.category|split(' › ') %}
                         <tr data-tab="{{ t.tab }}"{{ t.mine ? ' data-mine' : '' }} hidden
-                            data-q="{{ '#' ~ t.number ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category ~ ' ' ~ t.module }}">
+                            data-q="{{ '#' ~ t.number ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category ~ ' ' ~ t.module ~ (t.tomticket ? ' tomticket ' ~ t.tomticket) }}">
                             {% if can_delete %}<td class="c-chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ t.id }}" aria-label="Selecionar #{{ t.number }}"></label></td>{% endif %}
                             <td class="c-num" data-v="{{ t.number }}">#{{ t.number }}</td>
-                            <td class="c-sub" data-f="{{ t.short }}"><a href="{{ t.url }}" title="{{ t.name }}">{{ t.short }}</a></td>
+                            <td class="c-sub" data-f="{{ t.short }}"><a href="{{ t.url }}" title="{{ t.name }}">{{ t.short }}</a>{% if t.tomticket %}<span class="ac-ttk-tag" title="Veio do TomTicket, protocolo {{ t.tomticket }}">TomTicket {{ t.tomticket }}</span>{% endif %}</td>
                             <td class="c-cat" data-f="{{ t.category }}" title="{{ t.category }}{{ t.module ? ' · ' ~ t.module }}">
                                 {%- if t.category %}{{ cat|last }}{% if cat|length > 1 or t.module %}<small>{{ cat|length > 1 ? cat[0] }}{% if t.module %}<span class="m">{{ cat|length > 1 ? ' · ' }}{{ t.module }}</span>{% endif %}</small>{% endif %}{% else %}<span class="is-none">—</span>{% endif -%}
                             </td>

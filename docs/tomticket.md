@@ -1,18 +1,22 @@
-# TomTicket → GLPI: migração e comunicação (proposta, ainda não feita)
+# TomTicket → GLPI: migração e comunicação
 
 Pedido de 23/12/2026: trazer os chamados abertos do TomTicket para o GLPI e, até a
-virada (mês seguinte), atender tudo pelo GLPI com a conversa indo e voltando. A
-proposta foi apresentada e ficou guardada para depois; **nada foi implementado**.
+virada (mês seguinte), atender tudo pelo GLPI com a conversa indo e voltando.
+**Etapa 1 feita** (testada só com uma API simulada, falta usar com a conta real);
+etapas 2 e 3 só quando o usuário pedir.
 
-## Etapa 1: migração dos chamados abertos
+## Etapa 1: importação dos chamados em aberto (feita)
 
-- Tela nova, só do T.I., com os chamados abertos do departamento do T.I. no TomTicket.
-- Conferir antes de gravar: solicitante, responsável, categoria, prioridade, chamado ou melhoria.
-- Entra com a data original, a conversa e os anexos, sem e-mail para ninguém.
-- Recebe o próximo número do GLPI e guarda o protocolo do TomTicket para busca.
-- Chamados abertos direto no GLPI não mudam e não vão para o TomTicket.
-- Possível repetido (mesma pessoa e assunto parecido) aparece como "Parece ser o
-  chamado #45": ligar ao existente, criar novo ou ignorar. Cada protocolo entra uma vez só.
+Chamados › Importar do TomTicket (`ativacentral/front/tomticket.import.php`,
+`src/TomTicket.php`, `src/TomTicketImport.php`). Regras do usuário:
+
+- Número sempre do GLPI (o próximo da sequência); o protocolo do TomTicket vira selo e entra na busca.
+- Vêm a situação e o status; só chamados do T.I. (departamentos marcados em Conexão), só os em aberto.
+- Mesma lista de Chamados; melhoria vai para Melhorias, já aprovada por quem importou.
+- Tela mostra o que vem e os detalhes antes de gravar. Entra com a data original, a conversa e os
+  anexos, sem e-mail nem aviso. SLA conta a partir da importação; a 1ª resposta é a do TomTicket.
+- Parecido com chamado já aberto no GLPI (mesma pessoa e assunto): aviso, desmarcado. Cada chamado entra uma vez só.
+- Nada é alterado no TomTicket: até a etapa 2, resposta nova lá não chega aqui (nem o contrário).
 
 ## Etapa 2: comunicação até a virada
 
@@ -32,7 +36,7 @@ proposta foi apresentada e ficou guardada para depois; **nada foi implementado**
 
 Fechar a abertura no TomTicket, fazer a última busca e desligar a ligação.
 
-## API do TomTicket v2.0 (só a documentação foi lida, nada testado com a conta)
+## API do TomTicket v2.0 (só a documentação foi lida; testar com a conta)
 
 - Base `https://api.tomticket.com/v2.0/`, cabeçalho `Authorization: Bearer <token>`,
   3 requisições por segundo (acima disso, 429). OpenAPI em `/v2.0/openapi.json`.
@@ -44,10 +48,7 @@ Fechar a abertura no TomTicket, fazer a última busca e desligar a ligação.
   vinculado lá; texto sem formatação (a base de conhecimento cita 512 letras); comentários
   internos não aparecem na documentação de leitura; sem aviso automático (webhook) na API.
 
-## Falta decidir
+## Falta decidir (etapa 2)
 
-1. Token da API, criado por um administrador (Administração → Configurações da Conta →
-   Integrações e Automação → API, com "Pode criar e modificar dados"). Vai numa tela do
-   GLPI, criptografado; nunca no chat nem no Git.
-2. Quais departamentos do TomTicket são do T.I.
-3. Se o GLPI manda o e-mail ao usuário quando o T.I. responde.
+1. Token com "Pode criar e modificar dados" (para só importar, leitura basta).
+2. Se o GLPI manda o e-mail ao usuário quando o T.I. responde.

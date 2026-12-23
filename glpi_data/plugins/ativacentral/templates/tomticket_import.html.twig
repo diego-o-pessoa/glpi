@@ -1,0 +1,32 @@
+{# Importar do TomTicket: lista do que vem (esquerda) e detalhes de cada chamado (direita). #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<link rel="stylesheet" type="text/css" href="{{ page_css }}">
+<div class="ac-app ttk" id="ttk">
+    <div class="ttk-head">
+        <a class="ac-tv-back" href="{{ back }}" title="Voltar para os chamados"><i class="ti ti-arrow-left"></i></a>
+        <div class="ttk-title"><h1>Importar do TomTicket</h1><span id="ttk-sub"></span></div>
+        <label class="ac-tkl-search" id="ttk-search" hidden><i class="ti ti-search"></i><input type="search" id="ttk-q" placeholder="Buscar por protocolo, assunto ou pessoa" autocomplete="off"></label>
+        <button type="button" class="ac-btn" id="ttk-reload" hidden title="Buscar de novo no TomTicket"><i class="ti ti-refresh"></i> Atualizar</button>
+        {% if boot.config %}<button type="button" class="ac-btn" id="ttk-conf" hidden title="Token e departamentos"><i class="ti ti-settings"></i> Conexão</button>{% endif %}
+    </div>
+
+    <div class="ac-panel ttk-setup" id="ttk-setup" hidden></div>
+    <div class="ac-panel ttk-wait" id="ttk-wait" hidden></div>
+
+    <div class="ttk-work" id="ttk-work" hidden>
+        <section class="ac-panel ttk-list">
+            <div class="ttk-bar">
+                <label class="ac-chk" title="Marcar os que aparecem"><input type="checkbox" id="ttk-all"></label>
+                <div class="ac-tkl-tabs" id="ttk-tabs"></div>
+            </div>
+            <div class="ttk-rows" id="ttk-rows"></div>
+            <div class="ttk-foot">
+                <span id="ttk-count"></span>
+                <button type="button" class="ac-btn is-primary" id="ttk-go"><i class="ti ti-file-import"></i> <span></span></button>
+            </div>
+        </section>
+        <section class="ac-panel ttk-detail" id="ttk-detail"></section>
+    </div>
+</div>
+<script>window.ttkBoot = {{ boot|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP'))|raw }};</script>
+<script src="{{ js_url }}"></script>

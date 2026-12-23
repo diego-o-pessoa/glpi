@@ -185,7 +185,8 @@ final class Desk
     /** Tabelas do plugin presas ao id do chamado. */
     private const TICKET_TABLES = ['glpi_plugin_ativacentral_improvements', 'glpi_plugin_ativacentral_ticketkinds', 'glpi_plugin_ativacentral_ticketevents',
         'glpi_plugin_ativacentral_slastate', 'glpi_plugin_ativacentral_ticketmodules', 'glpi_plugin_ativacentral_ticketclosed', 'glpi_plugin_ativacentral_openapprovals',
-        'glpi_plugin_ativacentral_ticketnumbers', 'glpi_plugin_ativacentral_ticketratings', 'glpi_plugin_ativacentral_escalations', 'glpi_plugin_ativacentral_improvementlog'];
+        'glpi_plugin_ativacentral_ticketnumbers', 'glpi_plugin_ativacentral_ticketratings', 'glpi_plugin_ativacentral_escalations', 'glpi_plugin_ativacentral_improvementlog',
+        'glpi_plugin_ativacentral_tomticket'];
 
     /**
      * Apaga os dados do plugin ligados ao id do chamado. Usado ao excluir de vez
