@@ -36,7 +36,7 @@
         root.classList.add("al-login");
 
         var title = el("h1", "al-title");
-        var sub = el("p", "al-sub al-only-1", "Use a mesma conta do seu e-mail da empresa.");
+        var sub = el("p", "al-sub al-only-1", "Clique em <b>Entrar com Microsoft</b> para acessar a sua conta.");
         form.insertBefore(sub, form.firstChild);
         form.insertBefore(title, sub);
 

@@ -166,6 +166,12 @@ html.al-login .main-content-card form > .row > .col-md-5 > .card-header {
     font-size: 14px;
     line-height: 1.45;
     text-align: center;
+    text-wrap: balance;
+}
+
+.al-sub b {
+    color: #14233f;
+    font-weight: 600;
 }
 
 /* Botao da Microsoft (HTML do plugin glpisaml, com estilo embutido) */
