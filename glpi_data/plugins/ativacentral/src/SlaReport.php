@@ -118,7 +118,7 @@ final class SlaReport
     }
 
     /** @return list<array<string, mixed>> */
-    private static function tickets(string $from, string $to, int $now): array
+    public static function tickets(string $from, string $to, int $now): array
     {
         global $DB;
         if (!Sla::ensureTables()) {
@@ -231,7 +231,7 @@ final class SlaReport
     }
 
     /** Totais de uma lista de chamados. */
-    private static function summary(iterable $rows): array
+    public static function summary(iterable $rows): array
     {
         $s = ['tto_in' => 0, 'tto_out' => 0, 'ttr_in' => 0, 'ttr_out' => 0, 'open' => 0, 'total' => 0];
         $ttoSecs = [];

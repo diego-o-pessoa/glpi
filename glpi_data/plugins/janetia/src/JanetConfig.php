@@ -43,6 +43,8 @@ final class JanetConfig
         'article_model'  => 'claude-haiku-5-5',
         'triage'         => '1',
         'triage_model'   => 'claude-haiku-5-5',
+        // Chat (navegador e Ativa Atendimento): desligado, a Janet aparece so com os botoes
+        'chat'           => '0',
     ];
 
     /** Modelos oferecidos (id => [nome, observacao]). */
@@ -122,7 +124,7 @@ final class JanetConfig
                 $out[$k] = sprintf('%02d:%02d', (int) $hm[1], (int) $hm[2]);
             }
         }
-        foreach (['subagents', 'learn', 'article', 'triage'] as $k) {
+        foreach (['subagents', 'learn', 'article', 'triage', 'chat'] as $k) {
             if (isset($out[$k])) {
                 $out[$k] = $out[$k] === '1' ? '1' : '0';
             }
@@ -230,6 +232,18 @@ final class JanetConfig
     public static function limitDay(): float
     {
         return max(0.0, (float) self::get('limit_day'));
+    }
+
+    /** Chat ligado? Desligado, fica so a tela de botoes (Status Report). */
+    public static function chat(): bool
+    {
+        return self::get('chat') === '1';
+    }
+
+    /** Tela que o menu abre. */
+    public static function home(): string
+    {
+        return self::url(self::chat() ? 'chat.php' : 'report.php');
     }
 
     public static function canConfigure(): bool

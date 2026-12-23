@@ -188,6 +188,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     return;
 }
 
+// Chat desligado: abre a tela de botoes; aviso do sino (?c=) abre so para leitura
+$reader = !JanetConfig::chat();
+if ($reader && (int) ($_GET['c'] ?? 0) <= 0) {
+    Html::redirect(JanetConfig::url('report.php'));
+}
+
 global $CFG_GLPI;
 $root = rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/');
 $name = \GlpiPlugin\Janetia\Tools::personName($me);
@@ -198,6 +204,8 @@ TemplateRenderer::getInstance()->display('@janetia/chat.html.twig', [
     'app_css'   => class_exists(\GlpiPlugin\Ativacentral\Shell::class) ? \GlpiPlugin\Ativacentral\Shell::assetUrl('css/app.css') : '',
     'css_url'   => $root . '/plugins/janetia/css/chat.css?m=' . $m('css/chat.css'),
     'js_url'    => $root . '/plugins/janetia/js/chat.js?m=' . $m('js/chat.js'),
+    'reader'    => $reader,
+    'home_url'  => JanetConfig::url('report.php'),
     'boot'      => [
         'url'          => JanetConfig::url('chat.php'),
         'ready'        => JanetConfig::ready(),

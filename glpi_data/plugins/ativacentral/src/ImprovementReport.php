@@ -34,7 +34,7 @@ final class ImprovementReport
     }
 
     /** @return list<array<string, mixed>> melhorias aprovadas (uma por chamado) */
-    private static function items(): array
+    public static function items(): array
     {
         global $DB;
         if (!$DB->tableExists(Improvements::TABLE) || !$DB->tableExists('glpi_plugin_ativacentral_ticketkinds')) {

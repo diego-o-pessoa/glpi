@@ -1,7 +1,7 @@
 {# Janet IA: chat com o Claude (lista de conversas, conversa, memoria) #}
 {% if app_css %}<link rel="stylesheet" type="text/css" href="{{ app_css }}">{% endif %}
 <link rel="stylesheet" type="text/css" href="{{ css_url }}">
-<div class="jx" id="jx"{% if boot.side %} style="--jx-side: {{ boot.side }}px"{% endif %}>
+<div class="jx{{ reader ? ' is-reader' : '' }}" id="jx"{% if boot.side %} style="--jx-side: {{ boot.side }}px"{% endif %}>
     <div class="jx-drop" id="jx-drop"><i class="ti ti-upload"></i> Solte os arquivos para anexar</div>
     <aside class="jx-side">
         <button type="button" class="jx-new" data-act="new"><i class="ti ti-plus"></i> Nova conversa</button>
@@ -15,6 +15,7 @@
     <div class="jx-resize" id="jx-resize" title="Arraste para mudar a largura"></div>
     <main class="jx-main">
         <header class="jx-top">
+            {% if reader %}<a class="jx-icon" href="{{ home_url }}" title="Janet IA" aria-label="Voltar para a Janet IA"><i class="ti ti-arrow-left"></i></a>{% endif %}
             <button type="button" class="jx-icon jx-toggle" data-act="side" title="Conversas"><i class="ti ti-layout-sidebar"></i></button>
             <div class="jx-top-title" id="jx-title">Nova conversa</div>
             <span class="jx-model"><i class="ti ti-sparkles"></i> {{ boot.model }}{% if boot.effort %} · {{ boot.effort }}{% endif %}</span>

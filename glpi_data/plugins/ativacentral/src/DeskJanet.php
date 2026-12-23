@@ -16,11 +16,12 @@ use Ticket;
  */
 final class DeskJanet
 {
-    /** Plugin da Janet ativo, configurado e a pessoa pode usar. */
+    /** Chat da Janet no programa: plugin ativo e configurado, chat ligado e a pessoa pode usar. */
     public static function ready(): bool
     {
         return class_exists(\GlpiPlugin\Janetia\Chat::class)
             && (new \Plugin())->isActivated('janetia')
+            && \GlpiPlugin\Janetia\JanetConfig::chat()
             && \GlpiPlugin\Janetia\JanetConfig::canUse()
             && \GlpiPlugin\Janetia\JanetConfig::ready();
     }

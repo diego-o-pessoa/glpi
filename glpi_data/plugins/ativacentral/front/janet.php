@@ -15,10 +15,10 @@ Session::checkCentralAccess();
 if (!Janet::canUse()) {
     throw new AccessDeniedHttpException();
 }
-// Com a Janet IA ativa, a tela antiga leva para o chat novo
+// Com a Janet IA ativa, a tela antiga leva para a nova
 if (Plugin::isPluginActive('janetia') && class_exists(\GlpiPlugin\Janetia\JanetConfig::class) && \GlpiPlugin\Janetia\JanetConfig::canUse()
     && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
-    Html::redirect(\GlpiPlugin\Janetia\JanetConfig::url('chat.php'));
+    Html::redirect(\GlpiPlugin\Janetia\JanetConfig::home());
 }
 $me = (int) Session::getLoginUserID();
 

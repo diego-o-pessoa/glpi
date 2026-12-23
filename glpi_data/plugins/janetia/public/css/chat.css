@@ -273,3 +273,8 @@ a.jx-ref:hover { border-color: #b9a4f2; color: var(--jx-ink); }
 /* Resumos automaticos no painel O que eu sei */
 .jx-dig{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.45;color:#374151;background:#F5F3FF;border:1px solid #E4DEFC;border-radius:10px;padding:9px 11px;margin:0 0 6px;cursor:pointer}
 .jx-dig input{margin-top:2px;accent-color:#6D4AE8}
+
+/* Chat desligado na configuracao: a conversa do aviso (resumo, artigo) abre so para ler e decidir */
+.jx.is-reader { grid-template-columns: minmax(0, 1fr); }
+.jx.is-reader .jx-side, .jx.is-reader .jx-resize, .jx.is-reader .jx-compose, .jx.is-reader .jx-mem, .jx.is-reader .jx-toggle, .jx.is-reader .jx-model, .jx.is-reader [data-aedit] { display: none !important; }
+.jx.is-reader { border-radius: 20px; } .jx.is-reader .jx-top { height: 58px; background: linear-gradient(115deg, #0b3f82, #3450c4 55%, #6f49d6); color: #fff; } .jx.is-reader .jx-top .jx-icon { color: #fff; } .jx.is-reader .jx-top .jx-icon:hover { background: rgba(255, 255, 255, .18); }

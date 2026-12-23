@@ -6,15 +6,24 @@
         <div>
             <div class="ac-eyebrow">Janet IA · Configurações</div>
             <h1 class="ac-title">Janet IA</h1>
-            <div class="ac-subtitle">CLI do Claude dentro do GLPI, conta conectada, modelo e esforço.</div>
+            <div class="ac-subtitle">Conexão com o Claude, modelo, gastos e o que ela faz sozinha.</div>
         </div>
-        <div class="ac-actions"><a class="ac-btn is-primary" href="{{ chat_url }}"><i class="ti ti-sparkles"></i> Abrir a Janet IA</a></div>
+        <div class="ac-actions"><a class="ac-btn is-primary" href="{{ home_url }}"><i class="ti ti-sparkles"></i> Abrir a Janet IA</a></div>
     </div>
+
+    <nav class="jn-tabs" id="jn-tabs" role="tablist" aria-label="Partes da configuração">
+        <button type="button" role="tab" data-tab="conta"><i class="ti ti-plug-connected"></i> Conexão</button>
+        <button type="button" role="tab" data-tab="modelo"><i class="ti ti-cpu"></i> Modelo e gastos</button>
+        <button type="button" role="tab" data-tab="resumos"><i class="ti ti-sun"></i> Resumos do dia</button>
+        <button type="button" role="tab" data-tab="artigos"><i class="ti ti-book"></i> Artigos</button>
+        <button type="button" role="tab" data-tab="triagem"><i class="ti ti-user-search"></i> Triagem</button>
+        <button type="button" role="tab" data-tab="chat"><i class="ti ti-message"></i> Chat e extras</button>
+    </nav>
 
     <div class="jn-steps">
         {# 1. CLI #}
-        <section class="ac-panel jn-card">
-            <h3><span class="jn-n">1</span> CLI do Claude</h3>
+        <section class="ac-panel jn-card" data-in="conta">
+            <h3><i class="ti ti-terminal-2"></i> CLI do Claude</h3>
             <div class="jn-state">
                 {% if installing %}
                     <span class="jn-st is-wait"><i class="ti ti-loader-2 jn-spin"></i> Instalando…</span>
@@ -47,8 +56,8 @@
             <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
 
             {# 2. Conta #}
-            <section class="ac-panel jn-card">
-                <h3><span class="jn-n">2</span> Conta do Claude</h3>
+            <section class="ac-panel jn-card" data-in="conta">
+                <h3><i class="ti ti-user-circle"></i> Conta do Claude</h3>
                 <div class="jn-modes">
                     <label class="jn-mode"><input type="radio" name="auth_mode" value="token" {{ auth_mode == 'token' ? 'checked' : '' }}>
                         <span><b>Minha conta do Claude (token)</b><small>Plano Pro, Max, Team ou Enterprise. Token de 1 ano gerado pelo <code>claude setup-token</code>.</small></span></label>
@@ -80,8 +89,8 @@
             </section>
 
             {# 3. Modelo e esforco #}
-            <section class="ac-panel jn-card">
-                <h3><span class="jn-n">3</span> Modelo e esforço</h3>
+            <section class="ac-panel jn-card" data-in="modelo">
+                <h3><i class="ti ti-cpu"></i> Modelo e esforço</h3>
                 <div class="jn-grid">
                     <label class="jn-field"><span>Modelo</span>
                         <select name="model" id="jn-model">
@@ -102,8 +111,8 @@
                 </div>
             </section>
 
-            <section class="ac-panel jn-card">
-                <h3><span class="jn-n">4</span> Tarefas em paralelo, aprendizado e gastos</h3>
+            <section class="ac-panel jn-card" data-in="modelo">
+                <h3><i class="ti ti-arrows-split"></i> Tarefas em paralelo, aprendizado e gastos</h3>
                 <div class="jn-grid jn-grid-3">
                     <div class="jn-field">
                         <input type="hidden" name="subagents" value="0">
@@ -142,8 +151,8 @@
                 {% endif %}
             </section>
 
-            <section class="ac-panel jn-card">
-                <h3><span class="jn-n">5</span> Ferramentas extras da Janet</h3>
+            <section class="ac-panel jn-card" data-in="chat">
+                <h3><i class="ti ti-tool"></i> Ferramentas extras da Janet</h3>
                 <p class="jn-muted">A Janet baixa e instala sozinha, na pasta dela, quando precisa de uma destas (só desta lista). Também dá para instalar antes por aqui.</p>
                 <table class="jn-kits">
                     <thead><tr><th>Ferramenta</th><th>Para que serve</th><th>Tamanho</th><th>Situação</th><th></th></tr></thead>
@@ -162,8 +171,8 @@
                 <input type="hidden" name="kit" value="">
             </section>
 
-            <section class="ac-panel jn-card">
-                <h3><span class="jn-n">6</span> Resumo da manhã e do fim do dia</h3>
+            <section class="ac-panel jn-card" data-in="resumos">
+                <h3><i class="ti ti-sun"></i> Resumo da manhã e do fim do dia</h3>
                 <p class="jn-muted">De segunda a sexta a Janet monta para cada pessoa do T.I. (setor das melhorias em Gestores e os gestores dele) o que ela tem para o dia e, no fim da tarde, o que foi feito, o que ficou parado e o que vence amanhã. Chega no sino e no Windows; abrindo, a pessoa continua a conversa. Cada um pode desligar no painel "O que eu sei" da Janet.</p>
                 <div class="jn-grid jn-grid-3">
                     <label class="jn-field"><span>Resumo da manhã</span>
@@ -202,8 +211,8 @@
                 </div>
             </section>
 
-            <section class="ac-panel jn-card">
-                <h3><span class="jn-n">7</span> Artigo da base de conhecimento a partir do chamado</h3>
+            <section class="ac-panel jn-card" data-in="artigos">
+                <h3><i class="ti ti-book"></i> Artigo da base de conhecimento a partir do chamado</h3>
                 <p class="jn-muted">Quando alguém do T.I. finaliza um chamado, a Janet lê a conversa e, se a solução servir para outros casos, escreve um artigo. Quem finalizou recebe no sino e decide: publicar, pedir ajustes na conversa ou cancelar. Nada é publicado sozinho. Melhorias, chamados administrativos e soluções muito curtas ficam de fora.</p>
                 <div class="jn-grid jn-grid-3">
                     <div class="jn-field">
@@ -232,8 +241,8 @@
                 {% endif %}
             </section>
 
-            <section class="ac-panel jn-card">
-                <h3><i class="ti ti-user-search"></i> 8. Triagem dos chamados novos</h3>
+            <section class="ac-panel jn-card" data-in="triagem">
+                <h3><i class="ti ti-user-search"></i> Triagem dos chamados novos</h3>
                 <p class="jn-muted">Quando chega um chamado sem responsável, a Janet mostra para o T.I. quem costuma resolver aquilo e, se for o caso, outra categoria ou prioridade. Ela compara com os chamados e melhorias já resolvidos. Nada muda sem o clique, e o Self-Service não mostra nada.</p>
                 <div class="jn-grid jn-grid-3">
                     <div class="jn-field">
@@ -249,6 +258,15 @@
                         </select>
                         <small>O Haiku 5.5 é o mais barato e basta para isso.</small>
                     </label>
+                </div>
+            </section>
+
+            <section class="ac-panel jn-card" data-in="chat">
+                <h3><i class="ti ti-message"></i> Chat</h3>
+                <p class="jn-muted">A Janet aparece só com o Status Report. Ligado aqui, o chat volta no navegador e no Ativa Atendimento como era, com as conversas e memórias guardadas.</p>
+                <div class="jn-field">
+                    <input type="hidden" name="chat" value="0">
+                    <label class="jn-check"><input type="checkbox" name="chat" value="1" {{ chat ? 'checked' : '' }}> <b>Mostrar o chat</b></label>
                 </div>
             </section>
 
@@ -291,6 +309,18 @@
 (function () {
     var root = document.querySelector('.jn');
     if (!root) { return; }
+    // Abas: um assunto por vez (o formulario e um so, Salvar grava tudo)
+    var tabs = document.getElementById('jn-tabs');
+    function tab(t) {
+        if (!tabs.querySelector('[data-tab="' + t + '"]')) { t = 'conta'; }
+        tabs.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.tab === t ? 'true' : 'false'); });
+        root.querySelectorAll('[data-in]').forEach(function (s) { s.hidden = s.dataset.in !== t; });
+        try { sessionStorage.setItem('jn-tab', t); } catch (e) {}
+    }
+    tabs.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (b) { tab(b.dataset.tab); } });
+    var last = 'conta';
+    try { last = sessionStorage.getItem('jn-tab') || 'conta'; } catch (e) {}
+    tab(last);
     // Conta: mostra so o painel do modo escolhido
     function mode() {
         var on = root.querySelector('input[name=auth_mode]:checked');

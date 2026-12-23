@@ -65,3 +65,27 @@
 .jn-muted { margin: 0 0 10px; color: var(--ac-muted, #667085); font-size: 13px; }
 
 .jn-inline-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+
+/* Abas e acabamento */
+.jn .ac-head { position: relative; overflow: hidden; align-items: center; margin-bottom: 16px; padding: 22px 26px; border-radius: 22px; background: linear-gradient(115deg, #0b3f82 0%, #3450c4 55%, #6f49d6 100%); color: #fff; }
+.jn .ac-head::after { content: ""; position: absolute; top: -140px; right: -40px; width: 320px; height: 320px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, .16), transparent 66%); pointer-events: none; }
+.jn .ac-head .ac-eyebrow, .jn .ac-head .ac-title, .jn .ac-head .ac-subtitle { color: #fff; } .jn .ac-head .ac-eyebrow { display: none; } .jn .ac-head .ac-subtitle { opacity: .88; }
+.jn .ac-head .ac-actions { position: relative; z-index: 1; } .jn .ac-head .ac-btn { border: 0; background: #fff; color: #3b3fb6; box-shadow: none; }
+.jn .jn-steps { max-width: none; }
+.jn-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.jn-tabs button { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 16px; border: 1px solid var(--ac-line, #e5e7eb); border-radius: 13px; background: var(--ac-surface, #fff); color: var(--ac-muted, #667085); font-size: 14px; font-weight: 600; cursor: pointer; transition: color .15s, border-color .15s; }
+.jn-tabs button:hover { border-color: #6d4bd8; color: var(--ac-ink, #101828); }
+.jn-tabs button[aria-selected=true] { border-color: transparent; background: linear-gradient(135deg, #0953a0, #6d4bd8); color: #fff; }
+.jn-tabs button:focus-visible { outline: 3px solid rgba(109, 75, 216, .45); outline-offset: 2px; }
+.jn-tabs .ti { font-size: 17px; }
+.jn-card { border-radius: 18px; padding: 20px 22px; animation: jn-in .35s cubic-bezier(.22, 1, .36, 1); } .jn-card[hidden] { display: none; }
+@keyframes jn-in { from { opacity: 0; transform: translateY(8px); } }
+.jn-card h3 { font-size: 16.5px; } .jn-card h3 > .ti { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: linear-gradient(135deg, rgba(47, 99, 216, .14), rgba(109, 75, 216, .18)); color: #6d4bd8; font-size: 19px; }
+.jn-check input[type=checkbox] { flex: none; width: 38px; height: 22px; margin: 0; border: 0; border-radius: 22px; background: #c5ccda; appearance: none; -webkit-appearance: none; position: relative; cursor: pointer; transition: background .2s; }
+.jn-check input[type=checkbox]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s cubic-bezier(.22, 1, .36, 1); }
+.jn-check input[type=checkbox]:checked { background: #6d4bd8; } .jn-check input[type=checkbox]:checked::after { transform: translateX(16px); }
+.jn-check input[type=checkbox]:focus-visible { outline: 3px solid rgba(109, 75, 216, .45); outline-offset: 2px; }
+.jn-actions { position: sticky; bottom: 0; z-index: 2; padding: 12px 0; background: var(--tblr-body-bg, #f3f5fa); }
+@media (prefers-reduced-motion: reduce) { .jn-card { animation: none; } }
+html[data-glpi-theme-dark="1"] .jn-effort { background: rgba(255, 255, 255, .08); }
+html[data-glpi-theme-dark="1"] .jn-effort input:checked + * { background: rgba(255, 255, 255, .18); color: #fff; }

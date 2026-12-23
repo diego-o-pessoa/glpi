@@ -23,6 +23,7 @@ final class Schema
 
     public const ARTICLES = 'glpi_plugin_janetia_articles';
     public const TRIAGE = 'glpi_plugin_janetia_triage';
+    public const REPORTS = 'glpi_plugin_janetia_reports';
 
     private static bool $done = false;
 
@@ -144,6 +145,17 @@ final class Schema
                 PRIMARY KEY (`id`),
                 UNIQUE KEY `tickets_id` (`tickets_id`),
                 KEY `status` (`status`)",
+            // Status Report: respostas, numeros do momento e o texto da IA
+            self::REPORTS => "`id` int unsigned NOT NULL AUTO_INCREMENT,
+                `users_id` int unsigned NOT NULL DEFAULT 0,
+                `title` varchar(255) NOT NULL DEFAULT '',
+                `params` text,
+                `data` mediumtext,
+                `ai_status` varchar(16) NOT NULL DEFAULT 'off',
+                `ai_text` text,
+                `date_creation` timestamp NULL DEFAULT NULL,
+                PRIMARY KEY (`id`),
+                KEY `users_id` (`users_id`)",
             self::ARTICLES => "`id` int unsigned NOT NULL AUTO_INCREMENT,
                 `tickets_id` int unsigned NOT NULL DEFAULT 0,
                 `users_id` int unsigned NOT NULL DEFAULT 0,

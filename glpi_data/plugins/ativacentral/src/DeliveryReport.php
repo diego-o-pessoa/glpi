@@ -173,7 +173,7 @@ final class DeliveryReport
      * @param list<int> $projectIds
      * @return array<int, list<array<string, mixed>>> tarefas por projeto
      */
-    private static function tasks(array $projectIds, array $managers = []): array
+    public static function tasks(array $projectIds, array $managers = []): array
     {
         global $DB;
         if ($projectIds === []) {

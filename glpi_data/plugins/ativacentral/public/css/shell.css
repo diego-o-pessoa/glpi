@@ -824,3 +824,9 @@ body.vertical-layout header.navbar .breadcrumb { flex-wrap: nowrap; white-space:
 @media (min-width: 992px) and (max-height: 720px) {
     body.vertical-layout .page-wrapper > .page-body { margin-top: 0; padding-top: 12px; }
 }
+
+/* Janet IA no menu: icone em degrade, que brilha ao passar o mouse e na tela dela */
+.sidebar .nav-link[href*="/plugins/janetia/front/"] > .ti-sparkles { background: linear-gradient(120deg, #7cc4ff, #b69cff 50%, #7cc4ff); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+.sidebar .nav-link[href*="/plugins/janetia/front/"]:hover > .ti-sparkles, .sidebar .nav-link.active[href*="/plugins/janetia/front/"] > .ti-sparkles { animation: ac-janet-shine 3s linear infinite; }
+@keyframes ac-janet-shine { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .sidebar .nav-link > .ti-sparkles { animation: none !important; } }

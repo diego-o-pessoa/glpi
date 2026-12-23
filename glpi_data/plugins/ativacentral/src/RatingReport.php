@@ -117,7 +117,7 @@ final class RatingReport
     }
 
     /** @return list<array<string, mixed>> avaliacoes no periodo (pela data da avaliacao) */
-    private static function ratings(string $from, string $to): array
+    public static function ratings(string $from, string $to): array
     {
         global $DB;
         if (!$DB->tableExists(self::TABLE)) {
@@ -213,7 +213,7 @@ final class RatingReport
     }
 
     /** Media, total e distribuicao de 1 a 5. */
-    private static function summary(iterable $rows): array
+    public static function summary(iterable $rows): array
     {
         $dist = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0];
         $n = 0;

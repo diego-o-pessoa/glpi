@@ -133,6 +133,7 @@ TemplateRenderer::getInstance()->display('@janetia/config.html.twig', [
     'triage_model'   => JanetConfig::triageModel(),
     'triage_today'   => \GlpiPlugin\Janetia\Triage::today(),
     'digests'        => \GlpiPlugin\Janetia\Digest::today(),
-    'chat_url'    => JanetConfig::url('chat.php'),
+    'chat'        => JanetConfig::chat(),
+    'home_url'    => JanetConfig::home(),
 ]);
 Html::footer();

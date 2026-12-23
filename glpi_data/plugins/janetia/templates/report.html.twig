@@ -1,0 +1,42 @@
+{# Janet IA: um botao (Status Report), perguntas uma a uma e o relatorio pronto #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="sr" id="sr">
+    <div class="sr-glow" aria-hidden="true"></div>
+
+    <section class="sr-home" id="sr-home">
+        <div class="sr-orb"><i class="ti ti-sparkles"></i></div>
+        <h1>{{ hello }}, {{ first }}. <span>O que você quer saber?</span></h1>
+        <ul class="sr-pulse" id="sr-pulse" aria-label="Como está agora"></ul>
+        <button type="button" class="sr-big" id="sr-start">
+            <span class="sr-big-t"><b>Status Report</b><small>Você responde algumas perguntas e eu monto o relatório com o que importa para quem vai ler.</small>
+                <span class="sr-big-go">Começar <i class="ti ti-arrow-right"></i></span></span>
+            <span class="sr-mini" aria-hidden="true"><i class="a"></i><i class="b"></i><span><em></em><em></em><em></em><em></em><em></em></span><i class="c"></i><i class="d"></i></span>
+        </button>
+        <div class="sr-recent" id="sr-recent" hidden></div>
+        <nav class="sr-links">
+            {% if chat_url %}<a href="{{ chat_url }}"><i class="ti ti-message"></i> Chat</a>{% endif %}
+            {% if config_url %}<a href="{{ config_url }}"><i class="ti ti-settings"></i> Configurar</a>{% endif %}
+        </nav>
+    </section>
+
+    <section class="sr-ask" id="sr-ask" hidden>
+        <header class="sr-ask-top">
+            <button type="button" class="sr-icon" id="sr-back" title="Voltar (Esc)" aria-label="Voltar"><i class="ti ti-arrow-left"></i></button>
+            <div class="sr-bar" role="progressbar" aria-label="Andamento das perguntas"><span id="sr-bar"></span></div>
+            <button type="button" class="sr-icon" id="sr-close" title="Cancelar" aria-label="Cancelar"><i class="ti ti-x"></i></button>
+        </header>
+        <div class="sr-chips" id="sr-chips"></div>
+        <div class="sr-stage" id="sr-stage" aria-live="polite"></div>
+    </section>
+
+    <section class="sr-work" id="sr-work" hidden>
+        <div class="sr-orb is-busy"><i class="ti ti-sparkles"></i></div>
+        <h2>Montando o relatório</h2>
+        <ul id="sr-steps"></ul>
+        <button type="button" class="sr-skip" id="sr-now" hidden>Abrir os números sem esperar</button>
+    </section>
+
+    <section class="sr-doc" id="sr-doc" hidden></section>
+</div>
+<script type="application/json" id="sr-boot">{{ boot|json_encode|raw }}</script>
+<script src="{{ js_url }}"></script>
