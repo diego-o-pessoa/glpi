@@ -123,7 +123,7 @@ final class TicketsList
         $cancelled = Statuses::cancelled($ids);
         $slaStates = Sla::states($ids);
         $slaCount = ['late' => 0, 'soon' => 0];
-        $tabs = ['new' => 0, 'doing' => 0, 'waiting' => 0, 'finished' => 0];
+        $tabs = ['new' => 0, 'doing' => 0, 'waiting' => 0, 'paused' => 0, 'finished' => 0];
         $finished = 0;
         $numbers = TicketNumbers::map(array_keys($rows));
         $tomticket = TomTicket::protocols(array_keys($rows));
@@ -160,11 +160,14 @@ final class TicketsList
             $tabs[$tab]++;
             $finished += $status >= 5 ? 1 : 0;
             $main = $sla['main'] ?? null;
+            $paused = $status < 5 && ($main['key'] ?? '') === 'paused';
+            $tabs['paused'] += $paused ? 1 : 0;
             $prio = min(5, max(2, (int) $row['priority']));
             $ts = (int) strtotime((string) $row['date']);
             $due = $main !== null ? (int) strtotime((string) $main['due']) : 0;
             $tickets[] = [
                 'tab'        => $tab,
+                'paused'     => $paused,
                 'prio'       => $prio,
                 'prio_label' => TicketForm::PRIORITIES[$prio],
                 'day'        => date('d/m/Y', $ts),

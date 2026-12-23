@@ -6616,6 +6616,8 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tkl) { margin-top: 0 !im
     .ac-tkl-table td.c-st, .ac-tkl-table td.c-sla, .ac-tkl-table td.c-dat { white-space: normal; }
 }
 @container (max-width: 1000px) {
+    .ac-tkl-tabs button { padding: 0 7px; gap: 5px; font-size: 12.5px; } .ac-tkl-tabs button em { padding: 1px 6px; font-size: 11.5px; }
+    .ac-tkl-chip { font-size: 0; gap: 0; } .ac-tkl-chip i { font-size: 16px; }
     .ac-tkl-table .c-cat, .ac-tkl-table .c-dat { display: none; }
     .ac-tkl-table .c-req, .ac-tkl-table .c-tec { width: 15%; }
 }

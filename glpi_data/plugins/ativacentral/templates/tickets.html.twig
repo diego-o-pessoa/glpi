@@ -22,6 +22,7 @@
                     'new': ['Sem atendente', tabs.new, 'Ninguém assumiu ainda'],
                     'doing': ['Em atendimento', tabs.doing, 'Com um atendente'],
                     'waiting': ['Aguardando', tabs.waiting, 'Aguardando usuário, terceiro, aprovação ou aceite'],
+                    'paused': ['SLA pausado', tabs.paused, 'Prazo parado, esperando o usuário ou um terceiro (também contam em Aguardando)'],
                     'finished': ['Encerrados', tabs.finished, 'Concluídos e cancelados'],
                 } %}
                     <button type="button" data-tab="{{ key }}" title="{{ tab[2] }}">{{ tab[0] }} <em>{{ tab[1] }}</em></button>
@@ -34,7 +35,7 @@
                     <button class="ac-bulk-btn"><i class="ti ti-trash"></i> <span id="ac-bulk-count"></span></button>
                 </form>
             {% endif %}
-            <button type="button" class="ac-tkl-chip" id="ac-tkl-clear" hidden><i class="ti ti-filter-off"></i> Limpar filtros</button>
+            <button type="button" class="ac-tkl-chip" id="ac-tkl-clear" title="Limpar filtros" hidden><i class="ti ti-filter-off"></i> Limpar filtros</button>
             <button type="button" class="ac-tkl-chip" id="ac-tkl-mine" title="Chamados em que você é o responsável"><i class="ti ti-user"></i> Só os meus</button>
         </div>
         <div class="ac-tkl-body" id="ac-tkl-body">
@@ -58,7 +59,7 @@
                     <tbody>
                     {% for t in tickets %}
                         {% set cat = t.category|split(' › ') %}
-                        <tr data-tab="{{ t.tab }}"{{ t.mine ? ' data-mine' : '' }} hidden
+                        <tr data-tab="{{ t.tab }}"{{ t.paused ? ' data-paused' : '' }}{{ t.mine ? ' data-mine' : '' }} hidden
                             data-q="{{ '#' ~ t.number ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category ~ ' ' ~ t.module ~ (t.tomticket ? ' tomticket ' ~ t.tomticket) }}">
                             {% if can_delete %}<td class="c-chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ t.id }}" aria-label="Selecionar #{{ t.number }}"></label></td>{% endif %}
                             <td class="c-num" data-v="{{ t.number }}">#{{ t.number }}</td>
@@ -113,6 +114,8 @@
     } catch (e) {}
 
     var all = table ? Array.prototype.slice.call(table.tBodies[0].rows) : [];
+    // SLA pausado e um recorte (o chamado continua na aba dele); as outras abas nao se repetem
+    function inTab(r, k) { return k === 'all' || (k === 'paused' ? r.hasAttribute('data-paused') : r.getAttribute('data-tab') === k); }
     all.forEach(function (r) { r._q = norm(r.getAttribute('data-q')); });
 
     // Altura da tela = o que sobra da janela; linhas por pagina = o que cabe nela
@@ -160,7 +163,7 @@
         tabs.forEach(function (b) {
             var k = b.getAttribute('data-tab');
             b.classList.toggle('is-on', k === view.tab);
-            b.querySelector('em').textContent = all.filter(function (r) { return (k === 'all' || r.getAttribute('data-tab') === k) && (!view.mine || r.hasAttribute('data-mine')); }).length;
+            b.querySelector('em').textContent = all.filter(function (r) { return inTab(r, k) && (!view.mine || r.hasAttribute('data-mine')); }).length;
         });
         mineBtn.classList.toggle('is-on', view.mine);
         mineBtn.setAttribute('aria-pressed', view.mine ? 'true' : 'false');
@@ -177,7 +180,7 @@
             table: table,
             key: 'ac-tkl-cols',
             pass: function (r) {
-                return (view.tab === 'all' || r.getAttribute('data-tab') === view.tab) && (!view.mine || r.hasAttribute('data-mine')) && (!term || r._q.indexOf(term) !== -1);
+                return inTab(r, view.tab) && (!view.mine || r.hasAttribute('data-mine')) && (!term || r._q.indexOf(term) !== -1);
             },
             onApply: function (list, rows, any) {
                 shown = list;
