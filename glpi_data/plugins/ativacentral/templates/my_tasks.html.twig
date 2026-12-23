@@ -1,121 +1,32 @@
-{# "Minhas tarefas" (Super-Admin): tarefas de projeto da pessoa, com filtro e busca. #}
+{# "Minhas tarefas": tudo o que esta pendente para a pessoa, com o detalhe ao lado. #}
 <link rel="stylesheet" type="text/css" href="{{ css_url }}">
-<div class="ac-app ac-pnew ac-mytasks">
-    <div class="ac-head">
-        <div>
-            <div class="ac-eyebrow">Central Ativa T.I · Projetos</div>
-            <h1 class="ac-title">Minhas tarefas</h1>
-            <div class="ac-subtitle">Tarefas dos projetos em que você está na equipe ou é o gerente do projeto.</div>
-        </div>
-        <div class="ac-actions">
-            <a class="ac-btn" href="{{ back }}"><i class="ti ti-arrow-left"></i> Projetos</a>
-        </div>
+<link rel="stylesheet" type="text/css" href="{{ css_own }}">
+<div class="ac-app mw" id="mw">
+    <div class="mw-head">
+        <h1>Minhas tarefas</h1>
+        <button type="button" class="ac-tkl-chip" id="mw-managed" title="Tarefas em aberto de outras pessoas nos projetos em que você é o gerente" hidden><i class="ti ti-user-star"></i> Projetos que gerencio <em></em></button>
+        <label class="ac-tkl-search"><i class="ti ti-search"></i><input type="search" id="mw-q" placeholder="Buscar tarefa, projeto ou pessoa" autocomplete="off"></label>
     </div>
-
-    <div class="ac-panel ac-sup-list">
-        <div class="ac-sup-toolbar ac-mt-toolbar">
-            {% if managed_count > 0 %}
-                {# Visao: minhas tarefas (estou na equipe) ou dos projetos em que sou o gerente. #}
-                <div class="ac-mt-scope">
-                    <button type="button" data-scope="mine" class="is-active"><i class="ti ti-user-check"></i> Minhas tarefas</button>
-                    <button type="button" data-scope="managed"><i class="ti ti-user-star"></i> Sou gerente do projeto <em>{{ managed_count }}</em></button>
-                </div>
-            {% endif %}
-            <div class="ac-mt-filters">
-                <button type="button" data-filter="open" class="is-active">Abertas <em>{{ counts.open }}</em></button>
-                <button type="button" data-filter="late" class="{{ counts.late ? 'is-late' : '' }}">Atrasadas <em>{{ counts.late }}</em></button>
-                <button type="button" data-filter="done">Concluídas <em>{{ counts.done }}</em></button>
-                <button type="button" data-filter="all">Todas <em>{{ counts.all }}</em></button>
-            </div>
-            <label class="ac-sup-search">
-                <i class="ti ti-search"></i>
-                <input type="search" id="ac-mt-search" placeholder="Buscar tarefa ou projeto…">
-            </label>
-        </div>
-
-        {% if tasks is empty %}
-            <div class="ac-ptasks-empty"><i class="ti ti-checklist"></i><b>Nenhuma tarefa sua</b><span>Quando você entrar na equipe de uma tarefa, ela aparece aqui.</span></div>
-        {% else %}
-            <div class="ac-mt-list">
-                <div class="ac-mt-row ac-mt-head"><span>Tarefa</span><span>Status</span><span>Andamento</span><span>Prazo</span><span></span></div>
-                {% for t in tasks %}
-                    <a class="ac-mt-row" href="{{ t.url }}" data-open="{{ t.open ? 1 : 0 }}" data-kind="{{ t.kind }}" data-due="{{ t.due }}"
-                       data-mine="{{ t.mine ? 1 : 0 }}" data-managed="{{ t.managed ? 1 : 0 }}"
-                       data-search="{{ (t.name ~ ' ' ~ t.project ~ ' ' ~ t.people)|lower }}">
-                        <div class="ac-mt-main">
-                            <i class="ti {{ {'done': 'ti-circle-check-filled', 'running': 'ti-circle-half-2', 'approval': 'ti-hourglass', 'cancelled': 'ti-circle-x'}[t.kind] ?? 'ti-circle' }} ac-mt-icon kind-{{ t.kind }}"></i>
-                            <div>
-                                <b>{{ t.name }}</b>
-                                <small><i class="ti ti-briefcase"></i> {{ t.project }}<span class="ac-mt-people" title="Quem está na tarefa"> · <i class="ti ti-users"></i> {{ t.people ?: 'Ninguém na tarefa' }}</span></small>
-                            </div>
-                        </div>
-                        <div><span class="ac-ptask-state kind-{{ t.kind }}">{{ t.state }}</span></div>
-                        <div class="ac-mt-progress">
-                            <div class="ac-ptask-bar"><span class="{{ t.percent >= 100 ? 'is-done' : '' }}" style="width: {{ t.percent }}%"></span></div>
-                            <b>{{ t.percent }}%</b>
-                        </div>
-                        <div class="ac-mt-due">
-                            {% if t.kind == 'done' and t.finished %}
-                                <span class="is-finished">Concluída em {{ t.finished }}</span>
-                            {% else %}
-                                <span>{{ t.end ? 'Até ' ~ t.end : 'Sem prazo' }}</span>
-                                {% if t.due == 'late' %}<small class="is-late">Atrasada</small>{% elseif t.due == 'soon' %}<small class="is-soon">Vence em breve</small>{% endif %}
-                            {% endif %}
-                        </div>
-                        <i class="ti ti-chevron-right ac-sup-go"></i>
-                    </a>
-                {% endfor %}
-            </div>
-            <div class="ac-ptasks-empty" id="ac-mt-none" hidden><i class="ti ti-search"></i><b>Nada encontrado</b><span>Tente outro filtro ou termo.</span></div>
-        {% endif %}
+    <div class="mw-types" role="group" aria-label="Filtrar por tipo">
+        <button type="button" data-type="" class="is-all"><span class="mw-ico"><i class="ti ti-checklist"></i></span><span><b>Tudo</b><small>O que está pendente para você</small></span></button>
+        {% for type, g in groups %}
+            <button type="button" data-type="{{ type }}"><span class="mw-ico is-{{ type }}"><i class="ti {{ g.icon }}"></i></span><span><b>{{ g.title }}</b><small></small></span><strong></strong></button>
+        {% endfor %}
     </div>
+    <div class="mw-work">
+        <div class="ac-panel mw-list">
+            <div class="mw-bar ac-tkl-tabs" role="group" aria-label="Filtrar por situação">
+                <button type="button" data-f="">Todas</button>
+                <button type="button" data-f="late">Atrasadas</button>
+                <button type="button" data-f="soon">Vencendo</button>
+                <button type="button" data-f="todo">A fazer</button>
+                <button type="button" data-f="running">Em andamento</button>
+                <button type="button" data-f="waiting">Aguardando</button>
+            </div>
+            <div class="mw-rows" id="mw-rows">{{ include('@ativacentral/_my_tasks_list.html.twig') }}</div>
+        </div>
+        <div class="ac-panel mw-detail" id="mw-detail" aria-live="polite"></div>
+    </div>
+    <div class="mw-toast" id="mw-toast" role="status" hidden></div>
 </div>
-<script>
-    (function () {
-        var rows = Array.prototype.slice.call(document.querySelectorAll('.ac-mt-list a.ac-mt-row'));
-        var search = document.getElementById('ac-mt-search');
-        var none = document.getElementById('ac-mt-none');
-        var list = document.querySelector('.ac-mt-list');
-        var filter = 'open';
-        var scope = 'mine';
-        function inScope(r) { return r.getAttribute(scope === 'mine' ? 'data-mine' : 'data-managed') === '1'; }
-        function match(r, f) {
-            if (f === 'open') { return r.getAttribute('data-open') === '1'; }
-            if (f === 'late') { return r.getAttribute('data-due') === 'late'; }
-            if (f === 'done') { return r.getAttribute('data-kind') === 'done'; }
-            return true;
-        }
-        function apply() {
-            var q = (search && search.value || '').trim().toLowerCase();
-            var shown = 0;
-            rows.forEach(function (r) {
-                var ok = inScope(r) && match(r, filter) && (!q || r.getAttribute('data-search').indexOf(q) !== -1);
-                r.hidden = !ok;
-                shown += ok ? 1 : 0;
-            });
-            // Contagem de cada filtro dentro da visao escolhida.
-            document.querySelectorAll('.ac-mt-filters button').forEach(function (b) {
-                var f = b.getAttribute('data-filter');
-                var n = rows.filter(function (r) { return inScope(r) && match(r, f); }).length;
-                b.querySelector('em').textContent = n;
-                b.classList.toggle('is-active', f === filter);
-                if (f === 'late') { b.classList.toggle('is-late', n > 0); }
-            });
-            document.querySelectorAll('.ac-mt-scope button').forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-scope') === scope); });
-            if (list) { list.classList.toggle('is-managed', scope === 'managed'); }
-            if (none) {
-                none.hidden = shown > 0;
-                none.querySelector('b').textContent = scope === 'mine' && !rows.some(inScope) ? 'Nenhuma tarefa sua' : 'Nada encontrado';
-                none.querySelector('span').textContent = scope === 'mine' && !rows.some(inScope) ? 'Quando o gestor colocar você numa tarefa, ela aparece aqui.' : 'Tente outro filtro ou termo.';
-            }
-        }
-        document.querySelectorAll('.ac-mt-filters button').forEach(function (b) {
-            b.addEventListener('click', function () { filter = b.getAttribute('data-filter'); apply(); });
-        });
-        document.querySelectorAll('.ac-mt-scope button').forEach(function (b) {
-            b.addEventListener('click', function () { scope = b.getAttribute('data-scope'); filter = 'open'; apply(); });
-        });
-        if (search) { search.addEventListener('input', apply); }
-        apply();
-    })();
-</script>
+<script src="{{ js_url }}"></script>

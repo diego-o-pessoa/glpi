@@ -78,6 +78,10 @@ final class Nav
         // Monitoramento, Estacoes, Administracao). Cada uma so aparece se o perfil
         // tiver algo nela; o JS deixa abrir/fechar pelo titulo.
         $attend = [];
+        // Tudo o que esta pendente para a pessoa: tarefas de projeto, chamados e melhorias
+        if (MyWork::canView()) {
+            $attend['ac_my_tasks'] = self::link('Minhas tarefas', 'ti ti-checklist', '/plugins/ativacentral/front/my_tasks.php');
+        }
         $assets = [];
         $access = [];
         $partners = [];
