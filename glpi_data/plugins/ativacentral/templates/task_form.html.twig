@@ -265,7 +265,7 @@
                 {% if can_save %}
                     <form method="post" action="{{ action }}" class="ac-tnotes-add">
                         <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
-                        <textarea name="note_content" class="ac-pnew-input" rows="1" placeholder="Escrever uma atualização…" required></textarea>
+                        <textarea name="note_content" class="ac-pnew-input" rows="4" placeholder="Escrever uma atualização…" required></textarea>
                         <button type="submit" class="ac-btn is-primary" title="Enviar"><i class="ti ti-send"></i></button>
                     </form>
                 {% endif %}

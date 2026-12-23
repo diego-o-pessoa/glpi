@@ -5173,6 +5173,40 @@ body.ac-tel-locked { overflow: hidden; }
 .ac-tnotes-add { display: flex; gap: 8px; align-items: flex-end; }
 .ac-tnotes-add textarea { flex: 1; min-height: 40px; max-height: 120px; resize: vertical; line-height: 1.4; padding-top: 10px; }
 .ac-tnotes-add .ac-btn { flex: none; width: 42px; height: 40px; padding: 0; justify-content: center; }
+/* Caixa de escrever maior e sem a borda vermelha de campo obrigatorio */
+.ac-tform.is-one .ac-tnotes-add { position: relative; }
+.ac-tform.is-one .ac-tnotes-add .ac-btn { position: absolute; right: 9px; bottom: 9px; width: 38px; height: 34px; min-height: 0; border-radius: 10px; }
+.ac-tform.is-one .ac-tnotes-add textarea { width: 100%; height: 136px; min-height: 110px; max-height: 300px; padding: 11px 13px 48px; resize: none; border: 1px solid var(--ac-line) !important; border-radius: 12px !important; font-size: 13.5px; line-height: 1.5; }
+.ac-tform.is-one .ac-tnotes-add textarea:focus { border-color: var(--ac-blue) !important; box-shadow: 0 0 0 3px rgba(var(--ac-blue-rgb), .14) !important; }
+/* Coluna do meio compacta: status numa linha, prazo e equipe mais baixos, sobra para Documentos */
+.ac-tform.is-one .ac-pnew-side { gap: 12px; }
+.ac-tform.is-one .ac-pnew-side > .ac-pnew-card { gap: 8px; padding: 12px 16px; }
+.ac-tform.is-one .ac-tstatus { display: flex; gap: 6px; }
+.ac-tform.is-one .ac-tstatus-opt { flex: 1 1 auto; min-width: 0; }
+.ac-tform.is-one .ac-tstatus-opt > span { flex-direction: row; justify-content: center; gap: 6px; min-height: 0; height: 36px; padding: 0 6px; border-width: 1.5px; border-radius: 10px; font-size: 12.5px; white-space: nowrap; }
+.ac-tform.is-one .ac-tstatus-opt > span i { font-size: 16px; }
+.ac-tform.is-one .ac-pnew-dates { gap: 10px; }
+.ac-tform.is-one .ac-pnew-dates .ac-pnew-field { gap: 4px; min-width: 0; }
+.ac-tform.is-one .ac-pnew-dates .ac-pnew-input { height: 38px; width: 100%; min-width: 0; box-sizing: border-box; min-height: 0; padding: 0 10px; font-size: 13px; }
+.ac-tform.is-one .ac-tappr { margin-top: 2px; padding: 8px 10px; gap: 4px; }
+.ac-tform.is-one .ac-tappr .ac-pnew-hint { font-size: 12px; }
+@media (max-width: 1700px) {
+    .ac-tform.is-one .ac-tstatus-opt > span i { display: none; }
+}
+@media (max-width: 1440px) {
+    .ac-tform.is-one .ac-tstatus { gap: 4px; }
+    .ac-tform.is-one .ac-tstatus-opt > span { padding: 0 3px; font-size: 11.5px; letter-spacing: -.01em; }
+    .ac-tform.is-one .ac-pnew-dates .ac-pnew-input { padding: 0 6px; font-size: 12px; }
+}
+.ac-tform.is-one .ac-tform-docs { padding: 12px 16px; }
+.ac-tform.is-one .ac-tform-docs .ac-docs { margin: 0; padding: 0; border: 0; box-shadow: none; }
+.ac-tform.is-one .ac-tform-docs .ac-ptasks-empty { padding: 8px; font-size: 13px; }
+.ac-tform.is-one .ac-tform-docs .ac-ptasks-empty > i, .ac-tform.is-one .ac-tform-docs .ac-ptasks-empty > i ~ :not(strong, b, h3) { display: none; }
+/* Documentos nunca fica espremido: a tela cresce um pouco em vez de encolher o card */
+@media (min-width: 1251px) {
+    .ac-tform.is-one .ac-tone { grid-template-rows: auto minmax(230px, 1fr); height: auto; min-height: max(640px, calc(100vh - 205px)); }
+    .ac-tform.is-one .ac-pnew-form > .ac-pnew-card, .ac-tform.is-one .ac-tform-docs, .ac-tform.is-one .ac-tone-right { contain: size; }
+}
 @media (max-width: 1250px) {
     .ac-tform.is-one .ac-tone { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-areas: "about side" "about docs" "right right"; grid-template-rows: auto minmax(0, 1fr) auto; height: auto; }
     .ac-tform.is-one .ac-pnew-form > .ac-pnew-card { min-height: 560px; }
@@ -5183,7 +5217,8 @@ body.ac-tel-locked { overflow: hidden; }
 }
 .ac-docs-queue[hidden], .ac-docs-linkform[hidden] { display: none !important; }
 .ac-tform.is-one .ac-tform-docs .ac-docs-drop-empty b { white-space: nowrap; }
-.ac-tform.is-one .ac-tform-docs .ac-docs-drop-empty span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-tform.is-one .ac-tform-docs .ac-docs-drop-empty { flex-wrap: wrap; row-gap: 2px; }
+.ac-tform.is-one .ac-tform-docs .ac-docs-drop-empty span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ac-tform.is-one .ac-tform-docs .ac-docs-head .ac-pnew-hint { display: none; }
 .ac-tnotes-add textarea { font-family: inherit; font-size: 13px; }
 .ac-tform.is-one .ac-tform-docs .ac-docs-head .ac-actions { display: none; }
