@@ -1,0 +1,423 @@
+/*
+    Tela de login da Ativa: entrada so com a Microsoft e, num segundo passo,
+    e-mail e senha. O HTML e o do GLPI (nada e movido); quem separa os passos e
+    o login.js, com a classe al-step-1 / al-step-2 no <html>. Sem o JS, os
+    campos e o botao da Microsoft aparecem juntos, no estilo novo.
+    Atencao: a splash (#ativa-splash) fica dentro do formulario. Nao usar
+    transform/filter/overflow nos elementos em volta dela (quebraria o fixed).
+*/
+
+body.welcome-anonymous {
+    --al-blue: #24519b;
+    --al-ink: #14233f;
+    --al-soft: #33456a;
+    --al-muted: #5b6b86;
+    --al-line: #d5deeb;
+    min-height: 100vh;
+    background: #f3f6fb url("../assets/img/login-bg.svg") center bottom / cover no-repeat fixed !important;
+    color: var(--al-ink);
+}
+
+body.welcome-anonymous #page.page-anonymous {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+body.welcome-anonymous #page > .flex-fill {
+    margin: 0 !important;
+    padding: 16px !important;
+}
+
+/* O cartao passa a ser o conjunto (logo + conteudo) */
+body.welcome-anonymous #page .container-tight {
+    position: relative;
+    width: 100%;
+    margin: 0 auto;
+    padding: clamp(20px, 4.6vh, 40px) clamp(22px, 6vw, 40px) clamp(20px, 4vh, 34px) !important;
+    border: 1px solid #e3e9f3;
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: 0 24px 60px -28px rgba(20, 45, 95, 0.35);
+}
+
+body.welcome-anonymous #page .main-content-card {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--al-ink);
+}
+
+body.welcome-anonymous #page .main-content-card > .card-body {
+    padding: 0;
+}
+
+body.welcome-anonymous span.glpi-logo {
+    margin-bottom: clamp(14px, 2.8vh, 24px) !important;
+}
+
+/* Direitos do GLPI: rodape discreto, fora do cartao */
+body.welcome-anonymous #page .text-muted:has(> .copyright) {
+    position: fixed;
+    right: 0;
+    bottom: 8px;
+    left: 0;
+    margin: 0 !important;
+    font-size: 11px;
+    pointer-events: none;
+}
+
+body.welcome-anonymous #page .text-muted > .copyright {
+    color: #5b6b86 !important;
+    pointer-events: auto;
+}
+
+/* ------------------------------------------------ campos e botoes */
+
+body.welcome-anonymous #page .form-label {
+    margin-bottom: 6px;
+    color: var(--al-soft);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+body.welcome-anonymous #page .form-control:not(textarea) {
+    height: 44px;
+    border: 1px solid #cfd9e8 !important;
+    border-radius: 11px !important;
+    background-color: #fff !important;
+    color: var(--al-ink) !important;
+    font-size: 14.5px;
+}
+
+body.welcome-anonymous #page .form-control:focus {
+    border-color: var(--al-blue) !important;
+    box-shadow: 0 0 0 3px rgba(36, 81, 155, 0.14) !important;
+}
+
+/* Preenchimento automatico do navegador: sem o fundo azulado */
+body.welcome-anonymous #page .form-control:-webkit-autofill {
+    -webkit-box-shadow: 0 0 0 40px #fff inset !important;
+    -webkit-text-fill-color: var(--al-ink) !important;
+}
+
+body.welcome-anonymous #page .form-check-input:checked {
+    border-color: var(--al-blue) !important;
+    background-color: var(--al-blue) !important;
+}
+
+body.welcome-anonymous #page .btn-primary {
+    min-height: 46px;
+    border: 0 !important;
+    border-radius: 12px;
+    background: var(--al-blue) !important;
+    color: #fff !important;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+body.welcome-anonymous #page .btn-primary:hover {
+    background: #1d4384 !important;
+}
+
+/* ------------------------------------------------ tela de login */
+
+html.al-login body.welcome-anonymous #page .container-tight {
+    max-width: 420px !important;
+}
+
+/* Ate o login.js montar a tela, o cartao nao aparece desarrumado */
+html.al-wait body.welcome-anonymous #page .container-tight {
+    visibility: hidden;
+}
+
+html.al-login .main-content-card form > .row {
+    --bs-gutter-x: 0;
+    --tblr-gutter-x: 0;
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    margin: 0;
+}
+
+html.al-login .main-content-card form > .row > * {
+    width: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+}
+
+html.al-login .main-content-card form > .row > .col-md-5 > .card-header {
+    display: none;
+}
+
+.al-title {
+    margin: 0 !important;
+    color: #14233f;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+    text-align: center;
+}
+
+.al-sub {
+    margin: 5px 0 clamp(18px, 3.4vh, 28px);
+    color: #5b6b86;
+    font-size: 14px;
+    line-height: 1.45;
+    text-align: center;
+}
+
+/* Botao da Microsoft (HTML do plugin glpisaml, com estilo embutido) */
+html.al-login .glpisaml-login-buttons,
+html.al-login .glpisaml-provider-list,
+html.al-login .glpisaml-provider-item {
+    width: 100% !important;
+    margin: 0 !important;
+}
+
+html.al-login .col-auto:has(.glpisaml-login-buttons) {
+    display: block !important;
+}
+
+html.al-login .glpisaml-provider-item + .glpisaml-provider-item {
+    margin-top: 10px !important;
+}
+
+html.al-login .glpisaml-provider-button {
+    gap: 12px !important;
+    width: 100% !important;
+    min-height: 54px !important;
+    border: 0 !important;
+    border-radius: 12px !important;
+    background: #24519b !important;
+    box-shadow: 0 10px 22px -12px rgba(36, 81, 155, 0.9);
+    color: #fff !important;
+    font-size: 16px !important;
+    font-weight: 600;
+    transition: background 0.15s, box-shadow 0.15s;
+}
+
+html.al-login .glpisaml-provider-button:hover {
+    background: #1d4384 !important;
+    box-shadow: 0 14px 26px -12px rgba(36, 81, 155, 1);
+}
+
+html.al-login .glpisaml-microsoft-icon {
+    box-sizing: content-box;
+    padding: 5px;
+    border-radius: 6px;
+    background: #fff;
+}
+
+html.al-login .al-or {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: clamp(14px, 2.6vh, 22px) 0;
+    color: #5b6b86;
+    font-size: 12.5px;
+}
+
+html.al-login .al-or::before,
+html.al-login .al-or::after {
+    flex: 1;
+    height: 1px;
+    background: #e3e9f3;
+    content: "";
+}
+
+html.al-login .al-alt {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    width: 100%;
+    height: 44px;
+    border: 1px solid #d5deeb;
+    border-radius: 12px;
+    background: #fff;
+    color: #33456a;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+html.al-login .al-alt:hover {
+    border-color: #9fb3d3;
+    background: #f7f9fd;
+}
+
+html.al-login .al-alt i {
+    font-size: 18px;
+}
+
+html.al-login :is(.al-alt, .al-back, .al-eye, .glpisaml-provider-button, .btn-primary):focus-visible {
+    outline: 3px solid rgba(36, 81, 155, 0.4) !important;
+    outline-offset: 2px;
+}
+
+html.al-login .al-back {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 7px 11px 7px 7px;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: #4a5b7a;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+html.al-login .al-back:hover {
+    background: #eef2f9;
+    color: #14233f;
+}
+
+/* Passo 1: so a Microsoft e o botao para o passo 2 */
+html.al-step-1 .main-content-card form > .row > .col-md-5,
+html.al-step-1 .al-only-2 {
+    display: none !important;
+}
+
+/* Passo 2: e-mail e senha */
+html.al-step-2 .al-only-1,
+html.al-step-2 .glpisaml-login-buttons {
+    display: none !important;
+}
+
+html.al-step-2 body.welcome-anonymous span.glpi-logo {
+    --al-logo-h: clamp(56px, 11vh, 88px);
+    margin-bottom: clamp(8px, 1.8vh, 16px) !important;
+}
+
+html.al-step-2 .al-title {
+    margin-bottom: clamp(6px, 1.6vh, 14px) !important;
+    font-size: 19px;
+}
+
+html.al-step-2 .col-md-5 > .mb-3,
+html.al-step-2 .col-md-5 > .mb-4 {
+    margin-bottom: clamp(9px, 1.9vh, 16px) !important;
+}
+
+.al-field {
+    position: relative;
+}
+
+.al-field > i {
+    position: absolute;
+    top: 50%;
+    left: 13px;
+    color: #6d7b94;
+    font-size: 18px;
+    line-height: 1;
+    pointer-events: none;
+    transform: translateY(-50%);
+}
+
+body.welcome-anonymous #page .al-field > .form-control {
+    padding-left: 41px;
+}
+
+body.welcome-anonymous #page .al-field > #login_password {
+    padding-right: 48px;
+}
+
+.al-eye {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: grid;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: #6d7b94;
+    font-size: 18px;
+    cursor: pointer;
+}
+
+.al-eye:hover {
+    background: #eef2f9;
+    color: #14233f;
+}
+
+/* O navegador da Microsoft (Edge) poe o proprio olho no campo de senha */
+#login_password::-ms-reveal {
+    display: none;
+}
+
+/* Lembrar de mim e Esqueceu sua senha na mesma linha */
+html.al-login .al-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+}
+
+html.al-login .al-row .mb-2,
+html.al-login .al-row .form-check {
+    margin: 0 !important;
+}
+
+html.al-login .al-row .form-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 0;
+    padding: 0;
+    font-size: 13px;
+}
+
+html.al-login .al-row .form-check-input {
+    flex: none;
+    float: none;
+    margin: 0;
+}
+
+html.al-login .al-row .form-check-label {
+    color: #33456a;
+}
+
+html.al-login .al-row .forgot_password {
+    margin-left: auto;
+}
+
+html.al-login .al-row .forgot_password a {
+    color: #24519b !important;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+html.al-login .form-footer {
+    margin-top: clamp(12px, 2.4vh, 20px) !important;
+}
+
+html.al-login .form-footer .btn {
+    margin: 0 !important;
+}
+
+/* Troca de passo: so depois da splash (al-moved vem do clique) */
+@keyframes al-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+html.al-moved.al-step-2 .main-content-card form > .row > .col-md-5,
+html.al-moved.al-step-1 .glpisaml-login-buttons,
+html.al-moved.al-step-1 .al-only-1,
+html.al-moved .al-title {
+    animation: al-in 0.22s ease-out;
+}
