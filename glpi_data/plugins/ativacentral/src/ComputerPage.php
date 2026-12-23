@@ -211,7 +211,7 @@ final class ComputerPage
         $counts = [
             'users'     => count(array_filter($uses['history'], static fn ($h) => $h['users_id'] > 0)),
             'software'  => count($programs),
-            'tickets'   => count(array_filter($tickets, static fn ($t) => $t['open'])),
+            'tickets'   => count(array_filter($tickets, static fn ($t) => $t['open'] && !$t['imp'])),
             'certs'     => countElementsInTable('glpi_certificates_items', ['itemtype' => 'Computer', 'items_id' => $id]),
             'documents' => countElementsInTable('glpi_documents_items', ['itemtype' => 'Computer', 'items_id' => $id]),
         ];
@@ -534,7 +534,8 @@ final class ComputerPage
         // Chamados anteriores do mesmo computador (30 dias)
         $prev = [];
         foreach (self::tickets($id) as $t) {
-            if ($t['id'] !== $ticketId && $t['date'] !== '' && strtotime(str_replace('/', '-', $t['date'])) >= strtotime('-30 days')) {
+            // So chamados: melhoria ligada ao computador nao e defeito
+            if (!$t['imp'] && $t['id'] !== $ticketId && $t['date'] !== '' && strtotime(str_replace('/', '-', $t['date'])) >= strtotime('-30 days')) {
                 $prev[] = '#' . $t['number'];
             }
         }
@@ -640,7 +641,7 @@ final class ComputerPage
         return ['parts' => $parts, 'volumes' => $volumes, 'cpu_text' => $cpu, 'memory_text' => $memMb > 0 ? self::mb($memMb) : ''];
     }
 
-    /** @return list<array<string, mixed>> */
+    /** Chamados e melhorias ligados ao computador (imp separa). @return list<array<string, mixed>> */
     private static function tickets(int $id): array
     {
         global $DB;
@@ -654,7 +655,7 @@ final class ComputerPage
             'LIMIT'      => 100,
         ]) as $r) {
             $st = (int) $r['status'];
-            $out[] = ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'status' => Statuses::status($st),
+            $out[] = ['imp' => Improvements::isImprovement((int) $r['id']), 'id' => (int) $r['id'], 'name' => (string) $r['name'], 'status' => Statuses::STATUS[Statuses::status($st, '', Statuses::isCancelled((int) $r['id']))][0] ?? '',
                 'open' => !in_array($st, [5, 6], true), 'date' => $r['date'] ? date('d/m/Y', strtotime((string) $r['date'])) : '',
                 'number' => TicketNumbers::of((int) $r['id']), 'url' => TicketView::url((int) $r['id'])];
         }

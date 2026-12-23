@@ -248,8 +248,8 @@ final class Hubs
         if (RatingReport::canView()) {
             $cards[] = [
                 'key'   => 'ratings',
-                'title' => 'Notas dos chamados',
-                'desc'  => 'Média das notas de 1 a 5 dadas na aprovação da entrega: por atendente, por categoria e os comentários.',
+                'title' => 'Notas das entregas',
+                'desc'  => 'Média das notas de 1 a 5 da aprovação da entrega, chamados e melhorias em abas separadas: por atendente, por categoria e os comentários.',
                 'icon'  => 'ti ti-star',
                 'url'   => RatingReport::url(),
                 'count' => null,

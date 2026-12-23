@@ -37,7 +37,7 @@ final class Desk
             if (in_array((string) ($g['key'] ?? ''), self::NOTIF_SKIP_GROUPS, true)) {
                 continue;
             }
-            if (($g['key'] ?? '') === 'feed') {
+            if (str_starts_with((string) ($g['key'] ?? ''), 'feed')) {
                 $g['items'] = array_values(array_filter($g['items'], static fn ($it) => self::isWorkNotice((string) ($it['url'] ?? ''))));
                 if ($g['items'] === []) {
                     continue;

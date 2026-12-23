@@ -129,7 +129,7 @@ final class Triage
     }
 
     /**
-     * Chamados e melhorias ja resolvidos por alguem da equipe, os mais proximos primeiro.
+     * Chamados (sem melhorias) ja resolvidos por alguem da equipe, os mais proximos primeiro.
      *
      * @param array<int, string> $team
      * @return list<array<string, mixed>>
@@ -151,7 +151,7 @@ final class Triage
             'FROM'       => 'glpi_tickets AS t',
             'INNER JOIN' => ['glpi_tickets_users AS u' => ['ON' => ['u' => 'tickets_id', 't' => 'id', ['AND' => ['u.type' => 2]]]]],
             'LEFT JOIN'  => [TicketCategories::MODULE_TABLE . ' AS m' => ['ON' => ['m' => 'tickets_id', 't' => 'id']]],
-            'WHERE'      => ['t.is_deleted' => 0, 't.status' => [Ticket::SOLVED, Ticket::CLOSED], 't.id' => ['<>', $id], 'u.users_id' => array_keys($team), 'NOT' => ['t.solvedate' => null]],
+            'WHERE'      => ['t.is_deleted' => 0, 't.status' => [Ticket::SOLVED, Ticket::CLOSED], 't.id' => ['<>', $id], 'u.users_id' => array_keys($team), ['NOT' => ['t.solvedate' => null]]] + Improvements::excludeCriteria('t'),
             'ORDER'      => 't.solvedate DESC',
             'LIMIT'      => 800,
         ]) as $r) {

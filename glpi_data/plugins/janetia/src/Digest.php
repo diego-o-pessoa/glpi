@@ -328,6 +328,7 @@ final class Digest
         $common = "\n\nRegras deste resumo:\n"
             . "- É um resumo automático: não proponha ações (nada de chamado_* ou tarefa_criar) e não faça perguntas no fim.\n"
             . "- Curto: cabe numa tela. Use títulos em negrito curtos e listas; cada chamado, melhoria ou tarefa com o link dele.\n"
+            . "- Chamados e melhorias sempre separados: conte e liste cada um à parte, nunca some os dois.\n"
             . "- Seção sem nada: não escreva nem o título dela. Se não houver nada em lugar nenhum, diga isso em uma frase positiva.\n"
             . "- Não repita números de outras seções nem explique de onde vieram os dados.\n";
         if ($kind === 'evening') {

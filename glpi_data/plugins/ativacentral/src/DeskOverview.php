@@ -47,7 +47,8 @@ final class DeskOverview
 
     /**
      * Notas da entrega dadas no periodo, no total e por atendente (responsavel
-     * do chamado), como no relatorio Notas dos chamados.
+     * do chamado), como no relatorio Notas das entregas.
+     * So chamados: a nota das melhorias tem aba propria no relatorio.
      *
      * @return array{all: list<int>, by: array<int, list<int>>}
      */
@@ -63,7 +64,7 @@ final class DeskOverview
             'SELECT'     => ['r.tickets_id', 'r.rating'],
             'FROM'       => RatingReport::TABLE . ' AS r',
             'INNER JOIN' => ['glpi_tickets AS t' => ['ON' => ['t' => 'id', 'r' => 'tickets_id']]],
-            'WHERE'      => ['t.is_deleted' => 0, 'r.rating' => ['>', 0], 'r.date' => ['>=', date('Y-m-d H:i:s', $start)]],
+            'WHERE'      => ['t.is_deleted' => 0, 'r.rating' => ['>', 0], 'r.date' => ['>=', date('Y-m-d H:i:s', $start)]] + Improvements::excludeCriteria('t'),
         ]) as $r) {
             $rows[(int) $r['tickets_id']] = max(1, min(5, (int) $r['rating']));
         }

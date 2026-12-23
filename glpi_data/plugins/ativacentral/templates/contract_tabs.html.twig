@@ -159,24 +159,35 @@
             </div>
         </form>
     {% endif %}
-    {% if tickets is empty %}
-        <div class="ac-ptasks-empty"><i class="ti ti-ticket"></i><b>Nenhum chamado ligado</b><span>Abra um chamado já ligado ao contrato ou ligue um que já existe.</span></div>
+    {# Chamados e melhorias em blocos separados; o de melhorias so aparece quando ha #}
+    {% for imp in [false, true] %}
+    {% set list = tickets|filter(t => t.imp == imp) %}
+    {% if imp and list %}
+        <div class="ac-ptasks-head" style="margin-top:22px">
+            <div>
+                <h2 class="ac-pnew-title"><i class="ti ti-bulb"></i> Melhorias</h2>
+                <div class="ac-pnew-hint">Melhorias ligadas a este contrato</div>
+            </div>
+        </div>
+    {% endif %}
+    {% if list is empty %}
+        {% if not imp %}<div class="ac-ptasks-empty"><i class="ti ti-ticket"></i><b>Nenhum chamado ligado</b><span>Abra um chamado já ligado ao contrato ou ligue um que já existe.</span></div>{% endif %}
     {% else %}
         <div class="ac-ctab-rows">
-            {% for t in tickets %}
+            {% for t in list %}
                 <div class="ac-ctab-row">
-                    <span class="ac-ctab-av is-{{ t.tone }}"><i class="ti ti-ticket"></i></span>
+                    <span class="ac-ctab-av is-{{ t.tone }}"><i class="ti {{ imp ? 'ti-bulb' : 'ti-ticket' }}"></i></span>
                     <div class="ac-ctab-main">
                         <a href="{{ t.url }}"><b>#{{ t.number|default(t.id) }} · {{ t.name }}</b></a>
                         <small>
-                            <span>Aberto em {{ t.date }}</span>
+                            <span>{{ imp ? 'Aberta' : 'Aberto' }} em {{ t.date }}</span>
                             <span>{{ t.tech ? 'Responsável: ' ~ t.tech : 'Sem responsável' }}</span>
                         </small>
                     </div>
                     <span class="ac-ctab-tag is-{{ t.tone }}">{{ t.status }}</span>
                     {% if can_update %}
                         <div class="ac-ctab-acts">
-                            <form method="post" action="{{ action }}" onsubmit="return confirm('Desligar este chamado do contrato? O chamado continua aberto.');">
+                            <form method="post" action="{{ action }}" onsubmit="return confirm('{{ imp ? 'Desligar esta melhoria do contrato? A melhoria continua aberta.' : 'Desligar este chamado do contrato? O chamado continua aberto.' }}');">
                                 {{ m.form_head(action, csrf, 'ticket_unlink', tab) }}
                                 <input type="hidden" name="link_id" value="{{ t.link_id }}">
                                 <button type="submit" class="ac-docs-btn is-danger" title="Desligar"><i class="ti ti-unlink"></i></button>
@@ -187,6 +198,7 @@
             {% endfor %}
         </div>
     {% endif %}
+    {% endfor %}
 
 {% elseif tab == 'links' %}
     <div class="ac-ptasks-head">

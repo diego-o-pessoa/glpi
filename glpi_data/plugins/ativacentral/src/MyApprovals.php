@@ -311,7 +311,7 @@ final class MyApprovals
             case 'delivery':
                 // Aprovar pede a nota: so pela tela do chamado. Recusar reabre com o motivo.
                 if ($approve) {
-                    throw new \InvalidArgumentException('Para aprovar a entrega, abra o chamado e dê uma nota de 1 a 5.');
+                    throw new \InvalidArgumentException('Para aprovar a entrega, abra a tela dela e dê uma nota de 1 a 5.');
                 }
                 return People::answerDelivery($id, $uid, false, $reason);
             case 'improvement':

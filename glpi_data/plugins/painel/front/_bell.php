@@ -35,6 +35,7 @@ if (!function_exists('painel_render_bell')) {
         $kinds = [
             'approval' => ['Aprovações', 'fa-solid fa-circle-check', 'amber'],
             'ticket'  => ['Chamados', 'fa-solid fa-ticket', 'blue'],
+            'improvement' => ['Melhorias', 'fa-regular fa-lightbulb', 'violet'],
             'task'    => ['Tarefas', 'fa-solid fa-list-check', 'violet'],
             'project' => ['Projetos', 'fa-solid fa-diagram-project', 'blue'],
             'view'    => ['Acompanhando', 'fa-regular fa-eye', 'green'],
@@ -50,6 +51,10 @@ if (!function_exists('painel_render_bell')) {
                 'LIMIT' => 40,
             ]) as $r) {
                 $k = isset($kinds[$r['kind']]) ? (string) $r['kind'] : 'view';
+                // Avisos antigos das melhorias foram gravados como chamado
+                if ($k === 'ticket' && str_starts_with((string) $r['title'], 'Melhoria #')) {
+                    $k = 'improvement';
+                }
                 $groups[$k][] = $r;
                 $total++;
                 if ($r['seen_at'] === null) {

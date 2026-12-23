@@ -188,7 +188,9 @@ final class ShiftLog
         $url = $base . '/plugins/ativacentral/front/shift.php?day=' . $day;
         $dayTxt = date('d/m/Y', strtotime($day));
         $title = 'Plantão de sábado ' . date('d/m', strtotime($day)) . ' para aprovar';
-        $sub = sprintf('%d chamado(s) aberto(s), %d solucionado(s), %d em aberto', (int) ($summary['opened'] ?? 0), (int) ($summary['solved'] ?? 0), count((array) ($summary['open'] ?? [])));
+        $k = static fn (string $kind, string $key): int => (int) ($summary['split'][$kind][$key] ?? 0);
+        $sub = sprintf('Chamados: %d abertos, %d solucionados · Melhorias: %d abertas, %d entregues',
+            $k('ticket', 'opened'), $k('ticket', 'solved'), $k('improvement', 'opened'), $k('improvement', 'solved'));
         $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES);
         $body = '';
         foreach ((array) ($summary['text'] ?? []) as $p) {
@@ -259,6 +261,10 @@ final class ShiftLog
                 $it['url'] = $it['kind'] === 'project' ? TaskForm::editUrl((int) ($it['id'] ?? 0)) : TicketView::url((int) ($it['id'] ?? 0));
             }
             unset($it);
+            // Salvo antes de separar chamados e melhorias: refaz os numeros pelos itens guardados
+            if (!isset($snap['summary']['split'])) {
+                $snap['summary'] = self::split($day, $snap['items'], (array) ($snap['summary']['open'] ?? []));
+            }
             foreach ($snap['summary']['open'] as &$o) {
                 $o['url'] = TicketView::url((int) ($o['id'] ?? 0));
             }
@@ -420,7 +426,7 @@ final class ShiftLog
             $items['t' . $id] = [
                 'id'     => $id,
                 'kind'   => $isImp ? 'improvement' : 'ticket',
-                'ref'    => $isImp ? 'M-' . $improvements[$id] : 'C-' . $id,
+                'ref'    => $isImp ? 'M-' . $improvements[$id] : 'C-' . TicketNumbers::of((int) $id),
                 'title'  => (string) $t['name'],
                 'url'    => TicketView::url($id),
                 'sub'    => trim(($name($requester) ? 'Solicitante: ' . $name($requester) : '') . ($tech ? ' · Responsável: ' . $name($tech) : ''), ' ·'),
@@ -433,7 +439,6 @@ final class ShiftLog
             $tickets[$id]['_ref'] = $items['t' . $id]['ref'];
             $tickets[$id]['_status'] = $key;
             $tickets[$id]['_tech'] = $tech;
-            $tickets[$id]['_solved'] = in_array('solution', array_column($events[$id] ?? [], 'type'), true);
         }
         return [$items, $tickets, $actors];
     }
@@ -495,85 +500,100 @@ final class ShiftLog
     /** Resumo do Jarbas: numeros do dia, comparacao com os dias uteis e o que ficou em aberto. */
     private static function summary(string $day, array $tickets, array $items, callable $name): array
     {
-        $opened = ['ticket' => 0, 'improvement' => 0];
-        $solved = 0;
         $open = [];
         foreach ($tickets as $id => $t) {
-            if (!isset($t['_kind'])) {
-                continue;
+            // Aberto no dia e nao encerrado: nem solucionado/fechado nem cancelado
+            if (isset($t['_kind']) && substr((string) $t['date'], 0, 10) === $day && (int) $t['status'] < 5 && $t['_status'] !== 'cancelled') {
+                $open[] = [
+                    'id'     => (int) $id,
+                    'kind'   => $t['_kind'],
+                    'ref'    => $t['_ref'],
+                    'title'  => (string) $t['name'],
+                    'url'    => TicketView::url((int) $id),
+                    'status' => Statuses::STATUS[$t['_status']][0] ?? '',
+                    'color'  => Statuses::STATUS[$t['_status']][1] ?? 'gray',
+                    'tech'   => $t['_tech'] ? $name((int) $t['_tech']) : 'Sem responsável',
+                ];
             }
-            if (substr((string) $t['date'], 0, 10) === $day) {
-                $opened[$t['_kind']]++;
-                // Nao encerrado: nem solucionado/fechado nem cancelado
-                if ((int) $t['status'] < 5 && $t['_status'] !== 'cancelled') {
-                    $open[] = [
-                        'id'     => (int) $id,
-                        'ref'    => $t['_ref'],
-                        'title'  => (string) $t['name'],
-                        'url'    => TicketView::url((int) $id),
-                        'status' => Statuses::STATUS[$t['_status']][0] ?? '',
-                        'color'  => Statuses::STATUS[$t['_status']][1] ?? 'gray',
-                        'tech'   => $t['_tech'] ? $name((int) $t['_tech']) : 'Sem responsável',
-                    ];
-                }
-            }
-            if ($t['_solved']) {
-                $solved++;
-            }
+        }
+        return self::split($day, array_values($items), $open);
+    }
+
+    /**
+     * Numeros e texto do dia com chamados e melhorias separados. Sai so dos
+     * itens e da lista dos abertos, por isso serve tambem para os sabados
+     * salvos antes da separacao (a versao guardada nao muda).
+     *
+     * @param list<array<string, mixed>> $items
+     * @param list<array<string, mixed>> $open
+     * @return array<string, mixed>
+     */
+    private static function split(string $day, array $items, array $open): array
+    {
+        foreach ($open as &$o) {
+            $o['kind'] ??= str_starts_with((string) ($o['ref'] ?? ''), 'M-') ? 'improvement' : 'ticket';
+        }
+        unset($o);
+        $avg = self::weekdayAverage($day);
+        $split = [];
+        foreach (['ticket', 'improvement'] as $kind) {
+            $split[$kind] = ['opened' => 0, 'moved' => 0, 'solved' => 0, 'avg' => str_replace('.', ',', (string) round($avg[$kind], 1)),
+                'open' => count(array_filter($open, static fn (array $o): bool => $o['kind'] === $kind))];
         }
         $tasks = 0;
         foreach ($items as $it) {
-            if ($it['kind'] === 'project') {
+            if (!isset($split[$it['kind']])) {
                 $tasks++;
+                continue;
             }
+            $icons = array_column($it['events'], 'icon');
+            $split[$it['kind']]['moved']++;
+            $split[$it['kind']]['opened'] += in_array('ti ti-circle-plus', $icons, true) ? 1 : 0;
+            $split[$it['kind']]['solved'] += in_array('ti ti-circle-check', $icons, true) ? 1 : 0;
         }
-        $avg = self::weekdayAverage($day);
-        $total = $opened['ticket'] + $opened['improvement'];
-        $dayName = mb_strtolower(self::WEEKDAYS[(int) date('w', strtotime($day))]);
+        $n = static fn (int $v, string $one, string $many): string => $v . ' ' . ($v === 1 ? $one : $many);
+        $t = $split['ticket'];
+        $m = $split['improvement'];
         $text = [];
         $text[] = sprintf(
-            'No %s (%s) entraram %s%s, contra a média de %s por dia útil nas últimas 8 semanas.',
-            $dayName,
+            'Chamados: %s (%s) %s %s, contra a média de %s por dia útil nas últimas 8 semanas. %s com movimento, %s.',
+            (in_array((int) date('w', strtotime($day)), [0, 6], true) ? 'no ' : 'na ') . mb_strtolower(self::WEEKDAYS[(int) date('w', strtotime($day))]),
             date('d/m', strtotime($day)),
-            $total === 1 ? '1 chamado' : $total . ' chamados',
-            $opened['improvement'] > 0 ? ' (' . $opened['improvement'] . ($opened['improvement'] === 1 ? ' melhoria' : ' melhorias') . ')' : '',
-            str_replace('.', ',', (string) round($avg, 1))
-        );
-        $text[] = sprintf(
-            '%s com movimento no dia, %s. %s',
-            count(array_filter($tickets, static fn ($t) => isset($t['_kind']))) === 1 ? '1 chamado' : count(array_filter($tickets, static fn ($t) => isset($t['_kind']))) . ' chamados',
-            $solved === 1 ? '1 solucionado' : $solved . ' solucionados',
-            $tasks > 0 ? ($tasks === 1 ? '1 tarefa de projeto' : $tasks . ' tarefas de projeto') . ' com andamento.' : 'Nenhuma tarefa de projeto mexida.'
-        );
-        $text[] = $open === []
-            ? 'Todos os chamados abertos no dia foram encerrados.'
-            : (count($open) === 1 ? '1 chamado aberto no dia ainda não foi encerrado.' : count($open) . ' chamados abertos no dia ainda não foram encerrados.');
+            $t['opened'] === 1 ? 'entrou' : 'entraram',
+            $n($t['opened'], 'chamado', 'chamados'),
+            $t['avg'],
+            $n($t['moved'], 'chamado', 'chamados'),
+            $n($t['solved'], 'solucionado', 'solucionados')
+        ) . ($t['opened'] === 0 ? '' : ($t['open'] === 0 ? ' Todos os abertos no dia foram encerrados.'
+            : ' ' . $n($t['open'], 'aberto no dia ainda não foi encerrado.', 'abertos no dia ainda não foram encerrados.')));
+        $text[] = $m['moved'] === 0 ? 'Melhorias: nenhuma com movimento no dia.' : sprintf(
+            'Melhorias: %s %s, %s com movimento, %s.',
+            $m['opened'] === 1 ? 'entrou' : 'entraram',
+            $n($m['opened'], 'melhoria', 'melhorias'),
+            $m['moved'],
+            $n($m['solved'], 'entregue', 'entregues')
+        ) . ($m['open'] > 0 ? ' ' . $n($m['open'], 'aberta no dia ainda não foi entregue.', 'abertas no dia ainda não foram entregues.') : '');
+        $text[] = $tasks > 0 ? 'Projetos: ' . $n($tasks, 'tarefa', 'tarefas') . ' com andamento.' : 'Projetos: nenhuma tarefa mexida.';
 
-        return [
-            'opened'   => $total,
-            'opened_imp' => $opened['improvement'],
-            'avg'      => str_replace('.', ',', (string) round($avg, 1)),
-            'solved'   => $solved,
-            'moved'    => count(array_filter($tickets, static fn ($t) => isset($t['_kind']))),
-            'tasks'    => $tasks,
-            'open'     => $open,
-            'text'     => $text,
-        ];
+        return ['split' => $split, 'tasks' => $tasks, 'open' => $open, 'text' => $text];
     }
 
-    /** Media de chamados abertos por dia util (seg a sex) nas 8 semanas antes do dia. */
-    private static function weekdayAverage(string $day): float
+    /** Media de abertos por dia util (seg a sex) nas 8 semanas antes do dia. @return array{ticket: float, improvement: float} */
+    private static function weekdayAverage(string $day): array
     {
         global $DB;
         $start = date('Y-m-d', strtotime($day . ' -56 days'));
-        $n = 0;
-        foreach ($DB->request(['SELECT' => 'date', 'FROM' => 'glpi_tickets', 'WHERE' => ['is_deleted' => 0, ['date' => ['>=', $start . ' 00:00:00']], ['date' => ['<', $day . ' 00:00:00']]] + self::entities('glpi_tickets')]) as $r) {
-            $w = (int) date('w', strtotime((string) $r['date']));
-            if ($w >= 1 && $w <= 5) {
-                $n++;
+        $where = ['t.is_deleted' => 0, ['t.date' => ['>=', $start . ' 00:00:00']], ['t.date' => ['<', $day . ' 00:00:00']]] + self::entities('t');
+        $count = static function (array $where) use ($DB): float {
+            $n = 0;
+            foreach ($DB->request(['SELECT' => 't.date', 'FROM' => 'glpi_tickets AS t', 'WHERE' => $where]) as $r) {
+                $w = (int) date('w', strtotime((string) $r['date']));
+                $n += $w >= 1 && $w <= 5 ? 1 : 0;
             }
-        }
-        return $n / 40;
+            return $n / 40;
+        };
+        $tickets = $count($where + Improvements::excludeCriteria('t'));
+        return ['ticket' => $tickets, 'improvement' => max(0.0, $count($where) - $tickets)];
     }
 
     /** Ultimos 6 sabados (e o dia escolhido, se nao for sabado) com a situacao. */

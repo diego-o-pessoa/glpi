@@ -6,9 +6,10 @@ use Session;
 use Ticket;
 
 /**
- * Relatorio de avaliacoes (Relatorios > Notas dos chamados): media das notas
+ * Relatorio de avaliacoes (Relatorios > Notas das entregas): media das notas
  * de 1 a 5 que o solicitante da ao aprovar a entrega (People::saveRating).
- * Conta pela data da avaliacao; chamados e melhorias, filtro por tipo e atendente.
+ * Conta pela data da avaliacao; chamados e melhorias em abas separadas (nunca
+ * na mesma media), filtro por atendente.
  * Taxa de resposta = avaliados / finalizados no mes (sem os cancelados).
  */
 final class RatingReport
@@ -18,7 +19,7 @@ final class RatingReport
     public const GOAL = 4.0;
 
     private const MONTHS = [1 => 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-    private const KINDS = ['' => 'Chamados e melhorias', 'ticket' => 'Só chamados', 'imp' => 'Só melhorias'];
+    private const KINDS = ['ticket' => 'Chamados', 'imp' => 'Melhorias'];
 
     public static function url(array $params = []): string
     {
@@ -34,11 +35,11 @@ final class RatingReport
     {
         $month = preg_match('/^\d{4}-\d{2}$/', (string) ($get['month'] ?? '')) ? (string) $get['month'] : date('Y-m');
         $agent = (int) ($get['agent'] ?? 0);
-        $kind = isset(self::KINDS[(string) ($get['kind'] ?? '')]) ? (string) ($get['kind'] ?? '') : '';
+        $kind = isset(self::KINDS[(string) ($get['kind'] ?? '')]) ? (string) ($get['kind'] ?? '') : 'ticket';
 
         $first = date('Y-m-01', strtotime($month . '-01 -5 months'));
         $end = date('Y-m-01', strtotime($month . '-01 +1 month'));
-        $all = array_values(array_filter(self::ratings($first, $end), static fn ($r) => $kind === '' || $r['kind'] === $kind));
+        $all = array_values(array_filter(self::ratings($first, $end), static fn ($r) => $r['kind'] === $kind));
         $agents = [];
         foreach ($all as $r) {
             if ($r['tech_id'] > 0) {
@@ -105,7 +106,7 @@ final class RatingReport
     public static function csv(array $data): void
     {
         header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="notas-' . $data['month'] . '.csv"');
+        header('Content-Disposition: attachment; filename="notas-' . ($data['kind'] === 'imp' ? 'melhorias' : 'chamados') . '-' . $data['month'] . '.csv"');
         $out = fopen('php://output', 'w');
         fwrite($out, "\xEF\xBB\xBF");
         fputcsv($out, ['Número', 'Tipo', 'Assunto', 'Categoria', 'Atendente', 'Solicitante', 'Avaliado em', 'Nota', 'Comentário'], ';');
@@ -189,7 +190,7 @@ final class RatingReport
             $join['glpi_plugin_ativacentral_ticketclosed AS x'] = ['ON' => ['x' => 'tickets_id', 't' => 'id']];
             $where['x.tickets_id'] = null;
         }
-        if ($kind !== '' && $DB->tableExists('glpi_plugin_ativacentral_ticketkinds')) {
+        if ($DB->tableExists('glpi_plugin_ativacentral_ticketkinds')) {
             $join['glpi_plugin_ativacentral_ticketkinds AS k'] = ['ON' => ['k' => 'tickets_id', 't' => 'id']];
             if ($kind === 'imp') {
                 $where['k.kind'] = 'improvement';

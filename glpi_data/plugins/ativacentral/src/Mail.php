@@ -276,6 +276,61 @@ final class Mail
         }
         $name = preg_replace('/^\[[^\]]*#\d+\]\s*/u', '', (string) $item->input['name']);
         $item->input['name'] = preg_replace_callback('/\[Chamado #?0*(\d+)\]/u', static fn (array $m): string => '[Chamado #' . $m[1] . ']', $name);
+        if (($item->input['itemtype'] ?? '') === 'Ticket' && Improvements::isImprovement((int) ($item->input['items_id'] ?? 0))) {
+            foreach (['name', 'body_html', 'body_text'] as $field) {
+                if (isset($item->input[$field]) && is_string($item->input[$field])) {
+                    $item->input[$field] = self::improvementWords($item->input[$field]);
+                }
+            }
+        }
+    }
+
+    /** Frases dos modelos (ticketTemplates) trocadas de chamado para melhoria; o texto do usuario nao muda. */
+    private static function improvementWords(string $text): string
+    {
+        // "[Chamado 0000012]" no assunto e no <title>
+        $text = (string) preg_replace('/\[Chamado #?0*(\d+)\]/u', '[Melhoria #$1]', $text);
+        $text = (string) preg_replace('/Seu chamado( ?#\d+ \(.*?\))? foi aberto e a equipe/su', 'Sua melhoria$1 foi registrada e a equipe', $text);
+        $text = (string) preg_replace('/Seu chamado #(\d+) \((.*?)\) foi encerrado em/su', 'Sua melhoria #$1 ($2) foi encerrada em', $text);
+        return strtr($text, [
+            '] Chamado solucionado'                => '] Melhoria entregue',
+            '] Chamado encerrado'                  => '] Melhoria encerrada',
+            '>Recebemos seu chamado<'              => '>Recebemos sua melhoria<',
+            '>O T.I. respondeu seu chamado<'       => '>O T.I. respondeu sua melhoria<',
+            '>Seu chamado foi solucionado<'        => '>Sua melhoria foi entregue<',
+            '>Seu chamado foi encerrado<'          => '>Sua melhoria foi encerrada<',
+            '>Seu chamado foi encerrado.<'         => '>Sua melhoria foi encerrada.<',
+            'O T.I. finalizou seu chamado '        => 'O T.I. finalizou sua melhoria ',
+            'ou enviar algo, acesse o chamado.'    => 'ou enviar algo, acesse a melhoria.',
+            'Acesse o chamado para <b>aprovar'     => 'Acesse a melhoria para <b>aprovar',
+            '>Responder no chamado<'               => '>Responder na melhoria<',
+            '>Acompanhar chamado<'                 => '>Acompanhar melhoria<',
+            '>Ver chamado<'                        => '>Ver melhoria<',
+            '>Chamado<'                            => '>Melhoria<',
+        ]);
+    }
+
+    /**
+     * Virou melhoria logo ao abrir: o e-mail "Recebemos" ja estava na fila (so sai
+     * no fim da requisicao) com a palavra e o numero de chamado. Acerta os dois.
+     */
+    public static function queuedAsImprovement(int $ticketId, int $oldNumber): void
+    {
+        global $DB;
+        $new = Improvements::number($ticketId);
+        foreach ($DB->request(['SELECT' => ['id', 'name', 'body_html', 'body_text'], 'FROM' => 'glpi_queuednotifications',
+            'WHERE' => ['itemtype' => 'Ticket', 'items_id' => $ticketId, 'event' => 'new', 'sent_time' => null, 'is_deleted' => 0]]) as $r) {
+            $set = [];
+            foreach (['name', 'body_html', 'body_text'] as $field) {
+                $v = self::improvementWords((string) $r[$field]);
+                if ($oldNumber > 0 && $new > 0) {
+                    // Numero do chamado nos lugares do modelo: "[Melhoria #12]", "#12 — assunto", "#12 (assunto)"
+                    $v = (string) preg_replace('/(\[Melhoria |Sua melhoria |>)#' . $oldNumber . '(?=\]| \(| —| &mdash;)/u', '${1}#' . $new, $v);
+                }
+                $set[$field] = $v;
+            }
+            $DB->update('glpi_queuednotifications', $set, ['id' => (int) $r['id']]);
+        }
     }
 
     public static function onQueued(QueuedNotification $item): void

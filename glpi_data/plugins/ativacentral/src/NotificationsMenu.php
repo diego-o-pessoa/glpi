@@ -45,7 +45,8 @@ final class NotificationsMenu
             static fn () => self::taskApprovals($me),
             static fn () => self::projectsToRate($me),
             static fn () => self::projectsToClose($me),
-            static fn () => self::ticketApprovals($me),
+            static fn () => self::ticketApprovals($me, false),
+            static fn () => self::ticketApprovals($me, true),
             static fn () => self::improvementsWaiting($me),
             static fn () => self::shiftsToApprove($me),
             static fn () => self::certificatesToApprove($me),
@@ -53,8 +54,11 @@ final class NotificationsMenu
             static fn () => self::lateTickets($me, true),
             static fn () => self::myTasksDue($me),
             static fn () => self::approvedTasks($me),
-            static fn () => self::newReplies($me),
-            static fn () => self::feed($me),
+            static fn () => self::newReplies($me, false),
+            static fn () => self::newReplies($me, true),
+            static fn () => self::feed($me, 'ticket'),
+            static fn () => self::feed($me, 'improvement'),
+            static fn () => self::feed($me, ''),
             static fn () => self::machineAlerts(),
             static fn () => self::newTickets(),
         ] as $build) {
@@ -293,8 +297,20 @@ final class NotificationsMenu
     // Grupos do menu
     // ------------------------------------------------------------------
 
-    /** Adicionado a projeto/tarefa nos ultimos 7 dias (conta so o que nao foi visto). */
-    private static function feed(int $me): ?array
+    /**
+     * De que o aviso fala: 'ticket', 'improvement' ou '' (projetos, tarefas e o
+     * resto). Os avisos antigos das melhorias foram gravados como 'ticket'.
+     */
+    public static function feedPart(string $kind, string $title): string
+    {
+        if ($kind === 'improvement' || str_starts_with($title, 'Melhoria #')) {
+            return 'improvement';
+        }
+        return $kind === 'ticket' || str_starts_with($title, 'Chamado #') ? 'ticket' : '';
+    }
+
+    /** Avisos dos ultimos 7 dias: chamados, melhorias e o resto em grupos separados. */
+    private static function feed(int $me, string $part): ?array
     {
         global $DB;
         if (!$DB->tableExists(self::FEED_TABLE)) {
@@ -305,13 +321,18 @@ final class NotificationsMenu
             'FROM'  => self::FEED_TABLE,
             'WHERE' => ['users_id' => $me, 'date' => ['>=', date('Y-m-d H:i:s', strtotime('-7 days'))]],
             'ORDER' => 'id DESC',
-            'LIMIT' => 20,
+            'LIMIT' => 60,
         ]) as $r) {
-            {
+            if (self::feedPart((string) $r['kind'], (string) $r['title']) === $part && count($items) < 20) {
                 $items[] = self::item('feed:' . $r['id'], (string) $r['title'], trim($r['sub'] . ' · ' . self::ago((string) $r['date']), ' ·'), (string) $r['url']);
             }
         }
-        return ['key' => 'feed', 'title' => 'Novidades para você', 'icon' => 'ti-user-plus', 'tone' => 'green', 'count' => count($items), 'items' => $items, 'more' => ''];
+        [$key, $title, $icon, $tone] = match ($part) {
+            'ticket'      => ['feed_ticket', 'Novidades nos chamados', 'ti-ticket', 'blue'],
+            'improvement' => ['feed_improvement', 'Novidades nas melhorias', 'ti-bulb', 'purple'],
+            default       => ['feed', 'Novidades para você', 'ti-user-plus', 'green'],
+        };
+        return ['key' => $key, 'title' => $title, 'icon' => $icon, 'tone' => $tone, 'count' => count($items), 'items' => $items, 'more' => ''];
     }
 
     /** Chamados (ou melhorias) meus atrasados (passou do prazo) ou parados ha 3 dias ou mais. */
@@ -517,8 +538,8 @@ final class NotificationsMenu
         return ['key' => 'new', 'title' => 'Chamados novos sem atendente', 'icon' => 'ti-inbox', 'tone' => 'blue', 'count' => $count, 'items' => $items, 'more' => TicketsList::url()];
     }
 
-    /** Respostas de outras pessoas, depois da minha, nos chamados em que sou atendente. */
-    private static function newReplies(int $me): ?array
+    /** Respostas de outras pessoas, depois da minha, nos chamados (ou melhorias) em que sou atendente. */
+    private static function newReplies(int $me, bool $improvements): ?array
     {
         global $DB;
         $since = date('Y-m-d H:i:s', strtotime('-14 days'));
@@ -542,12 +563,12 @@ final class NotificationsMenu
         }
         $items = [];
         foreach (array_reverse($last, true) as $id => $r) {
-            if ((int) $r['users_id'] === $me) {
+            if ((int) $r['users_id'] === $me || Improvements::isImprovement((int) $id) !== $improvements) {
                 continue;
             }
             $items[] = self::item('r:' . $id . ':' . $r['date'], TicketNumbers::label((int) $id) . ' ' . $r['name'], TaskApproval::userName((int) $r['users_id']) . ' respondeu ' . self::ago((string) $r['date']), TicketView::url($id));
         }
-        return ['key' => 'replies', 'title' => 'Respostas novas nos seus chamados', 'icon' => 'ti-message-dots', 'tone' => 'violet', 'count' => count($items), 'items' => $items, 'more' => ''];
+        return ['key' => $improvements ? 'replies_improvement' : 'replies', 'title' => 'Respostas novas ' . ($improvements ? 'nas suas melhorias' : 'nos seus chamados'), 'icon' => 'ti-message-dots', 'tone' => 'violet', 'count' => count($items), 'items' => $items, 'more' => ''];
     }
 
     /** Plantoes de sabado fechados esperando a aprovacao do gestor do T.I. */
@@ -603,8 +624,8 @@ final class NotificationsMenu
         return ['key' => 'certificates', 'title' => 'Certificados para aprovar', 'icon' => 'ti-certificate', 'tone' => 'purple', 'count' => count($items), 'items' => $items, 'more' => Certificates::listUrl()];
     }
 
-    /** Aprovacoes de chamado pedidas para mim. */
-    private static function ticketApprovals(int $me): ?array
+    /** Aprovacoes de chamado (ou de melhoria) pedidas para mim. */
+    private static function ticketApprovals(int $me, bool $improvements): ?array
     {
         global $DB;
         $where = [
@@ -620,14 +641,14 @@ final class NotificationsMenu
             'WHERE'      => $where + ['t.is_deleted' => 0],
             'ORDER'      => 'v.submission_date DESC',
         ]) as $r) {
-            $count++;
-            {
-                // Melhoria abre a tela de aprovacao (com horas, prioridade, ferramenta e modulo).
-                $isImp = Improvements::isImprovement((int) $r['id']);
-                $items[] = self::item('tv:' . $r['vid'], ($isImp ? 'Melhoria #' . Improvements::number((int) $r['id']) : TicketNumbers::label((int) $r['id'])) . ' ' . $r['name'], ($isImp ? 'Melhoria · ' : '') . 'Pedida por ' . TaskApproval::userName((int) $r['users_id']) . ' ' . self::ago((string) $r['submission_date']), $isImp ? Improvements::approveUrl((int) $r['id']) : TicketView::url((int) $r['id']));
+            // Melhoria tem grupo proprio e abre a tela de aprovacao (com horas, prioridade, ferramenta e modulo).
+            if (Improvements::isImprovement((int) $r['id']) !== $improvements) {
+                continue;
             }
+            $count++;
+            $items[] = self::item('tv:' . $r['vid'], TicketNumbers::label((int) $r['id']) . ' ' . $r['name'], 'Pedida por ' . TaskApproval::userName((int) $r['users_id']) . ' ' . self::ago((string) $r['submission_date']), $improvements ? Improvements::approveUrl((int) $r['id']) : TicketView::url((int) $r['id']));
         }
-        return ['key' => 'ticket_approvals', 'title' => 'Chamados aguardando sua aprovação', 'icon' => 'ti-thumb-up', 'tone' => 'orange', 'count' => $count, 'items' => $items, 'more' => ''];
+        return ['key' => $improvements ? 'improvement_approvals' : 'ticket_approvals', 'title' => ($improvements ? 'Melhorias' : 'Chamados') . ' aguardando sua aprovação', 'icon' => $improvements ? 'ti-bulb' : 'ti-thumb-up', 'tone' => 'orange', 'count' => $count, 'items' => $items, 'more' => ''];
     }
 
     /** Tarefas de projeto encerradas esperando a minha aprovacao (sou o gestor). */

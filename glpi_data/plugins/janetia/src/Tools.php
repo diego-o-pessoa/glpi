@@ -45,9 +45,9 @@ final class Tools
 
         $tools = [
             'buscar_chamados' => [
-                'Busca chamados e melhorias do GLPI (só os que a pessoa pode ver). Lista os itens ou, com contar_por, devolve a contagem agrupada (para totais, rankings e comparações). Datas no formato AAAA-MM-DD.',
+                'Busca chamados e melhorias do GLPI (só os que a pessoa pode ver). Lista os itens ou, com contar_por, devolve a contagem agrupada (para totais, rankings e comparações). Sem tipo, a resposta vem em duas partes, chamados e melhorias: nunca some as duas nem chame melhoria de chamado. Datas no formato AAAA-MM-DD.',
                 $obj([
-                    'tipo'        => ['type' => 'string', 'enum' => ['todos', 'chamado', 'melhoria'], 'description' => 'chamado = chamados comuns; melhoria = melhorias (pedidos de desenvolvimento). Padrão: todos.'],
+                    'tipo'        => ['type' => 'string', 'enum' => ['todos', 'chamado', 'melhoria'], 'description' => 'chamado = chamados comuns; melhoria = melhorias (pedidos de desenvolvimento). Padrão: todos (as duas partes separadas).'],
                     'situacao'    => ['type' => 'string', 'enum' => ['abertos', 'atrasados', 'sem_responsavel', 'aguardando_aceite', 'fechados', 'finalizados', 'todos'], 'description' => 'abertos = novo/em atendimento/planejado/pendente; aguardando_aceite = finalizado esperando o solicitante aprovar; fechados = encerrados; finalizados = aguardando aceite + fechados. Padrão: abertos.'],
                     'texto'       => $str('Palavras no assunto ou na descrição.'),
                     'solicitante' => $str('Nome (ou parte) de quem abriu; "eu" = quem pergunta.'),
@@ -328,6 +328,10 @@ final class Tools
         global $DB;
         $where = self::ticketScope();
         $kind = self::pick((string) ($a['tipo'] ?? ''), ['todos', 'chamado', 'melhoria'], 'todos');
+        if ($kind === 'todos' && self::kindsReady() && self::pick((string) ($a['contar_por'] ?? ''), ['tipo'], '') !== 'tipo') {
+            // Chamados e melhorias nunca na mesma lista nem na mesma conta
+            return ['chamados' => self::tickets(['tipo' => 'chamado'] + $a), 'melhorias' => self::tickets(['tipo' => 'melhoria'] + $a)];
+        }
         $impSub = new QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => 'glpi_plugin_ativacentral_ticketkinds', 'WHERE' => ['kind' => 'improvement']]);
         if ($kind === 'melhoria') {
             if (!self::kindsReady()) {
@@ -1063,9 +1067,12 @@ final class Tools
             $select = array_merge($select, ['im.number AS imp_number', 'im.status AS imp_status', 'im.it_due_date', 'im.hours']);
         }
         $mine = ['t.id' => new QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['users_id' => $me, 'type' => 2]])];
-        $query = static function (array $extra, string $order, int $limit) use ($DB, $select, $join, $mine): array {
+        $only = static function (array $kind, array $extra, string $order, int $limit) use ($DB, $select, $join, $mine): array {
             $where = self::ticketScope();
             $where[] = $mine;
+            if ($kind !== []) {
+                $where[] = $kind;
+            }
             foreach ($extra as $k => $v) {
                 if (is_int($k)) {
                     $where[] = $v;
@@ -1078,13 +1085,21 @@ final class Tools
             $rows = iterator_to_array($DB->request($base + ['SELECT' => $select, 'ORDER' => $order, 'LIMIT' => $limit]), false);
             return ['total' => $total, 'itens' => self::ticketRows($rows)];
         };
+        // Chamados e melhorias separados em cada parte
+        $query = static function (array $extra, string $order, int $limit) use ($only, $hasImp): array {
+            if (!$hasImp) {
+                return ['chamados' => $only([], $extra, $order, $limit)];
+            }
+            $imps = new QuerySubQuery(['SELECT' => 'tickets_id', 'FROM' => 'glpi_plugin_ativacentral_ticketkinds', 'WHERE' => ['kind' => 'improvement']]);
+            return ['chamados' => $only(['NOT' => ['t.id' => $imps]], $extra, $order, $limit), 'melhorias' => $only(['t.id' => $imps], $extra, $order, $limit)];
+        };
         $solved = $query([['t.solvedate' => ['>=', $today]]], 't.solvedate DESC', 30);
         // Respostas publicas ou notas que a pessoa escreveu hoje
         $replied = [];
         foreach ($DB->request(['SELECT' => ['items_id'], 'DISTINCT' => true, 'FROM' => 'glpi_itilfollowups', 'WHERE' => ['itemtype' => 'Ticket', 'users_id' => $me, 'date' => ['>=', $today]]]) as $r) {
             $replied[] = (int) $r['items_id'];
         }
-        $answered = $replied === [] ? ['total' => 0, 'itens' => []] : $query([['t.id' => $replied]], 't.date_mod DESC', 30);
+        $answered = $replied === [] ? ['chamados' => ['total' => 0, 'itens' => []], 'melhorias' => ['total' => 0, 'itens' => []]] : $query([['t.id' => $replied]], 't.date_mod DESC', 30);
         // Abertos com a pessoa que nao mexeram hoje (nem resposta dela nem alteracao)
         $stale = $query(array_filter([['t.status' => self::OPEN], ['t.date_mod' => ['<', $today]], $replied ? ['NOT' => ['t.id' => $replied]] : null]), 't.date_mod ASC', 15);
         $dueTomorrow = $query([['t.status' => self::OPEN], ['OR' => array_filter([

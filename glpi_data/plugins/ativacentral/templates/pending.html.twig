@@ -1,5 +1,7 @@
 {# Pendencias por atendente: carga de cada um e demandas em aberto #}
 <link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{# O numero separado por tipo: chamados, melhorias e tarefas de projeto #}
+{% macro by(k, n) %}<p class="ac-pend-by">{% for t, l in {ticket: 'chamado', improvement: 'melhoria', project: 'tarefa'} %}<span data-k="{{ k }}-{{ t }}">{{ n[t] }} {{ l }}{{ n[t] == 1 ? '' : 's' }}</span>{% endfor %}</p>{% endmacro %}
 <div class="ac-app ac-pnew ac-pend">
     <form method="get" action="{{ action }}" class="ac-pend-head" onsubmit="return false">
         <div>
@@ -23,9 +25,9 @@
     </form>
 
     <div class="ac-pend-kpis">
-        <div class="ac-pend-box ac-pend-kpi"><small>Pendentes</small><b data-k="total">{{ kpi.total }}</b><span><span data-k="hours">{{ kpi.hours_txt }}</span> estimadas ou de SLA</span></div>
-        <div class="ac-pend-box ac-pend-kpi is-bad"><small>Vencidas</small><b data-k="late">{{ kpi.overdue }}</b><span>Prazo ou SLA já passou</span></div>
-        <div class="ac-pend-box ac-pend-kpi is-warn"><small>Vencem em até 3 dias úteis</small><b data-k="soon">{{ kpi.soon }}</b><span>Até {{ soon_txt }}</span></div>
+        <div class="ac-pend-box ac-pend-kpi"><small>Pendentes</small><b data-k="total">{{ kpi.total }}</b>{{ _self.by('total', kpi.by.total) }}<span><span data-k="hours">{{ kpi.hours_txt }}</span> estimadas ou de SLA</span></div>
+        <div class="ac-pend-box ac-pend-kpi is-bad"><small>Vencidas</small><b data-k="late">{{ kpi.overdue }}</b>{{ _self.by('late', kpi.by.late) }}<span>Prazo ou SLA já passou</span></div>
+        <div class="ac-pend-box ac-pend-kpi is-warn"><small>Vencem em até 3 dias úteis</small><b data-k="soon">{{ kpi.soon }}</b>{{ _self.by('soon', kpi.by.soon) }}<span>Até {{ soon_txt }}</span></div>
         <div class="ac-pend-box ac-pend-kpi is-blue"><small>Podem receber demanda</small><b>{{ free_count }} de {{ cards|length }}</b><span>{{ free_names ?: 'Ninguém com folga agora' }}</span></div>
     </div>
 
@@ -197,14 +199,19 @@
     }
     function draw() {
         var late = 0, soon = 0, hours = 0, count = 0;
+        var by = { total: {}, late: {}, soon: {} };
         leaves.forEach(function (r) {
             if (!okBase(r)) { return; }
             count++;
+            var ty = r.getAttribute('data-type');
+            by.total[ty] = (by.total[ty] || 0) + 1;
+            ['late', 'soon'].forEach(function (k) { if (r.getAttribute('data-' + k) === '1') { by[k][ty] = (by[k][ty] || 0) + 1; } });
             late += r.getAttribute('data-late') === '1' ? 1 : 0;
             soon += r.getAttribute('data-soon') === '1' ? 1 : 0;
             hours += parseFloat(r.getAttribute('data-hours')) || 0;
         });
         setK('total', count); setK('late', late); setK('soon', soon); setK('hours', fmtH(hours));
+        ['total', 'late', 'soon'].forEach(function (k) { ['ticket', 'improvement', 'project'].forEach(function (t) { var v = by[k][t] || 0; setK(k + '-' + t, v + ' ' + { ticket: 'chamado', improvement: 'melhoria', project: 'tarefa' }[t] + (v === 1 ? '' : 's')); }); });
         var auto = selAgent.value !== '0' || search.value.trim() !== '';
         var match = [];
         tops.forEach(function (r) {

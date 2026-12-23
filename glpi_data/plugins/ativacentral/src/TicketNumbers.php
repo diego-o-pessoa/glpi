@@ -71,6 +71,12 @@ class TicketNumbers
         return '#' . self::of($ticketId);
     }
 
+    /** "Chamado #12" ou "Melhoria #3" (avisos, e-mails). */
+    public static function title(int $ticketId): string
+    {
+        return (Improvements::isImprovement($ticketId) ? 'Melhoria ' : 'Chamado ') . self::label($ticketId);
+    }
+
     /**
      * Numeros de varios chamados de uma vez (listas). Chamado ainda sem
      * numero recebe o proximo.
@@ -145,12 +151,14 @@ class TicketNumbers
     /**
      * Virou melhoria logo depois de aberto: devolve o numero se for o ultimo
      * dado, para a numeracao dos chamados nao ficar com buraco.
+     *
+     * @return int numero que ele tinha como chamado (0 = nenhum)
      */
-    public static function release(int $ticketId): void
+    public static function release(int $ticketId): int
     {
         global $DB;
         if ($ticketId <= 0 || !self::ensure()) {
-            return;
+            return 0;
         }
         $max = (int) ($DB->request(['SELECT' => ['MAX' => 'number AS n'], 'FROM' => self::TABLE])->current()['n'] ?? 0);
         $mine = $DB->request(['SELECT' => 'number', 'FROM' => self::TABLE, 'WHERE' => ['tickets_id' => $ticketId]])->current();
@@ -158,6 +166,7 @@ class TicketNumbers
             $DB->delete(self::TABLE, ['tickets_id' => $ticketId]);
         }
         unset(self::$cache[$ticketId]);
+        return (int) ($mine['number'] ?? 0);
     }
 
     /** Chamado apagado de vez: tira o numero. */

@@ -108,13 +108,15 @@ final class Improvements
             return;
         }
         // Virou melhoria logo ao abrir: devolve o numero de chamado
-        TicketNumbers::release($ticketId);
+        $was = TicketNumbers::release($ticketId);
         try {
             $row = self::row($ticketId);
             // Nova, ou voltou a ser melhoria depois de virar servico.
             if (in_array($row['status'], ['', 'converted'], true)) {
                 self::requestApproval($ticketId);
             }
+            // O e-mail da abertura ja estava na fila falando em chamado, com o numero de chamado
+            Mail::queuedAsImprovement($ticketId, $was);
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Falha ao pedir a aprovacao da melhoria #' . $ticketId . ': ' . $e->getMessage() . "\n");
         }

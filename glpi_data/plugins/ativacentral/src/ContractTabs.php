@@ -322,12 +322,13 @@ final class ContractTabs
             $status = (int) $r['status'];
             $rows[] = [
                 'link_id' => (int) $r['link_id'],
+                'imp'     => Improvements::isImprovement($tid),
                 'id'      => $tid,
                 'number'  => TicketNumbers::of($tid),
                 'name'    => (string) $r['name'],
                 'date'    => self::date($r['date'] ?? null),
                 'tech'    => $tech,
-                'status'  => Statuses::status($status, '', Statuses::isCancelled($tid)),
+                'status'  => Statuses::STATUS[Statuses::status($status, '', Statuses::isCancelled($tid))][0] ?? '',
                 'tone'    => $status >= Ticket::SOLVED ? 'green' : ($status === Ticket::WAITING ? 'orange' : 'blue'),
                 'url'     => TicketView::url($tid),
             ];
@@ -366,7 +367,7 @@ final class ContractTabs
             throw new \InvalidArgumentException('Ligação não encontrada neste contrato.');
         }
         $link->delete(['id' => $linkId], true);
-        return 'Chamado desligado do contrato.';
+        return 'Ligação com o contrato removida.';
     }
 
     // ------------------------------------------------------------------

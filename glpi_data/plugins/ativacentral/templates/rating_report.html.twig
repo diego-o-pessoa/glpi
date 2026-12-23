@@ -1,4 +1,4 @@
-{# Relatorio de notas dos chamados: media das avaliacoes da entrega (mesmo visual do relatorio de SLA) #}
+{# Relatorio de notas: media das avaliacoes da entrega, chamados e melhorias em abas (mesmo visual do relatorio de SLA) #}
 <link rel="stylesheet" type="text/css" href="{{ css_url }}">
 {% macro avg(v) %}{{ v is null ? '—' : v|number_format(1, ',', '.') }}{% endmacro %}
 {% macro stars(v) %}{% for i in 1..5 %}<i class="ti {{ v is not null and v >= i - 0.25 ? 'ti-star-filled' : (v is not null and v >= i - 0.75 ? 'ti-star-half-filled' : 'ti-star') }}"></i>{% endfor %}{% endmacro %}
@@ -8,6 +8,9 @@
 .ac-rtr .r-hd{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:0 0 16px}
 .ac-rtr .r-eyebrow{font-size:13px;color:var(--r-mut);margin-bottom:4px}
 .ac-rtr .r-hd h1{font-size:28px;font-weight:700;margin:0;color:#111827}
+.ac-rtr .r-kinds{display:inline-flex;background:#f1f2f5;border-radius:10px;padding:3px;gap:2px;margin-top:10px}
+.ac-rtr .r-kinds a{display:inline-flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;font-size:13.5px;font-weight:600;color:#4b5563;text-decoration:none}
+.ac-rtr .r-kinds a.is-on{background:#fff;color:var(--r-b);box-shadow:0 1px 2px rgba(0,0,0,.1)}
 .ac-rtr .r-flt{display:flex;gap:10px;flex-wrap:wrap}
 .ac-rtr .r-flt label{display:flex;flex-direction:column;font-size:12px;color:var(--r-mut);gap:4px;margin:0}
 .ac-rtr .r-flt select{min-width:170px;height:40px;padding:0 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;font-size:14px;color:#111827;appearance:auto;-webkit-appearance:menulist}
@@ -69,17 +72,16 @@
     <form method="get" action="{{ action }}" class="r-hd">
         <div>
             <div class="r-eyebrow">Notas de 1 a 5 dadas pelo solicitante ao aprovar a entrega · pela data da avaliação · meta: média {{ goal|number_format(0) }} ou mais</div>
-            <h1>Notas dos chamados</h1>
+            <h1>Notas {{ kind == 'imp' ? 'das melhorias' : 'dos chamados' }}</h1>
+            <input type="hidden" name="kind" value="{{ kind }}">
+            <nav class="r-kinds">
+                {% for t in tabs %}<a href="{{ t.url }}" class="{{ t.key == kind ? 'is-on' }}"><i class="ti {{ t.key == 'imp' ? 'ti-bulb' : 'ti-ticket' }}"></i> {{ t.label }}</a>{% endfor %}
+            </nav>
         </div>
         <div class="r-flt">
             <label>Período
                 <select name="month" onchange="this.form.submit()">
                     {% for k, v in months %}<option value="{{ k }}" {{ month == k ? 'selected' }}>{{ v }}</option>{% endfor %}
-                </select>
-            </label>
-            <label>Tipo
-                <select name="kind" onchange="this.form.submit()">
-                    {% for k, v in kinds %}<option value="{{ k }}" {{ kind == k ? 'selected' }}>{{ v }}</option>{% endfor %}
                 </select>
             </label>
             <label>Atendente
@@ -101,7 +103,7 @@
         <div class="r-card r-kpi">
             <div class="r-ct">Avaliações</div>
             <b>{{ s.n }}</b>
-            <small>{% if s.rate is not null %}{{ s.rate }}% dos {{ s.finished }} finalizados no mês{% else %}nenhum finalizado no mês{% endif %}</small>
+            <small>{% if s.rate is not null %}{{ s.rate }}% {{ kind == 'imp' ? 'das' : 'dos' }} {{ s.finished }} {{ kind == 'imp' ? 'finalizadas' : 'finalizados' }} no mês{% else %}{{ kind == 'imp' ? 'nenhuma melhoria finalizada' : 'nenhum chamado finalizado' }} no mês{% endif %}</small>
         </div>
         <div class="r-card r-kpi">
             <div class="r-ct">Satisfeitos</div>
@@ -174,11 +176,11 @@
         </div>
         {% if rows is empty %}<div class="r-empty">Nenhuma avaliação no período.</div>{% else %}
         <div class="r-list"><table class="r-t">
-            <thead><tr><th>Chamado</th><th>Categoria</th><th>Atendente</th><th>Solicitante</th><th>Avaliado em</th><th>Nota</th><th>Comentário</th></tr></thead>
+            <thead><tr><th>{{ kind == 'imp' ? 'Melhoria' : 'Chamado' }}</th><th>Categoria</th><th>Atendente</th><th>Solicitante</th><th>Avaliado em</th><th>Nota</th><th>Comentário</th></tr></thead>
             <tbody>
             {% for r in rows %}
                 <tr data-low="{{ r.rating <= 3 ? 1 : 0 }}" data-com="{{ r.comment ? 1 : 0 }}">
-                    <td><a href="{{ r.url }}" title="{{ r.name }}"><span class="r-no">{{ r.number }}</span>{% if r.kind == 'imp' %}<span class="r-pill r-mut" style="margin-right:6px">Melhoria</span>{% endif %}{{ r.name|length > 44 ? r.name|slice(0, 42) ~ '…' : r.name }}</a></td>
+                    <td><a href="{{ r.url }}" title="{{ r.name }}"><span class="r-no">{{ r.number }}</span>{{ r.name|length > 44 ? r.name|slice(0, 42) ~ '…' : r.name }}</a></td>
                     <td>{{ r.category ?: '—' }}</td>
                     <td>{{ r.tech ?: '—' }}</td>
                     <td>{{ r.requester ?: '—' }}</td>

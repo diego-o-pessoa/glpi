@@ -198,6 +198,9 @@ final class AgentLoad
         // Lista e numeros do topo seguem os filtros
         $rows = [];
         $kpi = ['total' => 0, 'overdue' => 0, 'soon' => 0, 'hours' => 0.0];
+        // Cada numero do topo tambem separado: chamados, melhorias e tarefas de projeto
+        $zero = ['ticket' => 0, 'improvement' => 0, 'project' => 0];
+        $by = ['total' => $zero, 'late' => $zero, 'soon' => $zero];
         foreach ($items as $it) {
             if ($type !== '' && $it['type'] !== $type) {
                 continue;
@@ -209,6 +212,9 @@ final class AgentLoad
             $kpi['hours'] += $it['hours'];
             $kpi['overdue'] += $it['late'] ? 1 : 0;
             $kpi['soon'] += $it['soon'] ? 1 : 0;
+            $by['total'][$it['type']]++;
+            $by['late'][$it['type']] += $it['late'] ? 1 : 0;
+            $by['soon'][$it['type']] += $it['soon'] ? 1 : 0;
             $rows[] = $it;
         }
         // Todas as linhas vao para a tela: os filtros sao aplicados no navegador
@@ -239,6 +245,7 @@ final class AgentLoad
         $allRows = $withWho($allRows);
         $list = self::grouped($allRows, $names, $key);
         $kpi['hours_txt'] = self::h($kpi['hours']);
+        $kpi['by'] = $by;
 
         $agentOpts = [];
         foreach ($cards as $c) {

@@ -106,17 +106,18 @@ class Escalation
         $ids = array_keys($tickets);
         // Ultima movimentacao: resposta, tarefa, solucao ou evento de status
         $sources = [
-            ['glpi_itilfollowups', 'items_id', ['itemtype' => 'Ticket']],
-            ['glpi_tickettasks', 'tickets_id', []],
-            ['glpi_itilsolutions', 'items_id', ['itemtype' => 'Ticket']],
-            ['glpi_plugin_ativacentral_ticketevents', 'tickets_id', []],
+            ['glpi_itilfollowups', 'items_id', 'date', ['itemtype' => 'Ticket']],
+            ['glpi_tickettasks', 'tickets_id', 'date', []],
+            // A solucao nao tem a coluna date no GLPI
+            ['glpi_itilsolutions', 'items_id', 'date_creation', ['itemtype' => 'Ticket']],
+            ['glpi_plugin_ativacentral_ticketevents', 'tickets_id', 'date', []],
         ];
-        foreach ($sources as [$table, $col, $where]) {
+        foreach ($sources as [$table, $col, $date, $where]) {
             if (!$DB->tableExists($table)) {
                 continue;
             }
             foreach ($DB->request([
-                'SELECT'  => [$col . ' AS tid', 'MAX' => 'date AS last'],
+                'SELECT'  => [$col . ' AS tid', 'MAX' => $date . ' AS last'],
                 'FROM'    => $table,
                 'WHERE'   => $where + [$col => $ids],
                 'GROUPBY' => $col,

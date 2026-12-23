@@ -39,12 +39,24 @@
         {% endfor %}
     </div>
 
-    <div class="ac-pend-kpis ac-shf-kpis">
-        <div class="ac-pend-box ac-pend-kpi"><small>Chamados abertos no dia</small><b>{{ summary.opened }}</b><span>Média dos dias úteis: {{ summary.avg }}{{ summary.opened_imp ? ' · ' ~ summary.opened_imp ~ ' melhoria(s)' }}</span></div>
-        <div class="ac-pend-box ac-pend-kpi is-blue"><small>Chamados com movimento</small><b>{{ summary.moved }}</b><span>Abertos, respondidos ou solucionados</span></div>
-        <div class="ac-pend-box ac-pend-kpi is-ok"><small>Solucionados no dia</small><b>{{ summary.solved }}</b><span>Chamados e melhorias</span></div>
-        <div class="ac-pend-box ac-pend-kpi {{ summary.open ? 'is-warn' }}"><small>Abertos e não encerrados</small><b>{{ summary.open|length }}</b><span>Dos abertos neste dia</span></div>
-        <div class="ac-pend-box ac-pend-kpi"><small>Tarefas de projeto</small><b>{{ summary.tasks }}</b><span>Criadas, atualizadas ou concluídas</span></div>
+    {# Numeros do dia: chamados, melhorias e projetos cada um no seu quadro #}
+    <div class="ac-shf-nums">
+        {% for k, l in {ticket: ['Chamados', 'ti-headset', 'Abertos no dia', 'Solucionados', 'Não encerrados'], improvement: ['Melhorias', 'ti-bulb', 'Abertas no dia', 'Entregues', 'Não entregues']} %}
+        {% set n = summary.split[k] %}
+        <section class="ac-pend-box ac-shf-num is-{{ k }}">
+            <h3><i class="ti {{ l[1] }}"></i> {{ l[0] }} <span>Média dos dias úteis: {{ n.avg }}</span></h3>
+            <dl>
+                <div><dt>{{ l[2] }}</dt><dd>{{ n.opened }}</dd></div>
+                <div title="{{ k == 'ticket' ? 'Abertos, respondidos ou solucionados' : 'Abertas, respondidas ou entregues' }}"><dt>{{ k == 'ticket' ? 'Mexidos' : 'Mexidas' }}</dt><dd>{{ n.moved }}</dd></div>
+                <div class="is-ok"><dt>{{ l[3] }}</dt><dd>{{ n.solved }}</dd></div>
+                <div class="{{ n.open ? 'is-warn' }}" title="Do que entrou neste dia"><dt>{{ l[4] }}</dt><dd>{{ n.open }}</dd></div>
+            </dl>
+        </section>
+        {% endfor %}
+        <section class="ac-pend-box ac-shf-num is-project">
+            <h3><i class="ti ti-briefcase"></i> Projetos</h3>
+            <dl><div title="Criadas, atualizadas ou concluídas"><dt>Tarefas</dt><dd>{{ summary.tasks }}</dd></div></dl>
+        </section>
     </div>
 
     <div class="ac-shf-grid">
@@ -83,16 +95,19 @@
             <section class="ac-pend-box ac-shf-card ac-shf-jar">
                 <h3><i class="ti ti-robot"></i> Resumo do dia — Jarbas</h3>
                 {% for p in summary.text %}<p>{{ p }}</p>{% endfor %}
-                <h4>Abertos e não encerrados</h4>
-                {% if summary.open %}
+                {% for k, l in {ticket: ['Chamados abertos e não encerrados', 'Nenhum: todo chamado que entrou no dia foi encerrado.'], improvement: ['Melhorias abertas e não entregues', '']} %}
+                    {% set list = summary.open|filter(o => o.kind == k) %}
+                    {% if list or k == 'ticket' %}<h4>{{ l[0] }}</h4>{% endif %}
+                    {% if list %}
                     <ul class="ac-shf-open">
-                        {% for o in summary.open %}
+                        {% for o in list %}
                         <li><a href="{{ o.url }}"><span>{{ o.ref }}</span> {{ o.title }}</a><small><span class="ac-shf-pill is-{{ o.color }}">{{ o.status }}</span> {{ o.tech }}</small></li>
                         {% endfor %}
                     </ul>
-                {% else %}
-                    <div class="ac-shf-ok"><i class="ti ti-circle-check"></i> Nenhum: tudo que entrou no dia foi encerrado.</div>
-                {% endif %}
+                    {% elseif k == 'ticket' %}
+                    <div class="ac-shf-ok"><i class="ti ti-circle-check"></i> {{ l[1] }}</div>
+                    {% endif %}
+                {% endfor %}
             </section>
 
             <section class="ac-pend-box ac-shf-card ac-shf-appr {{ status == 'done' ? 'is-done' }}">

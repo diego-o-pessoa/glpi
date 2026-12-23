@@ -385,10 +385,15 @@
             return '<td><b>' + esc(c.name) + '</b></td><td class="hide-s">' + esc(c.mix) + '<small>' + esc(c.reason) + '</small></td><td class="hide-s" style="width:22%;vertical-align:middle"><span class="sr-track"><i class="' + k + '" style="width:' + Math.min(100, c.pct) + '%"></i></span></td><td><span class="sr-tag ' + k + '">' + c.pct + '% · ' + esc(c.label) + '</span></td>';
         }) : '<p class="sr-none">Ninguém com demanda em aberto.</p>');
     }
+    // Cada tipo na sua tabela: chamado e melhoria nunca na mesma lista
+    var LATE = [['Chamado', 'Chamados', 'ticket'], ['Melhoria', 'Melhorias', 'bulb'], ['Projeto', 'Projetos', 'briefcase'], ['Tarefa', 'Tarefas de projeto', 'checklist']];
     function late(list) {
-        return table(['Tipo', 'Item', { t: 'Responsável', c: 'hide-s' }, { t: 'Prazo', c: 'hide-s' }, 'Atraso'], list, function (r) {
-            return '<td class="num">' + esc(r.kind) + ' ' + esc(r.number) + '</td><td>' + link(r) + (r.sub ? '<small>' + esc(r.sub) + '</small>' : '') + '</td><td class="hide-s">' + esc(r.who) + '</td><td class="hide-s">' + r.due_txt + '</td><td><span class="sr-tag is-bad">' + (r.late_days ? pl(r.late_days, 'dia', 'dias') : 'hoje') + '</span></td>';
-        });
+        return LATE.map(function (k) {
+            var mine = (list || []).filter(function (r) { return r.kind === k[0]; });
+            return mine.length ? '<h3 class="sr-late-h"><i class="ti ti-' + k[2] + '"></i> ' + k[1] + ' <em>' + mine.length + '</em></h3>' + table(['Item', { t: 'Responsável', c: 'hide-s' }, { t: 'Prazo', c: 'hide-s' }, 'Atraso'], mine, function (r) {
+                return '<td>' + (r.number ? '<b>' + esc(r.number) + '</b> ' : '') + link(r) + (r.sub ? '<small>' + esc(r.sub) + '</small>' : '') + '</td><td class="hide-s">' + esc(r.who) + '</td><td class="hide-s">' + r.due_txt + '</td><td><span class="sr-tag is-bad">' + (r.late_days ? pl(r.late_days, 'dia', 'dias') : 'hoje') + '</span></td>';
+            }) : '';
+        }).join('');
     }
     var NAMES = { atrasados: ['Atrasados', 'clock-exclamation'], melhorias: ['Melhorias', 'bulb'], projetos: ['Projetos', 'briefcase'], chamados: ['Chamados', 'ticket'], ocupacao: ['Ocupação da equipe', 'users'] };
     function section(id, r, all) {
@@ -449,7 +454,10 @@
         add(c.tickets.open, 'chamado em aberto', 'chamados em aberto');
         if (c.improvements) { add(c.improvements.open, 'melhoria em aberto', 'melhorias em aberto'); }
         add(c.projects.filter(function (p) { return !p.closed; }).length, 'projeto em aberto', 'projetos em aberto');
-        add((c.improvements ? c.improvements.late : 0) + c.tickets.late + c.projects.filter(function (p) { return p.late; }).length, 'item atrasado', 'itens atrasados', true);
+        // Atrasos de cada tipo a parte
+        add(c.tickets.late, 'chamado fora do prazo', 'chamados fora do prazo', true);
+        if (c.improvements) { add(c.improvements.late, 'melhoria atrasada', 'melhorias atrasadas', true); }
+        add(c.projects.filter(function (p) { return p.late; }).length, 'projeto atrasado', 'projetos atrasados', true);
         $('sr-pulse').innerHTML = l.join('');
     }).catch(function () {});
     recent(boot.recent);

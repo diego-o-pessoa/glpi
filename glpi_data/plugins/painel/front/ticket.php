@@ -796,11 +796,11 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             <div class="pp-flash is-<?= $flash[0] === 'ok' ? 'ok' : 'error' ?>"><i class="fa-solid <?= $flash[0] === 'ok' ? 'fa-circle-check' : 'fa-circle-exclamation' ?>"></i> <?= htmlspecialchars((string) $flash[1]) ?></div>
         <?php endif; ?>
         <?php if ($is_viewer): ?>
-            <div class="pp-banner"><i class="fa-solid fa-eye"></i> Você foi incluído como visualizador: pode acompanhar este chamado, mas não responder nem encerrar<?= $my_validation > 0 ? '; a aprovação abaixo é sua' : '' ?>.</div>
+            <div class="pp-banner"><i class="fa-solid fa-eye"></i> Você foi incluído como visualizador: pode acompanhar <?= $imp_stages !== null ? 'esta melhoria' : 'este chamado' ?>, mas não responder nem encerrar<?= $my_validation > 0 ? '; a aprovação abaixo é sua' : '' ?>.</div>
         <?php endif; ?>
         <?php if ($my_validation > 0): ?>
             <div class="pp-approve">
-                <div class="pp-approve-head"><i class="fa-solid fa-user-check"></i><div><b>Este chamado aguarda a sua aprovação</b><span>Confira o pedido na conversa. Aprovado, segue para o T.I.; recusado, o chamado é encerrado e quem pediu vê o motivo.</span></div></div>
+                <div class="pp-approve-head"><i class="fa-solid fa-user-check"></i><div><b><?= $imp_stages !== null ? 'Esta melhoria' : 'Este chamado' ?> aguarda a sua aprovação</b><span>Confira o pedido na conversa. Aprovado, segue para o T.I.; recusado, <?= $imp_stages !== null ? 'a melhoria é encerrada' : 'o chamado é encerrado' ?> e quem pediu vê o motivo.</span></div></div>
                 <form method="POST" class="pp-approve-form">
                     <input type="hidden" name="_glpi_csrf_token" value="<?= Session::getNewCSRFToken() ?>">
                     <textarea name="val_reason" rows="2" placeholder="Comentário (obrigatório para recusar)"></textarea>
@@ -1152,7 +1152,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
         <?php // Aceite da entrega: compacto, embaixo da conversa ?>
         <form method="POST" class="dl-box">
             <input type="hidden" name="_glpi_csrf_token" value="<?= Session::getNewCSRFToken() ?>">
-            <div class="dl-msg"><i class="fa-solid fa-clipboard-check"></i> O T.I. finalizou este chamado. Dê uma nota e aprove, ou recuse contando o que faltou.</div>
+            <div class="dl-msg"><i class="fa-solid fa-clipboard-check"></i> O T.I. finalizou <?= $imp_stages !== null ? 'esta melhoria' : 'este chamado' ?>. Dê uma nota e aprove, ou recuse contando o que faltou.</div>
             <div class="dl-row">
                 <div class="dl-rate">
                     <?php foreach (\GlpiPlugin\Ativacentral\ProjectClosure::RATINGS as $rn => $rr): ?>
@@ -1228,10 +1228,10 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             <i class="fa-solid fa-lock"></i>
             <?php if ($awaiting_delivery): ?>
             <b>Aguardando aprovação da entrega</b>
-            O T.I. finalizou o chamado e o solicitante está conferindo a solução.
+            O T.I. finalizou <?= $imp_stages !== null ? 'a melhoria' : 'o chamado' ?> e o solicitante está conferindo a solução.
             <?php else: ?>
-            <b>Chamado encerrado</b>
-            Este chamado já foi encerrado e não pode receber novas interações.
+            <b><?= $imp_stages !== null ? 'Melhoria encerrada' : 'Chamado encerrado' ?></b>
+            <?= $imp_stages !== null ? 'Esta melhoria já foi encerrada' : 'Este chamado já foi encerrado' ?> e não pode receber novas interações.
             <?php endif; ?>
         </div>
         <?php endif; ?>
@@ -1257,7 +1257,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
                 Mais detalhes <i class="fa-solid fa-chevron-up"></i>
             </button>
             <div class="info-more" id="info-more">
-                <div class="info-item"><small>Tipo de Chamado:</small><span><?=htmlspecialchars(painel_ticket_kind_label((int) $ticket_id, (int) $ticket_data['type']))?></span></div>
+                <div class="info-item"><small><?= $imp_stages !== null ? 'Tipo:' : 'Tipo de Chamado:' ?></small><span><?=htmlspecialchars(painel_ticket_kind_label((int) $ticket_id, (int) $ticket_data['type']))?></span></div>
                 <div class="info-item"><small>Aberto em</small><span><?=date('d/m/Y H:i', strtotime($ticket_data['date']))?></span></div>
             </div>
         </aside>

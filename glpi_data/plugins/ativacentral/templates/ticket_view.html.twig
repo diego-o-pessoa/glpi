@@ -146,10 +146,10 @@
             </div>
 
             {% if awaiting_delivery %}
-                <div class="ac-tv-delivered"><i class="ti ti-circle-check"></i><div><b>Chamado finalizado.</b> Aguardando o aceite de {{ (requesters|first).name|default('solicitante') }}, que aprova ou recusa a entrega. Sem resposta, fecha sozinho em 7 dias.</div></div>
+                <div class="ac-tv-delivered"><i class="ti ti-circle-check"></i><div><b>{{ improvement ? 'Melhoria finalizada.' : 'Chamado finalizado.' }}</b> Aguardando o aceite de {{ (requesters|first).name|default('solicitante') }}, que aprova ou recusa a entrega. Sem resposta, fecha sozinho em 7 dias.</div></div>
             {% endif %}
             {% if can_reply and reply_locked %}
-                <div class="ac-tv-locked"><i class="ti ti-lock"></i> Este chamado está com <b>{{ locked_by }}</b>. Só o responsável ou o gestor do T.I. podem responder.</div>
+                <div class="ac-tv-locked"><i class="ti ti-lock"></i> {{ improvement ? 'Esta melhoria' : 'Este chamado' }} está com <b>{{ locked_by }}</b>. Só o responsável ou o gestor do T.I. podem responder.</div>
             {% elseif can_reply %}
                 <form method="post" action="{{ action }}" class="ac-tv-composer" id="ac-tv-composer">
                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
@@ -472,7 +472,7 @@
                             <textarea name="comment" class="ac-pnew-input" rows="3" placeholder="Ex.: compra de um notebook novo para o setor"></textarea>
                         </label>
                         <button class="ac-btn is-primary"><i class="ti ti-send"></i> Enviar pedido</button>
-                        <small class="ac-tv-hint">O chamado fica "Aguardando aprovação" até a resposta.</small>
+                        <small class="ac-tv-hint">{{ improvement ? 'A melhoria' : 'O chamado' }} fica "Aguardando aprovação" até a resposta.</small>
                     </form>
                 {% elseif validations is empty %}
                     <small class="ac-tv-hint">Nenhuma aprovação pedida.</small>
@@ -490,7 +490,7 @@
                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                 <input type="hidden" name="ticket_action" value="solve">
                 <input type="hidden" name="quick_reply_ids" value="" data-qr-ids>
-                <h3><i class="ti ti-circle-check"></i> Finalizar chamado #{{ number }}</h3>
+                <h3><i class="ti ti-circle-check"></i> Finalizar {{ improvement ? 'melhoria #' ~ improvement.number : 'chamado #' ~ number }}</h3>
                 {% if direct_close ?? false %}
                     <p>Descreva o que foi feito. <b>Como gestor do T.I., a melhoria já fica concluída, sem esperar a aprovação do solicitante e sem e-mail para ele.</b></p>
                 {% else %}
@@ -499,7 +499,7 @@
                 {% if solution_html is defined %}
                     <div class="ac-pnew-glpi ac-pnew-editor">{{ solution_html|raw }}</div>
                 {% else %}
-                    <textarea name="solution" class="ac-pnew-input" rows="5" required>Chamado finalizado.</textarea>
+                    <textarea name="solution" class="ac-pnew-input" rows="5" required>{{ improvement ? 'Melhoria finalizada.' : 'Chamado finalizado.' }}</textarea>
                 {% endif %}
                 <div class="ac-tv-modal-foot">
                     <button type="button" class="ac-btn" id="ac-tv-finish-cancel">Voltar</button>

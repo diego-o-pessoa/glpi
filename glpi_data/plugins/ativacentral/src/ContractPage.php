@@ -391,13 +391,25 @@ final class ContractPage
                 'costs'     => countElementsInTable('glpi_contractcosts', ['contracts_id' => $id]),
                 'items'     => countElementsInTable('glpi_contracts_items', ['contracts_id' => $id]),
                 'documents' => countElementsInTable('glpi_documents_items', ['itemtype' => 'Contract', 'items_id' => $id]),
-                'tickets'   => countElementsInTable('glpi_tickets_contracts', ['contracts_id' => $id]),
+                'tickets'   => self::ticketCount($id),
                 'links'     => countElementsInTable('glpi_manuallinks', ['itemtype' => 'Contract', 'items_id' => $id]),
                 default     => 0,
             };
         } catch (\Throwable $e) {
             return 0;
         }
+    }
+
+    /** So chamados: as melhorias ligadas ficam num bloco proprio da aba. */
+    private static function ticketCount(int $id): int
+    {
+        global $DB;
+        return (int) ($DB->request([
+            'COUNT'      => 'n',
+            'FROM'       => 'glpi_tickets_contracts AS tc',
+            'INNER JOIN' => ['glpi_tickets AS t' => ['ON' => ['tc' => 'tickets_id', 't' => 'id']]],
+            'WHERE'      => ['tc.contracts_id' => $id, 't.is_deleted' => 0] + Improvements::excludeCriteria('t'),
+        ])->current()['n'] ?? 0);
     }
 
     private static function initials(string $name): string

@@ -439,7 +439,7 @@ final class UserPage
                 if ($imp && Improvements::number($tid) <= 0) {
                     continue;
                 }
-                $out[$kind][] = ['imp' => $imp, 'id' => (int) $r['id'], 'name' => (string) $r['name'], 'status' => Statuses::status($st),
+                $out[$kind][] = ['imp' => $imp, 'id' => (int) $r['id'], 'name' => (string) $r['name'], 'status' => Statuses::STATUS[Statuses::status($st, '', Statuses::isCancelled((int) $r['id']))][0] ?? '',
                     'open' => !in_array($st, [5, 6], true), 'date' => $r['date'] ? date('d/m/Y', strtotime((string) $r['date'])) : '',
                     'number' => TicketNumbers::of((int) $r['id']), 'url' => TicketView::url((int) $r['id'])];
             }

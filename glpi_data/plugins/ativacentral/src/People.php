@@ -125,14 +125,15 @@ final class People
             throw new \InvalidArgumentException('Escolha quem vai acompanhar.');
         }
         if (countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticketId, 'users_id' => $userId]) > 0) {
-            throw new \InvalidArgumentException('Essa pessoa já está no chamado.');
+            throw new \InvalidArgumentException('Essa pessoa já está ' . (Improvements::isImprovement($ticketId) ? 'na melhoria.' : 'no chamado.'));
         }
         if ((new Ticket_User())->add(['tickets_id' => $ticketId, 'users_id' => $userId, 'type' => CommonITILActor::OBSERVER])) {
             $ticket = new Ticket();
             if ($ticket->getFromDB($ticketId)) {
-                self::tell($userId, 'Você está acompanhando o chamado ' . TicketNumbers::label($ticketId), (string) $ticket->fields['name'], self::ticketUrl($ticketId),
-                    '[Chamado ' . TicketNumbers::label($ticketId) . '] Você foi incluído como visualizador',
-                    'Você foi incluído como visualizador do chamado <b>#' . $ticketId . ' — ' . self::e((string) $ticket->fields['name']) . '</b>. Você recebe as atualizações e acompanha pelo portal, sem responder.');
+                $isImp = Improvements::isImprovement($ticketId);
+                self::tell($userId, 'Você está acompanhando ' . ($isImp ? 'a melhoria ' : 'o chamado ') . TicketNumbers::label($ticketId), (string) $ticket->fields['name'], self::ticketUrl($ticketId),
+                    '[' . TicketNumbers::title($ticketId) . '] Você foi incluído como visualizador',
+                    'Você foi incluído como visualizador ' . ($isImp ? 'da melhoria' : 'do chamado') . ' <b>' . TicketNumbers::label($ticketId) . ' — ' . self::e((string) $ticket->fields['name']) . '</b>. Você recebe as atualizações e acompanha pelo portal, sem responder.');
             }
         }
     }
@@ -179,7 +180,7 @@ final class People
             $id = (int) $ticket->getID();
             $label = Statuses::STATUS[Statuses::status((int) $ticket->fields['status'], '', Statuses::isCancelled($id))][0] ?? '';
             foreach (self::ticketViewers($id) as $uid) {
-                self::feed($uid, TicketNumbers::label($id) . ' ' . (string) $ticket->fields['name'], 'Status: ' . $label, self::ticketUrl($id));
+                self::feed($uid, TicketNumbers::title($id) . ' ' . (string) $ticket->fields['name'], 'Status: ' . $label, self::ticketUrl($id));
             }
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Pessoas (status): ' . $e->getMessage() . "\n");
@@ -208,7 +209,7 @@ final class People
             $author = TaskApproval::userName((int) $fup->fields['users_id']);
             foreach (self::ticketViewers($id) as $uid) {
                 if ($uid !== (int) $fup->fields['users_id']) {
-                    self::feed($uid, TicketNumbers::label($id) . ' ' . (string) $ticket->fields['name'], ($author !== '' ? $author : 'Alguém') . ' respondeu', self::ticketUrl($id));
+                    self::feed($uid, TicketNumbers::title($id) . ' ' . (string) $ticket->fields['name'], ($author !== '' ? $author : 'Alguém') . ' respondeu', self::ticketUrl($id));
                 }
             }
         } catch (\Throwable $e) {
@@ -254,8 +255,9 @@ final class People
         if ($approve) {
             self::saveRating($ticketId, $userId, $rating, $reason);
         }
-        Statuses::logEvent($ticketId, $approve ? 'Solicitante aprovou a entrega (nota ' . $rating . ')' : 'Solicitante recusou a entrega; chamado reaberto');
-        return $approve ? 'Entrega aprovada. Chamado concluído.' : 'Entrega recusada. O chamado voltou para o T.I.';
+        $isImp = Improvements::isImprovement($ticketId);
+        Statuses::logEvent($ticketId, $approve ? 'Solicitante aprovou a entrega (nota ' . $rating . ')' : 'Solicitante recusou a entrega; ' . ($isImp ? 'melhoria reaberta' : 'chamado reaberto'));
+        return $approve ? 'Entrega aprovada. ' . ($isImp ? 'Melhoria concluída.' : 'Chamado concluído.') : 'Entrega recusada. ' . ($isImp ? 'A melhoria' : 'O chamado') . ' voltou para o T.I.';
     }
 
     /**

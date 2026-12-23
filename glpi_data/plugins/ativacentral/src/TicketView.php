@@ -294,7 +294,7 @@ final class TicketView
         $data['solution_html'] = Html::textarea([
             'name'            => 'solution',
             // Texto padrao da solucao (pode ser editado)
-            'value'           => '<p>Chamado finalizado.</p>',
+            'value'           => '<p>' . (Improvements::isImprovement($id) ? 'Melhoria finalizada.' : 'Chamado finalizado.') . '</p>',
             'enable_richtext' => true,
             'enable_fileupload' => true,
             'enable_images'   => false,
@@ -684,7 +684,7 @@ final class TicketView
                     return 'Melhoria finalizada e concluída.';
                 }
                 // Atendente finalizou: espera o solicitante aprovar a entrega.
-                return 'Chamado finalizado. Aguardando o solicitante aprovar a entrega.';
+                return (Improvements::isImprovement($id) ? 'Melhoria finalizada.' : 'Chamado finalizado.') . ' Aguardando o solicitante aprovar a entrega.';
 
             case 'improvement_assign':
                 $uid = (int) ($post['users_id'] ?? 0);

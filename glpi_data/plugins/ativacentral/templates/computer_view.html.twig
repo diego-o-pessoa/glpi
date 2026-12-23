@@ -304,16 +304,22 @@
             {# Chamados #}
             <div class="ac-pc-pane" data-pane="tickets" hidden>
                 {% if new_ticket %}<div class="ac-pc-tool"><span></span><a class="ac-btn" href="{{ new_ticket }}"><i class="ti ti-plus"></i> Abrir chamado</a></div>{% endif %}
-                <table class="ac-pc-table">
-                    <thead><tr><th>Chamado</th><th>Status</th><th>Aberto em</th></tr></thead>
-                    <tbody>
-                    {% for t in tickets %}
-                        <tr><td><a href="{{ t.url }}"><b>#{{ t.number|default(t.id) }}</b> {{ t.name }}</a></td><td><span class="ac-pc-chip {{ t.open ? 'is-orange' : 'is-muted' }}">{{ t.status }}</span></td><td>{{ t.date }}</td></tr>
-                    {% else %}
-                        <tr><td colspan="3" class="ac-pc-empty">Nenhum chamado ligado a este computador.</td></tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
+                {# Melhorias numa tabela propria, so quando ha #}
+                {% for imp in [false, true] %}
+                    {% set list = tickets|filter(t => t.imp == imp) %}
+                    {% if not imp or list %}
+                    <table class="ac-pc-table"{% if imp %} style="margin-top:18px"{% endif %}>
+                        <thead><tr><th>{{ imp ? 'Melhoria' : 'Chamado' }}</th><th>Status</th><th>{{ imp ? 'Aberta em' : 'Aberto em' }}</th></tr></thead>
+                        <tbody>
+                        {% for t in list %}
+                            <tr><td><a href="{{ t.url }}"><b>#{{ t.number|default(t.id) }}</b> {{ t.name }}</a></td><td><span class="ac-pc-chip {{ t.open ? 'is-orange' : 'is-muted' }}">{{ t.status }}</span></td><td>{{ t.date }}</td></tr>
+                        {% else %}
+                            <tr><td colspan="3" class="ac-pc-empty">Nenhum chamado ligado a este computador.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    {% endif %}
+                {% endfor %}
             </div>
 
             <div class="ac-pc-pane" data-pane="certs" hidden></div>

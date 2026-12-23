@@ -39,7 +39,7 @@ class DesktopAlerts
         $id = (int) $fup->fields['items_id'];
         $author = (int) ($fup->fields['users_id'] ?? 0);
         $name = TaskApproval::userName($author);
-        self::toRequesters($id, $author, ($name !== '' ? $name : 'O T.I.') . ' respondeu o seu chamado');
+        self::toRequesters($id, $author, ($name !== '' ? $name : 'O T.I.') . ' respondeu ' . (Improvements::isImprovement($id) ? 'a sua melhoria' : 'o seu chamado'));
     }
 
     /** Solucao registrada: o solicitante confere e aprova a entrega. */
@@ -50,7 +50,8 @@ class DesktopAlerts
         if (($sol->fields['itemtype'] ?? '') !== 'Ticket') {
             return;
         }
-        self::toRequesters((int) $sol->fields['items_id'], (int) ($sol->fields['users_id'] ?? 0), 'Chamado solucionado: confira e aprove a entrega');
+        $id = (int) $sol->fields['items_id'];
+        self::toRequesters($id, (int) ($sol->fields['users_id'] ?? 0), (Improvements::isImprovement($id) ? 'Melhoria entregue' : 'Chamado solucionado') . ': confira e aprove a entrega');
     }
 
     /** Atendente colocado no chamado: avisa ele e o solicitante. */
@@ -67,13 +68,14 @@ class DesktopAlerts
                 return;
             }
             $me = (int) Session::getLoginUserID();
+            $isImp = Improvements::isImprovement($id);
             if ($tech !== $me) {
-                self::push($tech, 'ticket', TicketNumbers::label($id) . ' ' . $ticket->fields['name'], 'Você é o responsável por este chamado', People::ticketUrl($id));
+                self::push($tech, $isImp ? 'improvement' : 'ticket', TicketNumbers::title($id) . ' ' . $ticket->fields['name'], 'Você é o responsável por ' . ($isImp ? 'esta melhoria' : 'este chamado'), People::ticketUrl($id));
             }
             // Na abertura o solicitante ja sabe do chamado; avisa so depois.
             if (strtotime((string) $ticket->fields['date_creation']) < time() - 120) {
                 $name = TaskApproval::userName($tech);
-                self::toRequesters($id, $tech, ($name !== '' ? $name : 'O T.I.') . ' está cuidando do seu chamado');
+                self::toRequesters($id, $tech, ($name !== '' ? $name : 'O T.I.') . ' está cuidando ' . ($isImp ? 'da sua melhoria' : 'do seu chamado'));
             }
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Aviso de atendente: ' . $e->getMessage() . "\n");
@@ -91,7 +93,7 @@ class DesktopAlerts
                 return;
             }
             $isImp = Improvements::isImprovement($id);
-            self::push($uid, 'approval', ($isImp ? 'Melhoria' : 'Chamado') . ' #' . $id . ' ' . $ticket->fields['name'], 'Aguardando a sua aprovação', $isImp ? Improvements::approveUrl($id) : People::ticketUrl($id));
+            self::push($uid, 'approval', TicketNumbers::title($id) . ' ' . $ticket->fields['name'], 'Aguardando a sua aprovação', $isImp ? Improvements::approveUrl($id) : People::ticketUrl($id));
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Aviso de aprovacao: ' . $e->getMessage() . "\n");
         }
@@ -127,10 +129,11 @@ class DesktopAlerts
                 return;
             }
             $me = (int) Session::getLoginUserID();
+            $title = TicketNumbers::title($ticketId) . ' ' . $ticket->fields['name'];
             foreach ($DB->request(['SELECT' => 'users_id', 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $ticketId, 'type' => CommonITILActor::REQUESTER]]) as $r) {
                 $uid = (int) $r['users_id'];
                 if ($uid > 0 && $uid !== $author && $uid !== $me) {
-                    self::push($uid, 'ticket', (Improvements::isImprovement($ticketId) ? 'Melhoria' : 'Chamado') . ' #' . $ticketId . ' ' . $ticket->fields['name'], $sub, People::ticketUrl($ticketId));
+                    self::push($uid, Improvements::isImprovement($ticketId) ? 'improvement' : 'ticket', $title, $sub, People::ticketUrl($ticketId));
                 }
             }
         } catch (\Throwable $e) {
