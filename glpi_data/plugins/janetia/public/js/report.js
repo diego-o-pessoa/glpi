@@ -426,7 +426,7 @@
     function chart(t) {
         var c = t.chart.rows, max = Math.max.apply(null, c.map(function (x) { return Math.max(x.new, x.done); }).concat([1])), few = c.length <= 16;
         return '<p class="sd-leg"><span><i class="is-todo"></i>Abertos</span><span><i class="is-ok"></i>Resolvidos</span></p><div class="sd-ch">' + c.map(function (x) {
-            var b = function (n, k) { return '<i class="' + k + '" style="height:' + Math.round(n * 88 / max) + '%">' + (few && n ? '<span>' + n + '</span>' : '') + '</i>'; };
+            var b = function (n, k) { return '<i class="' + k + '" data-n="' + n + '" style="height:' + Math.round(n * 88 / max) + '%">' + (few && n ? '<span>' + n + '</span>' : '') + '</i>'; };
             return '<div title="' + x.label + ': ' + pl(x.new, 'aberto', 'abertos') + ', ' + pl(x.done, 'resolvido', 'resolvidos') + '"><div>' + b(x.new, 'is-todo') + b(x.done, 'is-ok') + '</div><small>' + x.label + '</small></div>';
         }).join('') + '</div>';
     }
@@ -485,7 +485,7 @@
             if (s.modo !== 'fora' || all) { h += x[0] === 'ocupacao' ? load(r, all) : x[2](r, s, full, all); }
         });
         $('sr-doc').innerHTML = '<div class="sr-tools"><button type="button" class="sr-btn" data-do="home"><i class="ti ti-arrow-left"></i> Voltar</button><span class="sp"></span>'
-            + '<button type="button" class="sr-btn" data-do="again" title="Mesmas respostas, números de agora"><i class="ti ti-refresh"></i> Atualizar</button><button type="button" class="sr-btn" data-do="new"><i class="ti ti-plus"></i> Novo</button><button type="button" class="sr-btn is-main" data-do="print"><i class="ti ti-printer"></i> Imprimir ou salvar PDF</button></div>'
+            + '<button type="button" class="sr-btn" data-do="again" title="Mesmas respostas, números de agora"><i class="ti ti-refresh"></i> Atualizar</button><button type="button" class="sr-btn" data-do="new"><i class="ti ti-plus"></i> Novo</button><button type="button" class="sr-btn" data-do="print"><i class="ti ti-printer"></i> Imprimir ou salvar PDF</button><button type="button" class="sr-btn is-main" data-do="pptx" title="Baixar para editar no PowerPoint"><i class="ti ti-presentation"></i> Baixar PowerPoint</button></div>'
             + (writing ? '<p class="sr-strip is-ai"><i class="ti ti-sparkles"></i><span>A Janet ainda está escrevendo os destaques. Os números já são os finais.</span></p>' : '')
             + (t.aviso ? '<p class="sr-strip is-warn"><i class="ti ti-info-circle"></i><span>' + esc(t.aviso) + '</span></p>' : '')
             + (!writing && out ? '<p class="sr-strip"><i class="ti ti-sparkles"></i><span>' + (t.fora ? esc(t.fora) : 'Algumas partes foram resumidas para a apresentação ficar direta.') + '</span><button type="button" class="sr-btn" data-do="all">Mostrar tudo</button></p>' : '')
@@ -510,6 +510,14 @@
             }).catch(function () { poll(id); });
         }, 1500);
     }
+    function powerpoint(b) {
+        var old = b.innerHTML, name = deck.name + ' ' + report.data.at.slice(0, 10).split('/').join('-');
+        b.disabled = true; b.innerHTML = '<i class="ti ti-loader-2"></i> Montando...';
+        // Deixa a tela mostrar o aviso antes de comecar
+        new Promise(function (ok) { setTimeout(ok, 60); }).then(function () { return window.SrPptx.save(document.querySelector('.sr-deck'), boot.pptx, name); })
+            .catch(function (e) { window.alert('Não consegui montar o PowerPoint. ' + e.message); })
+            .then(function () { b.disabled = false; b.innerHTML = old; });
+    }
     $('sr-doc').addEventListener('click', function (e) {
         var b = e.target.closest('[data-do]');
         if (!b) { return; }
@@ -518,6 +526,7 @@
         if (b.dataset.do === 'again') { trail = []; ctx = null; create(report.params); }
         if (b.dataset.do === 'all') { draw(report, false, true); }
         if (b.dataset.do === 'print') { window.print(); }
+        if (b.dataset.do === 'pptx') { powerpoint(b); }
     });
     window.addEventListener('popstate', function () { var id = +(new URLSearchParams(location.search).get('r') || 0); if (id) { openReport(id); } else { home(); } });
 

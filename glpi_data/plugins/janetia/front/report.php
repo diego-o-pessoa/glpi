@@ -78,6 +78,7 @@ Html::header('Janet IA', '', 'ac_janetia_chat');
 $m = static fn (string $f): int => (int) @filemtime(PLUGIN_JANETIA_DIR . '/public/' . $f);
 TemplateRenderer::getInstance()->display('@janetia/report.html.twig', [
     'css_url'    => $root . '/plugins/janetia/css/report.css?m=' . $m('css/report.css'),
+    'pptx_url'   => $root . '/plugins/janetia/js/report-pptx.js?m=' . $m('js/report-pptx.js'),
     'js_url'     => $root . '/plugins/janetia/js/report.js?m=' . $m('js/report.js'),
     'config_url' => JanetConfig::canConfigure() ? JanetConfig::url('config.php') : '',
     'chat_url'   => JanetConfig::chat() ? JanetConfig::url('chat.php') : '',
@@ -98,6 +99,7 @@ TemplateRenderer::getInstance()->display('@janetia/report.html.twig', [
         'me'      => $me,
         'today'   => date('Y-m-d'),
         'month'   => date('Y-m-01'),
+        'pptx'    => $root . '/plugins/janetia/js/vendor/pptxgen.bundle.js',
         'logo'    => $root . '/plugins/janetia/img/ativa-logo.png',
     ],
 ]);
