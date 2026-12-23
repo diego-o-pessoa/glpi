@@ -58,6 +58,9 @@ if ($my_validation > 0 && (isset($_POST['val_approve']) || isset($_POST['val_ref
     exit;
 }
 
+// Anexos e prints da conversa: pelo portal, com a mesma regra de acesso desta tela
+$doc_url = static fn (int $doc_id): string => $CFG_GLPI['root_doc'] . '/plugins/painel/front/ticket_doc.php?ticket=' . (int) $ticket_id . '&doc=' . $doc_id;
+
 // Pega dados do usuário atual (para a topbar)
 $user = new User();
 $user->getFromDB($uid);
@@ -871,12 +874,12 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
                             <div class="msg-date" title="<?=date('d/m/Y H:i', $ts)?>"><?=$when?></div>
                         </div>
                         <div class="tl-body">
-                            <?=html_entity_decode($item['content'])?>
+                            <?=preg_replace_callback('~(["\'])[^"\']*/front/document\.send\.php\?docid=(\d+)[^"\']*\1~i', static fn ($m) => $m[1] . htmlspecialchars($doc_url((int) $m[2])) . $m[1], html_entity_decode($item['content']))?>
                         </div>
                         <?php if(!empty($item['documents'])): ?>
                             <div class="attachments">
                                 <?php foreach($item['documents'] as $doc): ?>
-                                    <a href="<?=$CFG_GLPI['root_doc']?>/front/document.send.php?docid=<?=$doc['id']?>" target="_blank" class="attachment-btn" title="<?=htmlspecialchars($doc['filename'])?>">
+                                    <a href="<?=htmlspecialchars($doc_url((int) $doc['id']))?>" target="_blank" class="attachment-btn" title="<?=htmlspecialchars($doc['filename'])?>">
                                         <i class="fa-solid fa-file"></i>
                                         <?=htmlspecialchars(mb_strlen($doc['filename']) > 28 ? mb_substr($doc['filename'], 0, 25).'...' : $doc['filename'])?>
                                         <i class="fa-solid fa-download"></i>

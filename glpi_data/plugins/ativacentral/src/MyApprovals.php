@@ -530,7 +530,7 @@ final class MyApprovals
         }
         $docs = [];
         foreach (self::documents('Ticket', $ticketId) as $doc) {
-            $docs[] = [$doc['name'], self::portal('/front/document.send.php?docid=' . $doc['id'] . '&itemtype=Ticket&items_id=' . $ticketId)];
+            $docs[] = [$doc['name'], self::portal('/plugins/painel/front/ticket_doc.php?ticket=' . $ticketId . '&doc=' . $doc['id'])];
         }
         if ($docs !== []) {
             $d['sections'][] = ['title' => 'Anexos', 'links' => $docs];
