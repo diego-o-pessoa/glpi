@@ -765,7 +765,8 @@ namespace AtivaAtendimento
             {
                 var text = p.content.Replace("\r", "");
                 while (text.Contains("\n\n\n")) text = text.Replace("\n\n\n", "\n\n");
-                var body = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Tones.B("#374151"), MaxHeight = 60, Margin = new Thickness(0, 2, 0, 0) };
+                // O StackPanel corta o texto recolhido; no proprio TextBox a altura menor viraria rolagem por dentro
+                var body = new StackPanel { MaxHeight = 60, ClipToBounds = true, Margin = new Thickness(0, 2, 0, 0), Children = { CopyText(text, Tones.B("#374151")) } };
                 var about = new StackPanel();
                 about.Children.Add(new TextBlock { Text = "SOBRE O PROJETO", Style = (Style)FindResource("H4") });
                 about.Children.Add(body);
@@ -1129,14 +1130,15 @@ namespace AtivaAtendimento
                 var tone = rej ? "red" : "orange";
                 var sp = new StackPanel();
                 sp.Children.Add(new TextBlock { Text = rej ? "Reprovada por " + t.approval.by + (t.approval.at != "" ? " em " + t.approval.at : "") : "Aguardando aprovação do gestor" + (t.approval.by != "" ? " · pedida por " + t.approval.by : "") + (t.approval.at != "" ? " em " + t.approval.at : ""), FontWeight = FontWeights.Bold, Foreground = Tones.Fg(tone), TextWrapping = TextWrapping.Wrap });
-                if (rej && t.approval.reason != "") sp.Children.Add(new TextBlock { Text = "Motivo: " + t.approval.reason, Foreground = Tones.Fg(tone), Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
+                if (rej && t.approval.reason != "") sp.Children.Add(new StackPanel { Margin = new Thickness(0, 4, 0, 0), Children = { CopyText("Motivo: " + t.approval.reason, Tones.Fg(tone)) } });
                 left.Children.Add(new Border { Background = Tones.Bg(tone), BorderBrush = Tones.Bd(tone), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 0, 0, 16), Child = sp });
             }
 
             // Descricao
             var desc = new StackPanel();
             desc.Children.Add(new TextBlock { Text = "DESCRIÇÃO", Style = (Style)FindResource("H4") });
-            desc.Children.Add(new TextBlock { Text = t.content == "" ? "Sem descrição." : t.content, TextWrapping = TextWrapping.Wrap, Foreground = t.content == "" ? mut : Tones.B("#374151") });
+            if (t.content == "") desc.Children.Add(new TextBlock { Text = "Sem descrição.", Foreground = mut });
+            else desc.Children.Add(CopyText(t.content, Tones.B("#374151")));
             left.Children.Add(Card(desc));
 
             // Atualizacoes
@@ -1152,7 +1154,7 @@ namespace AtivaAtendimento
                 row.Children.Add(av);
                 var bubble = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
                 bubble.Children.Add(new TextBlock { Inlines = { new System.Windows.Documents.Run(n.author) { FontWeight = FontWeights.Bold }, new System.Windows.Documents.Run("   " + n.date) { Foreground = mut, FontSize = 11 } } });
-                bubble.Children.Add(new Border { Background = Tones.B("#F5F7FC"), CornerRadius = new CornerRadius(4, 12, 12, 12), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 4, 0, 0), Child = new TextBlock { Text = n.text, TextWrapping = TextWrapping.Wrap } });
+                bubble.Children.Add(new Border { Background = Tones.B("#F5F7FC"), CornerRadius = new CornerRadius(4, 12, 12, 12), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 4, 0, 0), Child = CopyText(n.text, Tones.B("#1F2433")) });
                 row.Children.Add(bubble);
                 up.Children.Add(row);
             }
@@ -1853,6 +1855,18 @@ namespace AtivaAtendimento
             return card;
         }
 
+        /// <summary>Texto so de leitura que da para selecionar e copiar (mouse, Ctrl+A, Ctrl+C ou botao direito).</summary>
+        private static TextBox CopyText(string text, Brush color)
+        {
+            var box = new TextBox
+            {
+                Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent, Padding = new Thickness(0), Margin = new Thickness(-2, 0, -2, 0),
+            };
+            box.Foreground = color;
+            return box;
+        }
+
         private Border Card(UIElement child) =>
             new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 0, 0, 16), Child = child };
 
@@ -2363,7 +2377,7 @@ namespace AtivaAtendimento
                 e.Handled = true;
                 CloseTicket();
             }
-            else if (e.Key == Key.Escape && openTask != null && !(Keyboard.FocusedElement is TextBox))
+            else if (e.Key == Key.Escape && openTask != null && !(Keyboard.FocusedElement is TextBox focused && !focused.IsReadOnly))
             {
                 e.Handled = true;
                 CloseTask();
