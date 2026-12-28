@@ -715,6 +715,74 @@ final class Improvements
         }
     }
 
+    /** Status que dao para escolher em lote na lista de Melhorias (Concluido e Cancelado pedem um texto so). */
+    public const BULK_STATUSES = ['backlog', 'running', 'waiting_user', 'waiting_third', 'waiting_approval', 'done', 'cancelled'];
+
+    /**
+     * Muda o status de varias melhorias de uma vez, pelas mesmas regras da tela da
+     * melhoria. O texto (motivo do cancelamento ou solucao) vale para todas.
+     *
+     * @param list<int> $ids
+     * @return array{done: int, skipped: list<string>} quantas mudaram e, das outras, "#numero motivo"
+     * @throws \InvalidArgumentException
+     */
+    public static function bulkStatus(array $ids, string $status, string $text): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        $text = trim(strip_tags($text));
+        if ($ids === []) {
+            throw new \InvalidArgumentException('Nenhuma melhoria selecionada.');
+        }
+        if (!in_array($status, self::BULK_STATUSES, true)) {
+            throw new \InvalidArgumentException('Escolha o novo status.');
+        }
+        if ($status === 'cancelled' && mb_strlen($text) < 3) {
+            throw new \InvalidArgumentException('Informe o motivo do cancelamento.');
+        }
+        if ($status === 'done' && $text === '') {
+            throw new \InvalidArgumentException('Descreva o que foi feito para finalizar.');
+        }
+        $post = match ($status) {
+            'cancelled' => ['ticket_action' => 'improvement_cancel', 'cancel_reason' => $text],
+            'done'      => ['ticket_action' => 'solve', 'solution' => '<p>' . nl2br(htmlspecialchars($text, ENT_QUOTES, 'UTF-8')) . '</p>'],
+            default     => ['ticket_action' => 'status', 'status' => $status],
+        };
+        // Cada mudanca grava historico, SLA e avisos: muitas de uma vez passam do tempo padrao
+        @set_time_limit(0);
+        $done = 0;
+        $skipped = [];
+        foreach ($ids as $id) {
+            $number = '#' . TicketNumbers::of($id);
+            try {
+                $ticket = new Ticket();
+                if (!self::isImprovement($id) || !$ticket->getFromDB($id) || (int) $ticket->fields['is_deleted'] === 1 || !$ticket->canUpdateItem()) {
+                    throw new \InvalidArgumentException('sem permissão para alterar');
+                }
+                $st = (string) self::row($id)['status'];
+                if ($st === 'refused') {
+                    throw new \InvalidArgumentException('já foi reprovada');
+                }
+                if (Statuses::isCancelled($id)) {
+                    throw new \InvalidArgumentException('já está cancelada');
+                }
+                if ((int) $ticket->fields['status'] >= Ticket::SOLVED) {
+                    throw new \InvalidArgumentException('já foi finalizada');
+                }
+                if ($st !== 'approved' && $status !== 'cancelled') {
+                    throw new \InvalidArgumentException('ainda espera a aprovação do gestor');
+                }
+                TicketView::handle($ticket, $post);
+                $done++;
+            } catch (\InvalidArgumentException $e) {
+                $skipped[] = $number . ' ' . rtrim($e->getMessage(), '.');
+            } catch (\Throwable $e) {
+                Toolbox::logInFile('ativacentral', 'Falha no status em lote da melhoria ' . $id . ': ' . $e->getMessage() . "\n");
+                $skipped[] = $number . ' não foi possível alterar';
+            }
+        }
+        return ['done' => $done, 'skipped' => $skipped];
+    }
+
     /** Observacao interna (so o T.I. ve) ao mudar o tipo. */
     public static function privateNote(int $ticketId, string $note): void
     {
@@ -1201,6 +1269,8 @@ final class Improvements
                 'situation'   => $sit,
                 'sit_label'   => Statuses::STATUS[$sit][0],
                 'sit_tone'    => Statuses::STATUS[$sit][1],
+                // Ainda da para mudar o status em lote (nao finalizada, recusada nem cancelada)
+                'open'        => (int) $r['ticket_status'] < Ticket::SOLVED && in_array($r['status'], ['approved', 'pending'], true),
                 'hours'       => $r['hours'] !== null ? self::hours((float) $r['hours']) : '',
                 'hours_raw'   => $r['hours'] !== null ? (string) (float) $r['hours'] : '',
                 'created'     => self::date((string) $r['ticket_date']),
@@ -1271,6 +1341,7 @@ final class Improvements
             'can_edit'    => Session::haveRight('ticket', UPDATE),
             'approvers_missing' => Managers::improvementApprovers() === [],
             'managers_url' => Managers::url(),
+            'bulk_statuses' => array_intersect_key(Statuses::STATUS, array_flip(self::BULK_STATUSES)),
             'csrf'        => Session::getNewCSRFToken(),
             'action'      => self::url(),
             'can_delete'  => Session::haveRight('ticket', PURGE),

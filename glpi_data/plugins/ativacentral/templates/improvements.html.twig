@@ -3,6 +3,7 @@
     {% if it.priority %}<span class="ac-imp-prio is-p{{ it.priority }}"><i class="ti ti-flag-filled"></i> {{ it.priority_label }}</span>{% else %}<span class="ac-imp-dash">—</span>{% endif %}
 {% endmacro %}
 {% import _self as m %}
+{% set can_bulk = can_delete or can_edit %}
 <link rel="stylesheet" type="text/css" href="{{ css_url }}">
 <div class="ac-app ac-pnew ac-imp">
     <div class="ac-head">
@@ -19,11 +20,12 @@
     {% endif %}
 
 
-    {% if can_delete and (pending is not empty or items is not empty or refused is not empty or cancelled is not empty) %}
+    {% if can_bulk and (pending is not empty or items is not empty or refused is not empty or cancelled is not empty) %}
         <form method="post" action="{{ delete_url }}" class="ac-bulk is-float" id="ac-bulk" hidden>
             <input type="hidden" name="_glpi_csrf_token" value="{{ del_csrf }}">
             <input type="hidden" name="back" value="{{ action }}">
-                    <button class="ac-bulk-btn"><i class="ti ti-trash"></i> <span id="ac-bulk-count"></span></button>
+            {% if can_edit %}<button type="button" class="ac-bulk-btn is-status" id="ac-bulk-st" hidden><i class="ti ti-transfer"></i> <span></span></button>{% endif %}
+            {% if can_delete %}<button class="ac-bulk-btn"><i class="ti ti-trash"></i> <span id="ac-bulk-count"></span></button>{% endif %}
         </form>
     {% endif %}
     {# --- Aprovacoes pendentes --- #}
@@ -36,14 +38,14 @@
             </div>
             <div class="ac-imp-scroll">
                 <table class="ac-imp-table is-sortable">
-                    <thead><tr>{% if can_delete %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}
+                    <thead><tr>{% if can_bulk %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}
                         <th data-sort="num"># Melhoria</th><th data-sort="text">Ferramenta</th><th data-sort="text">Módulo</th><th data-sort="num">Prioridade</th>
                         <th>Assunto</th><th data-sort="text">Solicitante</th><th data-sort="date">Data inclusão</th><th class="act">Ações</th>
                     </tr></thead>
                     <tbody>
                         {% for it in pending %}
                             <tr>
-                                {% if can_delete %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"></label></td>{% endif %}<td data-v="{{ it.number }}"><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
+                                {% if can_bulk %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"{% if it.open %} data-open="{{ it.status }}" data-label="#{{ it.number }} {{ it.subject }}"{% endif %}></label></td>{% endif %}<td data-v="{{ it.number }}"><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
                                 <td>{{ it.tool ?: '—' }}</td>
                                 <td>{{ it.module ?: '—' }}</td>
                                 <td data-v="{{ it.priority }}">{{ m.prio(it) }}</td>
@@ -90,14 +92,14 @@
         {% else %}
             <div class="ac-imp-scroll">
                 <table class="ac-imp-table is-compact" id="ac-imp-approved">
-                    <thead><tr>{% if can_delete %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}
+                    <thead><tr>{% if can_bulk %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}
                         <th class="ac-xf " data-col="num" data-type="num"><button type="button" class="ac-xf-btn" title="Número da melhoria"># <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="tool" data-type="text"><button type="button" class="ac-xf-btn">Ferramenta <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="module" data-type="text"><button type="button" class="ac-xf-btn">Módulo <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="prio" data-type="num"><button type="button" class="ac-xf-btn">Prioridade <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="subject" data-type="text"><button type="button" class="ac-xf-btn">Assunto <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="requester" data-type="text"><button type="button" class="ac-xf-btn">Solicitante <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="tech" data-type="text"><button type="button" class="ac-xf-btn">Responsável <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="status" data-type="text"><button type="button" class="ac-xf-btn">Status <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf num" data-col="hours" data-type="num"><button type="button" class="ac-xf-btn" title="Horas estimadas">HR Est. <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="created" data-type="date"><button type="button" class="ac-xf-btn">Inclusão <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="due" data-type="date"><button type="button" class="ac-xf-btn">Previsão T.I. <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="start" data-type="date"><button type="button" class="ac-xf-btn">Início real <i class="ti ti-chevron-down"></i></button></th><th class="ac-xf " data-col="end" data-type="date"><button type="button" class="ac-xf-btn">Fim real <i class="ti ti-chevron-down"></i></button></th><th class="act"></th>
                     </tr></thead>
                     <tbody>
                         {% for it in items %}
                             <tr data-tool="{{ it.tool }}" data-module="{{ it.module }}" data-priority="{{ it.priority }}" data-requester="{{ it.requester }}" data-techs="{{ it.techs }}" data-sit_label="{{ it.sit_label }}" data-hours="{{ it.hours_raw }}"
                                 data-q="{{ ('#' ~ it.number ~ ' ' ~ it.subject)|lower }}">
-                                {% if can_delete %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"></label></td>{% endif %}<td data-v="{{ it.number }}"><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
+                                {% if can_bulk %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"{% if it.open %} data-open="{{ it.status }}" data-label="#{{ it.number }} {{ it.subject }}"{% endif %}></label></td>{% endif %}<td data-v="{{ it.number }}"><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
                                 <td>{{ it.tool ?: '—' }}</td>
                                 <td>{{ it.module ?: '—' }}</td>
                                 <td data-v="{{ it.priority }}">{{ m.prio(it) }}</td>
@@ -134,11 +136,11 @@
         {% else %}
             <div class="ac-imp-scroll">
                 <table class="ac-imp-table">
-                    <thead><tr>{% if can_delete %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}<th># Melhoria</th><th>Assunto</th><th>Solicitante</th><th>Reprovada por</th><th>Motivo</th><th>Data inclusão</th><th class="act"></th></tr></thead>
+                    <thead><tr>{% if can_bulk %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}<th># Melhoria</th><th>Assunto</th><th>Solicitante</th><th>Reprovada por</th><th>Motivo</th><th>Data inclusão</th><th class="act"></th></tr></thead>
                     <tbody>
                         {% for it in refused %}
                             <tr>
-                                {% if can_delete %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"></label></td>{% endif %}<td><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
+                                {% if can_bulk %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"{% if it.open %} data-open="{{ it.status }}" data-label="#{{ it.number }} {{ it.subject }}"{% endif %}></label></td>{% endif %}<td><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
                                 <td class="subject">{{ it.subject }}</td>
                                 <td>{{ it.requester ?: '—' }}</td>
                                 <td>{{ it.approver ?: '—' }}</td>
@@ -172,11 +174,11 @@
         {% else %}
             <div class="ac-imp-scroll">
                 <table class="ac-imp-table">
-                    <thead><tr>{% if can_delete %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}<th># Melhoria</th><th>Assunto</th><th>Solicitante</th><th>Cancelada por</th><th>Motivo</th><th>Cancelada em</th><th class="act"></th></tr></thead>
+                    <thead><tr>{% if can_bulk %}<th class="chk"><label class="ac-chk" title="Selecionar todas"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}<th># Melhoria</th><th>Assunto</th><th>Solicitante</th><th>Cancelada por</th><th>Motivo</th><th>Cancelada em</th><th class="act"></th></tr></thead>
                     <tbody>
                         {% for it in cancelled %}
                             <tr>
-                                {% if can_delete %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"></label></td>{% endif %}<td><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
+                                {% if can_bulk %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"{% if it.open %} data-open="{{ it.status }}" data-label="#{{ it.number }} {{ it.subject }}"{% endif %}></label></td>{% endif %}<td><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
                                 <td class="subject">{{ it.subject }}</td>
                                 <td>{{ it.requester ?: '—' }}</td>
                                 <td>{{ it.cancelled_by ?: '—' }}</td>
@@ -261,6 +263,8 @@
                 bar.querySelectorAll('.ac-imp-tab').forEach(function (x) { x.classList.toggle('is-active', x === a); });
                 document.querySelectorAll('.ac-imp-box[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== a.dataset.tab; });
                 try { history.replaceState(null, '', a.href); } catch (e) {}
+                // Marcadas na outra aba deixam de valer
+                if (window.acBulkSync) { window.acBulkSync(); }
             });
         })();
         // Aprovadas: filtro e ordenacao no titulo da coluna, como no Excel; busca no topo.
@@ -574,4 +578,99 @@
         })();
     </script>
 {% endif %}
-{% if can_delete %}{% include '@ativacentral/_bulk_delete.html.twig' %}{% endif %}
+{% if can_edit %}
+    {# Status em lote: um texto so (motivo do cancelamento ou o que foi feito) para todas as marcadas #}
+    <dialog class="ac-rfz ac-bst" id="ac-bst">
+        <form method="post" action="{{ action }}">
+            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="improvement_bulk_status" value="1">
+            <input type="hidden" name="tab" value="">
+            <div class="ac-rfz-head">
+                <span class="ac-rfz-ic" style="background:#dbeafe;color:#1d4ed8"><i class="ti ti-transfer"></i></span>
+                <div><b>Alterar status · <span data-bst-n></span></b><small data-bst-list></small></div>
+                <button type="button" class="ac-rfz-x" data-bst-close title="Fechar"><i class="ti ti-x"></i></button>
+            </div>
+            <div class="ac-rfz-body">
+                <div class="ac-rfz-lbl">Novo status</div>
+                <div class="ac-bst-opts">
+                    {% for key, st in bulk_statuses %}
+                        <label class="is-{{ key }}"><input type="radio" name="status" value="{{ key }}" required><span><i class="ac-tk-dot is-{{ st[1] }}"></i> {{ st[0] }}</span></label>
+                    {% endfor %}
+                </div>
+                <div data-bst-text hidden>
+                    <div class="ac-rfz-lbl"><span data-bst-lbl></span> <em>*</em></div>
+                    <textarea name="text" class="ac-pnew-input" rows="4" maxlength="5000"></textarea>
+                </div>
+                <div class="ac-rfz-result is-blue" data-bst-info hidden><i class="ti ti-info-circle"></i> <span></span></div>
+            </div>
+            <div class="ac-rfz-foot">
+                <button type="button" class="ac-btn" data-bst-close>Voltar</button>
+                <button type="submit" class="ac-btn ac-impv-blue" data-bst-go><i class="ti ti-check"></i> <span></span></button>
+            </div>
+        </form>
+    </dialog>
+    <script>
+        (function () {
+            var dlg = document.getElementById('ac-bst'), form = dlg.querySelector('form');
+            var open = document.getElementById('ac-bulk-st');
+            if (!open) { return; }
+            var $ = function (s) { return dlg.querySelector(s); };
+            var text = form.elements.text, go = $('[data-bst-go]'), info = $('[data-bst-info]');
+            // Cada texto fica com o seu status: trocar de Cancelado para Concluido nao mistura
+            var last = '', texts = {done: 'Melhoria finalizada.', cancelled: ''};
+            function picked() { return Array.prototype.slice.call(document.querySelectorAll('.ac-bulk-one[data-open]:checked')); }
+            function plural(n) { return n + (n === 1 ? ' melhoria' : ' melhorias'); }
+            window.acBulkChanged = function () {
+                var n = picked().length;
+                open.hidden = n === 0;
+                open.querySelector('span').textContent = 'Alterar status ' + n;
+            };
+            function sync() {
+                var on = picked(), r = form.querySelector('input[name="status"]:checked'), st = r ? r.value : '';
+                var wait = on.filter(function (b) { return b.getAttribute('data-open') === 'pending'; }).length;
+                var n = st && st !== 'cancelled' ? on.length - wait : on.length;
+                var ask = st === 'cancelled' || st === 'done';
+                if (st !== last) {
+                    if (last in texts) { texts[last] = text.value; }
+                    text.value = ask ? texts[st] : '';
+                    last = st;
+                }
+                $('[data-bst-text]').hidden = !ask;
+                text.required = ask;
+                $('[data-bst-lbl]').textContent = st === 'cancelled' ? 'Motivo do cancelamento (o mesmo para todas)' : 'O que foi feito (o mesmo texto para todas)';
+                text.placeholder = st === 'cancelled' ? 'O motivo aparece para quem pediu' : 'Quem pediu recebe por e-mail';
+                var msg = [];
+                if (st === 'cancelled') { msg.push('Ficam como Canceladas e são fechadas.'); }
+                else if (st === 'done') { msg.push('Ficam em Aguardando aceite até quem pediu aprovar a entrega.'); }
+                if (st && st !== 'cancelled') { msg.push('As que estão sem responsável ficam com você.'); }
+                if (st && st !== 'cancelled' && wait) { msg.push(plural(wait) + (wait === 1 ? ' espera' : ' esperam') + ' a aprovação do gestor e não ' + (wait === 1 ? 'muda' : 'mudam') + ' (só dá para cancelar).'); }
+                info.hidden = !msg.length;
+                info.className = 'ac-rfz-result ' + (st === 'cancelled' ? 'is-red' : 'is-blue');
+                info.querySelector('span').textContent = msg.join(' ');
+                go.classList.toggle('is-danger', st === 'cancelled');
+                go.classList.toggle('ac-impv-blue', st !== 'cancelled');
+                go.disabled = !st || n < 1;
+                go.querySelector('span').textContent = (st === 'cancelled' ? 'Cancelar ' : (st === 'done' ? 'Finalizar ' : 'Alterar ')) + plural(st ? n : on.length);
+            }
+            open.addEventListener('click', function () {
+                var on = picked();
+                $('[data-bst-n]').textContent = plural(on.length);
+                $('[data-bst-list]').textContent = on.map(function (b) { return b.getAttribute('data-label'); }).join(' · ');
+                $('[data-bst-list]').title = on.map(function (b) { return b.getAttribute('data-label'); }).join('\n');
+                sync();
+                dlg.showModal();
+            });
+            form.addEventListener('change', sync);
+            dlg.querySelectorAll('[data-bst-close]').forEach(function (b) { b.addEventListener('click', function () { dlg.close(); }); });
+            form.addEventListener('submit', function () {
+                form.querySelectorAll('input[name="ids[]"]').forEach(function (x) { x.remove(); });
+                picked().forEach(function (b) { var h = document.createElement('input'); h.type = 'hidden'; h.name = 'ids[]'; h.value = b.value; form.appendChild(h); });
+                var tab = document.querySelector('#ac-imp-tabs .is-active');
+                form.elements.tab.value = tab ? tab.dataset.tab : '';
+                go.disabled = true;
+                go.querySelector('span').textContent = 'Alterando…';
+            });
+        })();
+    </script>
+{% endif %}
+{% if can_bulk %}{% include '@ativacentral/_bulk_delete.html.twig' %}{% endif %}
