@@ -24,6 +24,7 @@ final class People
 {
     public const VIEWERS_TABLE = 'glpi_plugin_ativacentral_projectviewers';
     private const MARK = 'ticket_people_v1';
+    private const AUTOCLOSE_MARK = 'autoclose_never_v1';
     /** Dias para o GLPI aprovar sozinho uma entrega sem resposta do solicitante. */
     public const AUTOCLOSE_DAYS = 7;
 
@@ -37,7 +38,12 @@ final class People
         }
         $done = true;
         self::ensureViewersTable();
-        $cfg = Config::getConfigurationValues('plugin:ativacentral', [self::MARK]);
+        $cfg = Config::getConfigurationValues('plugin:ativacentral', [self::MARK, self::AUTOCLOSE_MARK]);
+        if (empty($cfg[self::AUTOCLOSE_MARK])) {
+            // O GLPI vem com "Nunca" (-10): a entrega sem resposta ficava aberta para sempre
+            Config::setConfigurationValues('plugin:ativacentral', [self::AUTOCLOSE_MARK => date('Y-m-d H:i:s')]);
+            $DB->update('glpi_entities', ['autoclose_delay' => self::AUTOCLOSE_DAYS], ['autoclose_delay' => [0, \Entity::CONFIG_NEVER]]);
+        }
         if (!empty($cfg[self::MARK])) {
             return;
         }
