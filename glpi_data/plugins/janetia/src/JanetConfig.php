@@ -45,6 +45,8 @@ final class JanetConfig
         'triage_model'   => 'claude-haiku-5-5',
         // Chat (navegador e Ativa Atendimento): desligado, a Janet aparece so com os botoes
         'chat'           => '0',
+        // O que ela faz sozinha (resumos do dia, artigos, triagem): desligado, so trabalha quando clicam
+        'auto'           => '0',
     ];
 
     /** Modelos oferecidos (id => [nome, observacao]). */
@@ -75,6 +77,10 @@ final class JanetConfig
     {
         $values = Config::getConfigurationValues(self::CONTEXT, [$key]);
         $value = $values[$key] ?? null;
+        // Hora vazia guardada = resumo desligado (nao volta para o padrao)
+        if ($value === '' && in_array($key, ['digest_morning', 'digest_evening'], true)) {
+            return '';
+        }
         if ($value === null || $value === '') {
             return (string) (self::DEFAULTS[$key] ?? '');
         }
@@ -124,7 +130,7 @@ final class JanetConfig
                 $out[$k] = sprintf('%02d:%02d', (int) $hm[1], (int) $hm[2]);
             }
         }
-        foreach (['subagents', 'learn', 'article', 'triage', 'chat'] as $k) {
+        foreach (['subagents', 'learn', 'article', 'triage', 'chat', 'auto'] as $k) {
             if (isset($out[$k])) {
                 $out[$k] = $out[$k] === '1' ? '1' : '0';
             }
@@ -184,7 +190,7 @@ final class JanetConfig
     /** Propor artigo quando um chamado e finalizado? */
     public static function article(): bool
     {
-        return self::get('article') === '1';
+        return self::auto() && self::get('article') === '1';
     }
 
     public static function articleModel(): string
@@ -196,7 +202,7 @@ final class JanetConfig
     /** Sugerir responsavel, categoria e prioridade nos chamados novos? */
     public static function triage(): bool
     {
-        return self::get('triage') === '1';
+        return self::auto() && self::get('triage') === '1';
     }
 
     public static function triageModel(): string
@@ -208,6 +214,9 @@ final class JanetConfig
     /** Hora do resumo (HH:MM) ou '' = desligado. */
     public static function digestTime(string $kind): string
     {
+        if (!self::auto()) {
+            return '';
+        }
         $t = self::get($kind === 'evening' ? 'digest_evening' : 'digest_morning');
         return preg_match('/^\d{2}:\d{2}$/', $t) ? $t : '';
     }
@@ -232,6 +241,12 @@ final class JanetConfig
     public static function limitDay(): float
     {
         return max(0.0, (float) self::get('limit_day'));
+    }
+
+    /** Trabalha sozinha? Desligado, a IA so roda quando alguem clica (Status Report). */
+    public static function auto(): bool
+    {
+        return self::get('auto') === '1';
     }
 
     /** Chat ligado? Desligado, fica so a tela de botoes (Status Report). */

@@ -55,7 +55,8 @@ final class DeskJanet
 
     private static function hasTriage(): bool
     {
-        return (new \Plugin())->isActivated('janetia') && class_exists(\GlpiPlugin\Janetia\Triage::class);
+        return (new \Plugin())->isActivated('janetia') && class_exists(\GlpiPlugin\Janetia\Triage::class)
+            && \GlpiPlugin\Janetia\JanetConfig::triage();
     }
 
     /** @return array<string, mixed> */

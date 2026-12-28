@@ -49,7 +49,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $st = \GlpiPlugin\Janetia\Kits::install((string) ($_POST['kit'] ?? ''));
             janetia_back($st === 'já instalada' ? 'Essa ferramenta já está instalada.' : 'Baixando e instalando a ferramenta (1 a 2 minutos).');
         }
-        if ($act === 'digest_now') {
+        if ($act === 'digest_now' && JanetConfig::auto()) {
             // Teste: monta agora o resumo de quem esta configurando (refaz o de hoje)
             $kind = (string) ($_POST['digest_kind'] ?? 'morning');
             $conv = \GlpiPlugin\Janetia\Digest::start((int) Session::getLoginUserID(), $kind, true);
@@ -134,6 +134,7 @@ TemplateRenderer::getInstance()->display('@janetia/config.html.twig', [
     'triage_today'   => \GlpiPlugin\Janetia\Triage::today(),
     'digests'        => \GlpiPlugin\Janetia\Digest::today(),
     'chat'        => JanetConfig::chat(),
+    'auto'        => JanetConfig::auto(),
     'home_url'    => JanetConfig::home(),
 ]);
 Html::footer();

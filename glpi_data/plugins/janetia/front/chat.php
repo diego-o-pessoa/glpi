@@ -178,7 +178,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $out['memories'] = Memory::listFor($me, 1000);
             $p = Profile::get($me);
             $out['profile'] = ['style' => $p['style'], 'topics' => array_slice(array_keys($p['topics']), 0, 10), 'questions' => $p['questions']];
-            $out['digest'] = ['recipient' => \GlpiPlugin\Janetia\Digest::isRecipient($me), 'on' => \GlpiPlugin\Janetia\Digest::enabledFor($me),
+            $out['digest'] = ['recipient' => JanetConfig::auto() && \GlpiPlugin\Janetia\Digest::isRecipient($me), 'on' => \GlpiPlugin\Janetia\Digest::enabledFor($me),
                 'morning' => JanetConfig::digestTime('morning'), 'evening' => JanetConfig::digestTime('evening')];
         }
         $json($out);
