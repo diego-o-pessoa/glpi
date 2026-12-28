@@ -12,7 +12,8 @@ use UserEmail;
  * Lembrete da nota: a cada 2 dias, as 9h de segunda a sexta, um e-mail por
  * solicitante com os chamados e as melhorias finalizados que ainda esperam a
  * nota dele (so numero e assunto, em blocos separados). Para sozinho quando a
- * pessoa responde ou o GLPI fecha o chamado (People::AUTOCLOSE_DAYS).
+ * pessoa responde ou o chamado fecha (People::AUTOCLOSE_DAYS). A mesma acao
+ * fecha os vencidos, sem esperar a do GLPI (closeticket, a cada 12 h).
  */
 class AcceptReminder
 {
@@ -54,11 +55,42 @@ class AcceptReminder
     /** 1 = enviou algum, 0 = nada a enviar. */
     public static function cronAcceptReminder(CronTask $task): int
     {
-        $sent = self::run(time());
-        if ($sent > 0) {
-            $task->addVolume($sent);
+        $done = self::closeOverdue(time()) + self::run(time());
+        if ($done > 0) {
+            $task->addVolume($done);
         }
-        return $sent > 0 ? 1 : 0;
+        return $done > 0 ? 1 : 0;
+    }
+
+    /**
+     * Fecha o que passou do prazo da entidade sem resposta do solicitante.
+     * @return int chamados e melhorias fechados
+     */
+    public static function closeOverdue(int $now): int
+    {
+        global $DB;
+        $closed = 0;
+        foreach ($DB->request([
+            'SELECT' => ['id', 'entities_id', 'solvedate', 'date_mod'],
+            'FROM'   => 'glpi_tickets',
+            'WHERE'  => ['status' => Ticket::SOLVED, 'is_deleted' => 0],
+        ]) as $r) {
+            $delay = (int) \Entity::getUsedConfig('autoclose_delay', (int) $r['entities_id'], '', People::AUTOCLOSE_DAYS);
+            // Negativo = "Nunca" escolhido na entidade depois da migracao
+            if ($delay < 0 || strtotime((string) ($r['solvedate'] ?: $r['date_mod'])) + $delay * DAY_TIMESTAMP >= $now) {
+                continue;
+            }
+            try {
+                if ((new Ticket())->update(['id' => (int) $r['id'], 'status' => Ticket::CLOSED, '_auto_update' => true])) {
+                    $closed++;
+                } else {
+                    Toolbox::logInFile('ativacentral', 'Nao foi possivel fechar o chamado ' . $r['id'] . " sem nota\n");
+                }
+            } catch (\Throwable $e) {
+                Toolbox::logInFile('ativacentral', 'Fechar o chamado ' . $r['id'] . ' sem nota: ' . $e->getMessage() . "\n");
+            }
+        }
+        return $closed;
     }
 
     /** @return int e-mails colocados na fila */

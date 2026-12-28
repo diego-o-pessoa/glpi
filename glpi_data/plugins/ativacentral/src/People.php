@@ -24,7 +24,7 @@ final class People
 {
     public const VIEWERS_TABLE = 'glpi_plugin_ativacentral_projectviewers';
     private const MARK = 'ticket_people_v1';
-    private const AUTOCLOSE_MARK = 'autoclose_never_v1';
+    private const AUTOCLOSE_MARK = 'autoclose_never_v2';
     /** Dias para o GLPI aprovar sozinho uma entrega sem resposta do solicitante. */
     public const AUTOCLOSE_DAYS = 7;
 
@@ -43,6 +43,7 @@ final class People
             // O GLPI vem com "Nunca" (-10): a entrega sem resposta ficava aberta para sempre
             Config::setConfigurationValues('plugin:ativacentral', [self::AUTOCLOSE_MARK => date('Y-m-d H:i:s')]);
             $DB->update('glpi_entities', ['autoclose_delay' => self::AUTOCLOSE_DAYS], ['autoclose_delay' => [0, \Entity::CONFIG_NEVER]]);
+            self::forgetAutocloseCache();
         }
         if (!empty($cfg[self::MARK])) {
             return;
@@ -71,6 +72,17 @@ final class People
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Pessoas (migracao): ' . $e->getMessage() . "\n");
         }
+    }
+
+    /** O GLPI guarda a configuracao da entidade em cache; mudar so o banco deixava o "Nunca" valendo. */
+    private static function forgetAutocloseCache(): void
+    {
+        global $DB, $GLPI_CACHE;
+        $keys = [];
+        foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_entities']) as $r) {
+            $keys[] = sprintf('entity_%d_config_autoclose_delay', (int) $r['id']);
+        }
+        $GLPI_CACHE->deleteMultiple($keys);
     }
 
     private static function ensureViewersTable(): void
