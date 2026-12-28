@@ -62,6 +62,12 @@ final class DeskClients
         return [$p[0], $p[1] ?? '', preg_match('/^\d+(\.\d+){1,3}$/', $p[2] ?? '') ? $p[2] : ''];
     }
 
+    /** O programa que chamou ja esta nesta versao? (sem cabecalho = versao antiga) */
+    public static function atLeast(string $version): bool
+    {
+        return version_compare(self::header()[2] ?? '', $version, '>=');
+    }
+
     /** Registra que o programa esta aberto (no maximo 1x por minuto por sessao). */
     public static function touch(): void
     {

@@ -198,6 +198,15 @@ try {
                     $out(405, ['ok' => false, 'error' => 'Use POST.']);
                     return;
                 }
+                // Versao antiga nao confere a 1a resposta antes: segura uma vez aqui, antes de guardar os arquivos
+                $act = (string) ($_POST['ticket_action'] ?? '');
+                if (($act === 'solve' || ($act === 'reply' && empty($_POST['is_private']))) && !DeskClients::atLeast('1.11.18')) {
+                    $why = GlpiPlugin\Ativacentral\FirstReply::hold($ticket, (string) ($_POST[$act === 'solve' ? 'solution' : 'content'] ?? ''), !empty($_FILES['files']['name'][0]));
+                    if ($why !== '') {
+                        $out(200, ['ok' => false, 'error' => $why]);
+                        return;
+                    }
+                }
                 // Arquivos enviados pelo programa (Ctrl+V de print, arrastar, clipe): viram anexos da resposta
                 if (!empty($_FILES['files']['name']) && is_array($_FILES['files']['name'])) {
                     foreach ($_FILES['files']['name'] as $i => $fname) {

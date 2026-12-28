@@ -147,6 +147,53 @@ final class FirstReply
         }
     }
 
+    /**
+     * Ativa Atendimento antigo (antes da 1.11.18) nao pergunta antes de enviar: o
+     * servidor segura uma vez e diz o que faltou; o mesmo texto de novo passa.
+     * '' = pode enviar.
+     */
+    public static function hold(Ticket $ticket, string $html, bool $files): string
+    {
+        try {
+            if (self::composer($ticket) !== 'ai' || !self::ensureTables()) {
+                return '';
+            }
+            $hash = self::hash(self::text($html));
+            foreach (self::drafts((int) $ticket->getID()) as $c) {
+                if ($c['hash'] === $hash && (int) $c['warned'] === 1) {
+                    return '';
+                }
+            }
+        } catch (\Throwable $e) {
+            self::log('segurar #' . $ticket->getID(), $e);
+            return '';
+        }
+        $r = self::check($ticket, $html, $files);
+        return $r['state'] !== 'warn' ? '' : 'Ainda não enviada. ' . str_replace(' Quer ajustar?', '', (string) $r['title']) . ' Ajuste ou envie de novo para mandar assim mesmo.';
+    }
+
+    /** A regra ficou mais tolerante: refaz a conta do que ja foi avaliado, sem nova consulta e sem mexer no que o gestor decidiu. */
+    private static function relaxOnce(): void
+    {
+        global $DB;
+        if (!class_exists(\GlpiPlugin\Janetia\ReplyCheck::class) || (\Config::getConfigurationValues('plugin:ativacentral', ['reply_rule'])['reply_rule'] ?? '') === '2') {
+            return;
+        }
+        foreach ([self::TABLE => ['decision' => ''], self::CHECK_TABLE => []] as $table => $where) {
+            foreach ($DB->request(['SELECT' => ['id', 'verdict', 'data'], 'FROM' => $table, 'WHERE' => ['verdict' => ['invalid', 'review']] + $where]) as $r) {
+                $c = self::decode($r)['criteria'];
+                if ($c !== [] && \GlpiPlugin\Janetia\ReplyCheck::verdict($c, '') === 'valid') {
+                    $DB->update($table, ['verdict' => 'valid'], ['id' => (int) $r['id']]);
+                }
+            }
+        }
+        // O teste dos 30 guarda so o resultado da regra antiga: avaliar de novo
+        if ($DB->tableExists('glpi_plugin_janetia_replytests')) {
+            $DB->update('glpi_plugin_janetia_replytests', ['verdict' => '', 'data' => null], ['id' => ['>', 0]]);
+        }
+        \Config::setConfigurationValues('plugin:ativacentral', ['reply_rule' => '2']);
+    }
+
     /** "Faltou dizer quando você dará retorno." @param array<int, string> $criteria */
     public static function missingText(array $criteria): string
     {
@@ -602,6 +649,7 @@ final class FirstReply
                     `date` timestamp NULL DEFAULT NULL,
                     PRIMARY KEY (`id`), KEY `firstreplies_id` (`firstreplies_id`)" . $tail);
             }
+            self::relaxOnce();
             $ok = true;
         } catch (\Throwable $e) {
             self::log('tabelas', $e);
