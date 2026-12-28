@@ -172,7 +172,8 @@
         return (first ? '<option value="0">' + first + '</option>' : '') + list.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(value) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('');
     }
     function field(name, label, html, from, need) {
-        return '<label class="' + (need ? 'is-need' : '') + (name === 'category' ? ' is-wide' : '') + '"><small>' + label + '</small><select class="form-select" name="' + name + '">' + html + '</select>' + (from ? '<small class="ttk-from" title="' + esc(from) + '">No TomTicket: ' + esc(from) + '</small>' : '') + '</label>';
+        // div e nao label: o clique no combo com busca (select2) dentro de um label abre tambem a lista do navegador
+        return '<div class="ttk-field ' + (need ? 'is-need' : '') + (name === 'category' ? ' is-wide' : '') + '"><small>' + label + '</small><select class="form-select" name="' + name + '" aria-label="' + label + '">' + html + '</select>' + (from ? '<small class="ttk-from" title="' + esc(from) + '">No TomTicket: ' + esc(from) + '</small>' : '') + '</div>';
     }
     function detail() {
         var r = find(openId), box = $('detail');

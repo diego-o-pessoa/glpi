@@ -46,13 +46,13 @@ body.vertical-layout .page-wrapper > .page-body:has(.ttk) { margin-top: 0 !impor
 .ttk-warn ul { margin: 0; padding: 0; list-style: none; }
 .ttk-dbody h3 { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--ac-ink); }
 .ttk-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin-bottom: 16px; }
-.ttk-fields label { display: block; margin: 0; min-width: 0; }
-.ttk-fields label > small { display: block; margin-bottom: 3px; font-size: 12px; font-weight: 600; color: var(--ac-muted); }
+.ttk-fields .ttk-field { display: block; margin: 0; min-width: 0; }
+.ttk-fields .ttk-field > small { display: block; margin-bottom: 3px; font-size: 12px; font-weight: 600; color: var(--ac-muted); }
 .ttk-fields .ttk-from { margin: 3px 0 0; font-weight: 500; font-size: 11.6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ttk-fields select { width: 100%; height: 36px; padding: 0 8px; border: 1px solid var(--ac-line); border-radius: 8px; background-color: #fff; font-size: 13px; color: var(--ac-ink); }
-.ttk-fields label.is-wide { grid-column: 1 / -1; }
+.ttk-fields .ttk-field.is-wide { grid-column: 1 / -1; }
 .ttk-fields select:disabled { background-color: var(--ac-track); }
-.ttk-fields label.is-need select, .ttk-fields label.is-need .select2-selection { border-color: #e5484d !important; }
+.ttk-fields .ttk-field.is-need select, .ttk-fields .ttk-field.is-need .select2-selection { border-color: #e5484d !important; }
 .ttk-fields .select2-container { width: 100% !important; }
 .ttk-fields .select2-container .select2-selection--single { height: 36px; border: 1px solid var(--ac-line); border-radius: 8px; }
 .ttk-fields .select2-container .select2-selection__rendered { line-height: 34px !important; font-size: 13px; padding-left: 9px; }
