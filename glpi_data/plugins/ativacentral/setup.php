@@ -115,6 +115,8 @@ function plugin_init_ativacentral(): void
             \GlpiPlugin\Ativacentral\ServerHealth::ensureCron();
             // Escalonamento de chamado parado (acao automatica, registrada 1x).
             \GlpiPlugin\Ativacentral\Escalation::ensureCron();
+            // Lembrete da nota a cada 2 dias (acao automatica, registrada 1x).
+            \GlpiPlugin\Ativacentral\AcceptReminder::ensureCron();
             // Lembrete diario do aceite do projeto (acao automatica, registrada 1x).
             ProjectClosure::ensureCron();
             // Diario do plantao: salva os sabados sozinho (acao automatica, registrada 1x).
