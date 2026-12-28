@@ -253,6 +253,31 @@ final class NotificationsMenu
         }
     }
 
+    /**
+     * Avisos ja no sino acompanham a troca dos numeros ("Chamado #12" vira o novo).
+     * @param array<int, array{old:int, new:int}> $moved id do GLPI => numeros
+     */
+    public static function renumberFeed(array $moved): void
+    {
+        global $DB;
+        if ($moved === [] || !$DB->tableExists(self::FEED_TABLE)) {
+            return;
+        }
+        $rows = iterator_to_array($DB->request(['SELECT' => ['id', 'title', 'sub', 'url'], 'FROM' => self::FEED_TABLE,
+            'WHERE' => ['OR' => [['title' => ['LIKE', '%hamado #%']], ['sub' => ['LIKE', '%hamado #%']]]]]), false);
+        foreach ($rows as $r) {
+            $m = preg_match('/[?&]id=(\d+)/', (string) $r['url'], $x) === 1 ? ($moved[(int) $x[1]] ?? null) : null;
+            if ($m === null) {
+                continue;
+            }
+            $fix = static fn (string $t): string => (string) preg_replace('/(chamado #)' . $m['old'] . '(?!\d)/iu', '${1}' . $m['new'], $t);
+            $new = ['title' => $fix((string) $r['title']), 'sub' => $fix((string) $r['sub'])];
+            if ($new['title'] !== $r['title'] || $new['sub'] !== $r['sub']) {
+                $DB->update(self::FEED_TABLE, $new, ['id' => (int) $r['id']]);
+            }
+        }
+    }
+
     private static function push(int $userId, string $kind, string $title, string $sub, string $url): void
     {
         global $DB;

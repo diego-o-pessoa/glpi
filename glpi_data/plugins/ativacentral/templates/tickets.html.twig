@@ -62,9 +62,9 @@
                     {% for t in tickets %}
                         {% set cat = t.category|split(' › ') %}
                         <tr data-tab="{{ t.tab }}"{{ t.paused ? ' data-paused' : '' }}{{ t.mine ? ' data-mine' : '' }} hidden
-                            data-q="{{ '#' ~ t.number ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category ~ ' ' ~ t.module ~ (t.tomticket ? ' tomticket ' ~ t.tomticket) }}">
+                            data-q="{{ '#' ~ t.number ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category ~ ' ' ~ t.module ~ (t.tomticket ? ' tomticket ' ~ t.tomticket) ~ (t.was ? ' ' ~ t.was) }}">
                             {% if can_bulk %}<td class="c-chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ t.id }}" data-open="{{ t.bulk }}" data-label="#{{ t.number }} {{ t.short }}" aria-label="Selecionar #{{ t.number }}"></label></td>{% endif %}
-                            <td class="c-num" data-v="{{ t.number }}">#{{ t.number }}</td>
+                            <td class="c-num" data-v="{{ t.number }}"{% if t.was %} title="{{ t.was }}"{% endif %}>#{{ t.number }}{% if t.was %}<small class="ac-was">{{ t.was }}</small>{% endif %}</td>
                             <td class="c-sub" data-f="{{ t.short }}"><a href="{{ t.url }}" title="{{ t.name }}">{{ t.short }}</a>{% if t.tomticket %}<span class="ac-ttk-tag" title="Veio do TomTicket, protocolo {{ t.tomticket }}">TomTicket {{ t.tomticket }}</span>{% endif %}</td>
                             <td class="c-cat" data-f="{{ t.category }}" title="{{ t.category }}{{ t.module ? ' · ' ~ t.module }}">
                                 {%- if t.category %}{{ cat|last }}{% if cat|length > 1 or t.module %}<small>{{ cat|length > 1 ? cat[0] }}{% if t.module %}<span class="m">{{ cat|length > 1 ? ' · ' }}{{ t.module }}</span>{% endif %}</small>{% endif %}{% else %}<span class="is-none">—</span>{% endif -%}
@@ -176,6 +176,8 @@
     var term = '', keepPage = true;
     function refresh() {
         term = norm(q.value.trim());
+        // O numero antigo so aparece buscando, para explicar o resultado
+        document.querySelector('.ac-tkl-table').classList.toggle('is-q', term !== '');
         marks();
         if (xf) { xf.apply(); }
     }

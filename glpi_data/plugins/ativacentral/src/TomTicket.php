@@ -273,7 +273,16 @@ final class TomTicket
     {
         global $DB;
         static $ok = false;
-        if ($ok || $ok = $DB->tableExists(self::TABLE)) {
+        if ($ok) {
+            return;
+        }
+        if ($DB->tableExists(self::TABLE)) {
+            // numbered: 0 = importado e ainda fora da ordem dos numeros, 1 = na ordem, 2 = importado antes de existir a ordem
+            if (!$DB->fieldExists(self::TABLE, 'numbered')) {
+                $DB->doQuery('ALTER TABLE `' . self::TABLE . '` ADD `numbered` tinyint NOT NULL DEFAULT 0');
+                $DB->doQuery('UPDATE `' . self::TABLE . '` SET `numbered` = 2 WHERE `tickets_id` > 0');
+            }
+            $ok = true;
             return;
         }
         $DB->doQuery('CREATE TABLE IF NOT EXISTS `' . self::TABLE . '` (
@@ -285,6 +294,7 @@ final class TomTicket
             `status` varchar(150) NOT NULL DEFAULT \'\',
             `users_id` int unsigned NOT NULL DEFAULT 0,
             `date` timestamp NULL DEFAULT NULL,
+            `numbered` tinyint NOT NULL DEFAULT 0,
             PRIMARY KEY (`id`),
             UNIQUE KEY `tt_id` (`tt_id`),
             KEY `tickets_id` (`tickets_id`)

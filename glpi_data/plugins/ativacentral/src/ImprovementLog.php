@@ -64,6 +64,16 @@ final class ImprovementLog
         }
     }
 
+    /** Registra uma mudanca avulsa (ex.: numero do chamado). */
+    public static function add(int $ticketId, string $field, string $old, string $new): void
+    {
+        global $DB;
+        if (self::ensureTable()) {
+            $DB->insert(self::TABLE, ['tickets_id' => $ticketId, 'users_id' => (int) Session::getLoginUserID(), 'field' => $field,
+                'old_value' => $old, 'new_value' => $new, 'date' => date('Y-m-d H:i:s')]);
+        }
+    }
+
     /** Valor como aparece na tela. */
     private static function show(string $col, mixed $v): string
     {
@@ -92,14 +102,15 @@ final class ImprovementLog
         $out = [];
         if (self::ensureTable()) {
             foreach ($DB->request(['FROM' => self::TABLE, 'WHERE' => ['tickets_id' => (int) $ticket->getID()]]) as $r) {
+                $isNumber = $r['field'] === TicketNumbers::LOG_FIELD;
                 $out[] = [
                     'date'   => (string) $r['date'],
                     'user'   => (int) $r['users_id'] > 0 ? TaskApproval::userName((int) $r['users_id']) : 'Sistema',
                     'field'  => (string) $r['field'],
-                    'change' => '',
+                    'change' => $isNumber ? 'Mudou de ' . $r['old_value'] . ' para ' . $r['new_value'] . ', na ordem da data de abertura' : '',
                     'old'    => self::STATUS[(string) $r['old_value']] ?? (string) $r['old_value'],
                     'new'    => self::STATUS[(string) $r['new_value']] ?? (string) $r['new_value'],
-                    'source' => 'imp',
+                    'source' => $isNumber ? 'event' : 'imp',
                 ];
             }
         }

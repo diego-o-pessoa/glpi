@@ -6570,6 +6570,9 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tkl) { margin-top: 0 !im
 .ac-ttk-tag { display: inline-flex; align-items: center; margin-top: 2px; padding: 1px 7px; border-radius: 6px; background: #e0f2f1; color: #0b6b63; font-size: 11px; font-weight: 650; line-height: 1.4; letter-spacing: 0; text-transform: none; white-space: nowrap; }
 .ac-tkl-table td.c-sub:has(.ac-ttk-tag) a { -webkit-line-clamp: 1; }
 .ac-tv-hcard .ac-ttk-tag { margin: 0 0 0 8px; }
+.ac-was { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px; background: #eef1f7; color: #56617e; font-size: 11px; font-weight: 650; line-height: 1.4; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.ac-tv-hcard .ac-was { margin-left: 8px; }
+.ac-tkl-table .c-num .ac-was { display: none; } .ac-tkl-table.is-q .c-num .ac-was { display: block; width: max-content; max-width: 100%; padding: 0; overflow: hidden; text-overflow: ellipsis; background: none; }
 .ac-tkl-table tr:hover td.c-sub a, .ac-tkl-table td.c-sub a:focus-visible { color: var(--ac-blue); }
 .ac-tkl-table td small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; line-height: 1.25; color: var(--ac-muted); }
 .ac-tkl-table small .m { display: none; }

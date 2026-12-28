@@ -42,6 +42,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             ignore_user_abort(true);
             return ['ticket' => TomTicketImport::import((string) ($_POST['id'] ?? ''), $_POST)];
         }
+        if ($action === 'numbers') {
+            return TomTicketImport::numbers(array_combine(array_map('strval', (array) ($_POST['ids'] ?? [])), array_map('strval', (array) ($_POST['dates'] ?? []))));
+        }
+        if ($action === 'renumber') {
+            return TomTicketImport::renumber();
+        }
         if (!TomTicket::canConfigure()) {
             throw new InvalidArgumentException('Só quem administra o GLPI muda a conexão com o TomTicket.');
         }

@@ -9,6 +9,7 @@
                     <span class="ac-tv-kind"><i class="ti ti-bulb"></i> Melhoria #{{ improvement.number }}</span>
                 {% else %}
                     <span class="ac-tv-kind is-ticket"><i class="ti ti-ticket"></i> Chamado #{{ number }}</span>
+                    {% if was %}<span class="ac-was" title="O número mudou quando os chamados do TomTicket entraram na ordem de abertura">{{ was }}</span>{% endif %}
                 {% endif %}
                 {% if tomticket %}<span class="ac-ttk-tag" title="Importado em {{ tomticket.date|date('d/m/Y H:i') }}. No TomTicket estava: {{ [tomticket.situation, tomticket.status]|filter(v => v)|join(' · ') }}">TomTicket {{ tomticket.protocol }}</span>{% endif %}
             </div>

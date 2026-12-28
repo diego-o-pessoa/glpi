@@ -379,6 +379,7 @@ unset($item);
 $imp_stages = class_exists(\GlpiPlugin\Ativacentral\Improvements::class) ? \GlpiPlugin\Ativacentral\Improvements::stages((int) $ticket_id) : null;
 $imp_number = $imp_stages !== null ? \GlpiPlugin\Ativacentral\Improvements::number((int) $ticket_id) : 0;
 $tk_label = class_exists(\GlpiPlugin\Ativacentral\TicketNumbers::class) ? \GlpiPlugin\Ativacentral\TicketNumbers::label((int) $ticket_id) : '#' . (int) $ticket_id;
+$tk_was = $imp_stages === null && class_exists(\GlpiPlugin\Ativacentral\TicketNumbers::class) ? \GlpiPlugin\Ativacentral\TicketNumbers::was((int) $ticket_id) : '';
 // Fases do chamado (Aberto > Atendente > Em analise > status > Concluido), so para chamado
 $tk_phases = $imp_stages === null && class_exists(\GlpiPlugin\Ativacentral\TicketPhases::class) ? \GlpiPlugin\Ativacentral\TicketPhases::build((int) $ticket_id, true) : null;
 
@@ -746,6 +747,7 @@ foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users',
             <div>
                 <div class="ticket-meta">
                     <b><?= $imp_stages !== null ? 'Melhoria #' . ($imp_number ?: (int) $ticket_data['id']) : $tk_label ?></b>
+                    <?php if ($tk_was !== ''): ?><span title="O número deste chamado mudou"><?=htmlspecialchars($tk_was)?></span><?php endif; ?>
                     <span class="status-pill <?=$status_class?>"><?=$status_str?></span>
                     <span><?=date('d/m/Y H:i', strtotime($ticket_data['date']))?></span>
                 </div>

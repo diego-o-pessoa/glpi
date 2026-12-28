@@ -89,7 +89,47 @@ final class TomTicketImport
             $row['done'] = $done[$row['id']] ?? null;
             $rows[] = $row;
         }
-        return ['tickets' => $rows, 'done_total' => count($done)];
+        // Importacao interrompida, ou feita antes de os numeros seguirem a data de abertura
+        $wait = countElementsInTable(TomTicket::TABLE, ['tickets_id' => ['>', 0], 'numbered' => ['<>', 1]]) > 0
+            && array_filter(TicketNumbers::plan(), static fn (array $r): bool => $r['old'] !== $r['new']) !== [];
+        return ['tickets' => $rows, 'done_total' => count($done), 'numbers_wait' => $wait];
+    }
+
+    /**
+     * Antes de importar: quem muda de numero e o numero que cada um recebe (nada gravado).
+     *
+     * @param array<string, mixed> $coming id do TomTicket => data de abertura (so os que entram como chamado)
+     * @return array{numbers: list<array<string, mixed>>}
+     */
+    public static function numbers(array $coming): array
+    {
+        $dates = [];
+        foreach ($coming as $id => $date) {
+            $dates[(string) $id] = self::sql($date) ?: date('Y-m-d H:i:s');
+        }
+        $out = [];
+        foreach (TicketNumbers::plan($dates) as $r) {
+            if ($r['id'] === 0 || $r['old'] !== $r['new']) {
+                $out[] = ['key' => $r['key'], 'name' => $r['name'], 'date' => self::when($r['date']), 'old' => $r['id'] > 0 ? $r['old'] : 0, 'new' => $r['new']];
+            }
+        }
+        return ['numbers' => $out];
+    }
+
+    /** Fim da importacao: numeros na ordem da abertura, uma vez so. @return array{changed: int, done: array<string, array>} */
+    public static function renumber(): array
+    {
+        global $DB;
+        TomTicket::ensureTable();
+        $fresh = [];
+        foreach ($DB->request(['SELECT' => 'tickets_id', 'FROM' => TomTicket::TABLE, 'WHERE' => [
+            'tickets_id' => ['>', 0], 'numbered' => 0, 'date' => ['>', date('Y-m-d H:i:s', time() - 6 * HOUR_TIMESTAMP)],
+        ]]) as $r) {
+            $fresh[] = (int) $r['tickets_id'];
+        }
+        $changed = TicketNumbers::reorder($fresh);
+        $DB->update(TomTicket::TABLE, ['numbered' => 1], ['tickets_id' => ['>', 0]]);
+        return ['changed' => $changed, 'done' => self::done()];
     }
 
     /** Conversa e anexos de um chamado, para o painel de detalhes. @return array<string, mixed> */
@@ -180,6 +220,7 @@ final class TomTicketImport
             'tt_sit'    => trim((string) ($t['situation']['description'] ?? '')) ?: (TomTicket::SITUATIONS[$sit] ?? ''),
             'tt_status' => $ttStatus,
             'date'      => self::when($t['creation_date'] ?? ''),
+            'opened'    => self::sql($t['creation_date'] ?? ''),
             'requester' => $requester,
             'tech'      => $tech,
             'category'  => $category,

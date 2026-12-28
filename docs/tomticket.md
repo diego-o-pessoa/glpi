@@ -10,7 +10,9 @@ etapas 2 e 3 só quando o usuário pedir.
 Chamados › Importar do TomTicket (`ativacentral/front/tomticket.import.php`,
 `src/TomTicket.php`, `src/TomTicketImport.php`). Regras do usuário:
 
-- Número sempre do GLPI (o próximo da sequência); o protocolo do TomTicket vira selo e entra na busca.
+- Número sempre do GLPI, na ordem da data de abertura: no fim da importação os chamados mais antigos ficam com
+  os menores números e os que já estavam no GLPI mudam (etiqueta "era #N"). Melhorias recebem o próximo número delas.
+  O protocolo do TomTicket vira selo e entra na busca.
 - Vêm a situação e o status; só chamados do T.I. (departamentos marcados em Conexão), só os em aberto.
 - Mesma lista de Chamados; melhoria vai para Melhorias, já aprovada por quem importou.
 - Tela mostra o que vem e os detalhes antes de gravar. Entra com a data original, a conversa e os

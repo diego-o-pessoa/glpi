@@ -71,6 +71,7 @@ final class Desk
             }
         }
         $parts[] = DeskJanet::triageStamp();
+        $parts[] = TicketNumbers::stamp();
         return md5(implode('|', $parts));
     }
 

@@ -95,3 +95,16 @@ body.vertical-layout .page-wrapper > .page-body:has(.ttk) { margin-top: 0 !impor
     .ttk-foot > span { font-size: 12px; }
 }
 @media (max-width: 820px) { .ac-app.ttk { height: auto; } .ttk-work { grid-template-columns: 1fr; } .ttk-list { max-height: 70vh; } .ttk-head { flex-wrap: wrap; } }
+
+.ttk-fix { display: flex; align-items: center; gap: 10px; flex: none; padding: 8px 14px; border: 1px solid #f3dca8; border-radius: 12px; background: #fff8e6; color: #7a5200; font-size: 13.2px; }
+.ttk-fix[hidden] { display: none; } .ttk-fix i { font-size: 18px; } .ttk-fix span { flex: 1; min-width: 0; }
+.ac-rfz.ttk-dlg { width: min(760px, 94vw); }
+.ttk-dlg .ac-rfz-ic { background: #dbeafe; color: #1d4ed8; }
+.ttk-dlg .ac-rfz-body { max-height: min(60vh, 560px); overflow: hidden; }
+.ttk-dlg .ac-rfz-result { flex: none; }
+.ttk-nums { min-height: 0; overflow-y: auto; border: 1px solid var(--ac-line, #e6e9f2); border-radius: 12px; }
+.ttk-nums table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.ttk-nums th { position: sticky; top: 0; z-index: 1; padding: 8px 12px; background: #f5f7fb; color: #56617e; font-size: 12px; font-weight: 650; text-align: left; }
+.ttk-nums td { padding: 7px 12px; border-top: 1px solid #eef0f6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ttk-nums th:nth-child(1) { width: 78px; } .ttk-nums th:nth-child(3) { width: 140px; } .ttk-nums th:nth-child(4) { width: 140px; }
+.ttk-nums .ac-ttk-tag { margin: 0; }

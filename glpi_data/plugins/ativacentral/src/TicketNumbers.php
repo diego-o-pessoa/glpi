@@ -17,6 +17,7 @@ class TicketNumbers
     public const TABLE = 'glpi_plugin_ativacentral_ticketnumbers';
 
     private const MARKER = 'ticket_numbers_v1';
+    public const LOG_FIELD = 'Número do chamado';
 
     /** @var array<int, int> */
     private static array $cache = [];
@@ -197,6 +198,153 @@ class TicketNumbers
             }
         }
         return 0;
+    }
+
+    // ------------------------------------------------------------------
+    // Ordem pela data de abertura (importacao do TomTicket)
+    // ------------------------------------------------------------------
+
+    /**
+     * Como ficam os numeros com os chamados na ordem da abertura: os numeros em
+     * uso sao os mesmos, so mudam de dono (o mais antigo fica com o menor).
+     * Melhorias tem numeracao propria e ficam de fora.
+     *
+     * @param array<string, string> $coming chamados que ainda vao entrar: chave => data de abertura (Y-m-d H:i:s)
+     * @return list<array{id:int, key:string, name:string, date:string, old:int, new:int}> na ordem dos numeros
+     */
+    public static function plan(array $coming = []): array
+    {
+        global $DB;
+        if (!self::ensure()) {
+            return [];
+        }
+        $imp = self::improvementIds();
+        // Quem ainda nao apareceu em nenhuma tela recebe o numero agora
+        $new = [];
+        foreach ($DB->request([
+            'SELECT'    => 't.id',
+            'FROM'      => 'glpi_tickets AS t',
+            'LEFT JOIN' => [self::TABLE . ' AS n' => ['ON' => ['n' => 'tickets_id', 't' => 'id']]],
+            'WHERE'     => ['n.tickets_id' => null],
+            'ORDER'     => 't.id',
+        ]) as $r) {
+            if (!isset($imp[(int) $r['id']])) {
+                $new[] = (int) $r['id'];
+            }
+        }
+        self::map($new);
+
+        $rows = [];
+        $max = 0;
+        foreach ($DB->request([
+            'SELECT'     => ['n.tickets_id', 'n.number', 't.name', 't.date'],
+            'FROM'       => self::TABLE . ' AS n',
+            'INNER JOIN' => ['glpi_tickets AS t' => ['ON' => ['n' => 'tickets_id', 't' => 'id']]],
+            'ORDER'      => 'n.number',
+        ]) as $r) {
+            $max = (int) $r['number'];
+            if (!isset($imp[(int) $r['tickets_id']])) {
+                $rows[] = ['id' => (int) $r['tickets_id'], 'key' => '', 'name' => (string) $r['name'], 'date' => (string) $r['date'], 'old' => (int) $r['number'], 'new' => 0];
+            }
+        }
+        foreach ($coming as $key => $date) {
+            $rows[] = ['id' => 0, 'key' => (string) $key, 'name' => '', 'date' => $date, 'old' => ++$max, 'new' => 0];
+        }
+        $numbers = array_column($rows, 'old');
+        usort($rows, static fn (array $a, array $b): int => [$a['date'], $a['old']] <=> [$b['date'], $b['old']]);
+        foreach ($rows as $i => $_) {
+            $rows[$i]['new'] = $numbers[$i];
+        }
+        return $rows;
+    }
+
+    /**
+     * Troca os numeros pela ordem da abertura. O numero antigo vai para o Log de
+     * alteracoes (e dele para a etiqueta "era #N" e a busca).
+     *
+     * @param list<int> $fresh importados agora: o numero de antes nao chegou a ser usado
+     * @return int quantos dos que ja estavam no GLPI mudaram de numero
+     */
+    public static function reorder(array $fresh = []): int
+    {
+        global $DB;
+        if (!$DB->getLock('ativacentral_numbers')) {
+            throw new \RuntimeException('Os números estão sendo trocados em outra tela. Tente de novo em instantes.');
+        }
+        try {
+            $changes = array_values(array_filter(self::plan(), static fn (array $r): bool => $r['old'] !== $r['new']));
+            if ($changes === []) {
+                return 0;
+            }
+            $fresh = array_flip($fresh);
+            $moved = [];
+            $DB->beginTransaction();
+            try {
+                // Dois passos: o numero e unico na tabela
+                foreach (array_chunk($changes, 500) as $part) {
+                    $DB->doQuery('UPDATE `' . self::TABLE . '` SET `number` = `number` + 2000000000 WHERE `tickets_id` IN (' . implode(',', array_column($part, 'id')) . ')');
+                }
+                foreach (array_chunk($changes, 500) as $part) {
+                    $case = implode('', array_map(static fn (array $r): string => ' WHEN ' . $r['id'] . ' THEN ' . $r['new'], $part));
+                    $DB->doQuery('UPDATE `' . self::TABLE . '` SET `number` = CASE `tickets_id`' . $case . ' END WHERE `tickets_id` IN (' . implode(',', array_column($part, 'id')) . ')');
+                }
+                foreach ($changes as $r) {
+                    if (!isset($fresh[$r['id']])) {
+                        ImprovementLog::add($r['id'], self::LOG_FIELD, '#' . $r['old'], '#' . $r['new']);
+                        $moved[$r['id']] = $r;
+                    }
+                }
+                NotificationsMenu::renumberFeed($moved);
+                $DB->commit();
+            } catch (\Throwable $e) {
+                $DB->rollBack();
+                throw $e;
+            }
+            Config::setConfigurationValues('plugin:ativacentral', ['ticket_numbers_at' => date('Y-m-d H:i:s')]);
+            return count($moved);
+        } finally {
+            self::$cache = [];
+            $DB->releaseLock('ativacentral_numbers');
+        }
+    }
+
+    /** Muda quando os numeros trocam (as listas ao vivo recarregam). */
+    public static function stamp(): string
+    {
+        return (string) (Config::getConfigurationValues('plugin:ativacentral', ['ticket_numbers_at'])['ticket_numbers_at'] ?? '');
+    }
+
+    /**
+     * Numeros que o chamado ja teve, do mais antigo para o mais novo.
+     * @param list<int> $ids
+     * @return array<int, list<int>> id do GLPI => numeros
+     */
+    public static function old(array $ids): array
+    {
+        global $DB;
+        if ($ids === [] || !$DB->tableExists(ImprovementLog::TABLE)) {
+            return [];
+        }
+        $out = [];
+        foreach ($DB->request(['SELECT' => ['tickets_id', 'old_value'], 'FROM' => ImprovementLog::TABLE, 'WHERE' => ['tickets_id' => $ids, 'field' => self::LOG_FIELD], 'ORDER' => 'id']) as $r) {
+            $out[(int) $r['tickets_id']][] = (int) ltrim((string) $r['old_value'], '#');
+        }
+        $now = self::map(array_keys($out));
+        foreach ($out as $id => $list) {
+            $out[$id] = array_values(array_diff(array_unique($list), [$now[$id] ?? 0]));
+            // Melhoria tem outra numeracao: o numero de quando era chamado nao vale para ela
+            if ($out[$id] === [] || Improvements::isImprovement($id)) {
+                unset($out[$id]);
+            }
+        }
+        return $out;
+    }
+
+    /** "era #12" ou "era #12, #15"; vazio se o numero nunca mudou. */
+    public static function was(int $ticketId): string
+    {
+        $old = self::old([$ticketId])[$ticketId] ?? [];
+        return $old !== [] ? 'era #' . implode(', #', $old) : '';
     }
 
     /**

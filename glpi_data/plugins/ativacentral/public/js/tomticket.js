@@ -32,6 +32,7 @@
     function show(which) {
         ['setup', 'wait', 'work'].forEach(function (x) { $(x).hidden = x !== which; });
         $('search').hidden = $('reload').hidden = which !== 'work';
+        if (which !== 'work') { $('fix').hidden = true; }
         if ($('conf')) { $('conf').hidden = which === 'setup' || !boot.token; }
         fit();
     }
@@ -111,6 +112,7 @@
             $('sub').textContent = boot.chosen.join(', ');
             if (!rows.length) { wait('ti-checks', 'Nenhum chamado em aberto', 'O departamento ' + boot.chosen.join(', ') + ' não tem chamados em aberto no TomTicket.', 'Buscar de novo'); return; }
             if (!find(openId)) { openId = (rows.filter(function (r) { return !r.done; })[0] || rows[0]).id; }
+            $('fix').hidden = !d.numbers_wait;
             show('work'); draw(); detail();
         }).catch(function (e) { wait('ti-plug-off', 'Não consegui buscar os chamados', e.message, 'Tentar de novo'); });
     }
@@ -270,16 +272,56 @@
     function run() {
         var list = chosen(), bad = list.filter(function (r) { return !ready(r); });
         if (bad.length) { openId = bad[0].id; draw(); detail(); return; }
-        var ask = 'Importar ' + list.length + (list.length === 1 ? ' chamado' : ' chamados') + ' para o GLPI? Ninguém recebe e-mail.';
-        if (!list.length || !window.confirm(ask)) { return; }
+        if (!list.length) { return; }
+        var calls = list.filter(function (r) { return r.kind !== 'improvement'; }), imps = list.length - calls.length;
+        var parts = [];
+        if (calls.length) { parts.push(calls.length + (calls.length === 1 ? ' chamado' : ' chamados')); }
+        if (imps) { parts.push(imps + (imps === 1 ? ' melhoria' : ' melhorias')); }
+        review('Importar ' + parts.join(' e '), 'Importar', calls, imps, function () { start(list); });
+    }
+    // Janela com os numeros de antes e depois; so grava no botao dela
+    function review(title, button, calls, imps, yes) {
+        var body = { tt_action: 'numbers' }, by = {};
+        if (calls.length) { body.ids = calls.map(function (r) { by[r.id] = r; return r.id; }); body.dates = calls.map(function (r) { return r.opened; }); }
+        $('go').disabled = true;
+        call('', body).then(function (d) {
+            var moved = d.numbers.filter(function (n) { return n.old; }).length;
+            $('dt').textContent = title;
+            $('ds').textContent = calls.length || imps ? 'Ninguém recebe e-mail.' : 'Nenhum link muda.';
+            $('db').innerHTML = '<div class="ac-rfz-result is-blue"><i class="ti ti-info-circle"></i><span>'
+                + (moved ? '<b>' + moved + (moved === 1 ? ' chamado que já está no GLPI vai mudar de número' : ' chamados que já estão no GLPI vão mudar de número') + '</b>, para seguir a data de abertura. O número antigo fica na etiqueta "era #" e na busca.' : 'Nenhum chamado que já está no GLPI muda de número.')
+                + (imps ? ' As melhorias recebem o próximo número da lista de Melhorias.' : '') + '</span></div>'
+                + (d.numbers.length ? '<div class="ttk-nums"><table><thead><tr><th>Nº novo</th><th>Chamado</th><th>Aberto em</th><th>Hoje</th></tr></thead><tbody>'
+                    + d.numbers.map(function (n) {
+                        var r = by[n.key];
+                        return '<tr><td><b>#' + n.new + '</b></td><td title="' + esc(r ? r.subject : n.name) + '">' + esc(r ? r.subject : n.name) + '</td><td>' + esc(n.date) + '</td><td>' + (r ? '<span class="ac-ttk-tag">TomTicket ' + r.protocol + '</span>' : '#' + n.old) + '</td></tr>';
+                    }).join('') + '</tbody></table></div>' : '');
+            var dlg = $('dlg');
+            $('dgo').textContent = button;
+            $('dgo').onclick = function () { dlg.close(); yes(); };
+            dlg.showModal();
+        }).catch(function (e) { $('count').textContent = e.message; $('go').disabled = !chosen().length; });
+    }
+    // Numeros na ordem da abertura, uma vez so, no fim
+    function renumber() {
+        return call('', { tt_action: 'renumber' }).then(function (d) {
+            rows.forEach(function (r) { if (d.done[r.id]) { r.done = d.done[r.id]; } });
+            $('fix').hidden = true;
+            return d.changed ? ' ' + d.changed + (d.changed === 1 ? ' chamado do GLPI mudou de número.' : ' chamados do GLPI mudaram de número.') : '';
+        });
+    }
+    function start(list) {
         busy = true; $('go').disabled = $('reload').disabled = true; $('q').disabled = true;
         var i = 0, ok = 0, failed = 0;
         // Do mais antigo para o mais novo, um por vez: os numeros seguem a ordem de abertura
         (function next() {
             if (i >= list.length) {
-                busy = false; $('reload').disabled = false; $('q').disabled = false;
-                draw(); detail();
-                $('count').textContent = ok + (ok === 1 ? ' importado' : ' importados') + (failed ? ', ' + failed + ' com erro (veja o motivo na linha)' : '') + '.';
+                $('go').querySelector('span').textContent = 'Acertando os números';
+                (ok ? renumber() : Promise.resolve('')).catch(function (e) { $('fix').hidden = false; fit(); return ' Os números não foram trocados: ' + e.message; }).then(function (text) {
+                    busy = false; $('reload').disabled = false; $('q').disabled = false;
+                    draw(); detail();
+                    $('count').textContent = ok + (ok === 1 ? ' importado' : ' importados') + (failed ? ', ' + failed + ' com erro (veja o motivo na linha)' : '') + '.' + text;
+                });
                 return;
             }
             var r = list[i++];
@@ -313,6 +355,14 @@
     $('q').addEventListener('input', draw);
     $('go').addEventListener('click', run);
     $('reload').addEventListener('click', load);
+    [].forEach.call($('dlg').querySelectorAll('[data-x]'), function (b) { b.addEventListener('click', function () { $('dlg').close(); }); });
+    $('dlg').addEventListener('close', function () { count(); });
+    $('fix').querySelector('button').addEventListener('click', function () {
+        if (busy) { return; }
+        review('Acertar os números', 'Trocar os números', [], 0, function () {
+            renumber().then(function (text) { draw(); detail(); $('count').textContent = text.trim() || 'Números na ordem de abertura.'; }).catch(function (e) { $('count').textContent = e.message; });
+        });
+    });
     if ($('conf')) {
         $('conf').addEventListener('click', function () {
             if (busy) { return; }

@@ -41,6 +41,7 @@ final class TicketsList
             }
         }
         $parts[] = DeskJanet::triageStamp();
+        $parts[] = TicketNumbers::stamp();
         return md5(implode('|', $parts));
     }
 
@@ -128,6 +129,7 @@ final class TicketsList
         $finished = 0;
         $numbers = TicketNumbers::map(array_keys($rows));
         $tomticket = TomTicket::protocols(array_keys($rows));
+        $oldNumbers = TicketNumbers::old(array_keys($rows));
         $suggest = DeskJanet::triageNames(array_values(array_filter($ids, static fn ($i) => (int) $rows[$i]['status'] < 5 && empty($actors[$i][2]))));
         foreach ($rows as $id => $row) {
             $status = (int) $row['status'];
@@ -182,6 +184,7 @@ final class TicketsList
                 'sla_key'    => $slaKey,
                 'id'         => $id,
                 'number'     => $numbers[$id] ?? $id,
+                'was'        => isset($oldNumbers[$id]) ? 'era #' . implode(', #', $oldNumbers[$id]) : '',
                 'tomticket'  => $tomticket[$id] ?? 0,
                 'name'       => (string) $row['name'],
                 'short'      => self::shortTitle((string) $row['name'], $catName, (string) ($modules[$id] ?? '')),

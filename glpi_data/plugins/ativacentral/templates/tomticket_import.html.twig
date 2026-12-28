@@ -13,6 +13,8 @@
     <div class="ac-panel ttk-setup" id="ttk-setup" hidden></div>
     <div class="ac-panel ttk-wait" id="ttk-wait" hidden></div>
 
+    <div class="ttk-fix" id="ttk-fix" hidden><i class="ti ti-sort-ascending-numbers"></i><span>Há chamados importados fora da ordem: o número deles não segue a data de abertura.</span><button type="button" class="ac-btn">Ver como fica</button></div>
+
     <div class="ttk-work" id="ttk-work" hidden>
         <section class="ac-panel ttk-list">
             <div class="ttk-bar">
@@ -28,5 +30,20 @@
         <section class="ac-panel ttk-detail" id="ttk-detail"></section>
     </div>
 </div>
+{# Antes de gravar: quem muda de numero #}
+<dialog class="ac-rfz ttk-dlg" id="ttk-dlg">
+    <form method="dialog">
+        <div class="ac-rfz-head">
+            <span class="ac-rfz-ic"><i class="ti ti-file-import"></i></span>
+            <div><b id="ttk-dt"></b><small id="ttk-ds"></small></div>
+            <button type="button" class="ac-rfz-x" data-x title="Fechar"><i class="ti ti-x"></i></button>
+        </div>
+        <div class="ac-rfz-body" id="ttk-db"></div>
+        <div class="ac-rfz-foot">
+            <button type="button" class="ac-btn" data-x>Voltar</button>
+            <button type="button" class="ac-btn is-primary" id="ttk-dgo"></button>
+        </div>
+    </form>
+</dialog>
 <script>window.ttkBoot = {{ boot|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP'))|raw }};</script>
 <script src="{{ js_url }}"></script>
