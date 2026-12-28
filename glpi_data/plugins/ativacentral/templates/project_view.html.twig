@@ -258,21 +258,20 @@
                                     var up0 = node.parentNode.closest('[data-node]');
                                     if (up0 && ownDepth > 0 && e.clientX < own.left + 20 + (ownDepth - 1) * 34 + 17) {
                                         e.preventDefault();
-                                        mode = 'after'; target = up0; mark = row;
+                                        mode = up0.classList.contains('is-stage') ? 'before' : 'after'; target = up0; mark = row;
                                         row.style.setProperty('--out', ((ownDepth - 1) * 34 + 20) + 'px');
                                         row.classList.add('drop-out');
                                     }
                                     return;
                                 }
                                 if (dragging.contains(node)) { return; }
-                                var inStage = node.closest('.ac-ptask-node.is-stage');
+                                var stage = node.classList.contains('is-stage');
                                 var rect = row.getBoundingClientRect();
                                 var y = (e.clientY - rect.top) / rect.height;
                                 var phase = !!node.querySelector(':scope > .ac-ptask-children');
-                                if (inStage) {
-                                    // Etapa de encerramento: so da para soltar antes dela (na raiz)
-                                    if (inStage !== node || node.parentNode !== list) { return; }
-                                    mode = 'before';
+                                if (stage) {
+                                    // Etapa de encerramento, sempre por ultimo: solta antes dela ou, na fase, dentro
+                                    mode = phase && node.parentNode === list && !dragging.querySelector(':scope > .ac-ptask-children') && y > 0.3 ? 'inside' : 'before';
                                 } else if (phase && !dragging.querySelector(':scope > .ac-ptask-children') && y > 0.3 && y < 0.7) {
                                     // So tarefa sem filhas entra dentro de outra principal
                                     mode = 'inside';

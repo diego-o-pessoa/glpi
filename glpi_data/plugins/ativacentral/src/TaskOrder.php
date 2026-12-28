@@ -71,8 +71,12 @@ final class TaskOrder
             throw new \InvalidArgumentException('Tarefa não encontrada neste projeto.');
         }
         $stage = ProjectClosure::stageIds($projectId);
-        if (in_array($taskId, $stage, true) || in_array($parentId, $stage, true)) {
-            throw new \InvalidArgumentException('A etapa de encerramento é fixa: não pode ser movida nem receber tarefas.');
+        if (in_array($taskId, $stage, true)) {
+            throw new \InvalidArgumentException('A etapa de encerramento é fixa: não pode ser movida.');
+        }
+        // A fase Finalizacao recebe tarefas (o aceite segue por ultimo); o aceite nao
+        if (ProjectClosure::isClosingTask($parentId)) {
+            throw new \InvalidArgumentException('A tarefa de aceite não pode receber outras tarefas. Solte na fase Finalização.');
         }
         // Nao pode virar filha de si mesma nem de uma descendente.
         for ($p = $parentId, $guard = 0; $p > 0 && $guard < 100; $p = $parents[$p] ?? 0, $guard++) {
@@ -140,7 +144,7 @@ final class TaskOrder
         }
         $parentId = (int) $task->fields['projecttasks_id'];
         $stage = ProjectClosure::stageIds($projectId);
-        if (in_array($taskId, $stage, true) || in_array($parentId, $stage, true)) {
+        if (in_array($taskId, $stage, true) || ProjectClosure::isClosingTask($parentId)) {
             throw new \InvalidArgumentException('A etapa de encerramento é fixa: não pode ser copiada.');
         }
         if (countElementsInTable('glpi_projecttasks', ['projecttasks_id' => $taskId, 'is_deleted' => 0]) > 0) {
