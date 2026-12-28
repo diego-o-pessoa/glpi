@@ -103,7 +103,7 @@
             rows = d.tickets.map(function (r) {
                 var old = before[r.id];
                 // Atualizar nao desfaz o que a pessoa ja ajustou
-                if (old && old.edited && !r.done) { ['requester', 'tech', 'category', 'module', 'priority', 'status', 'kind'].forEach(function (k) { r[k] = old[k]; }); r.edited = true; r.on = old.on; }
+                if (old && old.edited && !r.done) { ['requester', 'tech', 'category', 'module', 'priority', 'status', 'kind'].forEach(function (k) { r[k] = old[k]; }); r.edited = true; r.on = old.on; r.reqOk = old.reqOk; }
                 else { r.on = !r.done && !r.same && ready(r); }
                 r.q = norm([r.protocol, r.subject, r.customer, r.operator, r.tt_cat].join(' '));
                 return r;
@@ -122,6 +122,7 @@
         if (r.done) { return []; }
         // O que a pessoa ja resolveu some
         return r.warn.filter(function (w) {
+            if (/^Confira o solicitante/.test(w)) { return !r.reqOk; }
             if (/solicitante/i.test(w)) { return !r.requester; }
             if (/^Atendente/.test(w)) { return !r.tech; }
             if (/categoria/.test(w)) { return !r.category || (!r.catOk && /^Confira/.test(w)); }
@@ -238,10 +239,21 @@
         if (boot.kind_map[id]) { r.kind = boot.kind_map[id]; } else if (r.kind === 'improvement' || r.kind === 'project') { r.kind = 'service'; }
         if (!cats[id] || cats[id][0] !== 'Protheus') { r.module = ''; }
     }
+    // Mesmo solicitante no TomTicket = mesma pessoa: a escolha vale para os outros chamados dela
+    function samePerson(r) {
+        r.reqOk = true;
+        rows.forEach(function (o) {
+            if (o === r || o.done || !r.who || o.who !== r.who || (o.reqOk && o.requester)) { return; }
+            var was = ready(o);
+            o.requester = r.requester; o.edited = true; o.error = '';
+            if (!ready(o)) { o.on = false; } else if (!was && !o.same) { o.on = true; }
+        });
+    }
     function change(r, name, value) {
         var was = ready(r);
         if (name === 'category') { setCat(r, +value); askedSame[r.tt_cat_id] = true; }
         else { r[name] = ['requester', 'tech', 'priority'].indexOf(name) >= 0 ? +value : value; }
+        if (name === 'requester') { samePerson(r); }
         r.edited = true; r.error = '';
         if (!ready(r)) { r.on = false; } else if (!was && !r.same) { r.on = true; }
         draw(); detail();

@@ -70,6 +70,12 @@ final class TomTicketImport
     private static ?array $people = null;
     /** @var array<string, int>|null */
     private static ?array $mails = null;
+    /** @var array<string, int>|null escolhas de solicitante ja feitas */
+    private static ?array $chosen = null;
+    /** @var array{by_name: array<string, list<int>>, names: array<int, string>}|null */
+    private static ?array $index = null;
+    /** @var array<int, string>|null usuarios desativados ou na lixeira */
+    private static ?array $inactive = null;
 
     // ------------------------------------------------------------------
     // Conferencia
@@ -180,9 +186,12 @@ final class TomTicketImport
         $customer = trim((string) ($t['customer']['name'] ?? ''));
         $mail = mb_strtolower(trim((string) ($t['customer']['email'] ?? '')));
         $many = [];
-        $requester = self::person($customer, $mail, $many);
+        $sure = true;
+        $requester = self::person($customer, $mail, $many, $sure);
         if ($requester === 0) {
-            $warn[] = $many !== [] ? 'Mais de uma pessoa com o nome ' . $customer . ': escolha o solicitante' : 'Solicitante não encontrado no GLPI: escolha quem é';
+            $warn[] = self::whyNobody($customer, $mail, $many);
+        } elseif (!$sure) {
+            $warn[] = 'Confira o solicitante (no TomTicket: ' . $customer . ')';
         }
         $operator = trim((string) ($t['operator']['name'] ?? ''));
         $tech = $operator !== '' ? self::tech($operator) : 0;
@@ -213,6 +222,7 @@ final class TomTicketImport
             'subject'   => $subject,
             'customer'  => $customer,
             'mail'      => $mail,
+            'who'       => self::personKey($customer, $mail),
             'operator'  => $operator,
             'department' => (string) ($t['department']['name'] ?? ''),
             'tt_cat_id' => (string) ($t['category']['id'] ?? ''),
@@ -370,11 +380,128 @@ final class TomTicketImport
         return self::$people;
     }
 
-    /** Pelo e-mail; senao pelo nome. @param list<string> $many */
-    private static function person(string $name, string $mail, array &$many = []): int
+    /** Quem e o solicitante para o TomTicket: o e-mail; sem ele, o nome. */
+    private static function personKey(string $name, string $mail): string
+    {
+        return $mail !== '' ? $mail : ImprovementImport::norm($name);
+    }
+
+    /**
+     * Do mais certo para o menos: escolha ja feita, e-mail, comeco do e-mail,
+     * nome, nome completo x nome curto e grafia parecida ($sure = false).
+     * Mais de uma pessoa no mesmo passo = nao escolhe (nomes em $many).
+     *
+     * @param list<string> $many
+     */
+    private static function person(string $name, string $mail, array &$many = [], bool &$sure = true): int
     {
         $people = self::allPeople();
-        return ($mail !== '' ? (self::$mails[$mail] ?? 0) : 0) ?: UserNames::find($name, $people, $many);
+        $many = [];
+        $sure = true;
+        self::$chosen ??= TomTicket::peopleMap();
+        $id = self::$chosen[self::personKey($name, $mail)] ?? 0;
+        if (isset($people[$id])) {
+            return $id;
+        }
+        if ($mail !== '' && isset(self::$mails[$mail])) {
+            return self::$mails[$mail];
+        }
+        $words = self::words($name);
+        // Mesmo comeco do e-mail em outro dominio, se o primeiro nome tambem bater
+        $local = explode('@', $mail)[0];
+        if (str_contains($local, '.')) {
+            $hits = array_filter(self::byLocal($local), static fn (int $u): bool => $words === [] || (self::words($people[$u])[0] ?? '') === $words[0]);
+            if (count($hits) === 1) {
+                return (int) reset($hits);
+            }
+        }
+        $id = UserNames::find($name, $people, $many);
+        // A busca tira as ultimas palavras: "Carla Souza Lima" pode cair em "Carla Souza Mendes"
+        $cut = $id > 0 && array_diff($words, self::words($people[$id])) !== [];
+        if ($id > 0 && !$cut) {
+            return $id;
+        }
+        if ($many !== []) {
+            // Cadastro repetido: vale o da empresa ("- Ativa Locacao")
+            $id = UserNames::find($name, array_filter($people, [UserNames::class, 'isCompany']));
+            if ($id > 0) {
+                $many = [];
+            }
+            return $id;
+        }
+        if (count($words) < 2) {
+            $sure = $id === 0;
+            return $id;
+        }
+        // "Carla Souza Lima" no TomTicket = "Carla Lima" no GLPI
+        $hits = [];
+        foreach ($people as $u => $full) {
+            $have = self::words($full);
+            if (count($have) >= 2 && $have[0] === $words[0] && array_values(array_intersect($words, $have)) === $have) {
+                $hits[] = $u;
+            }
+        }
+        $hits = $hits ?: self::byLocal($words[0] . '.' . end($words));
+        if (count($hits) > 1) {
+            $company = array_values(array_filter($hits, static fn (int $u): bool => UserNames::isCompany($people[$u])));
+            $hits = count($company) === 1 ? $company : $hits;
+        }
+        if (count($hits) === 1) {
+            return (int) reset($hits);
+        }
+        if ($cut) {
+            $sure = false;
+            return $id;
+        }
+        if ($hits !== []) {
+            $many = array_values(array_map(static fn (int $u): string => UserNames::clean($people[$u]), $hits));
+            return 0;
+        }
+        // Grafia parecida (Souza x Sousa): a tela pede para conferir
+        self::$index ??= ComputersList::userIndex();
+        $id = ComputersList::matchUser(self::$index, $words[0] . end($words));
+        $sure = $id === 0;
+        return isset($people[$id]) ? $id : 0;
+    }
+
+    /** @return list<string> palavras do nome, sem acento, sem "- Ativa Locacao" nem "de/da/dos" */
+    private static function words(string $name): array
+    {
+        $words = preg_split('/[^a-z0-9]+/', ImprovementImport::norm(UserNames::clean($name))) ?: [];
+        return array_values(array_unique(array_diff($words, ['', 'de', 'da', 'do', 'das', 'dos', 'e'])));
+    }
+
+    /** @return list<int> usuarios com esse comeco de e-mail ou de login */
+    private static function byLocal(string $local): array
+    {
+        $out = [];
+        foreach (self::$mails ?? [] as $m => $u) {
+            if (explode('@', (string) $m)[0] === $local) {
+                $out[$u] = $u;
+            }
+        }
+        return array_values($out);
+    }
+
+    /** Por que ninguem foi achado, para o aviso da tela. @param list<string> $many */
+    private static function whyNobody(string $name, string $mail, array $many): string
+    {
+        if ($name === '' && $mail === '') {
+            return 'O TomTicket não informou o solicitante: escolha quem é';
+        }
+        if ($many !== []) {
+            return 'Solicitante ' . $name . ': mais de uma pessoa (' . implode(', ', array_slice($many, 0, 4)) . '), escolha quem é';
+        }
+        if (self::$inactive === null) {
+            global $DB;
+            self::$inactive = [];
+            foreach ($DB->request(['SELECT' => ['id', 'firstname', 'realname', 'name'], 'FROM' => 'glpi_users', 'WHERE' => ['OR' => ['is_deleted' => 1, 'is_active' => 0]]]) as $u) {
+                self::$inactive[(int) $u['id']] = trim((string) $u['firstname'] . ' ' . (string) $u['realname']) ?: (string) $u['name'];
+            }
+        }
+        return $name !== '' && UserNames::find($name, self::$inactive) > 0
+            ? 'Solicitante ' . $name . ' está com o cadastro desativado no GLPI: ative ou escolha outra pessoa'
+            : 'Solicitante ' . ($name ?: $mail) . ' não tem cadastro no GLPI: escolha quem é';
     }
 
     /** Atendente: primeiro no T.I., depois em todos. */
@@ -457,6 +584,7 @@ final class TomTicketImport
             $CFG_GLPI['use_notifications'] = $notif;
             ImprovementImport::$running = false;
         }
+        TomTicket::learnPerson(self::personKey(trim((string) ($t['customer']['name'] ?? '')), mb_strtolower(trim((string) ($t['customer']['email'] ?? '')))), $requester);
         TomTicket::learnCategory((string) ($t['category']['id'] ?? ''), $category);
         return ['id' => $id, 'title' => TicketNumbers::title($id), 'url' => TicketView::url($id), 'notes' => $notes];
     }

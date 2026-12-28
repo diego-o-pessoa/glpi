@@ -119,6 +119,22 @@ final class TomTicket
         }
     }
 
+    /** @return array<string, int> solicitante no TomTicket (e-mail ou nome) => usuario escolhido no GLPI */
+    public static function peopleMap(): array
+    {
+        $map = json_decode(self::conf('tomticket_people'), true);
+        return is_array($map) ? array_map('intval', $map) : [];
+    }
+
+    public static function learnPerson(string $key, int $userId): void
+    {
+        $map = self::peopleMap();
+        if ($key !== '' && $userId > 0 && ($map[$key] ?? 0) !== $userId) {
+            $map[$key] = $userId;
+            Config::setConfigurationValues(self::CONTEXT, ['tomticket_people' => json_encode($map)]);
+        }
+    }
+
     // ------------------------------------------------------------------
     // Consultas
     // ------------------------------------------------------------------
