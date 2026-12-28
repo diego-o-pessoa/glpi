@@ -119,7 +119,7 @@ final class Nav
         if (self::hasOwnPages($menu['tools'] ?? null, ['project'])) {
             // Relatorios = tela com os cards Entregas no prazo e Pendencias
             // (Pendencias saiu do menu Atendimento e fica so dentro de Relatorios)
-            if (DeliveryReport::canProjects() || DeliveryReport::canImprovements() || AgentLoad::canView()) {
+            if (DeliveryReport::canProjects() || DeliveryReport::canImprovements() || AgentLoad::canView() || Performance::canView()) {
                 $menu['tools']['default'] = self::hubUrl('reports');
                 $attend['ac_tools'] = self::link('Relatórios', 'ti ti-chart-bar', self::hubUrl('reports'));
             }

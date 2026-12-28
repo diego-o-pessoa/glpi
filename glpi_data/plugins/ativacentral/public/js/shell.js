@@ -342,7 +342,7 @@
                     score = 100;
                 }
                 // Entregas no prazo e Pendencias ficam dentro de Relatorios
-                if (!score && /^(reports|pending|shift|sla\.report|rating\.report|improvement\.report)\.php$/.test(fileOf(location.pathname))
+                if (!score && /^(reports|performance|pending|shift|sla\.report|rating\.report|improvement\.report)\.php$/.test(fileOf(location.pathname))
                     && fileOf(url.pathname) === 'hub.php' && url.searchParams.get('s') === 'reports') {
                     score = 100;
                 }

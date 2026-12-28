@@ -1152,7 +1152,7 @@ final class Tools
     // ------------------------------------------------------------ banco (administradores)
 
     /** Tabelas e colunas que nunca saem (senhas, tokens, segredos, cofre). */
-    private const BLOCK_TABLES = '/(vault|secret|credential|oauth|apiclient|crypt|token|glpi_configs|_configs?\b|authldap|authmail|janetia_jobs|information_schema|performance_schema|mysql\.|sys\.)/i';
+    private const BLOCK_TABLES = '/(vault|perfphoto|perfdays|perfskips|perfparams|secret|credential|oauth|apiclient|crypt|token|glpi_configs|_configs?\b|authldap|authmail|janetia_jobs|information_schema|performance_schema|mysql\.|sys\.)/i';
 
     private const BLOCK_COLUMNS = '/(password|passwd|token|secret|cookie|hash|crypt|private_key|_key$|apikey|api_key|credential)/i';
 
@@ -1169,7 +1169,7 @@ final class Tools
             return ['erro' => 'Consulta recusada: só leitura, uma instrução por vez.'];
         }
         if (preg_match(self::BLOCK_TABLES, $low)) {
-            return ['erro' => 'Consulta recusada: essa tabela guarda senhas ou segredos.'];
+            return ['erro' => 'Consulta recusada: essa tabela guarda dados confidenciais.'];
         }
         $rows = [];
         $cut = false;

@@ -219,6 +219,19 @@ final class Hubs
                 'cta'   => 'Abrir',
             ];
         }
+        if (Performance::canView()) {
+            $cards[] = [
+                'key'   => 'performance',
+                'title' => Performance::isManager() ? 'Desempenho da equipe' : 'Meu desempenho',
+                'desc'  => 'Nota de 0 a 100 no trimestre e percentual do prêmio: chamados abertos, SLA, avaliações, participação e entregas.',
+                'icon'  => 'ti ti-trophy',
+                'url'   => Performance::url(),
+                'count' => null,
+                'unit'  => '',
+                'add'   => '',
+                'cta'   => 'Abrir',
+            ];
+        }
         if (SlaReport::canView()) {
             $cards[] = [
                 'key'   => 'sla',

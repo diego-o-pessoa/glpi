@@ -1,0 +1,370 @@
+{# Desempenho da equipe de T.I. (layout do PDF de referencia) #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{% macro n(v, d = 2) %}{{ v is null ? '—' : v|number_format(d, ',', '.') }}{% endmacro %}
+{% macro pct(v, d = 1) %}{{ v is null ? '—' : v|number_format(d, ',', '.') ~ '%' }}{% endmacro %}
+{% macro s(v) %}{{ v == v|round ? v|round : v|number_format(2, ',', '.')|trim('0', 'right') }}{% endmacro %}
+{% import _self as m %}
+<style>
+.ac-perf{--b:#2a7de1;--o:#f26b2c;--ink:#1c1d1f;--mut:#6b6e73;--line:#e6e8ec;--soft:#eef0f3;--ok:#157f3b;--part:#9a5b00;--bad:#b42318;--serif:"Source Serif 4","Source Serif Pro",Charter,Georgia,"Times New Roman",serif;color:var(--ink);width:100%;font-size:14px}
+.ac-perf .p-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:14px 20px;flex-wrap:wrap;margin:0 0 16px}
+.ac-perf h1{font-family:var(--serif);font-size:28px;font-weight:500;letter-spacing:-.3px;line-height:1.2;margin:0 0 6px;color:var(--ink)}
+.ac-perf .p-lead{margin:0}
+.ac-perf .p-tools select{max-width:196px}
+.ac-perf .p-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ac-perf select,.ac-perf input[type=text],.ac-perf input[type=number]{height:36px;border:1px solid #d3d7de;border-radius:8px;background:#fff;padding:0 10px;font-size:13.5px;color:var(--ink)}
+.ac-perf select{appearance:auto;-webkit-appearance:menulist}
+.ac-perf .p-btn{height:36px;border:1px solid #d3d7de;border-radius:8px;background:#fff;padding:0 13px;font-size:13.5px;font-weight:500;color:var(--ink);display:inline-flex;align-items:center;gap:7px;text-decoration:none;cursor:pointer;white-space:nowrap}
+.ac-perf .p-btn:hover{background:#f6f7f9}
+.ac-perf .p-btn.is-main{background:var(--b);border-color:var(--b);color:#fff}.ac-perf .p-btn.is-main:hover{background:#1f6bc6}
+.ac-perf .p-note{border-left:3px solid #8a5a00;padding:7px 0 7px 12px;margin:0 0 16px}
+.ac-perf .p-card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:0 0 16px}
+.ac-perf .p-card h2{font-size:15.5px;font-weight:600;margin:0 0 3px;color:var(--ink)}
+.ac-perf .p-sub{font-size:12.5px;color:var(--mut);margin:0 0 12px}
+.ac-perf .p-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin:0 0 16px}
+.ac-perf .p-kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column}
+.ac-perf .p-kpi span,.ac-perf .p-kpi small{font-size:12.5px;color:var(--mut);line-height:1.4}
+.ac-perf .p-kpi b{font-family:var(--serif);font-size:30px;font-weight:400;line-height:1.25;letter-spacing:-.4px}
+.ac-perf .p-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin:0 0 16px}
+.ac-perf .p-two .p-card{margin:0}
+.ac-perf .p-bars{position:relative;display:grid;gap:9px;padding-bottom:22px}
+.ac-perf .p-bar{display:grid;grid-template-columns:var(--nm) 1fr 46px;align-items:center;gap:8px;height:20px}
+.ac-perf .p-bar em{font-style:normal;font-size:12.5px;color:#4a4d52;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ac-perf .p-bar i{display:block;height:18px;background:var(--b)}.ac-perf .p-bar i.is-low{background:#c3c4c7}
+.ac-perf .p-bar span{font-size:12.5px;color:var(--mut);white-space:nowrap}
+.ac-perf .p-bar.is-none span{grid-column:2 / 4}
+.ac-perf .p-cut{position:absolute;top:-4px;bottom:0;left:calc(var(--nm) + 8px);right:54px;pointer-events:none}
+.ac-perf .p-cut u{position:absolute;top:0;bottom:20px;border-left:2px solid #6f7276}
+.ac-perf .p-cut small{position:absolute;bottom:0;transform:translateX(-50%);font-size:12px;color:var(--mut);white-space:nowrap}
+.ac-perf .p-svg{width:100%;height:auto;display:block;max-height:300px}
+.ac-perf .p-svg text{font-size:12px;fill:#6b6e73;font-family:inherit}
+.ac-perf .p-leg{display:flex;gap:18px;font-size:12.5px;margin-top:4px}.ac-perf .p-leg i{display:inline-block;width:16px;border-top:4px solid;vertical-align:middle;margin-right:6px}
+.ac-perf .p-how{margin:6px 0 8px 14px;padding:0;list-style:none;line-height:1.75}
+.ac-perf .p-scroll{overflow-x:auto}
+.ac-perf table{width:100%;border-collapse:collapse;margin:0}
+.ac-perf th{font-size:12px;font-weight:400;color:var(--mut);text-align:left;padding:8px 6px;border-bottom:1px solid #d5d8dd;white-space:nowrap}
+.ac-perf td{padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.ac-perf .r{text-align:right;font-variant-numeric:tabular-nums}
+.ac-perf .p-pts td{white-space:nowrap}.ac-perf .p-pts tr.is-on td{background:#f5f9ff}
+.ac-perf .p-pts .is-na{color:var(--mut);font-size:12.5px}
+.ac-perf .p-name,.ac-perf .p-open{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.ac-perf .p-name:hover,.ac-perf .p-open:hover{color:var(--b)}
+.ac-perf .p-foot{font-size:12.5px;color:var(--mut);margin:10px 0 0}
+.ac-perf .p-dhd{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.ac-perf .st-ok{color:var(--ok)}.ac-perf .st-part{color:var(--part)}.ac-perf .st-zero{color:var(--bad)}.ac-perf .st-off,.ac-perf .st-none{color:var(--mut)}
+.ac-perf .p-det td:first-child{min-width:150px}.ac-perf .p-det .st{white-space:nowrap}
+.ac-perf details.p-rules{margin:0 0 14px}.ac-perf details.p-rules summary{cursor:pointer;font-weight:500}
+.ac-perf .p-rules ul{margin:10px 0 0 18px;padding:0;line-height:1.7}
+.ac-perf .p-now{text-align:center;font-size:12px;color:var(--mut);margin:0 0 6px}
+.ac-perf dialog{border:0;border-radius:12px;padding:0;width:min(1040px,calc(100vw - 32px));max-height:calc(100vh - 32px);box-shadow:0 20px 60px rgba(15,23,42,.28);color:var(--ink)}
+.ac-perf dialog::backdrop{background:rgba(15,23,42,.42)}
+.ac-perf dialog[open]{display:flex;flex-direction:column}
+.ac-perf .d-hd{display:flex;justify-content:space-between;gap:16px;padding:16px 20px 10px}
+.ac-perf .d-hd h2{font-size:17px;font-weight:600;margin:0}.ac-perf .d-hd p{margin:2px 0 0;font-size:12.5px;color:var(--mut)}
+.ac-perf .d-x{border:0;background:none;font-size:20px;line-height:1;width:32px;height:32px;border-radius:8px;cursor:pointer;color:var(--mut);flex:none}.ac-perf .d-x:hover{background:var(--soft)}
+.ac-perf .d-tabs{display:flex;gap:4px;padding:0 20px 10px;flex-wrap:wrap}
+.ac-perf .d-tabs button{border:0;background:var(--soft);border-radius:7px;padding:6px 12px;font-size:12.5px;cursor:pointer;color:#4a4d52}.ac-perf .d-tabs button.is-on{background:var(--b);color:#fff}
+.ac-perf .d-body{overflow:auto;padding:0 20px 18px;min-height:0;flex:1}
+.ac-perf .d-body thead th{position:sticky;top:0;background:#fff;z-index:1}
+.ac-perf .d-body td{font-size:13px}.ac-perf .d-body td small{display:block;color:var(--mut)}
+.ac-perf .d-body a{color:var(--ink);text-decoration:none}.ac-perf .d-body a:hover{color:var(--b);text-decoration:underline}
+.ac-perf .d-link{border:0;background:none;color:var(--b);padding:0;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.ac-perf .d-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:14px;flex-wrap:wrap}
+.ac-perf .d-grid{display:grid;grid-template-columns:190px 1fr 70px;gap:9px 16px;align-items:center}
+.ac-perf .d-grid>b{font-size:12px;color:var(--mut);font-weight:400}
+.ac-perf .d-grid input[type=text]{width:58px;text-align:right}
+.ac-perf .d-in{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:13px;color:#4a4d52}
+.ac-perf .d-in label{display:inline-flex;align-items:center;gap:6px;margin:0}
+.ac-perf .d-why{display:flex;gap:8px;padding:6px 0}.ac-perf .d-why input{flex:1}
+.ac-perf .p-empty{padding:22px 0;text-align:center;color:var(--mut)}
+@media (max-width:1180px){.ac-perf .p-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.ac-perf .p-pts th{white-space:normal;vertical-align:bottom}.ac-perf .p-pts td{font-size:13px;padding-left:4px;padding-right:4px}.ac-perf .p-svg text{font-size:16px}}
+@media (max-width:860px){.ac-perf .p-two{grid-template-columns:1fr}.ac-perf .p-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ac-perf .d-grid{grid-template-columns:1fr}}
+@media print{
+@page{size:A4 portrait;margin:9mm 11mm}
+body *{visibility:hidden}.ac-perf,.ac-perf *{visibility:visible}
+html,body,.page,.page-wrapper,.page-body,main,#page{height:auto!important;min-height:0!important;overflow:visible!important;margin:0!important;padding:0!important;background:#fff!important}
+.sidebar,header,.navbar,footer,.ac-perf .p-tools,.ac-perf dialog,.ac-perf .p-pick,.ac-perf .no-print{display:none!important}
+.ac-perf{position:absolute;left:0;top:0;width:100%;zoom:.65;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.ac-perf .p-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}.ac-perf .p-two{grid-template-columns:1fr 1fr}
+.ac-perf .p-card,.ac-perf .p-kpi{break-inside:avoid}.ac-perf .p-scroll{overflow:visible}
+.ac-perf .p-open{text-decoration:none}.ac-perf .p-svg text{font-size:12px}.ac-perf .p-pts th{white-space:nowrap}.ac-perf .p-pts tr.is-on td{background:none}
+.ac-perf .p-card{padding:13px 18px;margin-bottom:11px}.ac-perf .p-kpis,.ac-perf .p-two{margin-bottom:11px}.ac-perf .p-kpi{padding:10px 13px}.ac-perf td{padding-top:7px;padding-bottom:7px}.ac-perf .p-how{line-height:1.5}.ac-perf .p-det td:nth-child(5){white-space:nowrap}.ac-perf .p-hd,.ac-perf .p-note{margin-bottom:10px}.ac-perf details.p-rules:not([open]){display:none}
+}
+</style>
+{% set total = rows|length %}
+<div class="ac-app ac-perf">
+    <div class="p-hd">
+        <div>
+            <h1>{{ manager ? 'Desempenho da equipe de TI' : 'Meu desempenho' }}: {{ label }}</h1>
+            <p class="p-lead">
+                {% if manager %}<b>{{ winners }}</b> de <b>{{ total }}</b> técnico{{ total == 1 ? '' : 's' }} {{ winners == 1 ? 'alcança' : 'alcançam' }} a nota mínima de {{ m.s(p.cut) }} pontos para receber o prêmio.
+                {% else %}Você vê só os seus resultados. A nota mínima para receber o prêmio é {{ m.s(p.cut) }} pontos.{% endif %}
+            </p>
+        </div>
+        <div class="p-tools">
+            <select aria-label="Trimestre" onchange="location.href='{{ action }}?q='+this.value+'&tech={{ pick }}'">
+                {% for k, v in quarters %}<option value="{{ k }}" {{ k == quarter ? 'selected' }}>{{ v }}</option>{% endfor %}
+            </select>
+            {% if manager %}<button type="button" class="p-btn" data-open="#ac-perf-admin"><i class="ti ti-settings"></i>Cadastros</button>{% endif %}
+            <a class="p-btn" href="{{ action }}?q={{ quarter }}&export=xlsx"><i class="ti ti-file-spreadsheet"></i>Planilha</a>
+            <button type="button" class="p-btn is-main" id="ac-perf-pdf"><i class="ti ti-file-type-pdf"></i>PDF</button>
+        </div>
+    </div>
+
+    {% if state == 'test' %}<div class="p-note"><b>Trimestre de teste.</b> Serve para conferir as contas com chamados reais. O prêmio começa no 1º trimestre de 2027.</div>
+    {% elseif state == 'future' %}<div class="p-note"><b>Ainda não começou.</b> O trimestre vai de {{ from_br }} a {{ until_br }}. Os números aparecem conforme os chamados forem resolvidos.</div>
+    {% elseif state == 'running' %}<div class="p-note"><b>Trimestre em andamento.</b> Os números mudam até {{ until_br }}.</div>{% endif %}
+
+    {% if total == 0 %}<div class="p-card p-empty">Nenhum técnico para mostrar neste trimestre.</div>{% else %}
+    {% set me = manager ? null : rows|first %}
+    <div class="p-kpis">
+        {% if manager %}
+        <div class="p-kpi"><span>Técnicos com direito ao prêmio</span><b>{{ winners }}</b><small>de {{ total }} técnico{{ total == 1 ? '' : 's' }}</small></div>
+        <div class="p-kpi"><span>Nota média da equipe</span><b>{{ m.n(avg, 1) }}</b><small>de 100 pontos</small></div>
+        {% else %}
+        <div class="p-kpi"><span>Sua nota</span><b>{{ m.n(me.score) }}</b><small>{{ me.score is null ? 'sem dados para fechar a nota' : 'de 100 pontos' }}</small></div>
+        <div class="p-kpi"><span>% do prêmio</span><b>{{ m.pct(me.prize, 2) }}</b><small>mínimo: {{ m.s(p.cut) }} pontos</small></div>
+        {% endif %}
+        <div class="p-kpi"><span>SLA de 1ª resposta</span><b>{{ m.pct(tto) }}</b><small>meta: {{ m.s(p.tto_goal) }}%</small></div>
+        <div class="p-kpi"><span>SLA de encerramento</span><b>{{ m.pct(ttr) }}</b><small>meta: {{ m.s(p.ttr_goal) }}%</small></div>
+        <div class="p-kpi"><span>Nota dos usuários</span><b>{{ m.n(rate) }}</b><small>meta: {{ m.s(p.rate_goal) }} · {{ m.pct(rate_pct) }} avaliados (meta: {{ m.s(p.rate_pct) }}%)</small></div>
+        <div class="p-kpi"><span>Entregas no prazo</span><b>{{ m.pct(delivery) }}</b><small>meta: {{ m.s(p.delivery_goal) }}%</small></div>
+    </div>
+
+    <div class="p-two">
+        <div class="p-card">
+            <h2>{{ manager ? 'Nota final por técnico' : 'Sua nota final' }}</h2>
+            <p class="p-sub">Pontos de 0 a 100. A linha marca o mínimo de {{ m.s(p.cut) }} para o prêmio.</p>
+            {% set len = 0 %}{% for r in rows %}{% set len = max(len, r.name|length) %}{% endfor %}
+            <div class="p-bars" style="--nm:{{ min(170, max(70, len * 7)) }}px">
+                {% for r in rows %}
+                <div class="p-bar {{ r.score is null ? 'is-none' }}" title="{{ r.name }}: {{ r.score is null ? 'sem dados' : m.n(r.score) }}"><em>{{ r.name }}</em>
+                    {% if r.score is null %}<span>sem dados</span>{% else %}<div><i class="{{ r.score < p.cut ? 'is-low' }}" style="width:{{ r.score }}%"></i></div><span>{{ m.n(r.score, 1) }}</span>{% endif %}</div>
+                {% endfor %}
+                <div class="p-cut"><u style="left:{{ p.cut }}%"></u><small style="left:{{ p.cut }}%">mínimo {{ m.s(p.cut) }}</small></div>
+            </div>
+        </div>
+        <div class="p-card">
+            <h2>{{ manager ? 'SLA da equipe por mês' : 'Seu SLA por mês' }}</h2>
+            <p class="p-sub">% dos chamados resolvidos no prazo. A linha tracejada é a meta de {{ m.s(p.tto_goal) }}%{{ p.tto_goal != p.ttr_goal ? ' (1ª resposta) e ' ~ m.s(p.ttr_goal) ~ '% (encerramento)' }}.</p>
+            {# Escala: comeca em 80%, desce de 10 em 10 quando algum mes fica abaixo #}
+            {% set lo = 80 %}{% for c in chart %}{% for v in [c.tto, c.ttr] %}{% if v is not null and v < lo %}{% set lo = (v / 10)|round(0, 'floor') * 10 %}{% endif %}{% endfor %}{% endfor %}
+            {% set step = (100 - lo) / 4 %}
+            <svg class="p-svg" viewBox="0 0 560 210" role="img" aria-label="SLA por mês">
+                {% for i in 0..4 %}{% set y = 180 - i * 40 %}<line x1="48" x2="540" y1="{{ y }}" y2="{{ y }}" stroke="#e3e5e9"/><text x="40" y="{{ y + 4 }}" text-anchor="end">{{ m.s(lo + i * step) }}%</text>{% endfor %}
+                {% for g in p.tto_goal == p.ttr_goal ? [p.tto_goal] : [p.tto_goal, p.ttr_goal] %}{% if g >= lo %}{% set y = 180 - (g - lo) * 160 / (100 - lo) %}<line x1="48" x2="540" y1="{{ y }}" y2="{{ y }}" stroke="#8a8d92" stroke-dasharray="4 3"/>{% endif %}{% endfor %}
+                {% for k, color in {'tto': '#2a7de1', 'ttr': '#f26b2c'} %}
+                    {% set pts = [] %}
+                    {% for c in chart %}{% set v = attribute(c, k) %}{% if v is not null %}{% set pts = pts|merge([(80 + loop.index0 * 215) ~ ',' ~ (180 - (v - lo) * 160 / (100 - lo))|round(1)]) %}{% endif %}{% endfor %}
+                    <polyline points="{{ pts|join(' ') }}" fill="none" stroke="{{ color }}" stroke-width="2"/>
+                    {% for c in chart %}{% set v = attribute(c, k) %}{% if v is not null %}
+                        {% set o = k == 'tto' ? c.ttr : c.tto %}
+                        {% set up = o is null or v > o or (v == o and k == 'tto') %}
+                        {% set x = 80 + loop.index0 * 215 %}{% set y = 180 - (v - lo) * 160 / (100 - lo) %}
+                        <circle cx="{{ x }}" cy="{{ y|round(1) }}" r="5" fill="{{ color }}"><title>{{ c.label }}: {{ m.pct(v) }} · {{ c.n }} resolvidos</title></circle>
+                        <text x="{{ x }}" y="{{ up ? max(10, y - 11)|round(1) : min(178, y + 20)|round(1) }}" text-anchor="middle">{{ m.pct(v) }}</text>
+                    {% endif %}{% endfor %}
+                {% endfor %}
+                {% for c in chart %}<text x="{{ 80 + loop.index0 * 215 }}" y="202" text-anchor="middle">{{ c.label }}</text>{% endfor %}
+            </svg>
+            <div class="p-leg"><span><i style="border-color:var(--b)"></i>1ª resposta</span><span><i style="border-color:var(--o)"></i>Encerramento</span></div>
+        </div>
+    </div>
+
+    <div class="p-card">
+        <h2>Como a nota é formada</h2>
+        <ul class="p-how">
+            <li><b>Cada meta vale um número de pontos.</b> As seis somam 100.</li>
+            <li><b>Quem cumpre a meta ganha todos os pontos dela.</b> Quem fica abaixo ganha uma parte, conforme o quanto chegou perto.</li>
+            <li><b>A nota decide o prêmio.</b> A partir de {{ m.s(p.cut) }} pontos, o % do prêmio é igual à nota. Abaixo de {{ m.s(p.cut) }}, é 0%.</li>
+        </ul>
+        {% set ex = p.ttr_goal - 1.5 %}
+        <div><b>Exemplo:</b> a meta de SLA de encerramento é {{ m.s(p.ttr_goal) }}% e vale {{ m.s(p.w_ttr) }} pontos. Quem faz {{ m.s(ex) }}% recebe {{ m.s(ex) }} ÷ {{ m.s(p.ttr_goal) }} × {{ m.s(p.w_ttr) }} = {{ m.n(ex / p.ttr_goal * p.w_ttr) }} pontos, e não zero.</div>
+    </div>
+
+    <div class="p-card">
+        <h2>Pontos e percentual atingido{{ manager ? ' por técnico' }}</h2>
+        <p class="p-sub">Entre parênteses, o máximo de pontos de cada meta. O percentual do prêmio é multiplicado, fora do painel, pelo valor definido no trimestre.{% if manager %}<span class="no-print"> Clique no nome para ver a conta completa.</span>{% endif %}</p>
+        <div class="p-scroll"><table class="p-pts">
+            <thead><tr><th>Técnico</th>{% for g in goals %}<th class="r">{{ g.short }} ({{ m.s(g.w) }})</th>{% endfor %}<th class="r">Nota</th><th class="r">% do prêmio</th></tr></thead>
+            <tbody>{% for r in rows %}
+                <tr data-u="{{ r.uid }}" class="{{ manager and r.uid == pick ? 'is-on' }}">
+                    <td><button type="button" class="p-name" data-pick="{{ r.uid }}">{{ r.name }}</button></td>
+                    {% for g in goals %}{% set x = attribute(r.goals, g.key) %}<td class="r {{ x.status in ['off', 'none'] ? 'is-na' }}">{{ x.status == 'off' ? 'fora da conta' : (x.points is null ? 'sem dados' : m.n(x.points)) }}</td>{% endfor %}
+                    <td class="r {{ r.score is null ? 'is-na' }}">{{ r.score is null ? 'sem dados' : m.n(r.score) }}</td>
+                    <td class="r {{ r.score is null ? 'is-na' }}">{{ r.score is null ? 'em análise' : m.pct(r.prize, 2) }}</td>
+                </tr>
+            {% endfor %}</tbody>
+        </table></div>
+        {% if outside %}
+            <p class="p-foot">{{ team }} chamado{{ team == 1 ? '' : 's' }} resolvido{{ team == 1 ? '' : 's' }} pela equipe no trimestre.{% if outside.none or outside.others or outside.skipped %} Ficaram de fora:
+            {%- set o = [] %}{% if outside.others %}{% set o = o|merge([outside.others ~ ' de quem não está na lista de técnicos']) %}{% endif %}{% if outside.none %}{% set o = o|merge([outside.none ~ ' sem responsável']) %}{% endif %}{% if outside.skipped %}{% set o = o|merge([outside.skipped ~ (outside.skipped == 1 ? ' desconsiderado' : ' desconsiderados')]) %}{% endif %} {{ o|join(', ') }}.{% endif %}</p>
+        {% endif %}
+    </div>
+
+    <div class="p-card" id="ac-perf-detail">
+        <div class="p-dhd">
+            <div><h2>Detalhamento da nota</h2><p class="p-sub">O que foi medido e a conta de cada meta.<span class="no-print"> Clique no que foi medido para abrir a lista que formou o número.</span></p></div>
+            {% if manager %}<label class="p-pick d-in">Técnico <select id="ac-perf-pick">{% for r in rows %}<option value="{{ r.uid }}" {{ r.uid == pick ? 'selected' }}>{{ r.name }}</option>{% endfor %}</select></label>{% endif %}
+        </div>
+        {% for r in rows %}
+        <div class="p-one" data-u="{{ r.uid }}" {{ r.uid != pick ? 'hidden' }}>
+            <p>{% if r.score is null %}{{ r.name }} ainda não tem nota: {% set miss = [] %}{% for g in r.goals %}{% if g.status == 'none' %}{% set miss = miss|merge([g.title|lower|replace({'sla': 'SLA'})]) %}{% endif %}{% endfor %}faltam dados em {{ miss|join(', ') }}.
+               {% else %}{{ r.name }} fez {{ m.n(r.score) }} pontos. Atingiu {{ m.pct(r.prize, 2) }} do prêmio.{% endif %}</p>
+            <div class="p-scroll"><table class="p-det">
+                <thead><tr><th>Meta</th><th>O que foi medido</th><th>Alvo</th><th>Situação</th><th>Conta</th><th class="r">Pontos</th></tr></thead>
+                <tbody>{% for k, g in r.goals %}
+                    <tr><td>{{ g.title }}</td><td><button type="button" class="p-open" data-list="{{ k }}" data-tech="{{ r.uid }}">{{ g.measured }}</button></td><td>{{ g.target }}{% if k == 'share' and r.note %}<br><small class="st-off">{{ r.note }}</small>{% endif %}</td>
+                        <td class="st st-{{ g.status }}">{{ attribute(status, g.status) }}</td><td>{{ g.calc }}</td><td class="r" style="white-space:nowrap">{{ g.points is null ? '—' : m.n(g.points) ~ ' de ' ~ m.s(g.max) }}</td></tr>
+                {% endfor %}</tbody>
+            </table></div>
+            {% set off = false %}{% for g in r.goals %}{% if g.status == 'off' %}{% set off = true %}{% endif %}{% endfor %}
+            {% if off and r.score is not null %}<p class="p-foot">Sem a meta fora da conta, a nota é {{ m.n(r.sum) }} ÷ {{ m.s(r.weights) }} × 100 = {{ m.n(r.score) }}.</p>{% endif %}
+        </div>
+        {% endfor %}
+        <p class="p-foot">Chamados abertos no fim do mês: {% for f in photos %}{{ f.label }}, {{ f.text }}{{ loop.last ? '.' : '; ' }}{% endfor %}</p>
+    </div>
+
+    <details class="p-rules">
+        <summary>Regras completas de cálculo</summary>
+        <ul>
+            <li><b>Período:</b> os dados do trimestre são somados e só depois divididos. Não há média dos percentuais de cada mês.</li>
+            <li><b>Abertos há mais de {{ p.days }} dias:</b> contados no último dia de cada mês, desde o dia em que o técnico atual assumiu. Até {{ p.open_max }} vale {{ m.s(p.w_open) }} pontos, até {{ p.open_half }} vale a metade, acima disso vale zero. A nota é a média dos meses. Chamado aguardando usuário, terceiro ou aprovação não conta.</li>
+            <li><b>SLA:</b> chamado assumido com o prazo já vencido não conta naquele SLA, mas conta na participação. Chamado sem SLA também não conta.</li>
+            <li><b>Avaliação:</b> pontos = nota ÷ {{ m.s(p.rate_goal) }} × % avaliado ÷ {{ m.s(p.rate_pct) }}% × {{ m.s(p.w_rate) }}, cada parte limitada a 1. Com menos de {{ p.rate_min }} avaliações a meta sai da conta e a nota vira a soma das outras ÷ {{ m.s(100 - p.w_rate) }} × 100.</li>
+            <li><b>Participação:</b> chamados do técnico ÷ chamados da equipe. Com férias, afastamento ou admissão, o alvo de {{ m.s(p.share_goal) }}% é multiplicado pelos dias trabalhados ÷ {{ p.workdays }} dias úteis.</li>
+            <li><b>Entregas no prazo:</b> {{ p.use_imp and p.use_tasks ? 'melhorias aprovadas e tarefas de projeto' : (p.use_imp ? 'melhorias aprovadas' : 'tarefas de projeto') }} com prazo no trimestre. O que venceu sem ser entregue conta como fora do prazo.</li>
+            <li><b>Chamado reaberto</b> conta uma vez, pela última solução. Melhorias e chamados cancelados não entram nas metas de chamados.</li>
+            <li><b>Sem dados:</b> técnico sem chamados ou sem entregas não recebe nota zero. O gestor analisa o caso.</li>
+        </ul>
+    </details>
+    <p class="p-now">Dados de {{ now }}.</p>
+    {% endif %}
+
+    <dialog id="ac-perf-list" aria-labelledby="ac-perf-lt">
+        <div class="d-hd"><div><h2 id="ac-perf-lt"></h2><p></p></div><button type="button" class="d-x" data-close aria-label="Fechar">×</button></div>
+        <div class="d-tabs"></div>
+        <div class="d-body"></div>
+    </dialog>
+
+    {% if admin %}
+    <form method="post" action="{{ action }}" id="ac-perf-skip" hidden><input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="q" value="{{ quarter }}"><input type="hidden" name="perf_action"><input type="hidden" name="ticket"><input type="hidden" name="reason"><input type="hidden" name="tech"></form>
+    <dialog id="ac-perf-admin" aria-labelledby="ac-perf-at">
+        <div class="d-hd"><div><h2 id="ac-perf-at">Cadastros · {{ label }}</h2><p>{{ admin.updated ? 'Alterado por ' ~ admin.updated ~ '.' : 'Usando os valores do trimestre anterior ou os iniciais.' }} Vale deste trimestre em diante.</p></div><button type="button" class="d-x" data-close aria-label="Fechar">×</button></div>
+        <div class="d-tabs"><button type="button" class="is-on" data-t="people">Técnicos e dias trabalhados</button><button type="button" data-t="params">Alvos e pesos</button><button type="button" data-t="skips">Desconsiderados · {{ admin.skips|length }}</button></div>
+        <div class="d-body">
+            <form method="post" action="{{ action }}" data-p="people">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="q" value="{{ quarter }}"><input type="hidden" name="perf_action" value="people">
+                <div class="d-in" style="margin-bottom:10px">Dias úteis do trimestre <input type="number" name="workdays" min="1" max="92" value="{{ p.workdays }}" style="width:80px"> <span class="p-foot" style="margin:0">{{ p.auto_workdays }} de segunda a sexta. Desconte os feriados.</span></div>
+                <table><thead><tr><th>Técnico avaliado</th><th>Dias trabalhados</th><th>Motivo (férias, afastamento, admissão)</th></tr></thead><tbody>
+                {% for x in admin.people %}<tr><td><label class="d-in"><input type="checkbox" name="people[]" value="{{ x.id }}" {{ x.on ? 'checked' }}> {{ x.name }}</label></td>
+                    <td><input type="number" name="days[{{ x.id }}]" min="0" max="92" value="{{ x.days }}" placeholder="todos" style="width:90px" aria-label="Dias trabalhados de {{ x.name }}"></td><td><input type="text" name="note[{{ x.id }}]" value="{{ x.note }}" maxlength="255" style="width:100%" aria-label="Motivo de {{ x.name }}"></td></tr>{% endfor %}
+                </tbody></table>
+                <div class="d-foot"><span class="p-foot" style="margin:0">Deixe os dias em branco para quem trabalhou o trimestre todo.</span><button class="p-btn is-main">Salvar</button></div>
+            </form>
+            <form method="post" action="{{ action }}" data-p="params" hidden>
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="q" value="{{ quarter }}"><input type="hidden" name="perf_action" value="params">
+                {% macro f(p, k) %}<input type="text" inputmode="decimal" name="{{ k }}" value="{{ attribute(p, k)|replace({'.': ','}) }}" required>{% endmacro %}
+                <div class="d-grid">
+                    <b>Meta</b><b>Alvo</b><b>Peso</b>
+                    <span>Chamados abertos</span><div class="d-in">há mais de {{ _self.f(p, 'days') }} dias; pontos cheios até {{ _self.f(p, 'open_max') }}, metade até {{ _self.f(p, 'open_half') }}</div>{{ _self.f(p, 'w_open') }}
+                    <span>SLA de 1ª resposta</span><div class="d-in">{{ _self.f(p, 'tto_goal') }} %</div>{{ _self.f(p, 'w_tto') }}
+                    <span>SLA de encerramento</span><div class="d-in">{{ _self.f(p, 'ttr_goal') }} %</div>{{ _self.f(p, 'w_ttr') }}
+                    <span>Avaliação do usuário</span><div class="d-in">nota {{ _self.f(p, 'rate_goal') }} com {{ _self.f(p, 'rate_pct') }} % avaliados; mínimo de {{ _self.f(p, 'rate_min') }} avaliações</div>{{ _self.f(p, 'w_rate') }}
+                    <span>Participação</span><div class="d-in">{{ _self.f(p, 'share_goal') }} % dos chamados da equipe</div>{{ _self.f(p, 'w_share') }}
+                    <span>Entregas no prazo</span><div class="d-in">{{ _self.f(p, 'delivery_goal') }} % <label><input type="checkbox" name="use_imp" value="1" {{ p.use_imp ? 'checked' }}> Melhorias</label> <label><input type="checkbox" name="use_tasks" value="1" {{ p.use_tasks ? 'checked' }}> Tarefas de projeto</label></div>{{ _self.f(p, 'w_delivery') }}
+                    <span>Nota mínima para o prêmio</span><div class="d-in">{{ _self.f(p, 'cut') }} pontos</div><span></span>
+                </div>
+                <div class="d-foot"><span class="p-foot" style="margin:0">Os pesos precisam somar 100.</span><button class="p-btn is-main">Salvar</button></div>
+            </form>
+            <div data-p="skips" hidden>
+                <p class="p-sub">Para desconsiderar um chamado encerrado, abra a lista de uma meta no detalhamento e clique em Desconsiderar.</p>
+                {% if admin.skips is empty %}<div class="p-empty">Nenhum chamado desconsiderado neste trimestre.</div>{% else %}
+                <table><thead><tr><th>Chamado</th><th>Justificativa</th><th>Quem</th><th></th></tr></thead><tbody>
+                {% for x in admin.skips %}<tr><td><a href="{{ x.url }}" target="_blank" rel="noopener"><b>{{ x.number }}</b> {{ x.name }}</a></td><td>{{ x.reason }}</td><td>{{ x.by }}<small>{{ x.date }}</small></td><td class="r"><button type="button" class="d-link" data-unskip="{{ x.id }}">Voltar para a conta</button></td></tr>{% endfor %}
+                </tbody></table>{% endif %}
+            </div>
+        </div>
+    </dialog>
+    {% endif %}
+</div>
+<script>
+(function () {
+    var root = document.querySelector('.ac-perf'), $ = function (s, r) { return (r || root).querySelector(s); }, all = function (s, r) { return Array.prototype.slice.call((r || root).querySelectorAll(s)); };
+    var url = {{ action|json_encode|raw }}, q = {{ quarter|json_encode|raw }}, seq = 0;
+    function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
+    function pick(u, scroll) {
+        all('.p-one').forEach(function (d) { d.hidden = d.dataset.u !== u; });
+        all('.p-pts tr[data-u]').forEach(function (t) { t.classList.toggle('is-on', !!$('#ac-perf-pick') && t.dataset.u === u); });
+        if ($('#ac-perf-pick')) $('#ac-perf-pick').value = u;
+        var a = new URL(location.href); a.searchParams.set('q', q); a.searchParams.set('tech', u); history.replaceState(null, '', a);
+        if (scroll) $('#ac-perf-detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    if ($('#ac-perf-pick')) $('#ac-perf-pick').addEventListener('change', function () { pick(this.value); });
+    if ($('#ac-perf-pdf')) $('#ac-perf-pdf').addEventListener('click', function () {
+        var t = document.title; document.title = 'Desempenho TI ' + q; window.print(); document.title = t;
+    });
+    function send(action, id, reason) {
+        var f = $('#ac-perf-skip'), cur = $('.p-one:not([hidden])');
+        f.elements.perf_action.value = action; f.elements.ticket.value = id; f.elements.reason.value = reason || ''; f.elements.tech.value = cur ? cur.dataset.u : '';
+        if (f.requestSubmit) f.requestSubmit(); else f.submit();
+    }
+    function why(row, r) {
+        if (row.nextSibling && row.nextSibling.dataset && row.nextSibling.dataset.why) { row.nextSibling.remove(); return; }
+        var tr = el('tr'); tr.dataset.why = 1; var td = el('td'); td.colSpan = row.children.length;
+        var box = el('div', null, 'd-why'), i = el('input'), b = el('button', 'Desconsiderar', 'p-btn is-main'); i.type = 'text'; b.type = 'button';
+        i.placeholder = 'Justificativa: por que ' + r.ref + ' não deve contar?'; i.setAttribute('aria-label', 'Justificativa');
+        b.onclick = function () { if (i.value.trim().length < 5) { i.focus(); return; } b.disabled = true; send('skip', r.id, i.value); };
+        i.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); b.click(); } };
+        box.append(i, b); td.append(box); tr.append(td); row.after(tr); i.focus();
+    }
+    function fill(d) {
+        var dlg = $('#ac-perf-list'), tabs = $('.d-tabs', dlg), body = $('.d-body', dlg);
+        $('h2', dlg).textContent = d.title; $('p', dlg).textContent = d.sub; tabs.textContent = '';
+        function show(set) {
+            body.textContent = '';
+            var rows = d.rows.filter(function (r) { return !set || r.set === set; });
+            if (!rows.length) { body.append(el('div', 'Nada para mostrar aqui.', 'p-empty')); return; }
+            var t = el('table'), h = el('tr'); h.append(el('th', 'Item')); d.cols.forEach(function (c) { h.append(el('th', c)); }); if (d.skip) h.append(el('th'));
+            var th = el('thead'), tb = el('tbody'); th.append(h);
+            rows.forEach(function (r) {
+                var tr = el('tr'), td = el('td'), a = el(r.url ? 'a' : 'span'); if (r.url) { a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; }
+                a.append(el('b', r.ref), ' ' + r.name); td.append(a); if (r.sub) td.append(el('small', r.sub)); tr.append(td);
+                r.cells.forEach(function (c, i) { var last = i === r.cells.length - 1 && d.cols[i] === 'Situação'; tr.append(el('td', c, last ? ({ 'in': 'st-ok', out: 'st-zero', off: 'st-off' })[r.set] : '')); });
+                if (d.skip) { var x = el('td', null, 'r'), b = el('button', 'Desconsiderar', 'd-link'); b.type = 'button'; b.onclick = function () { why(tr, r); }; x.append(b); tr.append(x); }
+                tb.append(tr);
+            });
+            t.append(th, tb); body.append(t); body.scrollTop = 0;
+        }
+        var keys = Object.keys(d.tabs);
+        [''].concat(keys).forEach(function (k) {
+            var n = d.rows.filter(function (r) { return !k || r.set === k; }).length;
+            var b = el('button', (k ? d.tabs[k] : 'Todos') + ' · ' + n, k ? '' : 'is-on'); b.type = 'button';
+            b.onclick = function () { all('button', tabs).forEach(function (o) { o.classList.toggle('is-on', o === b); }); show(k); };
+            tabs.append(b);
+        });
+        show('');
+    }
+    function open(goal, tech) {
+        var dlg = $('#ac-perf-list'), my = ++seq;
+        $('h2', dlg).textContent = 'Carregando…'; $('p', dlg).textContent = ''; $('.d-tabs', dlg).textContent = ''; $('.d-body', dlg).textContent = ''; dlg.showModal();
+        fetch(url + '?q=' + q + '&tech=' + tech + '&list=' + goal, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+            if (my !== seq) return;
+            if (d.error) throw new Error(d.error);
+            fill(d);
+        }).catch(function () { if (my === seq) { $('h2', dlg).textContent = 'Não foi possível abrir a lista'; $('p', dlg).textContent = 'Atualize a página e tente de novo.'; } });
+    }
+    root.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-pick],[data-list],[data-open],[data-close],[data-unskip],[data-t]');
+        if (e.target.tagName === 'DIALOG') { e.target.close(); return; }
+        if (!b) return;
+        if (b.dataset.pick) pick(b.dataset.pick, true);
+        else if (b.dataset.list) open(b.dataset.list, b.dataset.tech);
+        else if (b.dataset.open) $(b.dataset.open).showModal();
+        else if (b.dataset.unskip) { b.disabled = true; send('unskip', b.dataset.unskip); }
+        else if (b.dataset.t) {
+            all('.d-tabs button', b.closest('dialog')).forEach(function (o) { o.classList.toggle('is-on', o === b); });
+            all('[data-p]', b.closest('dialog')).forEach(function (o) { o.hidden = o.dataset.p !== b.dataset.t; });
+        } else b.closest('dialog').close();
+    });
+})();
+</script>
