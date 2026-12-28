@@ -686,9 +686,10 @@ final class Improvements
      *
      * @throws \InvalidArgumentException
      */
-    public static function cancel(int $ticketId, int $userId, string $reason): void
+    public static function cancel(int $ticketId, int $userId, string $reason, bool $finished = false): void
     {
-        if (!self::canCancel($ticketId, $userId)) {
+        // $finished: status em lote do T.I. numa ja finalizada (quem chama confere a permissao)
+        if (!$finished && !self::canCancel($ticketId, $userId)) {
             throw new \InvalidArgumentException('Esta melhoria não pode ser cancelada.');
         }
         $reason = trim(strip_tags($reason));
@@ -717,6 +718,37 @@ final class Improvements
 
     /** Status que dao para escolher em lote na lista de Melhorias (Concluido e Cancelado pedem um texto so). */
     public const BULK_STATUSES = ['backlog', 'running', 'waiting_user', 'waiting_third', 'waiting_approval', 'done', 'cancelled'];
+
+    /**
+     * Situacao para o status em lote: approved, pending (espera o gestor), done
+     * (finalizada: reabre ao mudar), cancelled (reabre), locked (cancelada sem ter
+     * sido aprovada) ou vazio (recusada).
+     */
+    private static function bulkState(string $status, bool $cancelled, int $ticketStatus): string
+    {
+        return match (true) {
+            $status === 'refused'                                      => '',
+            $cancelled                                                 => $status === 'approved' ? 'cancelled' : 'locked',
+            $status !== 'approved'                                     => 'pending',
+            $ticketStatus >= Ticket::SOLVED                            => 'done',
+            default                                                    => 'approved',
+        };
+    }
+
+    /** Finalizada ou cancelada volta a ficar aberta, sem aviso (o novo status vem em seguida). */
+    private static function reopenForBulk(Ticket $ticket): void
+    {
+        global $DB;
+        $id = (int) $ticket->getID();
+        $ticket->update(['id' => $id, 'status' => Ticket::ASSIGNED, '_disablenotif' => true]);
+        $ticket->getFromDB($id);
+        if ((int) $ticket->fields['status'] >= Ticket::SOLVED || !empty($ticket->fields['solvedate']) || !empty($ticket->fields['closedate'])) {
+            // Perfil sem a passagem Fechado > Em atendimento: grava direto
+            $DB->update('glpi_tickets', ['status' => Ticket::ASSIGNED, 'solvedate' => null, 'closedate' => null, 'date_mod' => date('Y-m-d H:i:s')], ['id' => $id]);
+            $ticket->getFromDB($id);
+        }
+        Statuses::clearCancelled($id);
+    }
 
     /**
      * Muda o status de varias melhorias de uma vez, pelas mesmas regras da tela da
@@ -758,20 +790,27 @@ final class Improvements
                 if (!self::isImprovement($id) || !$ticket->getFromDB($id) || (int) $ticket->fields['is_deleted'] === 1 || !$ticket->canUpdateItem()) {
                     throw new \InvalidArgumentException('sem permissão para alterar');
                 }
-                $st = (string) self::row($id)['status'];
-                if ($st === 'refused') {
-                    throw new \InvalidArgumentException('já foi reprovada');
+                $st = self::bulkState((string) self::row($id)['status'], Statuses::isCancelled($id), (int) $ticket->fields['status']);
+                $why = match (true) {
+                    $st === ''                                                         => 'já foi reprovada',
+                    $status === 'cancelled' && in_array($st, ['cancelled', 'locked'], true) => 'já está cancelada',
+                    $status === 'done' && $st === 'done'                               => 'já foi finalizada',
+                    $status !== 'cancelled' && $st === 'locked'                        => 'foi cancelada antes de o gestor aprovar',
+                    $status !== 'cancelled' && $st === 'pending'                       => 'ainda espera a aprovação do gestor',
+                    default                                                            => '',
+                };
+                if ($why !== '') {
+                    throw new \InvalidArgumentException($why);
                 }
-                if (Statuses::isCancelled($id)) {
-                    throw new \InvalidArgumentException('já está cancelada');
+                if ($status === 'cancelled' && (int) $ticket->fields['status'] >= Ticket::SOLVED) {
+                    // Ja finalizada: so passa a contar como cancelada, com o motivo
+                    self::cancel($id, (int) Session::getLoginUserID(), $text, true);
+                } else {
+                    if ($status !== 'cancelled' && in_array($st, ['done', 'cancelled'], true)) {
+                        self::reopenForBulk($ticket);
+                    }
+                    TicketView::handle($ticket, $post);
                 }
-                if ((int) $ticket->fields['status'] >= Ticket::SOLVED) {
-                    throw new \InvalidArgumentException('já foi finalizada');
-                }
-                if ($st !== 'approved' && $status !== 'cancelled') {
-                    throw new \InvalidArgumentException('ainda espera a aprovação do gestor');
-                }
-                TicketView::handle($ticket, $post);
                 $done++;
             } catch (\InvalidArgumentException $e) {
                 $skipped[] = $number . ' ' . rtrim($e->getMessage(), '.');
@@ -1223,6 +1262,7 @@ final class Improvements
             if (isset($rows[$tid]) && isset($counts[(string) $rows[$tid]['status']]) && $rows[$tid]['status'] !== 'refused') {
                 $counts[(string) $rows[$tid]['status']]--;
                 $counts['cancelled']++;
+                $cancelInfo[$tid]['was'] = (string) $rows[$tid]['status'];
                 $rows[$tid]['status'] = 'cancelled';
             }
         }
@@ -1269,8 +1309,8 @@ final class Improvements
                 'situation'   => $sit,
                 'sit_label'   => Statuses::STATUS[$sit][0],
                 'sit_tone'    => Statuses::STATUS[$sit][1],
-                // Ainda da para mudar o status em lote (nao finalizada, recusada nem cancelada)
-                'open'        => (int) $r['ticket_status'] < Ticket::SOLVED && in_array($r['status'], ['approved', 'pending'], true),
+                // Status em lote: o que da para fazer com cada uma (vazio = recusada, fica fora)
+                'bulk'        => self::bulkState((string) ($cancelInfo[$id]['was'] ?? $r['status']), isset($cancelInfo[$id]), (int) $r['ticket_status']),
                 'hours'       => $r['hours'] !== null ? self::hours((float) $r['hours']) : '',
                 'hours_raw'   => $r['hours'] !== null ? (string) (float) $r['hours'] : '',
                 'created'     => self::date((string) $r['ticket_date']),

@@ -45,7 +45,7 @@
                     <tbody>
                         {% for it in pending %}
                             <tr>
-                                {% if can_bulk %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"{% if it.open %} data-open="{{ it.status }}" data-label="#{{ it.number }} {{ it.subject }}"{% endif %}></label></td>{% endif %}<td data-v="{{ it.number }}"><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
+                                {% if can_bulk %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"{% if it.bulk %} data-open="{{ it.bulk }}" data-label="#{{ it.number }} {{ it.subject }}"{% endif %}></label></td>{% endif %}<td data-v="{{ it.number }}"><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
                                 <td>{{ it.tool ?: '—' }}</td>
                                 <td>{{ it.module ?: '—' }}</td>
                                 <td data-v="{{ it.priority }}">{{ m.prio(it) }}</td>
@@ -99,7 +99,7 @@
                         {% for it in items %}
                             <tr data-tool="{{ it.tool }}" data-module="{{ it.module }}" data-priority="{{ it.priority }}" data-requester="{{ it.requester }}" data-techs="{{ it.techs }}" data-sit_label="{{ it.sit_label }}" data-hours="{{ it.hours_raw }}"
                                 data-q="{{ ('#' ~ it.number ~ ' ' ~ it.subject)|lower }}">
-                                {% if can_bulk %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"{% if it.open %} data-open="{{ it.status }}" data-label="#{{ it.number }} {{ it.subject }}"{% endif %}></label></td>{% endif %}<td data-v="{{ it.number }}"><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
+                                {% if can_bulk %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"{% if it.bulk %} data-open="{{ it.bulk }}" data-label="#{{ it.number }} {{ it.subject }}"{% endif %}></label></td>{% endif %}<td data-v="{{ it.number }}"><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
                                 <td>{{ it.tool ?: '—' }}</td>
                                 <td>{{ it.module ?: '—' }}</td>
                                 <td data-v="{{ it.priority }}">{{ m.prio(it) }}</td>
@@ -140,7 +140,7 @@
                     <tbody>
                         {% for it in refused %}
                             <tr>
-                                {% if can_bulk %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"{% if it.open %} data-open="{{ it.status }}" data-label="#{{ it.number }} {{ it.subject }}"{% endif %}></label></td>{% endif %}<td><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
+                                {% if can_bulk %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"{% if it.bulk %} data-open="{{ it.bulk }}" data-label="#{{ it.number }} {{ it.subject }}"{% endif %}></label></td>{% endif %}<td><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
                                 <td class="subject">{{ it.subject }}</td>
                                 <td>{{ it.requester ?: '—' }}</td>
                                 <td>{{ it.approver ?: '—' }}</td>
@@ -178,7 +178,7 @@
                     <tbody>
                         {% for it in cancelled %}
                             <tr>
-                                {% if can_bulk %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"{% if it.open %} data-open="{{ it.status }}" data-label="#{{ it.number }} {{ it.subject }}"{% endif %}></label></td>{% endif %}<td><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
+                                {% if can_bulk %}<td class="chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ it.id }}"{% if it.bulk %} data-open="{{ it.bulk }}" data-label="#{{ it.number }} {{ it.subject }}"{% endif %}></label></td>{% endif %}<td><a class="ac-imp-id" href="{{ it.url }}">#{{ it.number }}</a></td>
                                 <td class="subject">{{ it.subject }}</td>
                                 <td>{{ it.requester ?: '—' }}</td>
                                 <td>{{ it.cancelled_by ?: '—' }}</td>
@@ -627,8 +627,11 @@
             };
             function sync() {
                 var on = picked(), r = form.querySelector('input[name="status"]:checked'), st = r ? r.value : '';
-                var wait = on.filter(function (b) { return b.getAttribute('data-open') === 'pending'; }).length;
-                var n = st && st !== 'cancelled' ? on.length - wait : on.length;
+                function count(k) { return on.filter(function (b) { return b.getAttribute('data-open') === k; }).length; }
+                var wait = count('pending'), done = count('done'), canc = count('cancelled'), locked = count('locked');
+                // Quantas mudam de verdade com o status escolhido (as mesmas regras do servidor)
+                var out = !st ? 0 : (st === 'cancelled' ? canc + locked : wait + locked + (st === 'done' ? done : 0));
+                var n = on.length - out;
                 var ask = st === 'cancelled' || st === 'done';
                 if (st !== last) {
                     if (last in texts) { texts[last] = text.value; }
@@ -643,7 +646,12 @@
                 if (st === 'cancelled') { msg.push('Ficam como Canceladas e são fechadas.'); }
                 else if (st === 'done') { msg.push('Ficam em Aguardando aceite até quem pediu aprovar a entrega.'); }
                 if (st && st !== 'cancelled') { msg.push('As que estão sem responsável ficam com você.'); }
+                var back = st && st !== 'cancelled' ? canc + (st === 'done' ? 0 : done) : 0;
+                if (back) { msg.push(plural(back) + (back === 1 ? ' já encerrada volta' : ' já encerradas voltam') + (st === 'done' ? ' da lista de canceladas.' : ' a ficar em aberto e ' + (back === 1 ? 'perde' : 'perdem') + ' o Fim real.')); }
                 if (st && st !== 'cancelled' && wait) { msg.push(plural(wait) + (wait === 1 ? ' espera' : ' esperam') + ' a aprovação do gestor e não ' + (wait === 1 ? 'muda' : 'mudam') + ' (só dá para cancelar).'); }
+                if (st && st !== 'cancelled' && locked) { msg.push(plural(locked) + (locked === 1 ? ' foi cancelada' : ' foram canceladas') + ' antes da aprovação e não ' + (locked === 1 ? 'muda' : 'mudam') + '.'); }
+                if (st === 'done' && done) { msg.push(plural(done) + ' já ' + (done === 1 ? 'está finalizada' : 'estão finalizadas') + '.'); }
+                if (st === 'cancelled' && canc + locked) { msg.push(plural(canc + locked) + ' já ' + (canc + locked === 1 ? 'está cancelada' : 'estão canceladas') + '.'); }
                 info.hidden = !msg.length;
                 info.className = 'ac-rfz-result ' + (st === 'cancelled' ? 'is-red' : 'is-blue');
                 info.querySelector('span').textContent = msg.join(' ');
