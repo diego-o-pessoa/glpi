@@ -102,7 +102,7 @@
                     <div><small>Fora</small><b class="slr-out">{{ attribute(s, k ~ '_out') }}</b></div>
                     <div><small>Tempo médio</small><b>{{ attribute(s, k ~ '_avg') }}</b></div>
                 </div>
-                <div class="slr-foot">{% if k == 'tto' %}{{ s.total }} chamado{{ s.total == 1 ? '' : 's' }} aberto{{ s.total == 1 ? '' : 's' }} no período{% else %}{{ s.closed }} encerrado{{ s.closed == 1 ? '' : 's' }} · {{ s.open }} ainda em aberto{% endif %}</div>
+                <div class="slr-foot">{% if k == 'tto' %}{{ s.total }} chamado{{ s.total == 1 ? '' : 's' }} aberto{{ s.total == 1 ? '' : 's' }} no período{% if s.cancelled %} · {{ s.cancelled }} cancelado{{ s.cancelled == 1 ? '' : 's' }}{% endif %}{% else %}{{ s.closed }} encerrado{{ s.closed == 1 ? '' : 's' }} · {{ s.open }} ainda em aberto{% endif %}</div>
             </div>
         {% endfor %}
     </div>

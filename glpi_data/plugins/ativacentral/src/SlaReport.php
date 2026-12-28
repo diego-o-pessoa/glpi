@@ -12,6 +12,7 @@ use Ticket;
  *   sem resposta e prazo passado = fora; sem resposta no prazo = nao conta ainda.
  * - Encerramento: so os solucionados contam (solvedate ate time_to_resolve);
  *   em aberto com o prazo passado aparece na lista como "Em aberto · estourado".
+ * - Cancelado nao conta em nenhum dos dois (nao ha o que responder nem encerrar).
  * Chamados abertos no mes escolhido, sem melhorias, so os que tem SLA.
  */
 final class SlaReport
@@ -157,6 +158,7 @@ final class SlaReport
         }
         $names = [];
         $numbers = TicketNumbers::map(array_keys($rows));
+        $cancelled = Statuses::cancelled(array_keys($rows));
         $out = [];
         foreach ($rows as $id => $r) {
             $techId = $techs[$id] ?? 0;
@@ -171,7 +173,11 @@ final class SlaReport
             $ttoDue = strtotime((string) $r['time_to_own']);
             $reply = !empty($r['first_reply_at']) ? strtotime((string) $r['first_reply_at']) : 0;
             $ttoLimit = $hours['tto'] !== null ? self::hrs((float) $hours['tto']) : '';
-            if ($reply > 0) {
+            if (isset($cancelled[$id])) {
+                $ttoSecs = null;
+                $ttoKey = 'cancelled';
+                $ttoTxt = 'Não conta no SLA';
+            } elseif ($reply > 0) {
                 $ttoSecs = Sla::businessSeconds($start, $reply);
                 $ttoKey = $reply <= $ttoDue ? 'in' : 'out';
                 $ttoTxt = self::dur($ttoSecs) . ($ttoLimit !== '' ? ' de ' . $ttoLimit : '');
@@ -190,7 +196,10 @@ final class SlaReport
             $exec = !empty($r['exec_start_at']) ? strtotime((string) $r['exec_start_at']) : 0;
             $ttrLimit = $hours['ttr'] !== null ? self::hrs((float) $hours['ttr']) : '';
             $ttrSecs = null;
-            if ($ttrDue === 0) {
+            if (isset($cancelled[$id])) {
+                $ttrKey = 'cancelled';
+                $ttrTxt = 'Não conta no SLA';
+            } elseif ($ttrDue === 0) {
                 $ttrKey = 'none';
                 $ttrTxt = $exec === 0 ? 'Não iniciou' : 'Sem prazo cadastrado';
             } elseif ($solved) {
@@ -217,11 +226,11 @@ final class SlaReport
                 'date_txt'  => date('d/m H:i', strtotime((string) $r['date'])),
                 'month'     => substr((string) $r['date'], 0, 7),
                 'tto_key'   => $ttoKey,
-                'tto_label' => ['in' => 'Dentro', 'out' => 'Fora', 'wait' => 'Aguardando'][$ttoKey],
-                'tto_secs'  => $ttoKey !== 'wait' && $reply > 0 ? $ttoSecs : null,
+                'tto_label' => ['in' => 'Dentro', 'out' => 'Fora', 'wait' => 'Aguardando', 'cancelled' => 'Cancelado'][$ttoKey],
+                'tto_secs'  => $reply > 0 ? $ttoSecs : null,
                 'tto_txt'   => $ttoTxt,
                 'ttr_key'   => $ttrKey,
-                'ttr_label' => ['in' => 'Dentro', 'out' => 'Fora', 'late' => 'Em aberto · estourado', 'open' => 'Em aberto', 'none' => 'Sem SLA'][$ttrKey],
+                'ttr_label' => ['in' => 'Dentro', 'out' => 'Fora', 'late' => 'Em aberto · estourado', 'open' => 'Em aberto', 'none' => 'Sem SLA', 'cancelled' => 'Cancelado'][$ttrKey],
                 'ttr_secs'  => $ttrSecs,
                 'ttr_txt'   => $ttrTxt,
                 'ttr_hours' => $hours['ttr'],
@@ -233,7 +242,7 @@ final class SlaReport
     /** Totais de uma lista de chamados. */
     public static function summary(iterable $rows): array
     {
-        $s = ['tto_in' => 0, 'tto_out' => 0, 'ttr_in' => 0, 'ttr_out' => 0, 'open' => 0, 'total' => 0];
+        $s = ['tto_in' => 0, 'tto_out' => 0, 'ttr_in' => 0, 'ttr_out' => 0, 'open' => 0, 'cancelled' => 0, 'total' => 0];
         $ttoSecs = [];
         $ttrSecs = [];
         foreach ($rows as $t) {
@@ -247,6 +256,8 @@ final class SlaReport
             if ($t['ttr_key'] === 'in' || $t['ttr_key'] === 'out') {
                 $s['ttr_' . $t['ttr_key']]++;
                 $ttrSecs[] = (int) $t['ttr_secs'];
+            } elseif ($t['ttr_key'] === 'cancelled') {
+                $s['cancelled']++;
             } elseif ($t['ttr_key'] !== 'none') {
                 $s['open']++;
             }
