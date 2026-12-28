@@ -251,7 +251,7 @@ final class TicketView
             'number'        => TicketNumbers::of($id),
             'was'           => $improvement === null ? TicketNumbers::was($id) : '',
             'tomticket'     => TomTicket::linkOf($id),
-            'sla'           => $improvement === null ? Sla::info($f, Sla::states([$id])[$id] ?? null) : null,
+            'sla'           => $improvement === null && !Statuses::isCancelled($id) ? Sla::info($f, Sla::states([$id])[$id] ?? null) : null,
             // Barra de fases so no Self-Service (no Super-Admin o SLA e o status bastam)
             'phases'        => null,
             'can_validate'  => TicketValidation::canCreate(),

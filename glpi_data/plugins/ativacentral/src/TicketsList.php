@@ -153,7 +153,8 @@ final class TicketsList
                 $kpis['mine']++;
             }
             $catName = (string) ($row['category'] ?? '');
-            $sla = Sla::info($row, $slaStates[$id] ?? null);
+            // Cancelado nao tem prazo a cumprir: fica sem SLA
+            $sla = isset($cancelled[$id]) ? null : Sla::info($row, $slaStates[$id] ?? null);
             $slaKey = $sla === null ? '' : ($sla['late'] ? 'late' : ($sla['soon'] ? 'soon' : 'ok'));
             if ($status < 5 && isset($slaCount[$slaKey])) {
                 $slaCount[$slaKey]++;
