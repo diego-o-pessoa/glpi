@@ -4,6 +4,7 @@
     <th class="ac-xf {{ cls }}" data-col="{{ col }}" data-type="{{ type }}" {{ attrs|raw }}><button type="button" class="ac-xf-btn" title="Ordenar e filtrar">{{ label }} <i class="ti ti-chevron-down"></i></button></th>
 {% endmacro %}
 {% import _self as m %}
+{% set can_bulk = can_delete or can_edit %}
 <div class="ac-app ac-tkl" id="ac-tkl">
     <div class="ac-tkl-head">
         <h1>Chamados</h1>
@@ -28,11 +29,12 @@
                     <button type="button" data-tab="{{ key }}" title="{{ tab[2] }}">{{ tab[0] }} <em>{{ tab[1] }}</em></button>
                 {% endfor %}
             </div>
-            {% if can_delete and tickets is not empty %}
-                <form method="post" action="{{ delete_url }}" class="ac-bulk" id="ac-bulk" hidden>
+            {% if can_bulk and tickets is not empty %}
+                <form method="post" action="{{ delete_url }}" class="ac-bulk is-float" id="ac-bulk" hidden>
                     <input type="hidden" name="_glpi_csrf_token" value="{{ del_csrf }}">
                     <input type="hidden" name="back" value="{{ back_url }}">
-                    <button class="ac-bulk-btn"><i class="ti ti-trash"></i> <span id="ac-bulk-count"></span></button>
+                    {% if can_edit %}<button type="button" class="ac-bulk-btn is-status" id="ac-bulk-st" hidden><i class="ti ti-transfer"></i> <span></span></button>{% endif %}
+                    {% if can_delete %}<button class="ac-bulk-btn"><i class="ti ti-trash"></i> <span id="ac-bulk-count"></span></button>{% endif %}
                 </form>
             {% endif %}
             <button type="button" class="ac-tkl-chip" id="ac-tkl-clear" title="Limpar filtros" hidden><i class="ti ti-filter-off"></i> Limpar filtros</button>
@@ -44,7 +46,7 @@
             {% else %}
                 <table class="ac-tkl-table">
                     <thead><tr>
-                        {% if can_delete %}<th class="c-chk"><label class="ac-chk" title="Selecionar os chamados desta página"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}
+                        {% if can_bulk %}<th class="c-chk"><label class="ac-chk" title="Selecionar os chamados desta página"><input type="checkbox" class="ac-bulk-all"></label></th>{% endif %}
                         {{ m.th('c-num', 'num', 'num', '#', '') }}
                         {{ m.th('c-sub', 'sub', 'text', 'Assunto', '') }}
                         {{ m.th('c-cat', 'cat', 'text', 'Categoria', '') }}
@@ -61,7 +63,7 @@
                         {% set cat = t.category|split(' › ') %}
                         <tr data-tab="{{ t.tab }}"{{ t.paused ? ' data-paused' : '' }}{{ t.mine ? ' data-mine' : '' }} hidden
                             data-q="{{ '#' ~ t.number ~ ' ' ~ t.name ~ ' ' ~ t.requester ~ ' ' ~ t.techs ~ ' ' ~ t.category ~ ' ' ~ t.module ~ (t.tomticket ? ' tomticket ' ~ t.tomticket) }}">
-                            {% if can_delete %}<td class="c-chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ t.id }}" aria-label="Selecionar #{{ t.number }}"></label></td>{% endif %}
+                            {% if can_bulk %}<td class="c-chk"><label class="ac-chk"><input type="checkbox" class="ac-bulk-one" value="{{ t.id }}" data-open="{{ t.bulk }}" data-label="#{{ t.number }} {{ t.short }}" aria-label="Selecionar #{{ t.number }}"></label></td>{% endif %}
                             <td class="c-num" data-v="{{ t.number }}">#{{ t.number }}</td>
                             <td class="c-sub" data-f="{{ t.short }}"><a href="{{ t.url }}" title="{{ t.name }}">{{ t.short }}</a>{% if t.tomticket %}<span class="ac-ttk-tag" title="Veio do TomTicket, protocolo {{ t.tomticket }}">TomTicket {{ t.tomticket }}</span>{% endif %}</td>
                             <td class="c-cat" data-f="{{ t.category }}" title="{{ t.category }}{{ t.module ? ' · ' ~ t.module }}">
@@ -89,7 +91,8 @@
     </div>
 </div>
 <script src="{{ colfilter_url }}"></script>
-{% if can_delete %}{% include '@ativacentral/_bulk_delete.html.twig' %}{% endif %}
+{% if can_edit and tickets is not empty %}{% include '@ativacentral/_bulk_status.html.twig' with {imp: false, action: back_url} %}{% endif %}
+{% if can_bulk %}{% include '@ativacentral/_bulk_delete.html.twig' %}{% endif %}
 <script>
 (function () {
     var root = document.getElementById('ac-tkl');
@@ -126,6 +129,8 @@
         per = Math.max(3, Math.floor(room / ROW));
         table.style.setProperty('--tkl-row', Math.floor(room / per) + 'px');
     }
+    // Marcados continuam marcados ao trocar de pagina; saem so se o filtro, a busca ou a aba os tirar
+    window.acBulkKeep = function (r) { return shown.indexOf(r) !== -1; };
     function go(p) { view.page = p; draw(); }
     function button(html, page, on, off, title) {
         var b = document.createElement('button');
@@ -226,6 +231,11 @@
     // algo muda (nao no meio de uma selecao nem com o menu do filtro aberto).
     var stampUrl = location.pathname.replace(/tickets\.php$/, 'tickets.stamp.php');
     var last = null;
+    function keepView() {
+        try { sessionStorage.setItem('ac-tkl-refresh', JSON.stringify({v: view, q: q.value, focus: document.activeElement === q})); } catch (e) {}
+    }
+    // Depois do status em lote volta na mesma aba, busca e pagina
+    window.acBulkSending = keepView;
     function check() {
         if (document.hidden) { return; }
         fetch(stampUrl, {credentials: 'same-origin', cache: 'no-store'})
@@ -234,7 +244,7 @@
                 if (!d || !d.stamp) { return; }
                 if (last === null) { last = d.stamp; return; }
                 if (d.stamp === last || (xf && xf.isOpen()) || document.querySelector('.ac-bulk-one:checked')) { return; }
-                try { sessionStorage.setItem('ac-tkl-refresh', JSON.stringify({v: view, q: q.value, focus: document.activeElement === q})); } catch (e) {}
+                keepView();
                 location.reload();
             })
             .catch(function () {});

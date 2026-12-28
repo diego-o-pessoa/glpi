@@ -8,9 +8,11 @@
         function boxes(scope) { return Array.prototype.slice.call((scope || root).querySelectorAll('.ac-bulk-one')); }
         function scopeOf(all) { return all.closest('table, .ac-tk-list') || root; }
         function visible(b) { var row = b.closest('tr, .ac-list-row'); return !row || !row.closest('[hidden]'); }
+        // Lista com paginas: a linha de outra pagina do mesmo filtro continua marcada (acBulkKeep)
+        function alive(b) { return window.acBulkKeep ? window.acBulkKeep(b.closest('tr, .ac-list-row')) : visible(b); }
         function sync() {
             // Linhas escondidas pelo filtro nao ficam selecionadas
-            boxes().forEach(function (b) { if (!visible(b)) { b.checked = false; } });
+            boxes().forEach(function (b) { if (b.checked && !alive(b)) { b.checked = false; } });
             var on = boxes().filter(function (b) { return b.checked; });
             bar.hidden = on.length === 0;
             if (count) { count.textContent = 'Excluir ' + on.length; }

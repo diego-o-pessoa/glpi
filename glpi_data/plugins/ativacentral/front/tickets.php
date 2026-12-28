@@ -14,6 +14,15 @@ if (!Session::haveRightsOr('ticket', [Ticket::READALL, Ticket::READMY, Ticket::R
     throw new AccessDeniedHttpException();
 }
 
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['bulk_status'])) {
+    // Status em lote: o texto do cancelamento ou da solucao vale para todos os marcados
+    if (!Session::haveRight('ticket', UPDATE)) {
+        throw new AccessDeniedHttpException();
+    }
+    GlpiPlugin\Ativacentral\BulkStatus::handlePost($_POST, false);
+    Html::redirect(TicketsList::url());
+}
+
 $GLOBALS['ATIVACENTRAL_SECTION'] = 'tickets';
 Html::header('Chamados', '', 'helpdesk', 'ticket');
 // Erro ao montar a lista: mostra o motivo na tela e grava no log, em vez do

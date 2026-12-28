@@ -4163,7 +4163,7 @@ details.ac-imp-box > summary { cursor: pointer; }
 .ac-bulk-btn.is-status { background: #1d4ed8; box-shadow: 0 6px 16px -8px rgba(29, 78, 216, 0.7); }
 .ac-bulk-btn.is-status:hover { background: #1e40af; }
 .ac-bulk-btn[hidden] { display: none; }
-/* Melhorias: janela Alterar status em lote */
+/* Chamados e Melhorias: janela Alterar status em lote */
 .ac-bst { width: min(740px, 94vw); }
 .ac-bst .ac-rfz-head small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-bst-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(166px, 1fr)); gap: 8px; }
@@ -6548,7 +6548,7 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tkl) { margin-top: 0 !im
 .ac-tkl-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 32px; padding: 0 12px; border: 1px solid var(--ac-line); border-radius: 8px; background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: var(--ac-ink); cursor: pointer; }
 .ac-tkl-chip[hidden] { display: none; }
 .ac-tkl-chip:hover, .ac-tkl-chip.is-on { border-color: rgba(var(--ac-blue-rgb), .4); background: rgba(var(--ac-blue-rgb), .08); color: var(--ac-blue); }
-.ac-tkl-bar .ac-bulk { margin: 0; flex: none; }
+.ac-tkl-bar .ac-bulk { margin: 0; left: calc(50% + 45px); }
 .ac-tkl-body { flex: 1; min-height: 0; overflow: hidden; }
 .ac-tkl-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .ac-tkl-table th { height: 38px; padding: 0 4px 0 10px; background: #f8f9fd; border-bottom: 1px solid var(--ac-line); font-size: 12.3px; font-weight: 650; color: var(--ac-muted); text-align: left; }

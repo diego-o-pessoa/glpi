@@ -121,6 +121,7 @@ final class TicketsList
         $counts = array_fill_keys(array_keys(Statuses::SITUATIONS), 0);
         $stCounts = array_fill_keys(array_keys(Statuses::STATUS), 0);
         $cancelled = Statuses::cancelled($ids);
+        $approvals = OpenApproval::states($ids);
         $slaStates = Sla::states($ids);
         $slaCount = ['late' => 0, 'soon' => 0];
         $tabs = ['new' => 0, 'doing' => 0, 'waiting' => 0, 'paused' => 0, 'finished' => 0];
@@ -196,6 +197,8 @@ final class TicketsList
                 'watching'   => in_array($me, $actors[$id][3] ?? [], true),
                 'ts'         => (int) strtotime((string) $row['date']),
                 'open'       => $status < 5,
+                // Status em lote: o que da para fazer com cada um
+                'bulk'       => BulkStatus::ticketState($approvals[$id] ?? '', isset($cancelled[$id]), $status),
                 'situation'  => $sit,
                 'sit_label'  => Statuses::SITUATIONS[$sit][0],
                 'sit_tone'   => Statuses::SITUATIONS[$sit][1],
@@ -250,6 +253,9 @@ final class TicketsList
             'delete_url' => Shell::url('/front/tickets.delete.php'),
             'back_url'   => self::url(),
             'del_csrf'   => Session::getNewCSRFToken(),
+            'can_edit'   => Session::haveRight('ticket', UPDATE),
+            'bulk_statuses' => BulkStatus::options(),
+            'csrf'       => Session::getNewCSRFToken(),
             'kpis'       => $kpis,
             'situations' => $situations,
             'statuses'   => $statuses,

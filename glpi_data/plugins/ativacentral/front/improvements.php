@@ -44,29 +44,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['improvemen
     Html::redirect(Improvements::url() . '?tab=refused');
 }
 
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['improvement_bulk_status'])) {
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['bulk_status'])) {
     // Status em lote: o texto do cancelamento ou da entrega vale para todas as marcadas
     if (!Session::haveRight('ticket', UPDATE)) {
         throw new AccessDeniedHttpException();
     }
-    $status = (string) ($_POST['status'] ?? '');
-    try {
-        $res = Improvements::bulkStatus((array) ($_POST['ids'] ?? []), $status, (string) ($_POST['text'] ?? ''));
-        if ($res['done'] > 0) {
-            $n = $res['done'];
-            $what = match ($status) {
-                'cancelled' => $n === 1 ? 'cancelada' : 'canceladas',
-                'done'      => ($n === 1 ? 'finalizada' : 'finalizadas') . ', aguardando o aceite de quem pediu',
-                default     => 'com o status ' . \GlpiPlugin\Ativacentral\Statuses::STATUS[$status][0],
-            };
-            Session::addMessageAfterRedirect(htmlescape($n . ($n === 1 ? ' melhoria ' : ' melhorias ') . $what . '.'));
-        }
-        if ($res['skipped'] !== []) {
-            Session::addMessageAfterRedirect('Ficaram de fora:<br>' . implode('<br>', array_map('htmlescape', $res['skipped'])), false, WARNING);
-        }
-    } catch (InvalidArgumentException $exception) {
-        Session::addMessageAfterRedirect(htmlescape($exception->getMessage()), false, ERROR);
-    }
+    \GlpiPlugin\Ativacentral\BulkStatus::handlePost($_POST, true);
     $tab = (string) ($_POST['tab'] ?? '');
     Html::redirect(Improvements::url() . (in_array($tab, ['refused', 'cancelled'], true) ? '?tab=' . $tab : ''));
 }

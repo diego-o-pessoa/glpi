@@ -207,6 +207,20 @@ final class OpenApproval
         $DB->update('glpi_tickets', $set, ['id' => $id]);
     }
 
+    /** @param list<int> $ids @return array<int, string> id => waiting, approved ou refused (so os que passam por aqui) */
+    public static function states(array $ids): array
+    {
+        global $DB;
+        $out = [];
+        if ($ids === [] || !self::ensureTable()) {
+            return $out;
+        }
+        foreach ($DB->request(['SELECT' => ['tickets_id', 'state'], 'FROM' => self::TABLE, 'WHERE' => ['tickets_id' => $ids]]) as $r) {
+            $out[(int) $r['tickets_id']] = (string) $r['state'];
+        }
+        return $out;
+    }
+
     /** @return array{module: string, state: string}|null */
     private static function row(int $ticketId): ?array
     {

@@ -1,0 +1,104 @@
+{# Status em lote das listas de Chamados e Melhorias (imp = true): um texto so (motivo do cancelamento ou
+   o que foi feito) para todos os marcados. Vem antes de _bulk_delete, que avisa por acBulkChanged. #}
+{% set o = imp ? 'a' : 'o' %}
+<dialog class="ac-rfz ac-bst" id="ac-bst">
+    <form method="post" action="{{ action }}">
+        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="bulk_status" value="1">
+        <input type="hidden" name="tab" value="">
+        <div class="ac-rfz-head">
+            <span class="ac-rfz-ic" style="background:#dbeafe;color:#1d4ed8"><i class="ti ti-transfer"></i></span>
+            <div><b>Alterar status · <span data-bst-n></span></b><small data-bst-list></small></div>
+            <button type="button" class="ac-rfz-x" data-bst-close title="Fechar"><i class="ti ti-x"></i></button>
+        </div>
+        <div class="ac-rfz-body">
+            <div class="ac-rfz-lbl">Novo status</div>
+            <div class="ac-bst-opts">
+                {% for key, st in bulk_statuses %}
+                    <label class="is-{{ key }}"><input type="radio" name="status" value="{{ key }}" required><span><i class="ac-tk-dot is-{{ st[1] }}"></i> {{ st[0] }}</span></label>
+                {% endfor %}
+            </div>
+            <div data-bst-text hidden>
+                <div class="ac-rfz-lbl"><span data-bst-lbl></span> <em>*</em></div>
+                <textarea name="text" class="ac-pnew-input" rows="4" maxlength="5000"></textarea>
+            </div>
+            <div class="ac-rfz-result is-blue" data-bst-info hidden><i class="ti ti-info-circle"></i> <span></span></div>
+        </div>
+        <div class="ac-rfz-foot">
+            <button type="button" class="ac-btn" data-bst-close>Voltar</button>
+            <button type="submit" class="ac-btn ac-impv-blue" data-bst-go><i class="ti ti-check"></i> <span></span></button>
+        </div>
+    </form>
+</dialog>
+<script>
+    (function () {
+        var dlg = document.getElementById('ac-bst'), form = dlg.querySelector('form');
+        var open = document.getElementById('ac-bulk-st');
+        if (!open) { return; }
+        var $ = function (s) { return dlg.querySelector(s); };
+        var text = form.elements.text, go = $('[data-bst-go]'), info = $('[data-bst-info]');
+        // Cada texto fica com o seu status: trocar de Cancelado para Concluido nao mistura
+        var last = '', texts = {done: '{{ imp ? 'Melhoria finalizada.' : 'Chamado finalizado.' }}', cancelled: ''};
+        function picked() { return Array.prototype.slice.call(document.querySelectorAll('.ac-bulk-one[data-open]:checked')); }
+        function plural(n) { return n + ' {{ imp ? 'melhoria' : 'chamado' }}' + (n === 1 ? '' : 's'); }
+        window.acBulkChanged = function () {
+            var n = picked().length;
+            open.hidden = n === 0;
+            open.querySelector('span').textContent = 'Alterar status ' + n;
+        };
+        function sync() {
+            var on = picked(), r = form.querySelector('input[name="status"]:checked'), st = r ? r.value : '';
+            function count(k) { return on.filter(function (b) { return b.getAttribute('data-open') === k; }).length; }
+            var wait = count('pending'), done = count('done'), canc = count('cancelled'), locked = count('locked');
+            // Quantos mudam de verdade com o status escolhido (as mesmas regras do servidor)
+            var out = !st ? 0 : (st === 'cancelled' ? canc + locked : wait + locked + (st === 'done' ? done : 0));
+            var n = on.length - out;
+            var ask = st === 'cancelled' || st === 'done';
+            if (st !== last) {
+                if (last in texts) { texts[last] = text.value; }
+                text.value = ask ? texts[st] : '';
+                last = st;
+            }
+            $('[data-bst-text]').hidden = !ask;
+            text.required = ask;
+            $('[data-bst-lbl]').textContent = st === 'cancelled' ? 'Motivo do cancelamento (o mesmo para tod{{ o }}s)' : 'O que foi feito (o mesmo texto para tod{{ o }}s)';
+            text.placeholder = st === 'cancelled' ? 'O motivo aparece para quem pediu' : 'Quem pediu recebe por e-mail';
+            var msg = [];
+            if (st === 'cancelled') { msg.push('Ficam como Cancelad{{ o }}s e são fechad{{ o }}s.'); }
+            else if (st === 'done') { msg.push('Ficam em Aguardando aceite até quem pediu aprovar a entrega.'); }
+            if (st && st !== 'cancelled') { msg.push('{{ o|upper }}s que estão sem responsável ficam com você.'); }
+            var back = st && st !== 'cancelled' ? canc + (st === 'done' ? 0 : done) : 0;
+            if (back) { msg.push(plural(back) + (back === 1 ? ' já encerrad{{ o }} volta' : ' já encerrad{{ o }}s voltam') + (st === 'done' ? {{ (imp ? ' da lista de canceladas.' : ' dos cancelados.')|json_encode|raw }} : ' a ficar em aberto e ' + (back === 1 ? 'perde' : 'perdem') + '{{ imp ? ' o Fim real.' : ' a data de encerramento.' }}')); }
+            if (st && st !== 'cancelled' && wait) { msg.push(plural(wait) + (wait === 1 ? ' espera' : ' esperam') + ' a aprovação do gestor e não ' + (wait === 1 ? 'muda' : 'mudam') + ' (só dá para cancelar).'); }
+            if (st && st !== 'cancelled' && locked) { msg.push(plural(locked) + (locked === 1 ? ' foi cancelad{{ o }}' : ' foram cancelad{{ o }}s') + ' antes da aprovação e não ' + (locked === 1 ? 'muda' : 'mudam') + '.'); }
+            if (st === 'done' && done) { msg.push(plural(done) + ' já ' + (done === 1 ? 'está finalizad{{ o }}' : 'estão finalizad{{ o }}s') + '.'); }
+            if (st === 'cancelled' && canc + locked) { msg.push(plural(canc + locked) + ' já ' + (canc + locked === 1 ? 'está cancelad{{ o }}' : 'estão cancelad{{ o }}s') + '.'); }
+            info.hidden = !msg.length;
+            info.className = 'ac-rfz-result ' + (st === 'cancelled' ? 'is-red' : 'is-blue');
+            info.querySelector('span').textContent = msg.join(' ');
+            go.classList.toggle('is-danger', st === 'cancelled');
+            go.classList.toggle('ac-impv-blue', st !== 'cancelled');
+            go.disabled = !st || n < 1;
+            go.querySelector('span').textContent = (st === 'cancelled' ? 'Cancelar ' : (st === 'done' ? 'Finalizar ' : 'Alterar ')) + plural(st ? n : on.length);
+        }
+        open.addEventListener('click', function () {
+            var on = picked();
+            $('[data-bst-n]').textContent = plural(on.length);
+            $('[data-bst-list]').textContent = on.map(function (b) { return b.getAttribute('data-label'); }).join(' · ');
+            $('[data-bst-list]').title = on.map(function (b) { return b.getAttribute('data-label'); }).join('\n');
+            sync();
+            dlg.showModal();
+        });
+        form.addEventListener('change', sync);
+        dlg.querySelectorAll('[data-bst-close]').forEach(function (b) { b.addEventListener('click', function () { dlg.close(); }); });
+        form.addEventListener('submit', function () {
+            form.querySelectorAll('input[name="ids[]"]').forEach(function (x) { x.remove(); });
+            picked().forEach(function (b) { var h = document.createElement('input'); h.type = 'hidden'; h.name = 'ids[]'; h.value = b.value; form.appendChild(h); });
+            var tab = document.querySelector('#ac-imp-tabs .is-active');
+            form.elements.tab.value = tab ? tab.dataset.tab : '';
+            if (window.acBulkSending) { window.acBulkSending(); }
+            go.disabled = true;
+            go.querySelector('span').textContent = 'Alterando…';
+        });
+    })();
+</script>
