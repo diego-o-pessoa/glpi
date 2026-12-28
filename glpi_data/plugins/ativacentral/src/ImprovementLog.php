@@ -107,7 +107,7 @@ final class ImprovementLog
                     'date'   => (string) $r['date'],
                     'user'   => (int) $r['users_id'] > 0 ? TaskApproval::userName((int) $r['users_id']) : 'Sistema',
                     'field'  => (string) $r['field'],
-                    'change' => $isNumber ? 'Mudou de ' . $r['old_value'] . ' para ' . $r['new_value'] . ', na ordem da data de abertura' : '',
+                    'change' => $isNumber ? 'Mudou de ' . $r['old_value'] . ' para ' . $r['new_value'] : '',
                     'old'    => self::STATUS[(string) $r['old_value']] ?? (string) $r['old_value'],
                     'new'    => self::STATUS[(string) $r['new_value']] ?? (string) $r['new_value'],
                     'source' => $isNumber ? 'event' : 'imp',

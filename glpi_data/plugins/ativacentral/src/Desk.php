@@ -169,15 +169,26 @@ final class Desk
         global $DB;
         $done = 0;
         $denied = 0;
+        $undo = false;
         foreach (array_values(array_unique(array_filter(array_map('intval', $ids)))) as $id) {
             $ticket = new Ticket();
+            $imported = TomTicket::linkOf($id) !== null;
             if (!$ticket->getFromDB($id) || !$ticket->canPurgeItem()) {
                 $denied++;
                 continue;
             }
             if ($ticket->delete(['id' => $id], true)) {
                 $done++;
+                $undo = $undo || $imported;
                 self::forget($id);
+            }
+        }
+        if ($undo) {
+            // Desfez a importacao do TomTicket: quem abriu depois dela nao fica com o numero la na frente
+            try {
+                TicketNumbers::closeGaps();
+            } catch (\Throwable $e) {
+                \Toolbox::logInFile('ativacentral', 'Fechar os numeros pulados: ' . $e->getMessage() . "\n");
             }
         }
         return ['done' => $done, 'denied' => $denied];

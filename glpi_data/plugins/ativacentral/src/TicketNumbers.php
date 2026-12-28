@@ -17,6 +17,10 @@ class TicketNumbers
     public const TABLE = 'glpi_plugin_ativacentral_ticketnumbers';
 
     private const MARKER = 'ticket_numbers_v1';
+    /** Correcao unica: importacao desfeita deixou o chamado seguinte em #90 no lugar de #46. */
+    private const GAP_MARKER = 'ticket_numbers_gap_v1';
+    /** Buraco a fechar: a partir de tantos numeros seguidos (excluir um ou outro nao muda os demais). */
+    private const GAP = 5;
     public const LOG_FIELD = 'Número do chamado';
 
     /** @var array<int, int> */
@@ -40,7 +44,7 @@ class TicketNumbers
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
             }
             $ok = true;
-            $cfg = Config::getConfigurationValues('plugin:ativacentral', [self::MARKER]);
+            $cfg = Config::getConfigurationValues('plugin:ativacentral', [self::MARKER, self::GAP_MARKER]);
             if (empty($cfg[self::MARKER])) {
                 $n = (int) ($DB->request(['SELECT' => ['MAX' => 'number AS n'], 'FROM' => self::TABLE])->current()['n'] ?? 0);
                 $imp = self::improvementIds();
@@ -52,6 +56,10 @@ class TicketNumbers
                     $DB->insert(self::TABLE, ['tickets_id' => $id, 'number' => ++$n]);
                 }
                 Config::setConfigurationValues('plugin:ativacentral', [self::MARKER => 1]);
+            }
+            if (empty($cfg[self::GAP_MARKER])) {
+                Config::setConfigurationValues('plugin:ativacentral', [self::GAP_MARKER => 1]);
+                self::closeGaps();
             }
         } catch (\Throwable $e) {
             Toolbox::logInFile('ativacentral', 'Numeracao dos chamados: ' . $e->getMessage() . "\n");
@@ -189,6 +197,14 @@ class TicketNumbers
         }
         // Numeros de chamados apagados de vez (fora do GLPI) ficam livres
         $DB->doQuery('DELETE n FROM `' . self::TABLE . '` n LEFT JOIN `glpi_tickets` t ON t.id = n.tickets_id WHERE t.id IS NULL');
+        // Os que viraram melhoria tem outra numeracao: nao empurram a dos chamados
+        $imp = self::improvementIds();
+        foreach ($DB->request(['SELECT' => 'tickets_id', 'FROM' => self::TABLE, 'ORDER' => 'number DESC']) as $r) {
+            if (!isset($imp[(int) $r['tickets_id']])) {
+                break;
+            }
+            $DB->delete(self::TABLE, ['tickets_id' => (int) $r['tickets_id']]);
+        }
         for ($try = 0; $try < 5; $try++) {
             $next = (int) ($DB->request(['SELECT' => ['MAX' => 'number AS n'], 'FROM' => self::TABLE])->current()['n'] ?? 0) + 1;
             $DB->doQuery('INSERT IGNORE INTO `' . self::TABLE . '` (`tickets_id`, `number`) VALUES (' . $ticketId . ', ' . $next . ')');
@@ -267,45 +283,106 @@ class TicketNumbers
      */
     public static function reorder(array $fresh = []): int
     {
+        return self::locked(static function () use ($fresh): int {
+            return self::write(self::plan(), array_flip($fresh));
+        });
+    }
+
+    /**
+     * Fecha os numeros pulados quando uma importacao e desfeita: o chamado
+     * aberto depois dela volta a seguir a sequencia (#45, #46). A ordem dos
+     * chamados nao muda.
+     */
+    public static function closeGaps(): int
+    {
+        global $DB;
+        return self::locked(static function () use ($DB): int {
+            $imp = self::improvementIds();
+            $rows = [];
+            $last = 0;
+            $skip = 0;
+            $from = 0;
+            foreach ($DB->request([
+                'SELECT'     => ['n.tickets_id', 'n.number'],
+                'FROM'       => self::TABLE . ' AS n',
+                'INNER JOIN' => ['glpi_tickets AS t' => ['ON' => ['n' => 'tickets_id', 't' => 'id']]],
+                'ORDER'      => 'n.number',
+            ]) as $r) {
+                if (isset($imp[(int) $r['tickets_id']])) {
+                    continue;
+                }
+                $old = (int) $r['number'];
+                $hole = $old - $last - 1;
+                if ($hole >= self::GAP) {
+                    $skip += $hole;
+                    $from = $from ?: $last + 1;
+                }
+                $last = $old;
+                $rows[] = ['id' => (int) $r['tickets_id'], 'old' => $old, 'new' => $old - $skip];
+            }
+            if ($skip === 0) {
+                return 0;
+            }
+            // Numero guardado de chamado excluido ou que virou melhoria nao pode ocupar o lugar
+            $keep = array_column($rows, 'id');
+            $DB->delete(self::TABLE, ['number' => ['>=', $from], 'NOT' => ['tickets_id' => $keep]]);
+            return self::write($rows, []);
+        });
+    }
+
+    /** Uma troca de numeros por vez. @param callable(): int $do */
+    private static function locked(callable $do): int
+    {
         global $DB;
         if (!$DB->getLock('ativacentral_numbers')) {
             throw new \RuntimeException('Os números estão sendo trocados em outra tela. Tente de novo em instantes.');
         }
         try {
-            $changes = array_values(array_filter(self::plan(), static fn (array $r): bool => $r['old'] !== $r['new']));
-            if ($changes === []) {
-                return 0;
-            }
-            $fresh = array_flip($fresh);
-            $moved = [];
-            $DB->beginTransaction();
-            try {
-                // Dois passos: o numero e unico na tabela
-                foreach (array_chunk($changes, 500) as $part) {
-                    $DB->doQuery('UPDATE `' . self::TABLE . '` SET `number` = `number` + 2000000000 WHERE `tickets_id` IN (' . implode(',', array_column($part, 'id')) . ')');
-                }
-                foreach (array_chunk($changes, 500) as $part) {
-                    $case = implode('', array_map(static fn (array $r): string => ' WHEN ' . $r['id'] . ' THEN ' . $r['new'], $part));
-                    $DB->doQuery('UPDATE `' . self::TABLE . '` SET `number` = CASE `tickets_id`' . $case . ' END WHERE `tickets_id` IN (' . implode(',', array_column($part, 'id')) . ')');
-                }
-                foreach ($changes as $r) {
-                    if (!isset($fresh[$r['id']])) {
-                        ImprovementLog::add($r['id'], self::LOG_FIELD, '#' . $r['old'], '#' . $r['new']);
-                        $moved[$r['id']] = $r;
-                    }
-                }
-                NotificationsMenu::renumberFeed($moved);
-                $DB->commit();
-            } catch (\Throwable $e) {
-                $DB->rollBack();
-                throw $e;
-            }
-            Config::setConfigurationValues('plugin:ativacentral', ['ticket_numbers_at' => date('Y-m-d H:i:s')]);
-            return count($moved);
+            return $do();
         } finally {
             self::$cache = [];
             $DB->releaseLock('ativacentral_numbers');
         }
+    }
+
+    /**
+     * Grava os numeros novos, com o log e os avisos do sino.
+     *
+     * @param list<array{id:int, old:int, new:int}> $plan
+     * @param array<int, mixed> $fresh ids sem log
+     */
+    private static function write(array $plan, array $fresh): int
+    {
+        global $DB;
+        $changes = array_values(array_filter($plan, static fn (array $r): bool => $r['old'] !== $r['new']));
+        if ($changes === []) {
+            return 0;
+        }
+        $moved = [];
+        $DB->beginTransaction();
+        try {
+            // Dois passos: o numero e unico na tabela
+            foreach (array_chunk($changes, 500) as $part) {
+                $DB->doQuery('UPDATE `' . self::TABLE . '` SET `number` = `number` + 2000000000 WHERE `tickets_id` IN (' . implode(',', array_column($part, 'id')) . ')');
+            }
+            foreach (array_chunk($changes, 500) as $part) {
+                $case = implode('', array_map(static fn (array $r): string => ' WHEN ' . $r['id'] . ' THEN ' . $r['new'], $part));
+                $DB->doQuery('UPDATE `' . self::TABLE . '` SET `number` = CASE `tickets_id`' . $case . ' END WHERE `tickets_id` IN (' . implode(',', array_column($part, 'id')) . ')');
+            }
+            foreach ($changes as $r) {
+                if (!isset($fresh[$r['id']])) {
+                    ImprovementLog::add($r['id'], self::LOG_FIELD, '#' . $r['old'], '#' . $r['new']);
+                    $moved[$r['id']] = $r;
+                }
+            }
+            NotificationsMenu::renumberFeed($moved);
+            $DB->commit();
+        } catch (\Throwable $e) {
+            $DB->rollBack();
+            throw $e;
+        }
+        Config::setConfigurationValues('plugin:ativacentral', ['ticket_numbers_at' => date('Y-m-d H:i:s')]);
+        return count($moved);
     }
 
     /** Muda quando os numeros trocam (as listas ao vivo recarregam). */
