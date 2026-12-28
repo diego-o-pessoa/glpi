@@ -449,6 +449,9 @@
                                     <StackPanel Orientation="Horizontal"><local:Ico Kind="done" Size="15" Margin="0,0,7,0"/><TextBlock Text="Solução"/></StackPanel>
                                 </RadioButton>
                             </StackPanel>
+                            <Border x:Name="FirstNote" Visibility="Collapsed" Background="#FFFAF0" BorderBrush="#F3D9A4" BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,0,8">
+                                <TextBlock x:Name="FirstNoteText" TextWrapping="Wrap" FontSize="12.5" Foreground="#5B4308"/>
+                            </Border>
                             <Border x:Name="BoxBorder" BorderBrush="#D9DEEA" BorderThickness="1" CornerRadius="16" Background="White">
                                 <StackPanel>
                                     <WrapPanel x:Name="PendingBox" Margin="10,8,10,0" Visibility="Collapsed"/>

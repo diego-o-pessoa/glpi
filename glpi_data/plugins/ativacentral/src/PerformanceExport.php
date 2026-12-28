@@ -46,8 +46,9 @@ final class PerformanceExport
         self::sheet($book, 'Detalhamento', ['Técnico', 'Meta', 'O que foi medido', 'Alvo', 'Situação', 'Conta', 'Pontos', 'Máximo'], $detail);
 
         $sla = ['in' => 'No prazo', 'out' => 'Fora do prazo', 'late' => 'Assumido já vencido (não conta)', 'none' => 'Sem SLA (não conta)'];
-        self::sheet($book, 'Chamados resolvidos', ['Técnico', 'Chamado', 'Assunto', 'Categoria', 'Aberto em', 'Assumido em', 'Prazo da 1ª resposta', '1ª resposta', 'SLA 1ª resposta', 'Prazo de encerramento', 'Encerrado em', 'SLA encerramento', 'Nota', 'Comentário'],
-            array_map(static fn ($t) => [$d['people'][$t['uid']], $t['number'], $t['name'], $t['category'], $dt($t['opened']), $dt($t['assigned']), $dt($t['tto_due']), $dt($t['reply']), $sla[$t['tto']],
+        self::sheet($book, 'Chamados resolvidos', ['Técnico', 'Chamado', 'Assunto', 'Categoria', 'Aberto em', 'Assumido em', 'Prazo da 1ª resposta', '1ª resposta', 'SLA 1ª resposta', 'SLA 1ª resposta antes da validação', 'Validação da 1ª resposta', 'Prazo de encerramento', 'Encerrado em', 'SLA encerramento', 'Nota', 'Comentário'],
+            array_map(static fn ($t) => [$d['people'][$t['uid']], $t['number'], $t['name'], $t['category'], $dt($t['opened']), $dt($t['assigned']), $dt($t['tto_due']), $dt($t['reply']),
+                $t['tto'] !== $t['tto_orig'] ? 'Não atingido: resposta inválida' : $sla[$t['tto']], $sla[$t['tto_orig']], $t['fr'] === null ? '' : FirstReply::label($t['fr'], $t['tto_orig'] === 'in'),
                 $dt($t['ttr_due']), $dt($t['solved']), $sla[$t['ttr']], $t['rating'] ?: '', $t['comment']], array_values($d['tickets'])));
 
         $open = [];

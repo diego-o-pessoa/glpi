@@ -1,0 +1,18 @@
+{# Avaliacao da 1a resposta: gestor decide, responsavel e autor so leem #}
+{% set fr = first_reply_card %}
+<section class="ac-panel ac-tv-card ac-fr" id="ac-first-reply">
+    <h3><i class="ti ti-message-check"></i> Validação da 1ª resposta</h3>
+    <div class="ac-fr-st is-{{ fr.state }}">{{ fr.label }}</div>
+    {% if fr.reason and fr.state != 'yes' %}<p>{{ fr.verdict ? 'IA: ' ~ fr.verdict|lower ~ '. ' }}{{ fr.reason }}</p>{% endif %}
+    {% if fr.state == 'todo' %}<p class="is-mut">Conta como no prazo até o gestor decidir.</p>{% endif %}
+    {% if fr.can_decide %}
+        <details {{ fr.state == 'todo' ? 'open' }}><summary>{{ fr.state == 'todo' ? 'Decidir' : 'Rever a decisão' }}</summary>
+            <form method="post" action="{{ action }}">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                <input type="text" name="decision_reason" class="ac-pnew-input" maxlength="500" placeholder="Motivo (obrigatório se o SLA mudar)" aria-label="Motivo da decisão">
+                <div>{% if fr.state != 'yes' %}<button class="ac-btn is-small" name="ticket_action" value="first_reply_valid">Vale</button>{% endif %}{% if fr.state != 'no' %}<button class="ac-btn is-small" name="ticket_action" value="first_reply_invalid">Não vale</button>{% endif %}</div>
+            </form>
+        </details>
+    {% endif %}
+    {% if fr.history %}<details><summary>Histórico das decisões ({{ fr.history|length }})</summary>{% for h in fr.history %}<p><b>{{ h.decision }}</b> · {{ h.who }}, {{ h.date }}<br>{% if h.reason %}{{ h.reason }}<br>{% endif %}<span class="is-mut">{{ h.sla }}</span></p>{% endfor %}</details>{% endif %}
+</section>

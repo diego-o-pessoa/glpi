@@ -159,6 +159,7 @@
                     {# Resposta sempre para o usuario (sem nota interna) #}
                     <input type="hidden" name="is_private" value="0">
                     <input type="hidden" name="quick_reply_ids" value="" data-qr-ids>
+                    {% if first_reply %}{% include '@ativacentral/_first_reply.html.twig' %}{% endif %}
                     <div class="ac-pnew-glpi ac-pnew-editor">{{ editor_html|raw }}</div>
                     <div class="ac-tv-composer-foot">
                         {% if quick ?? null %}<button type="button" class="ac-btn ac-qr-open" id="ac-qr-open" title="Respostas prontas (ou digite / no começo da linha)"><i class="ti ti-message-bolt"></i> Respostas prontas</button>{% endif %}
@@ -350,6 +351,8 @@
                     </div>
                 </section>
             {% endif %}
+
+            {% if first_reply_card %}{% include '@ativacentral/_first_reply_card.html.twig' %}{% endif %}
 
             {# Pessoas: solicitante (aprova a entrega), responsavel (um so) e visualizadores #}
             <section class="ac-panel ac-tv-card ac-ppl">

@@ -14,6 +14,7 @@
     <nav class="jn-tabs" id="jn-tabs" role="tablist" aria-label="Partes da configuração">
         <button type="button" role="tab" data-tab="conta"><i class="ti ti-plug-connected"></i> Conexão</button>
         <button type="button" role="tab" data-tab="modelo"><i class="ti ti-cpu"></i> Modelo e gastos</button>
+        <button type="button" role="tab" data-tab="resposta"><i class="ti ti-message-check"></i> 1ª resposta</button>
         {% if auto %}
         <button type="button" role="tab" data-tab="resumos"><i class="ti ti-sun"></i> Resumos do dia</button>
         <button type="button" role="tab" data-tab="artigos"><i class="ti ti-book"></i> Artigos</button>
@@ -171,6 +172,32 @@
                     </tbody>
                 </table>
                 <input type="hidden" name="kit" value="">
+            </section>
+
+            <section class="ac-panel jn-card" data-in="resposta">
+                <h3><i class="ti ti-message-check"></i> Validação da 1ª resposta</h3>
+                <p class="jn-muted">Antes de o técnico enviar a primeira resposta de um chamado, a IA confere se ela cita o problema, diz a próxima ação e quando haverá retorno. Se faltar algo, ele vê o que é e escolhe ajustar ou enviar assim mesmo. Só o gestor do T.I. pode dizer que uma resposta não vale, no painel de desempenho ou no próprio chamado. O Self-Service não mostra nada. Não depende do trabalho automático.</p>
+                <div class="jn-grid jn-grid-3">
+                    <label class="jn-field"><span>Como funciona</span>
+                        <select name="reply_mode">
+                            {% for k, v in {ai: 'Aviso e avaliação da IA', notice: 'Só o aviso no chamado, sem IA', off: 'Desligada'} %}<option value="{{ k }}" {{ k == reply_mode ? 'selected' }}>{{ v }}</option>{% endfor %}
+                        </select>
+                        <small>Com a IA fora do ar ou no limite, a resposta vai normalmente e fica como "revisar".</small>
+                    </label>
+                    <label class="jn-field"><span>Modelo</span>
+                        <select name="reply_model">
+                            {% for id, m in models %}
+                                <option value="{{ id }}" {{ id == reply_model ? 'selected' : '' }}>{{ m[0] }}</option>
+                            {% endfor %}
+                        </select>
+                        <small>Comece pelo Haiku 5.5. Troque só se ele não passar no teste.</small>
+                    </label>
+                    <label class="jn-field"><span>Limite de gasto por mês (US$)</span>
+                        <input type="number" name="reply_limit" min="0.01" step="0.01" value="{{ reply_limit }}">
+                        <small>Este mês: US$ {{ reply_spent.cost|number_format(4, ',', '.') }} em {{ reply_spent.n }} {{ reply_spent.n == 1 ? 'avaliação' : 'avaliações' }}. O gestor recebe um aviso no sino em 80%. No máximo 3 avaliações por resposta.</small>
+                    </label>
+                </div>
+                <div class="jn-inline-actions"><a class="ac-btn is-small" href="{{ reply_test }}"><i class="ti ti-checklist"></i> Teste com 30 chamados</a></div>
             </section>
 
             {# Desligado: as partes nao vao no formulario, e o que estava salvo continua guardado #}

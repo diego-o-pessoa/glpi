@@ -1,0 +1,86 @@
+{# Validacao da 1a resposta: teste com chamados antigos #}
+<link rel="stylesheet" type="text/css" href="{{ app_css }}">
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+<div class="ac-app ac-pnew jn jn-rt" data-max="{{ max }}">
+    <div class="ac-head">
+        <div>
+            <div class="ac-eyebrow">Janet IA · Validação da 1ª resposta</div>
+            <h1 class="ac-title">Teste com {{ size }} chamados</h1>
+            <div class="ac-subtitle">Diga se cada primeira resposta vale. Depois a IA ({{ model }}) avalia as mesmas, e o teste passa se ela discordar em no máximo {{ max }}. Nada aqui muda o SLA.</div>
+        </div>
+        <div class="ac-actions">
+            {% if config %}<a class="ac-btn" href="{{ config }}"><i class="ti ti-settings"></i> Configurar</a>{% endif %}
+            <form method="post" action="{{ action }}" {% if rows %}onsubmit="return confirm('Sortear outros chamados? As marcas deste teste são apagadas.');"{% endif %}>
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="test_action" value="draw">
+                <button class="ac-btn {{ rows ? '' : 'is-primary' }}"><i class="ti ti-refresh"></i> {{ rows ? 'Sortear outros' : 'Sortear ' ~ size ~ ' chamados' }}</button>
+            </form>
+        </div>
+    </div>
+    {% if rows %}
+    <div class="ac-panel jn-rt-bar">
+        <div id="rt-text" aria-live="polite"></div>
+        <form method="post" action="{{ action }}" id="rt-again" hidden><input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="test_action" value="restart"><button class="ac-btn">Avaliar de novo</button></form>
+        <button type="button" class="ac-btn is-primary" id="rt-run" {{ ready ? '' : 'disabled title="Conecte a conta do Claude na configuração"' }}><i class="ti ti-sparkles"></i> <span>Avaliar com a IA</span></button>
+    </div>
+    <div class="jn-rt-list">
+        {% for r in rows %}
+        <article class="ac-panel" data-id="{{ r.id }}" data-manager="{{ r.manager }}" data-ok="{{ r.ok is null ? '' : (r.ok ? 1 : 0) }}">
+            <header><a href="{{ r.url }}" target="_blank" rel="noopener"><b>{{ r.number }}</b> {{ r.name }}</a>
+                <span class="jn-rt-pick" role="group" aria-label="A primeira resposta de {{ r.number }} vale?"><button type="button" data-v="valid" aria-pressed="{{ r.manager == 'valid' ? 'true' : 'false' }}">Vale</button><button type="button" data-v="invalid" aria-pressed="{{ r.manager == 'invalid' ? 'true' : 'false' }}">Não vale</button></span></header>
+            <div class="jn-rt-two"><div><small>O que o usuário escreveu</small><p>{{ r.desc ?: '(sem descrição)' }}</p></div><div><small>Primeira resposta</small><p>{{ r.reply }}</p></div></div>
+            <footer {{ r.verdict ? '' : 'hidden' }}><b>IA: <span>{{ r.verdict }}</span></b> <em>{{ r.reason }}</em></footer>
+        </article>
+        {% endfor %}
+    </div>
+    <script>
+    (function () {
+        var root = document.querySelector('.jn-rt'), cards = Array.prototype.slice.call(root.querySelectorAll('article')), max = +root.dataset.max;
+        var run = document.getElementById('rt-run'), text = document.getElementById('rt-text'), again = document.getElementById('rt-again'), on = false;
+        function post(data) {
+            var b = new FormData(), m = document.querySelector('meta[property="glpi:csrf_token"]');
+            Object.keys(data).forEach(function (k) { b.append(k, data[k]); });
+            return fetch('{{ action }}', { method: 'POST', body: b, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Glpi-Csrf-Token': m ? m.content : '' } }).then(function (r) { return r.json(); });
+        }
+        function todo() { return cards.filter(function (c) { return c.dataset.manager && c.dataset.ok === ''; }); }
+        function paint(msg) {
+            var marked = cards.filter(function (c) { return c.dataset.manager; }).length, done = cards.filter(function (c) { return c.dataset.ok !== ''; }), bad = done.filter(function (c) { return c.dataset.ok === '0'; }).length;
+            text.className = '';
+            if (msg) { text.textContent = msg; }
+            else if (done.length === cards.length) {
+                text.textContent = (bad <= max ? 'Passou: ' : 'Não passou: ') + 'a IA discordou em ' + bad + ' de ' + cards.length + '.' + (bad > max ? ' Troque o modelo na configuração e avalie de novo.' : '');
+                text.className = bad <= max ? 'is-ok' : 'is-bad';
+            } else { text.textContent = marked + ' de ' + cards.length + ' marcados' + (done.length ? ' · ' + done.length + ' avaliados pela IA, ' + bad + ' com opinião diferente' : '') + '.'; }
+            run.hidden = done.length === cards.length; again.hidden = !done.length || on;
+            run.disabled = on || !todo().length || run.title !== '';
+        }
+        root.addEventListener('click', function (e) {
+            var b = e.target.closest('.jn-rt-pick button'); if (!b || on) { return; }
+            var c = b.closest('article');
+            if (c.dataset.ok !== '') { return; }
+            post({ test_action: 'mark', id: c.dataset.id, value: b.dataset.v }).then(function (d) {
+                if (!d.ok) { throw new Error(d.error); }
+                c.dataset.manager = b.dataset.v;
+                c.querySelectorAll('.jn-rt-pick button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+                paint();
+            }).catch(function () { paint('Não foi possível gravar a marca. Atualize a página.'); });
+        });
+        run.addEventListener('click', function () {
+            var list = todo(), n = 0;
+            on = true; paint();
+            (function next() {
+                var c = list[n];
+                if (!c) { on = false; paint(); return; }
+                run.querySelector('span').textContent = 'Avaliando ' + (n + 1) + ' de ' + list.length + '…';
+                post({ test_action: 'evaluate', id: c.dataset.id }).then(function (d) {
+                    if (!d.ok) { throw new Error(d.error); }
+                    c.dataset.ok = d.row.ok ? '1' : '0';
+                    c.querySelector('footer').hidden = false; c.querySelector('footer span').textContent = d.row.verdict; c.querySelector('footer em').textContent = d.row.reason;
+                    n++; next();
+                }).catch(function (e) { on = false; run.querySelector('span').textContent = 'Continuar'; paint('Parou no ' + (n + 1) + 'º: ' + (e.message || 'sem resposta do servidor')); });
+            })();
+        });
+        paint();
+    })();
+    </script>
+    {% endif %}
+</div>

@@ -437,6 +437,8 @@ final class Performance
         $rows = array_intersect_key($rows, $techs);
         $rows = array_diff_key($rows, Statuses::cancelled($ids), self::skipped());
         $ids = array_keys($rows);
+        // Validacao da 1a resposta: "Nao vale" do gestor tira do prazo; o SLA original fica ao lado
+        $replies = FirstReply::map($ids, array_map(static fn ($r) => (string) ($r['first_reply_at'] ?? ''), $rows));
         $at = self::assignedAt(array_intersect_key($techs, $rows));
         $numbers = TicketNumbers::map($ids);
         $ratings = [];
@@ -448,6 +450,8 @@ final class Performance
         $out = [];
         foreach ($rows as $id => $r) {
             $assigned = $at[$id] ?? (string) $r['date'];
+            $orig = self::slaState((string) ($r['time_to_own'] ?? ''), (string) ($r['first_reply_at'] ?? ''), $assigned);
+            $fr = $replies[$id] ?? null;
             $out[$id] = [
                 'id'       => $id,
                 'uid'      => $techs[$id],
@@ -462,7 +466,10 @@ final class Performance
                 'reply'    => (string) ($r['first_reply_at'] ?? ''),
                 'tto_due'  => (string) ($r['time_to_own'] ?? ''),
                 'ttr_due'  => (string) ($r['time_to_resolve'] ?? ''),
-                'tto'      => self::slaState((string) ($r['time_to_own'] ?? ''), (string) ($r['first_reply_at'] ?? ''), $assigned),
+                'tto'      => $orig === 'in' && ($fr['decision'] ?? '') === 'invalid' ? 'out' : $orig,
+                'tto_orig' => $orig,
+                'fr'       => $fr,
+                'fr_state' => FirstReply::state($fr, $orig === 'in'),
                 'ttr'      => self::slaState((string) ($r['time_to_resolve'] ?? ''), (string) $r['solvedate'], $assigned),
                 'rating'   => isset($ratings[$id]) ? max(1, min(5, (int) $ratings[$id]['rating'])) : 0,
                 'rated_at' => (string) ($ratings[$id]['date'] ?? ''),
@@ -627,7 +634,9 @@ final class Performance
                 'workdays' => $p['workdays'],
                 'due'      => count($dl),
                 'due_in'   => count(array_filter($dl, static fn ($d) => $d['ok'])),
-            ], $p) + ['solved' => $s['solved']];
+            ], $p) + ['solved' => $s['solved'], 'fr_todo' => $s['fr_todo'],
+                // SLA da 1a resposta antes da validacao, so quando a decisao do gestor mudou o numero
+                'tto_before' => $s['tto_orig'] !== $s['tto_in'] ? self::ratio($s['tto_orig'], $s['tto_base']) : ''];
         }
         // Maior nota primeiro; sem dados por ultimo
         uasort($rows, static fn ($a, $b) => [$b['score'] !== null, $b['score'] ?? $b['sum']] <=> [$a['score'] !== null, $a['score'] ?? $a['sum']] ?: strnatcasecmp($a['name'], $b['name']));
@@ -641,15 +650,23 @@ final class Performance
         return !$r['pending'] && $r['days'] > (int) $p['days'];
     }
 
+    /** "33 de 33 (100,00%)" */
+    private static function ratio(int $n, int $base): string
+    {
+        return $n . ' de ' . $base . ($base > 0 ? ' (' . number_format($n * 100 / $base, 2, ',', '.') . '%)' : '');
+    }
+
     private static function sum(iterable $tickets): array
     {
-        $s = ['solved' => 0, 'tto_in' => 0, 'tto_base' => 0, 'ttr_in' => 0, 'ttr_base' => 0, 'rate_n' => 0, 'rate_sum' => 0];
+        $s = ['solved' => 0, 'tto_orig' => 0, 'fr_todo' => 0, 'tto_in' => 0, 'tto_base' => 0, 'ttr_in' => 0, 'ttr_base' => 0, 'rate_n' => 0, 'rate_sum' => 0];
         foreach ($tickets as $t) {
             $s['solved']++;
             foreach (['tto', 'ttr'] as $k) {
                 $s[$k . '_base'] += in_array($t[$k], ['in', 'out'], true) ? 1 : 0;
                 $s[$k . '_in'] += $t[$k] === 'in' ? 1 : 0;
             }
+            $s['tto_orig'] += $t['tto_orig'] === 'in' ? 1 : 0;
+            $s['fr_todo'] += $t['fr_state'] === 'todo' ? 1 : 0;
             $s['rate_n'] += $t['rating'] > 0 ? 1 : 0;
             $s['rate_sum'] += $t['rating'];
         }
@@ -774,9 +791,25 @@ final class Performance
         } elseif ($goal === 'tto' || $goal === 'ttr') {
             $cols = ['Assumido em', 'Prazo', $goal === 'tto' ? '1ª resposta' : 'Encerrado em', 'Situação'];
             $label = ['in' => 'No prazo', 'out' => 'Fora do prazo', 'late' => 'Assumido já vencido', 'none' => 'Sem SLA'];
+            // Validacao da 1a resposta (so aparece quando ela esta ligada ou ja tem avaliacao)
+            $check = $goal === 'tto' && (FirstReply::mode() !== 'off' || array_filter(array_column($mine, 'fr')) !== []);
+            if ($check) {
+                $cols[] = 'Validação';
+                $tabs = ['in' => 'No prazo', 'out' => 'Fora do prazo', 'bad' => 'Resposta inválida', 'todo' => 'A decidir', 'off' => 'Não contam'];
+            }
             foreach ($mine as $t) {
-                $rows[] = $base($t) + ['set' => in_array($t[$goal], ['in', 'out'], true) ? $t[$goal] : 'off',
+                $row = $base($t) + ['set' => in_array($t[$goal], ['in', 'out'], true) ? $t[$goal] : 'off',
                     'cells' => [$dt($t['assigned']), $dt($t[$goal . '_due']), $dt($goal === 'tto' ? $t['reply'] : $t['solved']), $label[$t[$goal]]]];
+                if ($check) {
+                    if ($t['tto'] !== $t['tto_orig']) {
+                        $row['set'] = 'bad';
+                        $row['cells'][3] = 'Não atingido: resposta inválida';
+                    }
+                    $row['cells'][] = FirstReply::label($t['fr'], $t['tto_orig'] === 'in');
+                    $row['todo'] = $t['fr_state'] === 'todo';
+                    $row['fr'] = ['state' => $t['fr_state'], 'can' => $t['tto_orig'] === 'in'] + (FirstReply::details($t['fr'], $t['tto_orig'] === 'in') ?? []);
+                }
+                $rows[] = $row;
             }
         } elseif ($goal === 'rate') {
             $cols = ['Encerrado em', 'Avaliado em', 'Nota', 'Comentário'];
@@ -801,9 +834,27 @@ final class Performance
             }
         }
         $g = $d['rows'][$uid]['goals'][$goal];
+        $note = '';
+        if (!empty($check)) {
+            $s = self::sum($mine);
+            // Contagem pelo que a IA disse, mesmo depois da decisao do gestor
+            $by = ['first' => 0, 'fixed' => 0, 'sent' => 0, 'late' => 0];
+            foreach ($mine as $t) {
+                if (($t['fr']['verdict'] ?? '') !== '') {
+                    $by[$t['fr']['verdict'] === 'valid' ? ((int) $t['fr']['warned'] === 1 ? 'fixed' : 'first') : ($t['tto_orig'] === 'in' ? 'sent' : 'late')]++;
+                }
+            }
+            $total = array_sum($by);
+            $note = $total === 0 ? 'Nenhuma primeira resposta avaliada ainda.' : $total . ($total === 1 ? ' avaliada' : ' avaliadas') . ' · ' . $by['first'] . ($by['first'] === 1 ? ' válida' : ' válidas') . ' na primeira · '
+                . $by['fixed'] . ($by['fixed'] === 1 ? ' corrigida' : ' corrigidas') . ' após o aviso · ' . $by['sent'] . ($by['sent'] === 1 ? ' enviada' : ' enviadas') . ' ao gestor'
+                . ($by['late'] > 0 ? ' · ' . $by['late'] . ' sem decisão, porque já estavam fora do SLA' : '');
+        }
         return [
             'title' => $g['title'],
-            'sub'   => $d['rows'][$uid]['name'] . ' · ' . self::quarterLabel($quarter) . ' · ' . $g['measured'],
+            'sub'   => $d['rows'][$uid]['name'] . ' · ' . self::quarterLabel($quarter) . ' · ' . $g['measured']
+                . (!empty($check) && $s['tto_base'] > 0 ? ' · antes da validação: ' . self::ratio($s['tto_orig'], $s['tto_base']) : ''),
+            'note'  => $note,
+            'decide' => !empty($check) && self::isManager(),
             'cols'  => $cols,
             'tabs'  => $tabs,
             'rows'  => $rows,

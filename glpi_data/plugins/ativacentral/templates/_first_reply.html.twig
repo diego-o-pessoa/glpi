@@ -1,0 +1,80 @@
+{# Validacao da 1a resposta: aviso para quem responde, conferencia pela Janet IA antes do envio (nunca trava) #}
+<details class="ac-fr-note">
+    <summary><i class="ti ti-alert-triangle"></i> <span><b>Atenção: a primeira resposta é avaliada.</b> Diga ao usuário <b>1.</b> o que você entendeu do problema, <b>2.</b> o que você vai fazer agora e <b>3.</b> quando ele terá retorno.</span> <em>Ver exemplo</em></summary>
+    <p>Se faltar informação, pergunte exatamente o que precisa.</p>
+    <p><b class="is-no">Não vale:</b> ".", "ok", "vou ver", "em análise", "verificando"</p>
+    <p><b class="is-yes">Vale:</b> "Olá, Ana. Entendi que o sistema dá erro ao emitir a nota fiscal. Vou verificar o acesso do seu usuário e te retorno até as 15h. O erro aparece em todas as notas ou só em uma?"</p>
+</details>
+{% if first_reply == 'ai' %}
+<div class="ac-tv-modal" id="ac-fr-modal" role="dialog" aria-modal="true" aria-labelledby="ac-fr-title" hidden>
+    <div class="ac-panel ac-tv-modal-card ac-fr-card">
+        <h3><i class="ti ti-message-question"></i> <span id="ac-fr-title"></span></h3>
+        <p id="ac-fr-improve"></p>
+        <p class="ac-fr-last" hidden>Esta foi a última conferência desta resposta. Depois de ajustar, ela vai direto.</p>
+        <div class="ac-tv-modal-foot">
+            <button type="button" class="ac-btn" data-fr="send">Enviar assim mesmo</button>
+            <button type="button" class="ac-btn is-primary" data-fr="edit"><i class="ti ti-pencil"></i> Ajustar</button>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    var modal = document.getElementById('ac-fr-modal'), form = null, button = null, busy = false;
+    // Fora do formulario da resposta: o Enter na janela nao envia nada
+    document.body.appendChild(modal);
+    function go() {
+        form.acFrOk = true;
+        if (form.requestSubmit) { form.requestSubmit(button || undefined); } else { form.submit(); }
+        form.acFrOk = false;
+    }
+    function wait(on) {
+        busy = on;
+        if (!button) { return; }
+        if (on) { button.dataset.frHtml = button.innerHTML; button.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Conferindo a resposta…'; } else { button.innerHTML = button.dataset.frHtml; }
+        button.classList.toggle('ac-fr-busy', on);
+    }
+    // Antes de todos (captura): so o envio liberado chega ao rascunho e a trava de clique duplo
+    document.addEventListener('submit', function (e) {
+        var f = e.target, kind = f && f.elements && f.elements.ticket_action ? f.elements.ticket_action.value : '';
+        if (kind !== 'reply' && kind !== 'solve') { return; }
+        if (f.acFrOk || (kind === 'reply' && f.elements.is_private && f.elements.is_private.value === '1')) { return; }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (busy) { return; }
+        form = f; button = e.submitter || f.querySelector('button.is-primary');
+        if (window.tinymce) { tinymce.triggerSave(); }
+        var field = f.elements[kind === 'solve' ? 'solution' : 'content'], html = field ? field.value : '';
+        var files = Array.prototype.some.call(f.elements, function (x) { return /^_filename/.test(x.name || '') && x.value; });
+        // Nada escrito: a propria tela explica o que falta
+        if (!html.replace(/<(?!img)[^>]*>|&nbsp;|\s/gi, '') && !files) { go(); return; }
+        wait(true);
+        var body = new FormData(), meta = document.querySelector('meta[property="glpi:csrf_token"]'), stop = new AbortController();
+        body.append('id', '{{ id }}'); body.append('content', html); if (files) { body.append('files', '1'); }
+        var timer = setTimeout(function () { stop.abort(); }, 25000);
+        fetch('{{ first_reply_url }}', { method: 'POST', body: body, credentials: 'same-origin', signal: stop.signal, headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Glpi-Csrf-Token': meta ? meta.content : '' } })
+            .then(function (r) { return r.json(); })
+            .catch(function () { return { state: 'send' }; })
+            .then(function (d) {
+                clearTimeout(timer);
+                wait(false);
+                if (d.state !== 'warn') { go(); return; }
+                document.getElementById('ac-fr-title').textContent = d.title;
+                document.getElementById('ac-fr-improve').textContent = d.improve || '';
+                modal.querySelector('.ac-fr-last').hidden = !d.last;
+                modal.hidden = false;
+                modal.querySelector('[data-fr="edit"]').focus();
+            });
+    }, true);
+    function edit() {
+        modal.hidden = true;
+        var area = form && form.querySelector('textarea'), ed = area && window.tinymce ? tinymce.get(area.id) : null;
+        if (ed) { ed.focus(); } else if (area) { area.focus(); }
+    }
+    modal.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-fr]');
+        if (b && b.dataset.fr === 'send') { modal.hidden = true; go(); } else if (b || e.target === modal) { edit(); }
+    });
+    modal.addEventListener('keydown', function (e) { if (e.key === 'Escape') { edit(); } });
+})();
+</script>
+{% endif %}

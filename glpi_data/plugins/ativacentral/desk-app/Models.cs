@@ -268,6 +268,9 @@ namespace AtivaAtendimento
         public List<Message> messages { get; set; } = new List<Message>();
         public List<QuickReply> quick { get; set; }
         public TriageInfo triage { get; set; }
+        /// <summary>1a resposta: "ai" = conferir antes de enviar, "notice" = so o aviso, "" = nada.</summary>
+        public string first_reply { get; set; } = "";
+        public FirstReplyCard first_reply_card { get; set; }
         public string web_url { get; set; } = "";
     }
 
@@ -340,8 +343,26 @@ namespace AtivaAtendimento
         public List<NoticeItem> items { get; set; } = new List<NoticeItem>();
     }
 
+    /// <summary>Avaliacao da 1a resposta ja enviada.</summary>
+    internal sealed class FirstReplyCard
+    {
+        public string state { get; set; } = "";
+        public string label { get; set; } = "";
+        public string note { get; set; } = "";
+    }
+
+    /// <summary>Conferencia da 1a resposta antes do envio: "send" ou "warn".</summary>
+    internal sealed class ReplyCheck
+    {
+        public string state { get; set; } = "";
+        public string title { get; set; } = "";
+        public string improve { get; set; } = "";
+        public bool last { get; set; }
+    }
+
     internal sealed class ApiReply
     {
+        public ReplyCheck check { get; set; }
         public bool ok { get; set; }
         public string error { get; set; } = "";
         public string message { get; set; } = "";

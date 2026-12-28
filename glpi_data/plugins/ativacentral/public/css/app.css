@@ -6658,3 +6658,34 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tkl) { margin-top: 0 !im
 }
 /* Aprovacoes pendentes: os botoes ficam sempre a vista, mesmo se rolar */
 .ac-imp-box.is-pending .ac-imp-table th.act, .ac-imp-box.is-pending .ac-imp-table td.act { position: sticky; right: 0; z-index: 1; box-shadow: -8px 0 10px -10px rgba(15, 23, 42, .35); }
+
+/* Validacao da 1a resposta: aviso na caixa de resposta, janela e card (dez/2026) */
+.ac-fr-note { margin: 0 0 8px; padding: 7px 11px; border: 1px solid #f3d9a4; border-radius: 10px; background: #fffaf0; color: #5b4308; font-size: 12.5px; line-height: 1.45; }
+.ac-fr-note summary { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; list-style: none; }
+.ac-fr-note summary::-webkit-details-marker { display: none; }
+.ac-fr-note summary i { margin-top: 2px; color: #b45309; }
+.ac-fr-note summary span { flex: 1; min-width: 0; }
+.ac-fr-note summary em { flex: none; font-style: normal; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.ac-fr-note[open] summary em { visibility: hidden; }
+.ac-fr-note p { margin: 5px 0 0 22px; }
+.ac-fr-note .is-no { color: #b42318; }
+.ac-fr-note .is-yes { color: #157f3b; }
+.ac-fr-card { width: 480px; }
+.ac-fr-card h3 { align-items: flex-start !important; font-size: 17px !important; line-height: 1.35; }
+.ac-fr-card h3 i { margin-top: 3px; color: #b45309; }
+.ac-fr-busy { pointer-events: none; opacity: .75; }
+.ac-fr p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--ac-ink); }
+.ac-fr .is-mut { color: var(--ac-muted); }
+.ac-fr-st { font-size: 13px; font-weight: 700; color: var(--ac-muted); overflow-wrap: anywhere; }
+.ac-fr-st.is-valid, .ac-fr-st.is-fixed, .ac-fr-st.is-yes { color: #157f3b; }
+.ac-fr-st.is-todo { color: #9a5b00; }
+.ac-fr-st.is-no { color: #b42318; }
+.ac-fr details { margin-top: 8px; font-size: 12.5px; }
+.ac-fr summary { cursor: pointer; font-weight: 600; color: var(--ac-ink); }
+.ac-fr form { display: grid; gap: 6px; margin: 6px 0 0; }
+.ac-fr form div { display: flex; gap: 6px; }
+@media (max-height: 560px) {
+    .ac-fr-note { padding: 4px 9px; margin-bottom: 5px; font-size: 11.5px; line-height: 1.35; }
+    .ac-fr-note summary i { display: none; }
+    .ac-fr-note p { margin-left: 0; }
+}

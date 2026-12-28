@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Glpi\Application\View\TemplateRenderer;
+use GlpiPlugin\Ativacentral\FirstReply;
 use GlpiPlugin\Ativacentral\Performance;
 use GlpiPlugin\Ativacentral\PerformanceExport;
 use GlpiPlugin\Ativacentral\Shell;
@@ -32,6 +33,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 Performance::skip((int) ($_POST['ticket'] ?? 0), (string) ($_POST['reason'] ?? ''));
                 Session::addMessageAfterRedirect('Chamado desconsiderado.');
                 break;
+            case 'reply_valid':
+            case 'reply_invalid':
+                Session::addMessageAfterRedirect(FirstReply::decide((int) ($_POST['ticket'] ?? 0), $_POST['perf_action'] === 'reply_valid' ? 'valid' : 'invalid', (string) ($_POST['reason'] ?? '')));
+                break;
             case 'unskip':
                 Performance::unskip((int) ($_POST['ticket'] ?? 0));
                 Session::addMessageAfterRedirect('O chamado voltou para a conta.');
@@ -40,7 +45,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     } catch (InvalidArgumentException $exception) {
         Session::addMessageAfterRedirect(htmlescape($exception->getMessage()), false, ERROR);
     }
-    Html::redirect(Performance::url(array_filter(['q' => $quarter, 'tech' => (int) ($_POST['tech'] ?? 0)])));
+    Html::redirect(Performance::url(array_filter(['q' => $quarter, 'tech' => (int) ($_POST['tech'] ?? 0),
+        // Decidindo as primeiras respostas: volta para a mesma lista
+        'open' => str_starts_with((string) ($_POST['perf_action'] ?? ''), 'reply_') ? 'tto' : ''])));
 }
 
 if (isset($_GET['list'])) {

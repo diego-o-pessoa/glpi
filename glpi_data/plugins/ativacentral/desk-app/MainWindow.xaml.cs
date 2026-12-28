@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -1439,6 +1440,8 @@ namespace AtivaAtendimento
             BoxBorder.IsEnabled = SendBtn.IsEnabled = t.can_reply;
             Box.ToolTip = t.can_reply ? null : (!string.IsNullOrEmpty(t.locked_by) && t.is_open ? "Chamado com " + t.locked_by + ": só o responsável ou o gestor do T.I. respondem." : "Chamado encerrado: não aceita resposta.");
 
+            RenderFirstNote();
+
             // Fases
             var phases = new List<UIElement>();
             for (int i = 0; i < t.phases.Count; i++)
@@ -1732,6 +1735,18 @@ namespace AtivaAtendimento
             Field(grid, "Aberto em", Text(t.date));
             Panel.Children.Add(Card(grid));
 
+            if (t.first_reply_card != null)
+            {
+                // Validacao da 1a resposta (o gestor decide pelo navegador)
+                var f = t.first_reply_card;
+                Panel.Children.Add(new TextBlock { Text = "VALIDAÇÃO DA 1ª RESPOSTA", Style = (Style)FindResource("H4"), Margin = new Thickness(0, 16, 0, 8) });
+                var fp = new StackPanel();
+                fp.Children.Add(new TextBlock { Text = f.label, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
+                    Foreground = Tones.B(f.state == "no" ? "#B42318" : f.state == "todo" ? "#9A5B00" : f.state == "late" || f.state == "none" ? "#6B7490" : "#157F3B") });
+                if (f.note != "") fp.Children.Add(new TextBlock { Text = f.note, TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 5, 0, 0), Foreground = Tones.B("#3A4256") });
+                Panel.Children.Add(Card(fp));
+            }
+
             if (t.rating != null)
             {
                 // Nota que o solicitante deu ao aprovar a entrega
@@ -1974,8 +1989,75 @@ namespace AtivaAtendimento
             SendText.Text = sol ? "Finalizar com esta solução" : priv ? "Salvar nota" : "Enviar";
             BoxBorder.Background = priv ? Tones.B("#FFFBEB") : sol ? Tones.B("#F0FDF4") : Brushes.White;
             Anim.Pulse(BoxBorder);
+            RenderFirstNote();
             BoxHint.Text = sol ? "O solicitante recebe a solução e aprova a entrega." : priv ? "Só o T.I. vê esta nota." : "Ctrl+Enter envia";
             Box.Focus();
+        }
+
+        // ------------------------------------------------------------- 1a resposta
+
+        private int exampleFor;
+
+        /// <summary>Aviso para quem responde: a 1a resposta do chamado e avaliada (nota privada nao).</summary>
+        private void RenderFirstNote()
+        {
+            bool on = ticket != null && ticket.can_reply && !string.IsNullOrEmpty(ticket.first_reply) && TabPrivate.IsChecked != true;
+            FirstNote.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            if (!on) return;
+            var t = FirstNoteText.Inlines;
+            t.Clear();
+            t.Add(new Bold(new Run("Atenção: a primeira resposta é avaliada. ")));
+            t.Add(new Run("Diga ao usuário 1. o que você entendeu do problema, 2. o que você vai fazer agora e 3. quando ele terá retorno. "));
+            if (exampleFor != ticket.id)
+            {
+                var more = new Hyperlink(new Run("Ver exemplo")) { Foreground = Tones.B("#5B4308") };
+                more.Click += (s, e) => { exampleFor = ticket?.id ?? 0; RenderFirstNote(); };
+                t.Add(more);
+                return;
+            }
+            t.Add(new Run("Se faltar informação, pergunte exatamente o que precisa."));
+            t.Add(new LineBreak());
+            t.Add(new Bold(new Run("Não vale: ")) { Foreground = Tones.B("#B42318") });
+            t.Add(new Run("\".\", \"ok\", \"vou ver\", \"em análise\", \"verificando\""));
+            t.Add(new LineBreak());
+            t.Add(new Bold(new Run("Vale: ")) { Foreground = Tones.B("#157F3B") });
+            t.Add(new Run("\"Olá, Ana. Entendi que o sistema dá erro ao emitir a nota fiscal. Vou verificar o acesso do seu usuário e te retorno até as 15h. O erro aparece em todas as notas ou só em uma?\""));
+        }
+
+        /// <summary>Confere a 1a resposta com a Janet IA. Nunca trava: sem resposta dela, envia.</summary>
+        private async Task<bool> FirstReplyOk(string html, bool files)
+        {
+            var id = ticket.id;
+            var text = Box.Text;
+            ReplyCheck c = null;
+            var old = SendText.Text;
+            SendText.Text = "Conferindo a resposta…";
+            Busy(true);
+            try
+            {
+                var data = new Dictionary<string, string> { ["id"] = id.ToString(), ["content"] = html };
+                if (files) data["files"] = "1";
+                c = (await client.Post("reply_check", data)).check;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("1a resposta: " + ex.Message);
+            }
+            finally
+            {
+                Busy(false);
+                SendText.Text = old;
+            }
+            // Trocou de chamado ou continuou escrevendo enquanto conferia: nao envia o que mudou
+            if (ticket == null || ticket.id != id || Box.Text != text)
+            {
+                ShowToast("O texto mudou durante a conferência. Envie de novo.");
+                return false;
+            }
+            if (c == null || c.state != "warn") return true;
+            if (Prompt.Warn(this, c.title, c.improve + (c.last ? "\n\nEsta foi a última conferência desta resposta. Depois de ajustar, ela vai direto." : ""), "Enviar assim mesmo", "Ajustar")) return true;
+            Box.Focus();
+            return false;
         }
 
         private async void Send_Click(object sender, RoutedEventArgs e) => await Send();
@@ -2193,7 +2275,7 @@ namespace AtivaAtendimento
 
         private async Task Send()
         {
-            if (ticket == null) return;
+            if (ticket == null || !SendBtn.IsEnabled) return;
             var text = Box.Text.Trim();
             var files = pending.ToList();
             if (text == "" && (files.Count == 0 || TabSolution.IsChecked == true))
@@ -2205,6 +2287,7 @@ namespace AtivaAtendimento
             try
             {
                 bool ok;
+                if (ticket.first_reply == "ai" && TabPrivate.IsChecked != true && !await FirstReplyOk(Html(text), files.Count > 0)) return;
                 // Solucao: mensagem e anexos juntos, numa mensagem so (sem resposta antes)
                 if (TabSolution.IsChecked == true)
                 {

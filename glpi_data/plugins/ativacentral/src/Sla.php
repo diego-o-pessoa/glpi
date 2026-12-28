@@ -533,6 +533,13 @@ final class Sla
         $state = $DB->request(['SELECT' => ['first_reply_at', 'exec_start_at'], 'FROM' => self::STATE_TABLE, 'WHERE' => ['tickets_id' => $id]])->current();
         if ($state && (empty($state['first_reply_at']) || empty($state['exec_start_at']))) {
             self::sync($id);
+            // Esta mensagem foi a 1a resposta: guarda a avaliacao da Janet IA
+            if (empty($state['first_reply_at'])) {
+                $sent = (string) ($DB->request(['SELECT' => 'first_reply_at', 'FROM' => self::STATE_TABLE, 'WHERE' => ['tickets_id' => $id]])->current()['first_reply_at'] ?? '');
+                if ($sent !== '' && $sent === (string) ($item->fields['date_creation'] ?? '')) {
+                    FirstReply::onSent($item, $sent);
+                }
+            }
         }
     }
 

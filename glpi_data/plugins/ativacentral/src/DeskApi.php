@@ -132,6 +132,10 @@ final class DeskApi
                 'comment' => (string) $v['rating']['comment'], 'date' => $v['rating']['date'] !== '' ? date('d/m/Y H:i', strtotime($v['rating']['date'])) : ''],
             'validations' => array_map(static fn ($x) => ['who' => $x['who'], 'label' => $x['label'], 'date' => $x['date'], 'comment' => $x['comment']], $v['validations']),
             'triage'      => $v['triage'] ?? null,
+            // 1a resposta: aviso na caixa ('ai' = conferir antes de enviar) e a avaliacao, para o gestor e o tecnico
+            'first_reply' => (string) ($v['first_reply'] ?? ''),
+            'first_reply_card' => empty($v['first_reply_card']) ? null : ['state' => $v['first_reply_card']['state'], 'label' => $v['first_reply_card']['label'],
+                'note' => trim(($v['first_reply_card']['verdict'] !== '' ? 'IA: ' . mb_strtolower($v['first_reply_card']['verdict']) . '. ' : '') . $v['first_reply_card']['reason'])],
             'messages'    => $msgs,
             // Respostas prontas (texto ja preenchido com os dados do chamado)
             'quick'       => QuickReplies::forDesk($v['quick'] ?? null),

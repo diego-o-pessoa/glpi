@@ -47,6 +47,10 @@ final class JanetConfig
         'chat'           => '0',
         // O que ela faz sozinha (resumos do dia, artigos, triagem): desligado, so trabalha quando clicam
         'auto'           => '0',
+        // Validacao da 1a resposta: ai = avalia antes do envio, notice = so o aviso fixo, off = desligada
+        'reply_mode'     => 'ai',
+        'reply_model'    => 'claude-haiku-5-5',
+        'reply_limit'    => '10',
     ];
 
     /** Modelos oferecidos (id => [nome, observacao]). */
@@ -120,6 +124,21 @@ final class JanetConfig
         }
         if (isset($out['triage_model']) && !isset(self::MODELS[$out['triage_model']])) {
             unset($out['triage_model']);
+        }
+        if (isset($out['reply_model']) && !isset(self::MODELS[$out['reply_model']])) {
+            unset($out['reply_model']);
+        }
+        if (isset($out['reply_mode']) && !in_array($out['reply_mode'], ['ai', 'notice', 'off'], true)) {
+            unset($out['reply_mode']);
+        }
+        // Limite do mes sempre maior que zero: aqui nao existe "sem limite"
+        if (isset($out['reply_limit'])) {
+            $n = round((float) str_replace(',', '.', $out['reply_limit']), 2);
+            if ($n > 0) {
+                $out['reply_limit'] = (string) $n;
+            } else {
+                unset($out['reply_limit']);
+            }
         }
         foreach (['digest_morning', 'digest_evening'] as $k) {
             if (isset($out[$k]) && $out[$k] !== '') {
@@ -209,6 +228,24 @@ final class JanetConfig
     {
         $m = self::get('triage_model');
         return isset(self::MODELS[$m]) ? $m : self::DEFAULTS['triage_model'];
+    }
+
+    /** Validacao da 1a resposta: ai, notice ou off (nao depende do trabalho automatico). */
+    public static function replyMode(): string
+    {
+        return self::get('reply_mode');
+    }
+
+    public static function replyModel(): string
+    {
+        $m = self::get('reply_model');
+        return isset(self::MODELS[$m]) ? $m : self::DEFAULTS['reply_model'];
+    }
+
+    /** Limite de gasto da validacao por mes, em US$. */
+    public static function replyLimit(): float
+    {
+        return (float) self::get('reply_limit') ?: (float) self::DEFAULTS['reply_limit'];
     }
 
     /** Hora do resumo (HH:MM) ou '' = desligado. */

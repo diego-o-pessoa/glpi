@@ -75,6 +75,15 @@
 .ac-perf .d-in{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:13px;color:#4a4d52}
 .ac-perf .d-in label{display:inline-flex;align-items:center;gap:6px;margin:0}
 .ac-perf .d-why{display:flex;gap:8px;padding:6px 0}.ac-perf .d-why input{flex:1}
+.ac-perf .p-todo{border-left-color:var(--o)}
+.ac-perf .d-note{font-size:12.5px;color:#4a4d52;padding:0 20px 10px;margin:0}
+.ac-perf .d-acts{display:flex;gap:4px 12px;flex-wrap:wrap;justify-content:flex-end}
+.ac-perf .d-val{border:0;background:none;padding:0;font:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.ac-perf .d-fr{background:#f8f9fb;border-radius:8px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:10px 22px;line-height:1.5}
+.ac-perf .d-fr h4{font-size:12px;font-weight:600;margin:0 0 3px;color:var(--mut)}
+.ac-perf .d-fr p{margin:0 0 8px;white-space:pre-line;overflow-wrap:anywhere}
+.ac-perf .d-fr ul{list-style:none;margin:0 0 8px;padding:0}.ac-perf .d-fr li{display:flex;justify-content:space-between;gap:10px}
+@media (max-width:760px){.ac-perf .d-fr{grid-template-columns:1fr}}
 .ac-perf .p-empty{padding:22px 0;text-align:center;color:var(--mut)}
 @media (max-width:1180px){.ac-perf .p-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.ac-perf .p-pts th{white-space:normal;vertical-align:bottom}.ac-perf .p-pts td{font-size:13px;padding-left:4px;padding-right:4px}.ac-perf .p-svg text{font-size:16px}}
 @media (max-width:860px){.ac-perf .p-two{grid-template-columns:1fr}.ac-perf .p-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ac-perf .d-grid{grid-template-columns:1fr}}
@@ -113,6 +122,10 @@ html,body,.page,.page-wrapper,.page-body,main,#page{height:auto!important;min-he
     {% if state == 'test' %}<div class="p-note"><b>Trimestre de teste.</b> Serve para conferir as contas com chamados reais. O prêmio começa no 1º trimestre de 2027.</div>
     {% elseif state == 'future' %}<div class="p-note"><b>Ainda não começou.</b> O trimestre vai de {{ from_br }} a {{ until_br }}. Os números aparecem conforme os chamados forem resolvidos.</div>
     {% elseif state == 'running' %}<div class="p-note"><b>Trimestre em andamento.</b> Os números mudam até {{ until_br }}.</div>{% endif %}
+
+    {% if manager %}{% set wait = rows|filter(r => r.fr_todo > 0) %}{% if wait %}{% set nw = wait|reduce((c, r) => c + r.fr_todo, 0) %}
+    <div class="p-note p-todo no-print"><b>{{ nw }} {{ nw == 1 ? 'primeira resposta espera' : 'primeiras respostas esperam' }} a sua decisão:</b> {% for r in wait %}<button type="button" class="p-name" data-list="tto" data-tab="todo" data-tech="{{ r.uid }}">{{ r.name }} ({{ r.fr_todo }})</button>{{ loop.last ? '' : ', ' }}{% endfor %}. Até lá, contam como no prazo.</div>
+    {% endif %}{% endif %}
 
     {% if total == 0 %}<div class="p-card p-empty">Nenhum técnico para mostrar neste trimestre.</div>{% else %}
     {% set me = manager ? null : rows|first %}
@@ -213,7 +226,7 @@ html,body,.page,.page-wrapper,.page-body,main,#page{height:auto!important;min-he
             <div class="p-scroll"><table class="p-det">
                 <thead><tr><th>Meta</th><th>O que foi medido</th><th>Alvo</th><th>Situação</th><th>Conta</th><th class="r">Pontos</th></tr></thead>
                 <tbody>{% for k, g in r.goals %}
-                    <tr><td>{{ g.title }}</td><td><button type="button" class="p-open" data-list="{{ k }}" data-tech="{{ r.uid }}">{{ g.measured }}</button></td><td>{{ g.target }}{% if k == 'share' and r.note %}<br><small class="st-off">{{ r.note }}</small>{% endif %}</td>
+                    <tr><td>{{ g.title }}</td><td><button type="button" class="p-open" data-list="{{ k }}" data-tech="{{ r.uid }}">{{ g.measured }}</button>{% if k == 'tto' and r.tto_before %}<br><small class="st-off">antes da validação: {{ r.tto_before }}</small>{% endif %}{% if k == 'tto' and r.fr_todo %}<br><small class="st-part no-print">{{ r.fr_todo }} a decidir</small>{% endif %}</td><td>{{ g.target }}{% if k == 'share' and r.note %}<br><small class="st-off">{{ r.note }}</small>{% endif %}</td>
                         <td class="st st-{{ g.status }}">{{ attribute(status, g.status) }}</td><td>{{ g.calc }}</td><td class="r" style="white-space:nowrap">{{ g.points is null ? '—' : m.n(g.points) ~ ' de ' ~ m.s(g.max) }}</td></tr>
                 {% endfor %}</tbody>
             </table></div>
@@ -230,6 +243,7 @@ html,body,.page,.page-wrapper,.page-body,main,#page{height:auto!important;min-he
             <li><b>Período:</b> os dados do trimestre são somados e só depois divididos. Não há média dos percentuais de cada mês.</li>
             <li><b>Abertos há mais de {{ p.days }} dias:</b> contados no último dia de cada mês, desde o dia em que o técnico atual assumiu. Até {{ p.open_max }} vale {{ m.s(p.w_open) }} pontos, até {{ p.open_half }} vale a metade, acima disso vale zero. A nota é a média dos meses. Chamado aguardando usuário, terceiro ou aprovação não conta.</li>
             <li><b>SLA:</b> chamado assumido com o prazo já vencido não conta naquele SLA, mas conta na participação. Chamado sem SLA também não conta.</li>
+            <li><b>Primeira resposta:</b> precisa ser coerente para valer. A IA avalia e orienta, e só o gestor pode dizer que uma resposta não vale. O chamado continua no total e deixa de contar como no prazo; o SLA original continua guardado.</li>
             <li><b>Avaliação:</b> pontos = nota ÷ {{ m.s(p.rate_goal) }} × % avaliado ÷ {{ m.s(p.rate_pct) }}% × {{ m.s(p.w_rate) }}, cada parte limitada a 1. Com menos de {{ p.rate_min }} avaliações a meta sai da conta e a nota vira a soma das outras ÷ {{ m.s(100 - p.w_rate) }} × 100.</li>
             <li><b>Participação:</b> chamados do técnico ÷ chamados da equipe. Com férias, afastamento ou admissão, o alvo de {{ m.s(p.share_goal) }}% é multiplicado pelos dias trabalhados ÷ {{ p.workdays }} dias úteis.</li>
             <li><b>Entregas no prazo:</b> {{ p.use_imp and p.use_tasks ? 'melhorias aprovadas e tarefas de projeto' : (p.use_imp ? 'melhorias aprovadas' : 'tarefas de projeto') }} com prazo no trimestre. O que venceu sem ser entregue conta como fora do prazo.</li>
@@ -242,6 +256,7 @@ html,body,.page,.page-wrapper,.page-body,main,#page{height:auto!important;min-he
 
     <dialog id="ac-perf-list" aria-labelledby="ac-perf-lt">
         <div class="d-hd"><div><h2 id="ac-perf-lt"></h2><p></p></div><button type="button" class="d-x" data-close aria-label="Fechar">×</button></div>
+        <p class="d-note" hidden></p>
         <div class="d-tabs"></div>
         <div class="d-body"></div>
     </dialog>
@@ -308,49 +323,89 @@ html,body,.page,.page-wrapper,.page-body,main,#page{height:auto!important;min-he
         f.elements.perf_action.value = action; f.elements.ticket.value = id; f.elements.reason.value = reason || ''; f.elements.tech.value = cur ? cur.dataset.u : '';
         if (f.requestSubmit) f.requestSubmit(); else f.submit();
     }
-    function why(row, r) {
-        if (row.nextSibling && row.nextSibling.dataset && row.nextSibling.dataset.why) { row.nextSibling.remove(); return; }
-        var tr = el('tr'); tr.dataset.why = 1; var td = el('td'); td.colSpan = row.children.length;
-        var box = el('div', null, 'd-why'), i = el('input'), b = el('button', 'Desconsiderar', 'p-btn is-main'); i.type = 'text'; b.type = 'button';
-        i.placeholder = 'Justificativa: por que ' + r.ref + ' não deve contar?'; i.setAttribute('aria-label', 'Justificativa');
-        b.onclick = function () { if (i.value.trim().length < 5) { i.focus(); return; } b.disabled = true; send('skip', r.id, i.value); };
-        i.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); b.click(); } };
-        box.append(i, b); td.append(box); tr.append(td); row.after(tr); i.focus();
+    // Linha aberta embaixo do chamado (motivo ou detalhes): abrir a mesma de novo fecha
+    function under(row, kind) {
+        var n = row.nextSibling, same = false;
+        if (n && n.dataset && n.dataset.why) { same = n.dataset.why === kind; n.remove(); }
+        if (same) return null;
+        var tr = el('tr'), td = el('td'); tr.dataset.why = kind; td.colSpan = row.children.length; tr.append(td); row.after(tr);
+        return td;
     }
-    function fill(d) {
+    var ASK = { skip: ['Desconsiderar', 'Justificativa: por que {n} não deve contar?'], reply_invalid: ['Não vale', 'Motivo: por que a primeira resposta de {n} não vale?'], reply_valid: ['Vale', 'Motivo: por que a primeira resposta de {n} vale?'] };
+    function why(row, r, action) {
+        var td = under(row, action); if (!td) return;
+        var box = el('div', null, 'd-why'), i = el('input'), b = el('button', ASK[action][0], 'p-btn is-main'); i.type = 'text'; b.type = 'button';
+        i.placeholder = ASK[action][1].replace('{n}', r.ref); i.setAttribute('aria-label', 'Motivo'); i.maxLength = 500;
+        b.onclick = function () { if (i.value.trim().length < 5) { i.focus(); return; } b.disabled = true; send(action, r.id, i.value); };
+        i.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); b.click(); } };
+        box.append(i, b); td.append(box); i.focus();
+    }
+    function link(text, fn) { var b = el('button', text, 'd-link'); b.type = 'button'; b.onclick = function () { fn(b); }; return b; }
+    function reply(row, r, decide) {
+        var td = under(row, 'fr'); if (!td) return;
+        var f = r.fr, box = el('div', null, 'd-fr'), a = el('div'), c = el('div');
+        function part(to, title, text) { if (text) to.append(el('h4', title), el('p', text)); }
+        part(a, 'Primeira resposta' + (f.who ? ' de ' + f.who + ', ' + f.date : ''), f.reply);
+        part(a, 'Aviso ao técnico', f.warning);
+        part(c, 'Avaliação da IA', f.verdict ? f.verdict + '. ' + (f.reason || '') : 'Sem avaliação.');
+        if (f.criteria && f.criteria.length) { var ul = el('ul'); f.criteria.forEach(function (x) { var li = el('li'); li.append(el('span', x.label), el('span', x.value, x.key === 'nao' ? 'st-zero' : (x.key === 'sim' ? 'st-ok' : 'st-off'))); ul.append(li); }); c.append(ul); }
+        part(c, 'Trecho que justifica', f.excerpt);
+        part(c, 'Como melhorar', f.improve);
+        if (f.history && f.history.length) { a.append(el('h4', 'Histórico das decisões')); f.history.forEach(function (h) { a.append(el('p', h.decision + ' · ' + h.who + ', ' + h.date + (h.reason ? '\n' + h.reason : '') + '\n' + h.sla)); }); }
+        // O gestor pode rever qualquer caso, inclusive o que a IA aprovou
+        if (decide && f.can && (f.state === 'valid' || f.state === 'fixed')) c.append(link('Não vale', function () { why(row, r, 'reply_invalid'); }));
+        box.append(a, c); td.append(box);
+    }
+    function fill(d, first) {
         var dlg = $('#ac-perf-list'), tabs = $('.d-tabs', dlg), body = $('.d-body', dlg);
-        $('h2', dlg).textContent = d.title; $('p', dlg).textContent = d.sub; tabs.textContent = '';
+        $('h2', dlg).textContent = d.title; $('p', dlg).textContent = d.sub; $('.d-note', dlg).textContent = d.note || ''; $('.d-note', dlg).hidden = !d.note; tabs.textContent = '';
+        function has(r, k) { return !k || (k === 'todo' ? r.todo : r.set === k); }
         function show(set) {
             body.textContent = '';
-            var rows = d.rows.filter(function (r) { return !set || r.set === set; });
+            var rows = d.rows.filter(function (r) { return has(r, set); });
             if (!rows.length) { body.append(el('div', 'Nada para mostrar aqui.', 'p-empty')); return; }
             var t = el('table'), h = el('tr'); h.append(el('th', 'Item')); d.cols.forEach(function (c) { h.append(el('th', c)); }); if (d.skip) h.append(el('th'));
             var th = el('thead'), tb = el('tbody'); th.append(h);
             rows.forEach(function (r) {
                 var tr = el('tr'), td = el('td'), a = el(r.url ? 'a' : 'span'); if (r.url) { a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; }
                 a.append(el('b', r.ref), ' ' + r.name); td.append(a); if (r.sub) td.append(el('small', r.sub)); tr.append(td);
-                r.cells.forEach(function (c, i) { var last = i === r.cells.length - 1 && d.cols[i] === 'Situação'; tr.append(el('td', c, last ? ({ 'in': 'st-ok', out: 'st-zero', off: 'st-off' })[r.set] : '')); });
-                if (d.skip) { var x = el('td', null, 'r'), b = el('button', 'Desconsiderar', 'd-link'); b.type = 'button'; b.onclick = function () { why(tr, r); }; x.append(b); tr.append(x); }
+                r.cells.forEach(function (c, i) {
+                    if (d.cols[i] === 'Validação' && r.fr && r.fr.state !== 'none') {
+                        var v = el('td'), o = el('button', c, 'd-val ' + ({ todo: 'st-part', no: 'st-zero', late: 'st-off' }[r.fr.state] || 'st-ok')); o.type = 'button'; o.title = 'Ver a resposta e a avaliação';
+                        o.onclick = function () { reply(tr, r, d.decide); }; v.append(o); tr.append(v); return;
+                    }
+                    tr.append(el('td', c, d.cols[i] === 'Situação' ? ({ 'in': 'st-ok', out: 'st-zero', bad: 'st-zero', off: 'st-off' })[r.set] : (d.cols[i] === 'Validação' ? 'st-off' : '')));
+                });
+                if (d.skip) {
+                    var x = el('td'), acts = el('div', null, 'd-acts'), s = r.fr ? r.fr.state : '';
+                    if (d.decide && r.fr && r.fr.can) {
+                        if (s === 'todo') acts.append(link('Vale', function (b) { b.disabled = true; send('reply_valid', r.id); }), link('Não vale', function () { why(tr, r, 'reply_invalid'); }));
+                        else if (s === 'yes' || s === 'no') acts.append(link('Rever decisão', function () { why(tr, r, s === 'no' ? 'reply_valid' : 'reply_invalid'); }));
+                        else if (s === 'none') acts.append(link('Não vale', function () { why(tr, r, 'reply_invalid'); }));
+                    }
+                    acts.append(link('Desconsiderar', function () { why(tr, r, 'skip'); })); x.append(acts); tr.append(x);
+                }
                 tb.append(tr);
             });
             t.append(th, tb); body.append(t); body.scrollTop = 0;
         }
         var keys = Object.keys(d.tabs);
+        first = first && keys.indexOf(first) >= 0 && d.rows.some(function (r) { return has(r, first); }) ? first : '';
         [''].concat(keys).forEach(function (k) {
-            var n = d.rows.filter(function (r) { return !k || r.set === k; }).length;
-            var b = el('button', (k ? d.tabs[k] : 'Todos') + ' · ' + n, k ? '' : 'is-on'); b.type = 'button';
+            var n = d.rows.filter(function (r) { return has(r, k); }).length;
+            var b = el('button', (k ? d.tabs[k] : 'Todos') + ' · ' + n, k === first ? 'is-on' : ''); b.type = 'button';
             b.onclick = function () { all('button', tabs).forEach(function (o) { o.classList.toggle('is-on', o === b); }); show(k); };
             tabs.append(b);
         });
-        show('');
+        show(first);
     }
-    function open(goal, tech) {
+    function open(goal, tech, tab) {
         var dlg = $('#ac-perf-list'), my = ++seq;
-        $('h2', dlg).textContent = 'Carregando…'; $('p', dlg).textContent = ''; $('.d-tabs', dlg).textContent = ''; $('.d-body', dlg).textContent = ''; dlg.showModal();
+        $('h2', dlg).textContent = 'Carregando…'; $('p', dlg).textContent = ''; $('.d-note', dlg).hidden = true; $('.d-tabs', dlg).textContent = ''; $('.d-body', dlg).textContent = ''; dlg.showModal();
         fetch(url + '?q=' + q + '&tech=' + tech + '&list=' + goal, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
             if (my !== seq) return;
             if (d.error) throw new Error(d.error);
-            fill(d);
+            fill(d, tab);
         }).catch(function () { if (my === seq) { $('h2', dlg).textContent = 'Não foi possível abrir a lista'; $('p', dlg).textContent = 'Atualize a página e tente de novo.'; } });
     }
     root.addEventListener('click', function (e) {
@@ -358,7 +413,7 @@ html,body,.page,.page-wrapper,.page-body,main,#page{height:auto!important;min-he
         if (e.target.tagName === 'DIALOG') { e.target.close(); return; }
         if (!b) return;
         if (b.dataset.pick) pick(b.dataset.pick, true);
-        else if (b.dataset.list) open(b.dataset.list, b.dataset.tech);
+        else if (b.dataset.list) { pick(b.dataset.tech); open(b.dataset.list, b.dataset.tech, b.dataset.tab); }
         else if (b.dataset.open) $(b.dataset.open).showModal();
         else if (b.dataset.unskip) { b.disabled = true; send('unskip', b.dataset.unskip); }
         else if (b.dataset.t) {
@@ -366,5 +421,8 @@ html,body,.page,.page-wrapper,.page-body,main,#page{height:auto!important;min-he
             all('[data-p]', b.closest('dialog')).forEach(function (o) { o.hidden = o.dataset.p !== b.dataset.t; });
         } else b.closest('dialog').close();
     });
+    // Depois de decidir uma primeira resposta: a mesma lista, nas que faltam
+    var here = new URL(location.href), again = here.searchParams.get('open'), shown = $('.p-one:not([hidden])');
+    if (again === 'tto' && shown) { here.searchParams.delete('open'); history.replaceState(null, '', here); open('tto', shown.dataset.u, 'todo'); }
 })();
 </script>

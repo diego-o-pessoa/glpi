@@ -169,6 +169,9 @@ final class Learn
         if (($meta['type'] ?? '') === 'triage') {
             return Triage::apply($meta, $out);
         }
+        if (($meta['type'] ?? '') === 'first_reply') {
+            return ReplyCheck::apply($meta, $out);
+        }
         if (($meta['type'] ?? '') === 'status_report') {
             return StatusReport::apply($meta, $out);
         }

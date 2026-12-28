@@ -176,6 +176,15 @@ try {
             }
             $out(200, ['ok' => $res['done'] > 0, 'message' => $msg, 'error' => $res['done'] > 0 ? '' : $msg, 'rows' => Desk::rows()]);
             return;
+        case 'reply_check':
+            // Confere a 1a resposta antes do envio (so avalia; a sessao ja foi solta)
+            $tk = new Ticket();
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || !$tk->getFromDB((int) ($_POST['id'] ?? 0)) || !$tk->canViewItem()) {
+                $out(404, ['ok' => false, 'error' => 'Chamado não encontrado.']);
+                return;
+            }
+            $out(200, ['ok' => true, 'check' => GlpiPlugin\Ativacentral\FirstReply::check($tk, (string) ($_POST['content'] ?? ''), !empty($_POST['files']))]);
+            return;
         case 'ticket':
         case 'act':
             $ticket = new Ticket();

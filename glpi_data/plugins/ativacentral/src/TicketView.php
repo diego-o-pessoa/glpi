@@ -247,6 +247,10 @@ final class TicketView
             'improvement'   => $improvement,
             // Sugestao da Janet enquanto ninguem assumiu (so T.I.)
             'triage'        => $tab === 'chat' && $improvement === null ? DeskJanet::triage($ticket) : null,
+            // Validacao da 1a resposta: aviso na caixa de resposta e card com a avaliacao
+            'first_reply'   => $tab === 'chat' && $improvement === null ? FirstReply::composer($ticket) : '',
+            'first_reply_card' => $tab === 'chat' && $improvement === null ? FirstReply::card($ticket) : null,
+            'first_reply_url' => Shell::url('/front/first_reply.php'),
             // Numero proprio do chamado (#1, #2...), o ID do GLPI fica so nos links
             'number'        => TicketNumbers::of($id),
             'was'           => $improvement === null ? TicketNumbers::was($id) : '',
@@ -604,6 +608,10 @@ final class TicketView
                     TicketCategories::saveModule($id, (int) $input['itilcategories_id'], (string) ($post['module'] ?? ''), false);
                 }
                 return 'Dados do chamado salvos.';
+
+            case 'first_reply_valid':
+            case 'first_reply_invalid':
+                return FirstReply::decide($id, $action === 'first_reply_valid' ? 'valid' : 'invalid', (string) ($post['decision_reason'] ?? ''));
 
             case 'triage_category':
             case 'triage_priority':
