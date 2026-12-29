@@ -225,18 +225,19 @@
                                 <label><small>Categoria</small>
                                     <select name="itilcategories_id"><option value="0">—</option>{% for dept, items in category_tree %}<optgroup label="{{ dept }}">{% for c in items %}<option value="{{ c.id }}" {{ c.id == categories_id ? 'selected' : '' }}>{{ c.name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
                                 <label><small>Ferramenta</small>
-                                    <select name="tool" required>{% for t in imp.tools %}<option value="{{ t }}" {{ t == imp.tool ? 'selected' : '' }}>{{ t }}</option>{% endfor %}</select></label>
+                                    <select name="tool" required>{% if not imp.tool %}<option value="">Escolha…</option>{% endif %}{% for t in imp.tools %}<option value="{{ t }}" {{ t == imp.tool ? 'selected' : '' }}>{{ t }}</option>{% endfor %}</select></label>
                                 <label><small>Módulo</small>
                                     <select name="module" required>{% if imp.module not in imp.modules %}<option value="">Escolha…</option>{% endif %}{% for mo in imp.modules %}<option value="{{ mo }}" {{ mo == imp.module ? 'selected' : '' }}>{{ mo }}</option>{% endfor %}</select></label>
                                 <label><small>Horas estimadas</small><input type="number" name="hours" value="{{ imp.hours_raw }}" min="0.5" step="0.5" required></label>
                                 <label><small>Previsão T.I.</small><input type="date" name="it_due_date" value="{{ imp.it_due_raw }}"></label>
                                 <button type="submit" class="ac-tv-impsave" hidden><i class="ti ti-device-floppy"></i> Salvar alterações</button>
                             </form>
+                            {{ include('@ativacentral/_imp_tool.html.twig') }}
                         {% else %}
                         <div class="ac-tv-impgrid">
                             <div class="ac-tv-metaline"><i class="ac-tk-dot is-{{ sit_tone }}"></i><b>{{ sit_label }}</b><span>· aberto {{ date }}</span></div>
                             <div><small>Ferramenta</small><b>{{ imp.tool }}</b></div>
-                            <div><small>Módulo</small><b>{{ imp.module }}</b></div>
+                            {% if imp.module %}<div><small>Módulo</small><b>{{ imp.module }}</b></div>{% endif %}
                             <div><small>Horas estimadas</small><b>{{ imp.hours }}</b></div>
                             <div><small>Previsão T.I.</small><b>{{ imp.it_due ?: '—' }}</b></div>
                             <div><small>Prioridade</small><b>{{ priority_label }}</b></div>

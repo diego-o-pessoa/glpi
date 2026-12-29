@@ -1,0 +1,26 @@
+{# Melhoria: a ferramenta acompanha a categoria e o modulo so existe no Protheus.
+   Vale para todo formulario da pagina com os campos tool e module. #}
+<script>
+    (function () {
+        document.querySelectorAll('form').forEach(function (f) {
+            var tool = f.querySelector('select[name=tool]'), mod = f.querySelector('select[name=module]');
+            if (!tool || !mod) { return; }
+            var cat = f.querySelector('select[name=itilcategories_id]'), box = mod.closest('label');
+            var sync = function () {
+                var on = tool.value === 'Protheus' || tool.value === '';
+                box.style.display = on ? '' : 'none';
+                mod.disabled = !on;
+                mod.required = on;
+            };
+            f.acToolSync = sync;
+            tool.addEventListener('change', sync);
+            if (cat) {
+                cat.addEventListener('change', function () {
+                    var o = cat.selectedOptions[0], g = o && o.parentNode.nodeName === 'OPTGROUP' ? o.parentNode.label : '';
+                    if (g && Array.prototype.some.call(tool.options, function (x) { return x.value === g; })) { tool.value = g; sync(); }
+                });
+            }
+            sync();
+        });
+    })();
+</script>

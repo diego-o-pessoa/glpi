@@ -85,11 +85,11 @@ final class MoreActions
                 [...$me, 'reopen'],
             ],
             'melhoria_aprovar' => [
-                'Propõe aprovar uma melhoria que espera a aprovação de quem pergunta. Horas, prioridade e módulo são decisão da pessoa: pergunte o que ela não disse, nunca invente.' . $note,
+                'Propõe aprovar uma melhoria que espera a aprovação de quem pergunta. Horas, prioridade e módulo (só no Protheus) são decisão da pessoa: pergunte o que ela não disse, nunca invente.' . $note,
                 $obj([
                     'numero' => $int('Número da melhoria.'), 'horas' => ['type' => 'number', 'description' => 'Horas estimadas.'], 'prioridade' => $prio,
                     'modulo' => $module, 'previsao' => $str('Previsão T.I. AAAA-MM-DD (opcional).'), 'responsavel' => $str('Responsável do T.I. (opcional).'), 'comentario' => $str('Comentário (opcional).'),
-                ], ['numero', 'horas', 'prioridade', 'modulo']),
+                ], ['numero', 'horas', 'prioridade']),
                 [...$me, 'improvement'],
             ],
             'tarefa_andamento' => [
@@ -363,9 +363,11 @@ final class MoreActions
         }
         $hours = (float) ($a['horas'] ?? 0);
         $prio = self::priority($a);
-        $module = self::module($a, true);
-        if ($hours <= 0 || $prio === 0 || $module === '') {
-            throw new \InvalidArgumentException('Faltam dados: pergunte à pessoa as horas estimadas, a prioridade e o módulo.');
+        // Ferramenta = categoria da melhoria; modulo so no Protheus
+        $tool = Improvements::toolFor((int) $t->fields['itilcategories_id']) ?: Improvements::TOOLS[0];
+        $module = $tool === Improvements::TOOLS[0] ? self::module($a, true) : '';
+        if ($hours <= 0 || $prio === 0 || ($module === '' && $tool === Improvements::TOOLS[0])) {
+            throw new \InvalidArgumentException('Faltam dados: pergunte à pessoa as horas estimadas, a prioridade e, no Protheus, o módulo.');
         }
         $due = self::day($a, 'previsao');
         $tech = trim((string) ($a['responsavel'] ?? '')) !== '' ? Actions::person((string) $a['responsavel']) : 0;
@@ -374,8 +376,8 @@ final class MoreActions
         }
         $comment = trim((string) ($a['comentario'] ?? ''));
         return Actions::propose('improvement', 'Aprovar a ' . Actions::ticketLabel($t),
-            ['tickets_id' => $id, 'hours' => $hours, 'priority' => $prio, 'module' => $module, 'due' => $due, 'tech' => $tech, 'text' => $comment],
-            array_filter(['Horas' => str_replace('.', ',', (string) $hours) . ' h', 'Prioridade' => TicketForm::PRIORITIES[$prio], 'Ferramenta' => 'Protheus', 'Módulo' => $module,
+            ['tickets_id' => $id, 'hours' => $hours, 'priority' => $prio, 'tool' => $tool, 'module' => $module, 'due' => $due, 'tech' => $tech, 'text' => $comment],
+            array_filter(['Horas' => str_replace('.', ',', (string) $hours) . ' h', 'Prioridade' => TicketForm::PRIORITIES[$prio], 'Ferramenta' => $tool, 'Módulo' => $module,
                 'Previsão T.I.' => $due !== '' ? self::br($due) : '', 'Responsável' => $tech > 0 ? Tools::personName($tech) : '', 'Comentário' => $comment]),
             Improvements::approveUrl($id));
     }
@@ -546,7 +548,7 @@ final class MoreActions
 
             case 'improvement':
                 Improvements::approve((int) $p['tickets_id'], $me, [
-                    'hours' => (string) $p['hours'], 'priority' => (int) $p['priority'], 'tool' => Improvements::TOOLS[0], 'module' => (string) $p['module'],
+                    'hours' => (string) $p['hours'], 'priority' => (int) $p['priority'], 'tool' => (string) ($p['tool'] ?? Improvements::TOOLS[0]), 'module' => (string) $p['module'],
                     'it_due_date' => (string) $p['due'], 'tech_id' => (int) $p['tech'], 'comment' => (string) $p['text'],
                 ]);
                 return 'Melhoria aprovada.';

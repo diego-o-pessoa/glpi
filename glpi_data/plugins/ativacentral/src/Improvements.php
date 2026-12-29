@@ -601,8 +601,15 @@ final class Improvements
 
     /** @throws \InvalidArgumentException */
     /** Motivos rapidos da rejeicao. */
-    /** Ferramentas que o gestor pode escolher (combo). */
-    public const TOOLS = ['Protheus'];
+    /** Ferramentas que o gestor pode escolher (combo): as mesmas categorias dos chamados. */
+    public const TOOLS = ['Protheus', 'Infraestrutura', 'Dados / BI', 'Software Diversos', 'Administrativo'];
+
+    /** Ferramenta da categoria do chamado ('' = categoria fora da lista). */
+    public static function toolFor(int $categoryId): string
+    {
+        $name = TicketCategories::split($categoryId)[0];
+        return in_array($name, self::TOOLS, true) ? $name : '';
+    }
 
     /** Modulos que o gestor pode escolher (combo). */
     public const MODULES = TicketCategories::MODULES;
@@ -789,7 +796,7 @@ final class Improvements
         if ($row['status'] !== 'approved') {
             throw new \InvalidArgumentException('Só melhorias aprovadas podem ser editadas aqui.');
         }
-        $fields = self::validFields($input);
+        $fields = self::validFields($input, (string) $row['tool']);
         self::save($ticketId, $fields);
         $ticket = new Ticket();
         if ($ticket->getFromDB($ticketId) && (int) $ticket->fields['priority'] !== (int) $fields['priority']) {
@@ -817,8 +824,7 @@ final class Improvements
         if (!isset($input['priority'])) {
             $input['priority'] = max(2, min(5, (int) $row['priority'] ?: 3));
         }
-        $fields = self::validFields($input);
-        self::save($ticketId, $fields);
+        $fields = self::validFields($input, (string) $row['tool']);
         // Prioridade e categoria valem no chamado
         $ticket = new Ticket();
         if ($ticket->getFromDB($ticketId)) {
@@ -833,6 +839,8 @@ final class Improvements
                 $ticket->update($upd);
             }
         }
+        // Depois do chamado: vale a ferramenta escolhida, nao a que a categoria sugere
+        self::save($ticketId, $fields);
         // Responsavel: unico atendente do chamado
         $tech = (int) ($input['tech_id'] ?? 0);
         if ($tech > 0 && !in_array($tech, self::actorIds($ticketId, 2), true)) {
@@ -976,10 +984,19 @@ final class Improvements
         return $out;
     }
 
-    /** Gancho ITEM_UPDATE de Ticket: prioridade alterada no chamado vai para a melhoria. */
+    /** Gancho ITEM_UPDATE de Ticket: prioridade e categoria alteradas no chamado vao para a melhoria. */
     public static function onTicketUpdate(Ticket $ticket): void
     {
         global $DB;
+        if (in_array('itilcategories_id', (array) ($ticket->updates ?? []), true) && self::ensureTable()) {
+            $row = self::row((int) $ticket->getID());
+            $tool = self::toolFor((int) $ticket->fields['itilcategories_id']);
+            // So troca a ferramenta que acompanhava a categoria antiga
+            if ($row['status'] === 'approved' && $tool !== '' && $row['tool'] !== $tool
+                && $row['tool'] === self::toolFor((int) ($ticket->oldvalues['itilcategories_id'] ?? 0))) {
+                self::save((int) $ticket->getID(), ['tool' => $tool] + ($tool !== TicketCategories::PROTHEUS ? ['module' => ''] : []));
+            }
+        }
         if (!in_array('priority', (array) ($ticket->updates ?? []), true)) {
             return;
         }
@@ -993,7 +1010,7 @@ final class Improvements
     }
 
     /** @throws \InvalidArgumentException */
-    private static function validFields(array $input): array
+    private static function validFields(array $input, string $current = ''): array
     {
         $hours = str_replace(',', '.', trim((string) ($input['hours'] ?? '')));
         $priority = (int) ($input['priority'] ?? 0);
@@ -1005,13 +1022,14 @@ final class Improvements
         if (!isset(TicketForm::PRIORITIES[$priority])) {
             throw new \InvalidArgumentException('Escolha a prioridade.');
         }
-        if (!in_array($tool, self::TOOLS, true)) {
+        // A ferramenta que veio da planilha pode estar fora da lista: continua valendo
+        if ($tool === '' || ($tool !== $current && !in_array($tool, self::TOOLS, true))) {
             throw new \InvalidArgumentException('Escolha a ferramenta.');
         }
-        if ($tool === '') {
-            throw new \InvalidArgumentException('Informe a ferramenta.');
-        }
-        if (!in_array($module, self::MODULES, true)) {
+        // Modulo so existe no Protheus
+        if ($tool !== TicketCategories::PROTHEUS) {
+            $module = '';
+        } elseif (!in_array($module, self::MODULES, true)) {
             throw new \InvalidArgumentException('Escolha o módulo.');
         }
         $due = trim((string) ($input['it_due_date'] ?? ''));
@@ -1083,7 +1101,7 @@ final class Improvements
             'can_edit'    => self::canEditApproved($ticketId, $me),
             'hours_raw'   => $row['hours'] !== null ? (float) $row['hours'] : '',
             'it_due_raw'  => (string) ($row['it_due_date'] ?? ''),
-            'tools'       => self::TOOLS,
+            'tools'       => array_values(array_unique(array_filter([...self::TOOLS, (string) $row['tool']]))),
             'modules'     => self::MODULES,
             'tech_id'     => (int) (self::actorIds($ticketId, 2)[0] ?? 0),
             'tech_options' => $row['status'] === 'approved' ? self::techOptions($ticketId) : [],

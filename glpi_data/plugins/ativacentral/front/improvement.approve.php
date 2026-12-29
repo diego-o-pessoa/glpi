@@ -105,6 +105,7 @@ $data = [
     'techs'       => Improvements::techOptions($id),
     'rc'          => Improvements::reclassifyData($id),
     'kinds'       => array_map(static fn (array $k): string => $k[0], GlpiPlugin\Ativacentral\Statuses::KINDS),
+    'tool_default'  => Improvements::toolFor((int) $ticket->fields['itilcategories_id']),
     'known_tools'   => Improvements::TOOLS,
     'known_modules' => Improvements::MODULES,
     'csrf'        => Session::getNewCSRFToken(),

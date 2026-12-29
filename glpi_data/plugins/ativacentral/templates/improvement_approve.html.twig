@@ -69,7 +69,7 @@
                         <div><small>Horas estimadas</small><b>{{ imp.hours }}</b></div>
                         <div><small>Prioridade</small><b>{{ imp.priority }}</b></div>
                         <div><small>Ferramenta</small><b>{{ imp.tool }}</b></div>
-                        <div><small>Módulo</small><b>{{ imp.module }}</b></div>
+                        <div><small>Módulo</small><b>{{ imp.module ?: '—' }}</b></div>
                         <div><small>Previsão T.I.</small><b>{{ imp.it_due ?: '—' }}</b></div>
                         <div><small>Responsável</small><b>{{ imp.techs ?: '—' }}</b></div>
                     </div>
@@ -92,7 +92,7 @@
                             <label class="ac-pnew-field"><span class="ac-pnew-label">Ferramenta *</span>
                                 <select name="tool" required class="ac-pnew-input">
                                     <option value="">Escolha…</option>
-                                    {% for t in known_tools %}<option value="{{ t }}" {{ (old.tool ?? '') == t ? 'selected' : '' }}>{{ t }}</option>{% endfor %}
+                                    {% for t in known_tools %}<option value="{{ t }}" {{ (old.tool ?? tool_default) == t ? 'selected' : '' }}>{{ t }}</option>{% endfor %}
                                 </select></label>
                             <label class="ac-pnew-field"><span class="ac-pnew-label">Módulo *</span>
                                 <select name="module" required class="ac-pnew-input">
@@ -121,6 +121,7 @@
                         <label class="ac-pnew-field"><span class="ac-pnew-label">Observação</span>
                             <textarea name="comment" maxlength="2000" rows="2" placeholder="Algo que o T.I. precisa saber? (opcional)" class="ac-pnew-input">{{ old.comment ?? '' }}</textarea></label>
                     </form>
+                    {{ include('@ativacentral/_imp_tool.html.twig') }}
                     <div class="ac-impv-btns" id="ac-impv-btns">
                         <button type="button" class="ac-btn ac-impv-danger" data-refuse-open><i class="ti ti-thumb-down"></i> Reprovar</button>
                         <span class="ac-impv-btns-hint">Tipo errado? Use Reprovar para virar chamado normal.</span>
