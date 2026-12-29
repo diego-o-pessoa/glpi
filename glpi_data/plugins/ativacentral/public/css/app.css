@@ -6395,10 +6395,20 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
 .ac-vu-vpnget { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 8px; background: #eef2ff; color: #3730a3; font-size: 12px; font-weight: 600; text-decoration: none; }
 .ac-vu-vpnget:hover { background: #e0e7ff; color: #312e81; }
 .ac-vpn { width: min(760px, 94vw); max-height: 92vh; overflow: auto; }
+.ac-vpn .ac-vault-drop { cursor: default; }
+.ac-vpn .ac-vpn-rows { max-height: max(110px, min(300px, calc(100vh - 440px))); }
+@media (max-height: 720px) { .ac-vpn .ac-vault-drop { padding: 10px 16px; } .ac-vpn .ac-vault-drop > i { display: none; } }
+.ac-vpn-pick .ac-btn i { font-size: 17px; color: inherit; }
+.ac-vpn-menu { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 5; width: 290px; padding: 6px; background: #fff; border: 1px solid var(--ac-line); border-radius: 12px; box-shadow: 0 12px 32px rgba(20, 30, 70, .18); text-align: left; }
+.ac-vpn-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; cursor: pointer; text-align: left; }
+.ac-vpn-menu button:hover, .ac-vpn-menu button:focus-visible { background: #eef2ff; }
+.ac-vpn .ac-vpn-menu i { font-size: 20px; }
+.ac-vpn-menu small { display: block; font-size: 12px; color: var(--ac-muted); }
+.ac-vpn-pick { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 8px 0 6px; }
+.ac-vpn-swap { border: 0; background: none; padding: 2px 0; font-size: 12px; font-weight: 600; color: #4f5bd5; cursor: pointer; text-align: left; }
+.ac-vpn-swap:hover { text-decoration: underline; }
 .ac-vpn .ac-btn:disabled { opacity: .5; cursor: default; }
 .ac-vpn .ac-vault-drop { padding: 16px; }
-.ac-vpn-dir { margin: 8px 0 0; padding: 4px 0; border: 0; background: none; color: #3b5bdb; font-size: 13px; font-weight: 600; cursor: pointer; }
-.ac-vpn-dir:hover { text-decoration: underline; }
 .ac-vpn-files { margin-bottom: 12px; font-size: 13px; }
 .ac-vpn-files, .ac-vpn-rows { max-height: 230px; overflow: auto; }
 .ac-vpn-rows { margin-top: 10px; border-top: 1px solid var(--ac-line); }

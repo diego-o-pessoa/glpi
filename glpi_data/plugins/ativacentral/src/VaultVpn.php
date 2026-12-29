@@ -156,6 +156,7 @@ final class VaultVpn
         foreach ($DB->request(['SELECT' => ['vault_id', 'path'], 'FROM' => self::TABLE]) as $r) {
             $have[$r['vault_id'] . '|' . self::norm(explode('/', (string) $r['path'])[0])] = true;
         }
+        $byName = static fn (array $parts): array => count($parts) < 2 ? [] : array_keys(array_filter($rows, static fn (array $r): bool => ($r['words'][0] ?? '') === $parts[0] && array_diff($parts, $r['words']) === []));
         $out = [];
         foreach ($names as $name) {
             $name = (string) $name;
@@ -167,9 +168,7 @@ final class VaultVpn
                 foreach ($logins as $l) {
                     $parts = preg_split('/[._]+/', $l, -1, PREG_SPLIT_NO_EMPTY) ?: [];
                     $key = self::key($l);
-                    $ids = array_keys(array_filter($rows, static fn (array $r): bool => $by === 'name'
-                        ? count($parts) > 1 && ($r['words'][0] ?? '') === $parts[0] && array_diff($parts, $r['words']) === []
-                        : $r[$by] !== '' && $r[$by] === $key));
+                    $ids = $by === 'name' ? $byName($parts) : array_keys(array_filter($rows, static fn (array $r): bool => $r[$by] !== '' && $r[$by] === $key));
                     if ($ids === []) {
                         continue;
                     }
@@ -178,13 +177,22 @@ final class VaultVpn
                         usort($ids, static fn ($a, $b) => $rows[$b]['rank'] <=> $rows[$a]['rank']);
                         $id = $ids[0];
                         $why = $note;
+                        // VPN de uma pessoa no cadastro de outra: nunca passa calado
+                        if ($by === 'vpn' && count($parts) > 1 && array_intersect($parts, $rows[$id]['words']) === []) {
+                            $why = 'O nome não bate: no Cofre, a VPN atv.' . $l . ' está no cadastro de ' . $rows[$id]['name'];
+                            $owner = $byName($parts);
+                            if ($owner !== []) {
+                                $why .= ', mas existe ' . $rows[$owner[0]]['name'];
+                                $id = 0; // escolhe na tela
+                            }
+                        }
                     } else {
                         $why = 'Mais de uma pessoa com atv.' . $l;
                     }
                     break 2;
                 }
             }
-            $out[] = ['name' => $name, 'id' => $id, 'person' => $rows[$id]['name'] ?? '', 'why' => $why, 'has' => $id > 0 && isset($have[$id . '|' . self::norm($name)])];
+            $out[] = ['name' => $name, 'id' => $id, 'person' => $rows[$id]['name'] ?? '', 'why' => $why, 'has' => $id > 0 && (isset($have[$id . '|' . self::norm($name)]) || isset($have[$id . '|' . preg_replace('/\.zip$/', '', self::norm($name))]))];
         }
         return $out;
     }
@@ -271,6 +279,15 @@ final class VaultVpn
                 continue;
             }
             $DB->update(self::TABLE, $fields, ['id' => $id]);
+            // A pasta agora chega em .zip: troca os arquivos dela guardados soltos antes
+            if (!str_contains($path, '/') && preg_match('/^(.+)\.zip$/i', $path, $m) === 1) {
+                foreach (self::rows($vaultId) as $r) {
+                    if (str_starts_with((string) $r['path'], $m[1] . '/')) {
+                        $DB->delete(self::TABLE, ['id' => (int) $r['id']]);
+                        @unlink(self::file((int) $r['id']));
+                    }
+                }
+            }
             $saved++;
         }
         if ($saved > 0) {

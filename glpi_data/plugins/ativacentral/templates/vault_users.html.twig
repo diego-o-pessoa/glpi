@@ -264,14 +264,20 @@
         <h3><i class="ti ti-paperclip"></i> <span>Arquivos da VPN</span></h3>
         <p class="ac-vault-help ac-vpn-help"></p>
         <div class="ac-vpn-files" hidden></div>
-        <label class="ac-vault-drop">
-            <input type="file" multiple aria-label="Escolher arquivos da VPN">
+        <div class="ac-vault-drop">
+            <input type="file" multiple hidden data-vpnin="files" aria-label="Escolher arquivos da VPN">
+            <input type="file" webkitdirectory multiple hidden data-vpnin="dir" aria-label="Escolher pasta da VPN">
             <i class="ti ti-cloud-upload"></i>
-            <b>Arraste os arquivos ou as pastas aqui</b>
-            <span>ou clique para escolher arquivos</span>
-        </label>
-        <button type="button" class="ac-vpn-dir" data-pickdir><i class="ti ti-folder"></i> Escolher uma pasta</button>
-        <input type="file" webkitdirectory multiple hidden>
+            <b>Arraste os arquivos e as pastas aqui</b>
+            <div class="ac-vpn-pick">
+                <button type="button" class="ac-btn" data-vpnmenu aria-expanded="false"><i class="ti ti-plus"></i> Selecionar</button>
+                <div class="ac-vpn-menu" hidden>
+                    <button type="button" data-vpnpick="files"><i class="ti ti-file"></i><span><b>Arquivos</b><small>Um ou vários</small></span></button>
+                    <button type="button" data-vpnpick="dir"><i class="ti ti-folder"></i><span><b>Pasta</b><small>A de uma pessoa ou a que tem todas dentro</small></span></button>
+                </div>
+            </div>
+            <small>Arrastando, entram arquivos e pastas juntos. Cada pasta vira um .zip.</small>
+        </div>
         <div class="ac-vpn-rows" hidden></div>
         <p class="ac-vpn-msg" role="status"></p>
         <div class="ac-imp-dialog-actions">

@@ -12,6 +12,7 @@
     var changed = false;
     var busy = false;
     var labels = {};
+    var notice = '';     // pasta que nao deu para ler: fica na mensagem
 
     var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) { e.className = cls; } if (text !== undefined) { e.textContent = text; } return e; };
     var icon = function (n) { return el('i', 'ti ' + n); };
@@ -29,6 +30,40 @@
                 if (!d.ok) { throw new Error(d.error || 'Não deu certo.'); }
                 return d;
             });
+    };
+    // .zip simples (sem comprimir), montado no navegador: a pasta vira um arquivo so
+    var crcTable = null;
+    var crc = function (b) {
+        if (!crcTable) { crcTable = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) { c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; } crcTable[n] = c >>> 0; } }
+        var r = 0xFFFFFFFF;
+        for (var i = 0; i < b.length; i++) { r = crcTable[(r ^ b[i]) & 255] ^ (r >>> 8); }
+        return (r ^ 0xFFFFFFFF) >>> 0;
+    };
+    var zip = function (items, name) {
+        return Promise.all(items.map(function (it) { return it.file.arrayBuffer().then(function (a) { return { path: new TextEncoder().encode(it.path), data: new Uint8Array(a), at: new Date(it.file.lastModified || Date.now()) }; }); })).then(function (list) {
+            var out = [], dir = [], pos = 0, dirSize = 0;
+            var head = function (f, sum, offset) {
+                var central = offset !== undefined, h = new DataView(new ArrayBuffer(central ? 46 : 30)), o = 0;
+                var w2 = function (v) { h.setUint16(o, v, true); o += 2; }, w4 = function (v) { h.setUint32(o, v, true); o += 4; };
+                w4(central ? 0x02014b50 : 0x04034b50); if (central) { w2(20); }
+                w2(20); w2(0x0800); w2(0);
+                w2(f.at.getHours() << 11 | f.at.getMinutes() << 5 | f.at.getSeconds() >> 1);
+                w2(Math.max(0, f.at.getFullYear() - 1980) << 9 | (f.at.getMonth() + 1) << 5 | f.at.getDate());
+                w4(sum); w4(f.data.length); w4(f.data.length); w2(f.path.length); w2(0);
+                if (central) { w2(0); w2(0); w2(0); w4(0); w4(offset); }
+                return h.buffer;
+            };
+            list.forEach(function (f) {
+                var sum = crc(f.data);
+                out.push(head(f, sum), f.path, f.data);
+                dir.push(head(f, sum, pos), f.path);
+                pos += 30 + f.path.length + f.data.length;
+                dirSize += 46 + f.path.length;
+            });
+            var e = new DataView(new ArrayBuffer(22));
+            e.setUint32(0, 0x06054b50, true); e.setUint16(8, list.length, true); e.setUint16(10, list.length, true); e.setUint32(12, dirSize, true); e.setUint32(16, pos, true);
+            return new File(out.concat(dir, [e.buffer]), name, { type: 'application/zip' });
+        });
     };
     var form = function (o) { var f = new FormData(); Object.keys(o).forEach(function (k) { f.append(k, o[k]); }); return f; };
 
@@ -69,18 +104,23 @@
         groups.forEach(function (g, i) {
             var row = el('div', 'ac-vpn-row' + (g.id ? '' : ' is-miss'));
             row.appendChild(icon(g.folder ? 'ti-folder' : 'ti-file'));
-            var t = el('span'); t.appendChild(el('b', '', g.name));
-            t.appendChild(el('small', '', (g.folder ? 'Pasta · ' + plural(g.items.length) : 'Arquivo') + (g.has ? ' · já existe, vai trocar pelo novo' : '')));
+            var t = el('span'); t.appendChild(el('b', '', g.save));
+            t.appendChild(el('small', '', (g.folder ? 'Pasta com ' + plural(g.items.length) + ', vai em .zip' : 'Arquivo') + (g.has ? ' · já existe, vai trocar pelo novo' : '')));
             row.appendChild(t);
             var who = el('span', 'ac-vpn-who');
             if (g.id && !g.picked) {
                 who.appendChild(el('b', '', g.person));
                 if (g.why) { who.appendChild(el('small', 'is-warn', g.why)); }
                 if (g.other) { who.appendChild(el('small', 'is-warn', 'Pelo nome, parece ser de ' + g.other)); }
+                if (!person) {
+                    var sw = el('button', 'ac-vpn-swap', 'Trocar pessoa'); sw.type = 'button'; sw.setAttribute('aria-label', 'Trocar a pessoa de ' + g.name);
+                    sw.addEventListener('click', function () { if (busy) { return; } g.picked = true; g.label = ''; g.id = 0; g.has = false; draw(); });
+                    who.appendChild(sw);
+                }
             } else {
                 var inp = el('input'); inp.setAttribute('list', 'ac-vpn-people'); inp.placeholder = 'Escolha a pessoa'; inp.value = g.label || '';
                 inp.setAttribute('aria-label', 'Pessoa de ' + g.name);
-                inp.addEventListener('change', function () { g.label = inp.value; g.id = labels[inp.value] || 0; g.picked = true; draw(); });
+                inp.addEventListener('change', function () { g.label = inp.value; g.id = labels[inp.value] || 0; g.picked = true; g.has = false; draw(); });
                 who.appendChild(inp);
                 if (!g.id) { who.appendChild(el('small', 'is-warn', g.why)); }
             }
@@ -89,14 +129,14 @@
             x.addEventListener('click', function () { if (!busy) { groups.splice(i, 1); draw(); } });
             row.appendChild(x);
             body.appendChild(row);
-            total += g.items.length;
-            if (g.id) { ready += g.items.length; }
+            total++;
+            if (g.id) { ready++; }
         });
         body.hidden = !groups.length;
         var go = $('.ac-vpn-go');
         go.disabled = busy || !ready;
         go.lastElementChild.textContent = ready ? ' Anexar ' + (total > ready ? ready + ' de ' : '') + plural(total) : ' Anexar';
-        if (!busy) { say(total > ready ? plural(total - ready) + ' sem pessoa: não ' + (total - ready === 1 ? 'vai ser anexado' : 'vão ser anexados') + '. Escolha de quem é, no começo da lista.' : '', total > ready); }
+        if (!busy) { say((notice ? notice + ' ' : '') + (total > ready ? plural(total - ready) + ' (de ' + total + ' recebidos) sem pessoa: não ' + (total - ready === 1 ? 'vai ser anexado' : 'vão ser anexados') + '. Escolha de quem é, no começo da lista.' : (total ? plural(total) + (total === 1 ? ' recebido' : ' recebidos') + ' e com pessoa. Confira e clique em Anexar.' : '')), !!notice || total > ready); }
     };
 
     // Pasta ou arquivo com atv.nome.sobrenome = um grupo; o caminho comeca nele
@@ -110,17 +150,18 @@
             if (/(^|\/)(thumbs\.db|desktop\.ini|\.ds_store)$/i.test(e.path)) { return; }
             var parts = e.path.split('/').filter(Boolean);
             var at = parts.findIndex(function (p) { return /(^|[^a-z0-9])atv[._-][a-z0-9-]+[._][a-z0-9]/i.test(p); });
-            if (at < 0) { at = Math.max(0, parts.length - 2); }
+            if (at < 0) { at = person ? 0 : Math.max(0, Math.min(1, parts.length - 2)); }
             var name = parts[at];
             var g = by[name];
-            if (!g) { g = by[name] = { name: name, folder: at < parts.length - 1, items: [], id: 0, person: '', why: '' }; groups.push(g); fresh.push(g); }
+            var folder = at < parts.length - 1;
+            if (!g) { g = by[name] = { name: name, save: name + (folder ? '.zip' : ''), folder: folder, items: [], id: 0, person: '', why: '' }; groups.push(g); fresh.push(g); }
             var path = parts.slice(at).join('/');
             g.items = g.items.filter(function (x) { return x.path !== path; });
             g.items.push({ path: path, file: e.file });
         });
         if (!fresh.length) { draw(); return; }
         say('Conferindo de quem é cada um…');
-        api(form({ 'do': 'match', names: JSON.stringify(fresh.map(function (g) { return g.name; })) })).then(function (d) {
+        api(form({ 'do': 'match', names: JSON.stringify(fresh.map(function (g) { return g.save; })) })).then(function (d) {
             d.items.forEach(function (m, i) {
                 var g = fresh[i];
                 g.why = m.why; g.has = m.has; g.id = m.id; g.person = m.person;
@@ -153,13 +194,21 @@
         });
     };
     var dropped = function (dt) {
-        var entries = [].slice.call(dt.items || []).map(function (i) { return i.webkitGetAsEntry ? i.webkitGetAsEntry() : null; }).filter(Boolean);
-        if (!entries.length) { add([].slice.call(dt.files).map(function (f) { return { path: f.name, file: f }; })); return; }
-        Promise.all(entries.map(function (e) { return walk(e, ''); })).then(function (r) { add([].concat.apply([], r)); }).catch(function () { say('Não foi possível ler a pasta.', true); });
+        // So as pastas passam pela leitura; os arquivos soltos vem direto da lista do
+        // navegador (um item sem "entry" ou com erro nao pode sumir nem derrubar os outros)
+        var dirs = [].slice.call(dt.items || []).map(function (i) { return i.webkitGetAsEntry ? i.webkitGetAsEntry() : null; }).filter(function (e) { return e && e.isDirectory; });
+        var names = dirs.map(function (d) { return d.name; });
+        var loose = [].slice.call(dt.files).filter(function (f) { return names.indexOf(f.name) < 0; }).map(function (f) { return { path: f.name, file: f }; });
+        var lost = [];
+        Promise.all(dirs.map(function (d) { return walk(d, '').catch(function () { lost.push(d.name); return []; }); })).then(function (r) {
+            var all = loose.concat([].concat.apply([], r));
+            notice = lost.length ? 'Não foi possível ler: ' + lost.join(', ') + '. Tente por Selecionar › Pasta.' : (all.length ? '' : 'Nenhum arquivo recebido. De dentro de um .zip, extraia antes de arrastar.');
+            if (all.length) { add(all); } else { draw(); }
+        });
     };
 
     var show = function (p) {
-        person = p; groups = []; changed = false;
+        person = p; groups = []; changed = false; notice = '';
         $('h3 span').textContent = p ? 'Arquivos da VPN de ' + p.name : 'Anexar arquivos da VPN';
         $('.ac-vpn-help').textContent = p ? 'Tudo o que você anexar aqui fica com esta pessoa.' : 'Solte vários arquivos ou pastas de uma vez. Cada um vai para a pessoa do atv.nome.sobrenome que está no nome.';
         drawFiles([]); draw();
@@ -181,31 +230,32 @@
             inp.value = '';
         });
     });
-    $('[data-pickdir]').addEventListener('click', function () { $('input[webkitdirectory]').click(); });
+    // Um botao so: o navegador nao tem janela que marque arquivos e pastas juntos
+    var pick = $('[data-vpnmenu]');
+    var menu = function (on) { $('.ac-vpn-menu').hidden = !on; pick.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+    pick.addEventListener('click', function () { menu($('.ac-vpn-menu').hidden); });
+    dlg.addEventListener('click', function (e) { if (!e.target.closest('.ac-vpn-pick')) { menu(false); } });
+    dlg.querySelectorAll('[data-vpnpick]').forEach(function (b) {
+        b.addEventListener('click', function () { menu(false); $('[data-vpnin="' + b.getAttribute('data-vpnpick') + '"]').click(); });
+    });
 
-    // Em partes de ate 10 arquivos ou 8 MB, para nao passar do limite do servidor
+    // Um por vez: arquivo como esta, pasta em .zip
     $('.ac-vpn-go').addEventListener('click', function () {
-        var parts = [];
-        groups.forEach(function (g) {
-            if (!g.id) { return; }
-            var cur = null;
-            g.items.forEach(function (it) {
-                if (!cur || cur.items.length >= 10 || cur.size + it.file.size > 8388608) { cur = { g: g, items: [], size: 0 }; parts.push(cur); }
-                cur.items.push(it); cur.size += it.file.size;
-            });
-        });
+        var parts = groups.filter(function (g) { return g.id; });
         if (!parts.length || busy) { return; }
-        busy = true; draw();
-        var total = parts.reduce(function (n, p) { return n + p.items.length; }, 0), done = 0, saved = 0, errors = [], bad = [];
-        parts.reduce(function (prev, p) {
+        busy = true; notice = ''; menu(false); draw();
+        var saved = 0, errors = [], bad = [];
+        parts.reduce(function (prev, g, n) {
             return prev.then(function () {
-                say('Anexando ' + (done + 1) + ' de ' + total + '…');
-                var f = form({ 'do': 'upload', id: p.g.id, names: JSON.stringify(p.items.map(function (i) { return i.path; })) });
-                p.items.forEach(function (i) { f.append('files[]', i.file, i.file.name); });
-                return api(f).then(function (d) {
+                say('Anexando ' + (n + 1) + ' de ' + parts.length + '…');
+                return (g.folder ? zip(g.items, g.save) : Promise.resolve(g.items[0].file)).then(function (file) {
+                    var f = form({ 'do': 'upload', id: g.id, names: JSON.stringify([g.save]) });
+                    f.append('files[]', file, g.save);
+                    return api(f);
+                }).then(function (d) {
                     saved += d.saved;
-                    if (d.errors.length) { errors = errors.concat(d.errors); bad.push(p.g); }
-                }).catch(function (e) { errors.push(p.g.name + ': ' + e.message); bad.push(p.g); }).then(function () { done += p.items.length; });
+                    if (d.errors.length) { errors = errors.concat(d.errors); bad.push(g); }
+                }).catch(function (e) { errors.push(g.save + ': ' + (e.name === 'NotReadableError' || e.name === 'NotFoundError' ? 'não foi possível ler no computador' : e.message)); bad.push(g); });
             });
         }, Promise.resolve()).then(function () {
             busy = false;
