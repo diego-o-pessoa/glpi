@@ -283,6 +283,7 @@ final class ComputerPage
             'can_update'  => $canUpdate,
             'can_delete'  => $pc->can($id, DELETE) && (int) $f['is_deleted'] === 0,
             'remote_url'  => $remoteUrl,
+            'anydesk'     => self::anydesk($inv),
             // Acesso SSH: so pelo IP da VPN (a porta do OpenSSH so abre para a VPN)
             'ssh'         => SshLink::canUse() ? ['link' => SshLink::forHost($network['vpn_ip'], (array) ($inv['accounts'] ?? [])), 'accounts' => SshLink::accounts($network['vpn_ip'], (array) ($inv['accounts'] ?? []), $windows), 'setup' => SshLink::setupUrl()] : null,
             'remote_actions' => $wsAccess && $canUninstall && $inv !== null ? \GlpiPlugin\Ativaworkspace\MachineAction::REMOTE_ACTIONS : [],
@@ -294,6 +295,43 @@ final class ComputerPage
             'csrf'        => Session::getNewCSRFToken(),
             'css_url'     => Shell::assetUrl('css/app.css'),
         ];
+    }
+
+    /**
+     * AnyDesk do computador pelo inventario do Workspace. pending = esta instalado,
+     * mas o agente ainda nao manda o numero (antes da 1.8.57).
+     *
+     * @param array<string, mixed>|null $inv
+     * @return array{items: list<array<string, string|bool>>, pending: bool}
+     */
+    private static function anydesk(?array $inv): array
+    {
+        $out = ['items' => [], 'pending' => false];
+        if (!is_array($inv['anydesk'] ?? null)) {
+            foreach ((array) ($inv['programs'] ?? []) as $p) {
+                if (is_array($p) && stripos((string) ($p['name'] ?? ''), 'anydesk') !== false) {
+                    $out['pending'] = true;
+                    break;
+                }
+            }
+            return $out;
+        }
+        foreach ($inv['anydesk'] as $a) {
+            $number = is_array($a) ? (string) ($a['id'] ?? '') : '';
+            // Vem da maquina: so numero entra no link anydesk:
+            if (preg_match('/^[1-9][0-9]{5,14}$/D', $number) !== 1) {
+                continue;
+            }
+            $out['items'][] = [
+                'id'        => $number,
+                // Como o AnyDesk mostra: 1 234 567 890
+                'label'     => number_format((int) $number, 0, '', ' '),
+                'alias'     => mb_substr((string) ($a['alias'] ?? ''), 0, 120),
+                'installed' => !empty($a['installed']),
+                'user'      => mb_substr((string) ($a['user'] ?? ''), 0, 80),
+            ];
+        }
+        return $out;
     }
 
     private static function canUninstall(): bool

@@ -258,6 +258,8 @@ final class Inventory
             'disks'        => is_array($data['disks'] ?? null) ? $data['disks'] : [],
             // Contas da maquina (agente 1.8.29+): nome, admin, local, perfil
             'accounts'     => is_array($data['accounts'] ?? null) ? $data['accounts'] : [],
+            // Numero do AnyDesk (agente 1.8.57+); null = o agente ainda nao le
+            'anydesk'      => is_array($data['anydesk'] ?? null) ? $data['anydesk'] : null,
             'programs'     => is_array($data['programs'] ?? null) ? $data['programs'] : [],
             'processes'    => is_array($data['processes'] ?? null) ? $data['processes'] : [],
             'network'      => is_array($data['network'] ?? null) ? $data['network'] : [],

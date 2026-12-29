@@ -89,6 +89,20 @@
                     <dt>Usuário no GLPI</dt><dd>{% if person.glpi_user %}<a href="{{ person.glpi_user_url }}" title="{{ person.glpi_user_vpn ? 'Achado pela VPN (o computador não tem usuário no GLPI)' }}">{{ person.glpi_user }}</a>{% else %}—{% endif %}</dd>
                     <dt>Local</dt><dd>{{ pc.location_short ?: '—' }}</dd>
                 </dl>
+                <dl class="ac-pc-kv is-any">
+                    <dt>AnyDesk</dt>
+                    <dd>
+                        {% for a in anydesk.items %}
+                            <div class="ac-pc-any">
+                                <span class="is-mono" title="{{ a.alias }}">{{ a.label }}</span>{{ c.copy(a.id) }}
+                                <a href="anydesk:{{ a.id }}" title="Abre o AnyDesk do seu computador já neste número">Conectar</a>
+                                {% if not a.installed %}<small title="AnyDesk aberto sem instalar: só atende com ele aberto na conta {{ a.user }}">sem instalar{{ a.user ? ' · ' ~ a.user }}</small>{% endif %}
+                            </div>
+                        {% else %}
+                            {% if anydesk.pending %}<span title="O número aparece quando o Ativa Workspace deste computador atualizar">Instalado, sem número ainda</span>{% else %}—{% endif %}
+                        {% endfor %}
+                    </dd>
+                </dl>
             </section>
 
             <section class="ac-panel ac-pc-card">

@@ -16,6 +16,7 @@ import time
 from ctypes import wintypes
 
 import ativa_workspace_accounts as accounts
+import ativa_workspace_anydesk as anydesk
 import ativa_workspace_printers as printers
 import ativa_workspace_m365 as m365
 import ativa_workspace_sigprobe as sigprobe
@@ -218,6 +219,8 @@ def collect(agent_version: str, server_url: str = "", vpn_profiles=None) -> dict
         "certificates": safe(certificates.collect, []),
         # Contas da maquina (botao Acesso SSH do GLPI): nome e se e administrador.
         "accounts": safe(accounts.collect, []),
+        # Numero do AnyDesk (tela do computador no GLPI); sem senha.
+        "anydesk": safe(anydesk.collect, []),
         # Impressoras de rede instaladas (IP): o GLPI descobre a filial de cada uma.
         "printers": safe(printers.collect, []),
         # Varredura da rede pedida pelo GLPI (computador de gestor de filial).

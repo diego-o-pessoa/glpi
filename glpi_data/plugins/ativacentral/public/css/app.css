@@ -5846,6 +5846,11 @@ body.ac-tel-locked { overflow: hidden; }
 .is-mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
 .ac-pc-copy { border: 0; background: none; color: #98a2b3; padding: 0 0 0 3px; }
 .ac-pc-copy:hover { color: var(--ac-blue); }
+.ac-pc-kv.is-any { margin-top: 7px; }
+.ac-pc-any { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 6px; }
+.ac-pc-any .is-mono { white-space: nowrap; }
+.ac-pc-kv .ac-pc-any a { color: var(--ac-blue); white-space: nowrap; font-weight: 600; }
+.ac-pc-any small { flex-basis: 100%; color: var(--ac-muted); overflow-wrap: anywhere; }
 .ac-pc-none { color: var(--ac-muted); font-size: 13px; margin: 0; }
 .ac-pc-meter { display: grid; grid-template-columns: 62px minmax(0, 1fr) 40px; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 13px; }
 .ac-pc-meter span { color: var(--ac-muted); }
