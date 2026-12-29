@@ -52,7 +52,7 @@
             <div class="ac-impx-help">
                 <b>Colunas reconhecidas</b>
                 <div class="ac-impx-chips">{% for l in labels %}<span>{{ l }}</span>{% endfor %}</div>
-                <small>Só "Nome" é obrigatória. Linha sem Tarefa Pai (vazia, ou escrito "Tarefa Pai", "Principal" ou "-") vira tarefa principal (tipo Fase); com Tarefa Pai vira tarefa dentro dessa principal, com o tipo Tarefa, Validação ou Marco (vazio = Tarefa). A principal é achada na planilha ou no projeto; se não existir, é criada. Tarefa que já existe no projeto (mesmo nome na mesma principal) só recebe o que vier preenchido.</small>
+                <small>Só "Nome" é obrigatória. Linha sem Tarefa Pai (vazia, ou escrito "Tarefa Pai", "Principal" ou "-") vira tarefa principal (tipo Fase); com Tarefa Pai vira tarefa dentro dessa principal, com o tipo Tarefa, Validação ou Marco (vazio = Tarefa). A principal é achada na planilha ou no projeto; se não existir, é criada. Tarefa que já existe no projeto (mesmo nome na mesma principal) só recebe o que vier preenchido. Equipe da Tarefa: nome e sobrenome (ou grupo), vários separados por ponto e vírgula. Status: Não iniciada, Em andamento ou Concluída. Os dois em branco ficam no padrão.</small>
                 <a class="ac-btn is-small" href="{{ model_url }}" style="margin-top:8px"><i class="ti ti-download"></i> Baixar planilha modelo</a>
             </div>
         </section>
@@ -86,7 +86,7 @@
             </div>
             <div class="ac-impx-scroll">
                 <table class="ac-impx-table">
-                    <thead><tr><th>Linha</th><th>Tarefa Pai</th><th>Nome</th><th>Tipo</th><th>Início</th><th>Fim</th><th>Descrição</th><th>Resultado</th></tr></thead>
+                    <thead><tr><th>Linha</th><th>Tarefa Pai</th><th>Nome</th><th>Tipo</th><th>Início</th><th>Fim</th><th>Equipe</th><th>Status</th><th>Descrição</th><th>Resultado</th></tr></thead>
                     <tbody>
                     {% for it in items %}
                         <tr class="{{ it.result == 'skip' ? 'is-skip' : '' }}">
@@ -96,6 +96,8 @@
                             <td>{{ it.type_label }}</td>
                             <td>{{ it.start_label ?: '—' }}</td>
                             <td>{{ it.end_label ?: '—' }}</td>
+                            <td>{% if it.team %}{{ it.team|join(', ') }}{% else %}<span class="mut">—</span>{% endif %}</td>
+                            <td>{% if it.status %}{{ it.status.label }}{% else %}<span class="mut">{{ it.action == 'update' ? 'como está' : 'padrão' }}</span>{% endif %}</td>
                             <td>{% if it.content %}<small>{{ it.content|length > 80 ? it.content|slice(0, 80) ~ '…' : it.content }}</small>{% else %}<span class="mut">—</span>{% endif %}</td>
                             <td>
                                 {% if it.result == 'skip' %}<span class="ac-impx-res is-red">Ignorada: {{ it.reason }}</span>
@@ -115,7 +117,7 @@
             <i class="ti ti-circle-check"></i>
             <h2>{{ done.created }} {{ done.created == 1 ? 'tarefa criada' : 'tarefas criadas' }} · {{ done.updated }} {{ done.updated == 1 ? 'atualizada' : 'atualizadas' }}</h2>
             {% if done.failed is not empty %}
-                <div class="ac-impx-fail"><b>Não importadas ({{ done.failed|length }}):</b>{% for f in done.failed %}<div>{{ f }}</div>{% endfor %}</div>
+                <div class="ac-impx-fail"><b>Atenção ({{ done.failed|length }}):</b>{% for f in done.failed %}<div>{{ f }}</div>{% endfor %}</div>
             {% endif %}
             <div class="ac-impx-btns"><a class="ac-btn is-primary" href="{{ back }}"><i class="ti ti-list-check"></i> Ver tarefas do projeto</a><a class="ac-btn" href="{{ action }}"><i class="ti ti-upload"></i> Importar outra planilha</a></div>
         </section>

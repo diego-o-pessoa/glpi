@@ -11,11 +11,14 @@ use Session;
 /**
  * Importacao de tarefas de um projeto por planilha (.xlsx/.xls/.csv).
  * Colunas pelo nome, em qualquer ordem: Tarefa Pai, Nome, Tipo, Data inicio,
- * Data fim, Descricao. Linha sem Tarefa Pai = tarefa principal (tipo Fase);
+ * Data fim, Equipe da Tarefa, Status, Descricao. Linha sem Tarefa Pai = tarefa principal (tipo Fase);
  * com Tarefa Pai = tarefa filha dessa principal (Tarefa, Validacao ou Marco).
  * A principal e achada na planilha ou entre as que o projeto ja tem (nome sem
  * acento/maiusculas); se nao existir, e criada. Tarefa que ja existe (mesmo
  * nome na mesma principal) so recebe o que veio preenchido.
+ * Equipe: pessoas ou grupos separados por ; , / ou linha; entram junto com quem ja
+ * esta. Status em branco = o de sempre (nova sem status, existente como esta);
+ * Concluida segue a aprovacao do gestor, como na tela da tarefa.
  * Fluxo igual ao das outras importacoes: enviar -> conferir (nada gravado) -> importar.
  */
 final class ProjectTaskImport
@@ -47,6 +50,15 @@ final class ProjectTaskImport
         'fim planejado'     => 'end',
         'termino'           => 'end',
         'prazo'             => 'end',
+        'equipe'            => 'team',
+        'equipe da tarefa'  => 'team',
+        'responsavel'       => 'team',
+        'responsaveis'      => 'team',
+        'membros'           => 'team',
+        'status'            => 'status',
+        'status da tarefa'  => 'status',
+        'situacao'          => 'status',
+        'estado'            => 'status',
         'descricao'         => 'content',
         'observacao'        => 'content',
         'observacoes'       => 'content',
@@ -55,7 +67,7 @@ final class ProjectTaskImport
 
     public const LABELS = [
         'parent' => 'Tarefa Pai', 'name' => 'Nome', 'type' => 'Tipo',
-        'start' => 'Data início', 'end' => 'Data fim', 'content' => 'Descrição',
+        'start' => 'Data início', 'end' => 'Data fim', 'team' => 'Equipe da Tarefa', 'status' => 'Status', 'content' => 'Descrição',
     ];
 
     private const TYPES = ['tarefa' => 'task', 'validacao' => 'validation', 'marco' => 'milestone'];
@@ -73,6 +85,129 @@ final class ProjectTaskImport
             return '';
         }
         return $p;
+    }
+
+    /** Outros nomes de cada situacao (alem dos estados cadastrados no GLPI). */
+    private const STATUS_WORDS = [
+        'todo'    => ['nao iniciada', 'nao iniciado', 'a fazer', 'backlog', 'pendente', 'planejada', 'planejado', 'aberta', 'aberto', 'nova', 'novo'],
+        'running' => ['em andamento', 'em execucao', 'andamento', 'execucao', 'iniciada', 'iniciado', 'fazendo'],
+        'done'    => ['concluida', 'concluido', 'finalizada', 'finalizado', 'encerrada', 'encerrado', 'feito', 'feita', 'aprovada', 'aprovado', 'aguardando aprovacao', '100%'],
+    ];
+
+    /**
+     * Status escrito na planilha: estado do GLPI com esse nome ou os nomes comuns.
+     *
+     * @return array{kind: string, id: int, label: string}|null null = nao reconhecido
+     */
+    private static function statusFrom(string $text): ?array
+    {
+        global $DB;
+        $n = ImprovementImport::norm($text);
+        $words = null;
+        foreach (self::STATUS_WORDS as $kind => $list) {
+            if (in_array($n, $list, true)) {
+                $words = $kind;
+            }
+        }
+        foreach ($DB->request(['SELECT' => ['id', 'name', 'is_finished'], 'FROM' => 'glpi_projectstates', 'ORDER' => 'id ASC']) as $s) {
+            $name = ImprovementImport::norm((string) $s['name']);
+            $approval = preg_match('/aprova/', $name) === 1 && (int) $s['is_finished'] === 0;
+            if ($name !== $n || $approval) {
+                continue;
+            }
+            $kind = str_contains($name, 'cancel') ? 'other' : ((int) $s['is_finished'] === 1 ? 'done' : (preg_match('/execu|andamento|progress/', $name) === 1 ? 'running' : 'other'));
+            return ['kind' => $kind, 'id' => (int) $s['id'], 'label' => (string) $s['name']];
+        }
+        if ($words === null) {
+            return null;
+        }
+        $id = $words === 'done' ? TaskApproval::stateFor('done') : TaskForm::stateFor($words);
+        if ($id <= 0 && $words !== 'todo') {
+            return null;
+        }
+        return ['kind' => $words, 'id' => $id, 'label' => TaskForm::STATUSES[$words][0]];
+    }
+
+    /** @return array{pools: list<array<int, string>>, logins: array<string, int>, groups: array<string, int>, names: array<string, string>} */
+    private static function teamIndex(Project $project): array
+    {
+        global $DB;
+        $all = $company = $logins = $groups = $names = [];
+        foreach ($DB->request(['SELECT' => ['id', 'firstname', 'realname', 'name'], 'FROM' => 'glpi_users', 'WHERE' => ['is_deleted' => 0, 'is_active' => 1]]) as $u) {
+            $id = (int) $u['id'];
+            $full = trim((string) $u['firstname'] . ' ' . (string) $u['realname']);
+            $all[$id] = $full !== '' ? $full : (string) $u['name'];
+            if (UserNames::clean($all[$id]) !== $all[$id]) {
+                $company[$id] = $all[$id];
+            }
+            $logins[ImprovementImport::norm((string) $u['name'])] = $id;
+            $names['User:' . $id] = UserNames::clean($all[$id]);
+        }
+        foreach ($DB->request(['SELECT' => ['users_id', 'email'], 'FROM' => 'glpi_useremails']) as $m) {
+            if (isset($all[(int) $m['users_id']])) {
+                $logins[ImprovementImport::norm((string) $m['email'])] ??= (int) $m['users_id'];
+            }
+        }
+        foreach ($DB->request(['SELECT' => ['id', 'name'], 'FROM' => 'glpi_groups', 'ORDER' => 'id ASC']) as $g) {
+            $groups[ImprovementImport::norm((string) $g['name'])] ??= (int) $g['id'];
+            $names['Group:' . (int) $g['id']] = (string) $g['name'];
+        }
+        // Quem ja esta no projeto primeiro: "Carlos" e o Carlos da equipe
+        $team = [(int) $project->fields['users_id'] => true];
+        foreach ($DB->request(['SELECT' => 'items_id', 'FROM' => 'glpi_projectteams', 'WHERE' => ['projects_id' => (int) $project->getID(), 'itemtype' => 'User']]) as $t) {
+            $team[(int) $t['items_id']] = true;
+        }
+        return ['pools' => [array_intersect_key($all, $team), $company, $all], 'logins' => $logins, 'groups' => $groups, 'names' => $names];
+    }
+
+    /** Uma pessoa ou grupo: "User:12", "Group:3" ou '' ($many = nomes quando ha mais de um). */
+    private static function member(string $text, array $index, array &$many): string
+    {
+        $many = [];
+        $n = ImprovementImport::norm($text);
+        if (isset($index['logins'][$n])) {
+            return 'User:' . $index['logins'][$n];
+        }
+        if (isset($index['groups'][$n])) {
+            return 'Group:' . $index['groups'][$n];
+        }
+        foreach ($index['pools'] as $people) {
+            $id = UserNames::find(UserNames::clean($text), $people, $found);
+            if ($id > 0) {
+                return 'User:' . $id;
+            }
+            if ($found !== [] && $found !== null) {
+                $many = $many ?: $found;
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Equipe da celula: varios separados por ; , / | ou linha ("Ana e Bruno" tambem).
+     *
+     * @param list<string> $warnings
+     * @return array<string, string> "User:12" => nome
+     */
+    private static function teamFrom(string $text, array $index, array &$warnings): array
+    {
+        $out = [];
+        foreach (preg_split('/\s*[;,\/|\r\n]+\s*/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $piece) {
+            $many = [];
+            $parts = isset($index['groups'][ImprovementImport::norm($piece)]) ? [$piece] : (preg_split('/\s+e\s+/iu', $piece, -1, PREG_SPLIT_NO_EMPTY) ?: []);
+            foreach ($parts as $one) {
+                if (in_array(ImprovementImport::norm($one), ['', '-', '--', '---', '—'], true)) {
+                    continue;
+                }
+                $key = self::member($one, $index, $many);
+                if ($key !== '') {
+                    $out[$key] = $index['names'][$key];
+                } else {
+                    $warnings[] = 'Equipe: ' . ($many !== [] ? 'há mais de um "' . $one . '" (' . implode(', ', array_slice(array_unique($many), 0, 4)) . '); escreva o sobrenome' : '"' . $one . '" não achado no GLPI') . ' (fica de fora).';
+                }
+            }
+        }
+        return $out;
     }
 
     private static function headerKey(string $label): ?string
@@ -167,6 +302,9 @@ final class ProjectTaskImport
         $items = [];
         $roots = [];      // principais da planilha (nome normalizado => true)
         $seen = [];       // linhas repetidas na planilha
+        $index = null;    // pessoas e grupos, so se houver equipe na planilha
+        $states = [];
+        $isApprover = TaskApproval::canApprove($project, (int) Session::getLoginUserID());
         $autoRoots = [];  // principais que serao criadas so porque aparecem como pai
 
         // 1a passada: principais da planilha (para achar o pai mesmo se vier depois da filha)
@@ -184,7 +322,9 @@ final class ProjectTaskImport
             $content = ImprovementImport::text($row['content'] ?? null);
             $startRaw = $row['start'] ?? null;
             $endRaw = $row['end'] ?? null;
-            if ($parent === '' && $name === '' && $typeRaw === '' && $content === '' && ImprovementImport::text($startRaw) === '' && ImprovementImport::text($endRaw) === '') {
+            $teamRaw = ImprovementImport::text($row['team'] ?? null);
+            $statusRaw = ImprovementImport::text($row['status'] ?? null);
+            if ($parent === '' && $name === '' && $typeRaw === '' && $content === '' && $teamRaw === '' && $statusRaw === '' && ImprovementImport::text($startRaw) === '' && ImprovementImport::text($endRaw) === '') {
                 continue; // linha vazia
             }
             $it = [
@@ -192,6 +332,8 @@ final class ProjectTaskImport
                 'parent'   => $parent,
                 'name'     => mb_substr($name, 0, 255),
                 'content'  => $content,
+                'team'     => [],
+                'status'   => null,
                 'start'    => ImprovementImport::dateOf($startRaw),
                 'end'      => ImprovementImport::dateOf($endRaw),
                 'warnings' => [],
@@ -209,6 +351,20 @@ final class ProjectTaskImport
                 $it['warnings'][] = 'Início depois do fim: as datas foram trocadas.';
                 [$it['start'], $it['end']] = [$it['end'], $it['start']];
                 [$it['start_label'], $it['end_label']] = [$it['end_label'], $it['start_label']];
+            }
+
+            if ($teamRaw !== '') {
+                $index ??= self::teamIndex($project);
+                $it['team'] = self::teamFrom($teamRaw, $index, $it['warnings']);
+            }
+            if (!in_array(ImprovementImport::norm($statusRaw), ['', '-', '--', '---', '—'], true)) {
+                $it['status'] = $states[$statusRaw] ??= self::statusFrom($statusRaw);
+                if ($it['status'] === null) {
+                    $it['warnings'][] = 'Status "' . $statusRaw . '" não existe: fica no padrão.';
+                } elseif ($parent === '' && $it['status']['kind'] === 'done') {
+                    $it['status'] = null;
+                    $it['warnings'][] = 'A principal fica concluída sozinha quando todas as tarefas dela terminam.';
+                }
             }
 
             if ($name === '') {
@@ -278,11 +434,24 @@ final class ProjectTaskImport
                     $items[] = $it;
                     continue;
                 }
+                if (($it['status']['kind'] ?? '') === 'done') {
+                    $task = new ProjectTask();
+                    $found = $it['task_id'] > 0 && $task->getFromDB($it['task_id']);
+                    $kindNow = $typeRaw !== '' || !$found ? $type : TaskTypes::kindOf($task);
+                    if ($found && (TaskForm::statusOf($task) === 'done' || TaskApproval::isPending($task))) {
+                        $it['status'] = null; // ja concluida ou esperando o gestor
+                    } elseif ($kindNow === 'validation' && (!$found || TaskTypes::approver($it['task_id']) <= 0)) {
+                        $it['status'] = null;
+                        $it['warnings'][] = 'Validação só conclui com aprovador definido: o status fica no padrão.';
+                    } elseif (!($found ? TaskApproval::canApprove($project, (int) Session::getLoginUserID(), $task) : $isApprover)) {
+                        $it['warnings'][] = 'Concluída: vai para a aprovação do gestor (ele recebe o aviso).';
+                    }
+                }
                 if (!isset(TaskTypes::CHOICES[$type])) {
                     $it['type_label'] = 'Tarefa';
                 }
             }
-            if ($it['action'] === 'update' && $it['start'] === '' && $it['end'] === '' && $it['content'] === '' && ($it['kind'] === 'phase' || $it['type'] === '')) {
+            if ($it['action'] === 'update' && $it['start'] === '' && $it['end'] === '' && $it['content'] === '' && $it['team'] === [] && $it['status'] === null && ($it['kind'] === 'phase' || $it['type'] === '')) {
                 $it['result'] = 'skip';
                 $it['reason'] = 'já existe no projeto e a linha não traz nada para atualizar';
                 $items[] = $it;
@@ -328,7 +497,15 @@ final class ProjectTaskImport
         $items = array_values(array_filter($plan['items'], static fn (array $it): bool => $it['result'] !== 'skip'));
         $roots = $have['roots'];
 
-        $save = static function (array $it, array $fields) use (&$out, $base): int {
+        $uid = (int) Session::getLoginUserID();
+        $isApprover = TaskApproval::canApprove($project, $uid);
+        $now = date('Y-m-d H:i:s');
+        $finish = [];  // concluidas que passam pelo gestor: depois de todas criadas
+        $joined = [];  // pessoa => tarefas em que entrou (um aviso so)
+        // Avisos do GLPI sobre a agenda de cada pessoa: um texto enorme por tarefa
+        $messages = $_SESSION['MESSAGE_AFTER_REDIRECT'] ?? [];
+
+        $write = static function (array $it, array $fields) use (&$out, $base): int {
             $task = new ProjectTask();
             if ((int) $it['task_id'] > 0) {
                 if (!$task->getFromDB((int) $it['task_id'])) {
@@ -342,7 +519,7 @@ final class ProjectTaskImport
                 $out['failed'][] = 'Linha ' . $it['line'] . ' · ' . $it['name'] . ': não foi possível atualizar.';
                 return 0;
             }
-            $id = (int) $task->add($base + $fields);
+            $id = (int) $task->add($fields + $base);
             if ($id > 0) {
                 $out['created']++;
                 return $id;
@@ -351,52 +528,115 @@ final class ProjectTaskImport
             return 0;
         };
 
-        // Principais (da planilha)
-        foreach ($items as $it) {
-            if ($it['kind'] !== 'phase') {
-                continue;
+        // Tarefa + status + equipe
+        $save = static function (array $it, array $fields) use ($write, $isApprover, $now, &$finish, &$joined): int {
+            $status = $it['status'];
+            $isNew = (int) $it['task_id'] === 0;
+            $current = new ProjectTask();
+            $running = $isNew || !$current->getFromDB((int) $it['task_id']) ? '' : (string) ($current->fields['real_start_date'] ?? '');
+            $later = false;
+            if ($status !== null && $status['kind'] === 'done' && !($isNew && $isApprover)) {
+                $later = true;
+            } elseif ($status !== null && ($isNew || (int) $current->fields['projectstates_id'] !== $status['id'])) {
+                $done = $status['kind'] === 'done';
+                $fields['projectstates_id'] = $status['id'];
+                $fields['percent_done'] = $done ? 100 : 0;
+                if (($done || $status['kind'] === 'running') && $running === '') {
+                    $fields['real_start_date'] = $now;
+                }
+                if ($done) {
+                    $fields['real_end_date'] = $now;
+                } elseif (!$isNew && !empty($current->fields['real_end_date'])) {
+                    $fields['real_end_date'] = 'NULL';
+                }
             }
-            $fields = self::fields($it);
-            if ((int) $it['task_id'] === 0) {
-                $fields += ['name' => $it['name'], 'projecttasks_id' => 0, 'projecttasktypes_id' => TaskTypes::id('phase')];
+            $id = $write($it, $fields);
+            if ($id <= 0) {
+                return 0;
             }
-            $id = $save($it, $fields);
-            if ($id > 0) {
-                $roots[ImprovementImport::norm($it['name'])] = $id;
+            if ($later) {
+                $finish[$id] = $it;
             }
-        }
+            foreach (array_keys($it['team']) as $key) {
+                [$type, $member] = explode(':', (string) $key);
+                $link = ['projecttasks_id' => $id, 'itemtype' => $type, 'items_id' => (int) $member];
+                if (countElementsInTable('glpi_projecttaskteams', $link) === 0 && (new \ProjectTaskTeam())->add($link)) {
+                    foreach ($type === 'User' ? [(int) $member] : array_map(static fn (array $u): int => (int) $u['id'], \Group_User::getGroupUsers((int) $member)) as $person) {
+                        $joined[$person][$id] = true;
+                    }
+                }
+            }
+            return $id;
+        };
 
-        // Filhas
-        $children = $have['children'];
-        foreach ($items as $it) {
-            if ($it['kind'] !== 'task') {
-                continue;
-            }
-            $pkey = ImprovementImport::norm($it['parent']);
-            $parentId = $roots[$pkey] ?? 0;
-            if ($parentId === 0) {
-                // Principal que so aparece como pai: criada agora (sem datas, tipo Fase).
-                $parentId = (int) (new ProjectTask())->add($base + ['name' => mb_substr($it['parent'], 0, 255), 'projecttasks_id' => 0, 'projecttasktypes_id' => TaskTypes::id('phase')]);
-                if ($parentId <= 0) {
-                    $out['failed'][] = 'Linha ' . $it['line'] . ' · ' . $it['name'] . ': não foi possível criar a principal "' . $it['parent'] . '".';
+        NotificationsMenu::$quiet = true;
+        try {
+            // Principais (da planilha)
+            foreach ($items as $it) {
+                if ($it['kind'] !== 'phase') {
                     continue;
                 }
-                $out['created']++;
-                $roots[$pkey] = $parentId;
+                $fields = self::fields($it);
+                if ((int) $it['task_id'] === 0) {
+                    $fields += ['name' => $it['name'], 'projecttasks_id' => 0, 'projecttasktypes_id' => TaskTypes::id('phase')];
+                }
+                $id = $save($it, $fields);
+                if ($id > 0) {
+                    $roots[ImprovementImport::norm($it['name'])] = $id;
+                }
             }
-            $ckey = $parentId . '|' . ImprovementImport::norm($it['name']);
-            // Principal criada agora ou tarefa criada antes nesta importacao
-            $it['task_id'] = (int) ($it['task_id'] ?: ($children[$ckey] ?? 0));
-            $fields = self::fields($it);
-            if ($it['type'] !== '' || (int) $it['task_id'] === 0) {
-                $fields['projecttasktypes_id'] = TaskTypes::id($it['type'] !== '' ? $it['type'] : 'task');
+
+            // Filhas
+            $children = $have['children'];
+            foreach ($items as $it) {
+                if ($it['kind'] !== 'task') {
+                    continue;
+                }
+                $pkey = ImprovementImport::norm($it['parent']);
+                $parentId = $roots[$pkey] ?? 0;
+                if ($parentId === 0) {
+                    // Principal que so aparece como pai: criada agora (sem datas, tipo Fase).
+                    $parentId = (int) (new ProjectTask())->add($base + ['name' => mb_substr($it['parent'], 0, 255), 'projecttasks_id' => 0, 'projecttasktypes_id' => TaskTypes::id('phase')]);
+                    if ($parentId <= 0) {
+                        $out['failed'][] = 'Linha ' . $it['line'] . ' · ' . $it['name'] . ': não foi possível criar a principal "' . $it['parent'] . '".';
+                        continue;
+                    }
+                    $out['created']++;
+                    $roots[$pkey] = $parentId;
+                }
+                $ckey = $parentId . '|' . ImprovementImport::norm($it['name']);
+                // Principal criada agora ou tarefa criada antes nesta importacao
+                $it['task_id'] = (int) ($it['task_id'] ?: ($children[$ckey] ?? 0));
+                $fields = self::fields($it);
+                if ($it['type'] !== '' || (int) $it['task_id'] === 0) {
+                    $fields['projecttasktypes_id'] = TaskTypes::id($it['type'] !== '' ? $it['type'] : 'task');
+                }
+                if ((int) $it['task_id'] === 0) {
+                    $fields += ['name' => $it['name'], 'projecttasks_id' => $parentId];
+                }
+                $id = $save($it, $fields);
+                if ($id > 0) {
+                    $children[$ckey] = $id;
+                }
             }
-            if ((int) $it['task_id'] === 0) {
-                $fields += ['name' => $it['name'], 'projecttasks_id' => $parentId];
+            foreach ($finish as $id => $it) {
+                try {
+                    $task = new ProjectTask();
+                    if ($task->getFromDB($id)) {
+                        TaskApproval::finish($task, $project, $uid);
+                    }
+                } catch (\InvalidArgumentException $e) {
+                    $out['failed'][] = 'Linha ' . $it['line'] . ' · ' . $it['name'] . ': a tarefa entrou, mas não foi concluída. ' . $e->getMessage();
+                }
             }
-            $id = $save($it, $fields);
-            if ($id > 0) {
-                $children[$ckey] = $id;
+        } finally {
+            NotificationsMenu::$quiet = false;
+            $_SESSION['MESSAGE_AFTER_REDIRECT'] = $messages;
+        }
+        foreach ($joined as $person => $tasks) {
+            if ($person !== $uid) {
+                $n = count($tasks);
+                NotificationsMenu::pushFeed($person, 'task', 'Projeto: ' . $project->fields['name'], TaskApproval::userName($uid) . ' te colocou em ' . $n . ($n === 1 ? ' tarefa' : ' tarefas'), $n === 1 ? TaskForm::editUrl((int) array_key_first($tasks)) : ProjectPage::url($projectId, 'tasks'));
             }
         }
         return $out;
@@ -422,11 +662,11 @@ final class ProjectTaskImport
     public static function modelCsv(): string
     {
         $rows = [
-            ['Tarefa Pai', 'Nome', 'Tipo', 'Data início', 'Data fim', 'Descrição'],
-            ['', 'Preparação', '', '05/01/2027', '15/01/2027', 'Levantamento e planejamento'],
-            ['Preparação', 'Levantar requisitos', 'Tarefa', '05/01/2027', '08/01/2027', 'Conversar com as áreas'],
-            ['Preparação', 'Validar escopo', 'Validação', '11/01/2027', '12/01/2027', ''],
-            ['Preparação', 'Escopo aprovado', 'Marco', '15/01/2027', '15/01/2027', ''],
+            ['Tarefa Pai', 'Nome', 'Tipo', 'Data início', 'Data fim', 'Equipe da Tarefa', 'Status', 'Descrição'],
+            ['', 'Preparação', '', '05/01/2027', '15/01/2027', '', '', 'Levantamento e planejamento'],
+            ['Preparação', 'Levantar requisitos', 'Tarefa', '05/01/2027', '08/01/2027', 'Nome Sobrenome; Outro Nome', 'Em andamento', 'Conversar com as áreas'],
+            ['Preparação', 'Validar escopo', 'Validação', '11/01/2027', '12/01/2027', '', '', ''],
+            ['Preparação', 'Escopo aprovado', 'Marco', '15/01/2027', '15/01/2027', '', 'Não iniciada', ''],
         ];
         $out = "\xEF\xBB\xBF";
         foreach ($rows as $r) {

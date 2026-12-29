@@ -581,7 +581,7 @@ final class TaskForm
     }
 
     /** Estado do GLPI para cada botao (Backlog / Em Execucao / Concluido). */
-    private static function stateFor(string $status): int
+    public static function stateFor(string $status): int
     {
         global $DB;
         $fallback = 0;
