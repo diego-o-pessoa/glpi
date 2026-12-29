@@ -279,7 +279,57 @@ namespace AtivaAtendimento
         /// <summary>1a resposta: "ai" = conferir antes de enviar, "notice" = so o aviso, "" = nada.</summary>
         public string first_reply { get; set; } = "";
         public FirstReplyCard first_reply_card { get; set; }
+        /// <summary>Onboarding: botao do acesso Microsoft (null = nao tem).</summary>
+        public AccountButton account { get; set; }
         public string web_url { get; set; } = "";
+    }
+
+    internal sealed class AccountButton
+    {
+        public string label { get; set; } = "";
+        public string status { get; set; } = "";
+    }
+
+    /// <summary>Pedido do acesso Microsoft do novo colaborador (Ativa Usuarios); a senha nunca vem.</summary>
+    internal sealed class AccountInfo
+    {
+        public int id { get; set; }
+        public string status { get; set; } = "";
+        public string status_label { get; set; } = "";
+        public string name { get; set; } = "";
+        public string login { get; set; } = "";
+        public string domain { get; set; } = "";
+        public string registration { get; set; } = "";
+        public string admission { get; set; } = "";
+        public string role { get; set; } = "";
+        public string branch { get; set; } = "";
+        public string phone { get; set; } = "";
+        public string ramal { get; set; } = "";
+        public string unit { get; set; } = "";
+        public string sector { get; set; } = "";
+        public string error { get; set; } = "";
+        public string reason { get; set; } = "";
+        public string done { get; set; } = "";
+        public bool license_ok { get; set; }
+        public string license { get; set; } = "";
+        public List<AccountBranch> branches { get; set; } = new List<AccountBranch>();
+        public List<AccountStep> steps { get; set; } = new List<AccountStep>();
+        public string vault_url { get; set; } = "";
+        public string web_url { get; set; } = "";
+    }
+
+    internal sealed class AccountBranch
+    {
+        public string key { get; set; } = "";
+        public string label { get; set; } = "";
+        public override string ToString() => label;
+    }
+
+    internal sealed class AccountStep
+    {
+        public string label { get; set; } = "";
+        public bool ok { get; set; }
+        public string info { get; set; } = "";
     }
 
     /// <summary>Sugestao da Janet enquanto ninguem assumiu: quem costuma resolver, categoria e prioridade.</summary>
@@ -385,6 +435,7 @@ namespace AtivaAtendimento
         public ProjectData project { get; set; }
         public TaskInfo task { get; set; }
         public JanetData janet { get; set; }
+        public AccountInfo account { get; set; }
     }
 
     // ------------------------------------------------------------- Janet IA

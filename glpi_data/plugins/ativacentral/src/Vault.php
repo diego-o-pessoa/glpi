@@ -536,7 +536,7 @@ final class Vault
         if (!self::ensureTables()) {
             return $out;
         }
-        foreach ($DB->request(['FROM' => self::TABLE, 'WHERE' => ['kind' => 'user'], 'ORDER' => ['name']]) as $r) {
+        foreach ($DB->request(['FROM' => self::TABLE, 'WHERE' => ['kind' => 'user'], 'ORDER' => ['date_creation DESC', 'id DESC']]) as $r) {
             $out[] = [
                 'id'           => (int) $r['id'],
                 'name'         => (string) $r['name'],

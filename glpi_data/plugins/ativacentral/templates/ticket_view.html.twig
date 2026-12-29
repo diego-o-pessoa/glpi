@@ -16,6 +16,7 @@
             <h1 class="ac-tv-title">{{ title }}</h1>
         </div>
         <div class="ac-actions">
+            {% if account %}<a class="ac-btn" href="{{ account.url }}" title="Conta Microsoft 365, Protheus e VPN do novo colaborador"><i class="ti {{ account.status == 'created' ? 'ti-circle-check' : 'ti-brand-office' }}"></i> {{ account.label }}</a>{% endif %}
             {% if is_open %}
                 {% if improvement ? improvement.can_cancel : can_update %}
                     <button type="button" class="ac-btn ac-tv-cancel" id="ac-tv-cancel-open"><i class="ti ti-ban"></i> Cancelar</button>

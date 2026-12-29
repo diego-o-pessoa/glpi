@@ -206,6 +206,8 @@ final class TicketView
             // Nota que o solicitante deu ao aprovar a entrega (1 a 5)
             'rating'        => People::rating($id),
             'can_update'    => $canUpdate,
+            // Onboarding: botao para criar o acesso Microsoft (Ativa Usuarios)
+            'account'       => \Plugin::isPluginActive('ativausuarios') && class_exists(\GlpiPlugin\Ativausuarios\Requests::class) ? \GlpiPlugin\Ativausuarios\Requests::ticketButton($ticket) : null,
             'can_delete'    => $ticket->canPurgeItem(),
             'delete_url'    => Shell::url('/front/tickets.delete.php'),
             'can_reply'     => (int) $f['status'] < 6 && ITILFollowup::canCreate(),

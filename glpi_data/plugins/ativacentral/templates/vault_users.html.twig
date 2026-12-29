@@ -292,6 +292,8 @@
     var norm = function (s) { return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
     var table = root.querySelector('.ac-vu-table');
     if (table && window.AcColFilter) {
+        // Sempre abre pelos ultimos criados: os filtros continuam guardados, a ordem nao
+        try { var st = JSON.parse(localStorage.getItem('ac-vu-cols') || 'null'); if (st && st.sort) { st.sort = null; localStorage.setItem('ac-vu-cols', JSON.stringify(st)); } } catch (e) {}
         var xf = AcColFilter({
             table: table,
             key: 'ac-vu-cols',

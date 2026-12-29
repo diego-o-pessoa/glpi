@@ -33,6 +33,7 @@ namespace AtivaAtendimento
         private readonly Settings settings;
         private readonly CookieContainer cookies = new CookieContainer();
         private readonly HttpClient http;
+        private readonly HttpClient slow;
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         private string csrf = "";
 
@@ -40,15 +41,22 @@ namespace AtivaAtendimento
         {
             this.settings = settings;
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            http = new HttpClient(new HttpClientHandler { CookieContainer = cookies, UseCookies = true, AllowAutoRedirect = false })
+            http = Build(40);
+            slow = Build(180);
+        }
+
+        private HttpClient Build(int seconds)
+        {
+            var http = new HttpClient(new HttpClientHandler { CookieContainer = cookies, UseCookies = true, AllowAutoRedirect = false })
             {
-                Timeout = TimeSpan.FromSeconds(40),
+                Timeout = TimeSpan.FromSeconds(seconds),
             };
             http.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
             http.DefaultRequestHeaders.UserAgent.ParseAdd("AtivaAtendimento/" + typeof(GlpiClient).Assembly.GetName().Version);
             // Identifica o computador para a aba Ativa Atendimento do Ativa Updater (computador|usuario do Windows|versao)
             var v = typeof(GlpiClient).Assembly.GetName().Version;
             http.DefaultRequestHeaders.TryAddWithoutValidation("X-Ativa-Desk", Clean(Environment.MachineName) + "|" + Clean(Environment.UserName) + "|" + v.ToString(3));
+            return http;
         }
 
         // Cabecalho HTTP so aceita ASCII: acentos vao codificados (o servidor decodifica)
@@ -80,15 +88,15 @@ namespace AtivaAtendimento
             return await Read<T>(resp);
         }
 
-        /// <summary>POST de uma acao da API (ex.: delete), com o token da sessao.</summary>
-        public async Task<ApiReply> Post(string action, Dictionary<string, string> data)
+        /// <summary>POST de uma acao da API (ex.: delete), com o token da sessao; wait = acao demorada (ate 3 min).</summary>
+        public async Task<ApiReply> Post(string action, Dictionary<string, string> data, bool wait = false)
         {
             var req = new HttpRequestMessage(HttpMethod.Post, settings.ApiUrl + "?a=" + action)
             {
                 Content = new FormUrlEncodedContent(data),
             };
             req.Headers.Add("X-Glpi-Csrf-Token", csrf);
-            var resp = await http.SendAsync(req);
+            var resp = await (wait ? slow : http).SendAsync(req);
             return await Read<ApiReply>(resp);
         }
 

@@ -134,6 +134,8 @@ final class DeskApi
             'rating'      => $v['rating'] === null ? null : ['value' => (int) $v['rating']['rating'], 'label' => (string) $v['rating']['label'], 'color' => (string) $v['rating']['color'], 'bg' => (string) $v['rating']['bg'],
                 'comment' => (string) $v['rating']['comment'], 'date' => $v['rating']['date'] !== '' ? date('d/m/Y H:i', strtotime($v['rating']['date'])) : ''],
             'validations' => array_map(static fn ($x) => ['who' => $x['who'], 'label' => $x['label'], 'date' => $x['date'], 'comment' => $x['comment']], $v['validations']),
+            // Onboarding: botao que abre a janela do acesso Microsoft (1.11.20)
+            'account'     => empty($v['account']) ? null : ['label' => $v['account']['label'], 'status' => $v['account']['status']],
             'triage'      => $v['triage'] ?? null,
             // 1a resposta: aviso na caixa ('ai' = conferir antes de enviar) e a avaliacao, para o gestor e o tecnico
             'first_reply' => (string) ($v['first_reply'] ?? ''),
@@ -162,6 +164,48 @@ final class DeskApi
             }
         }
         return $post;
+    }
+
+    /**
+     * Janela "Criar acesso Microsoft" do chamado de onboarding: dados do pedido e
+     * acoes save|create|refuse, com as regras do Ativa Usuarios.
+     *
+     * @param array<string, mixed>|null $post null = so ler
+     * @return array<string, mixed>
+     */
+    public static function account(Ticket $ticket, ?array $post): array
+    {
+        $req = \GlpiPlugin\Ativausuarios\Requests::class;
+        if (!\Plugin::isPluginActive('ativausuarios') || !class_exists($req) || $req::ticketButton($ticket) === null) {
+            return ['ok' => false, 'error' => 'Este chamado não tem acesso Microsoft para criar.'];
+        }
+        $error = '';
+        $msg = '';
+        $id = 0;
+        try {
+            $id = $req::openForTicket($ticket);
+            switch ((string) ($post['do'] ?? '')) {
+                case 'save':
+                    $req::update($id, $post);
+                    $msg = 'Dados salvos.';
+                    break;
+                case 'create':
+                    // Fechar a janela no meio nao interrompe a criacao
+                    ignore_user_abort(true);
+                    set_time_limit(180);
+                    $req::update($id, $post);
+                    $r = $req::approveAndCreate($id);
+                    $msg = 'Conta ' . $r['upn'] . ' criada.' . ($r['warnings'] !== [] ? ' Com avisos: ' . implode(' | ', $r['warnings']) : '');
+                    break;
+                case 'refuse':
+                    $req::refuse($id, (string) ($post['reason'] ?? ''));
+                    $msg = 'Pedido recusado.';
+                    break;
+            }
+        } catch (\Throwable $e) {
+            $error = $e->getMessage();
+        }
+        return ['ok' => $error === '', 'error' => $error, 'message' => $msg, 'account' => $id > 0 ? $req::deskData($id) : null];
     }
 
     /** HTML da conversa em texto simples (o programa mostra texto). */

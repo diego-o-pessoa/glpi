@@ -1435,6 +1435,12 @@ namespace AtivaAtendimento
             SolveBtn.Visibility = t.is_open && !t.is_solved && t.can_update ? Visibility.Visible : Visibility.Collapsed;
             ReopenBtn.Visibility = !t.is_open && t.can_update ? Visibility.Visible : Visibility.Collapsed;
             TkDeleteBtn.Visibility = me.can_delete ? Visibility.Visible : Visibility.Collapsed;
+            AccountBtn.Visibility = t.account != null ? Visibility.Visible : Visibility.Collapsed;
+            if (t.account != null)
+            {
+                AccountText.Text = t.account.label;
+                AccountIco.Kind = t.account.status == "created" ? "done" : "userplus";
+            }
             JanetBtn.Visibility = me.janet ? Visibility.Visible : Visibility.Collapsed;
             JanetDraftBtn.Visibility = me.janet && t.can_reply ? Visibility.Visible : Visibility.Collapsed;
             BoxBorder.IsEnabled = SendBtn.IsEnabled = t.can_reply;
@@ -1514,6 +1520,24 @@ namespace AtivaAtendimento
                 Conv.Children.Add(Bubble(m));
             }
             flush();
+        }
+
+        /// <summary>Onboarding: janela para conferir e criar o acesso Microsoft sem sair do programa.</summary>
+        private async void Account_Click(object sender, RoutedEventArgs e)
+        {
+            if (ticket == null) return;
+            int id = ticket.id;
+            AccountBtn.IsEnabled = false;
+            try
+            {
+                var r = await client.Get<ApiReply>("account", "&id=" + id);
+                if (!r.ok || r.account == null) { ShowToast(r.error != "" ? r.error : "Não foi possível abrir o acesso Microsoft."); return; }
+                var who = "Chamado #" + (ticket.number > 0 ? ticket.number : id) + " · " + ticket.title;
+                // Mudou algo: recarrega o chamado (notas e botao), sem perder a resposta sendo escrita
+                if (AccountWindow.Show(this, client, id, who, r.account, u => OpenExternal(Absolute(u))) && ticket != null && ticket.id == id) await OpenTicket(id, true);
+            }
+            catch (Exception ex) { await Handle(ex); }
+            finally { AccountBtn.IsEnabled = true; }
         }
 
         private async void Log_Click(object sender, RoutedEventArgs e)

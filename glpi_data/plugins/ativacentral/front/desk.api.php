@@ -164,6 +164,18 @@ try {
             }
             $out(200, ['ok' => true, 'log' => GlpiPlugin\Ativacentral\ImprovementLog::entries($tk)]);
             return;
+        case 'account':
+        case 'account_act':
+            // Acesso Microsoft do onboarding (Ativa Usuarios); criar demora, por isso a sessao ja foi solta
+            $tk = new Ticket();
+            if (!$tk->getFromDB((int) ($_GET['id'] ?? $_POST['id'] ?? 0)) || !$tk->canViewItem()) {
+                $out(404, ['ok' => false, 'error' => 'Chamado não encontrado.']);
+                return;
+            }
+            $post = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
+            $res = DeskApi::account($tk, $a === 'account_act' && $post ? $_POST : null);
+            $out(200, $res);
+            return;
         case 'delete':
             if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
                 $out(405, ['ok' => false, 'error' => 'Use POST.']);

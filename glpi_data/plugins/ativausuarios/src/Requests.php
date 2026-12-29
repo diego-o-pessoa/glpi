@@ -6,6 +6,8 @@ namespace GlpiPlugin\Ativausuarios;
 
 use GlpiPlugin\Ativacentral\Managers;
 use GlpiPlugin\Ativacentral\NotificationsMenu;
+use GlpiPlugin\Ativacentral\TicketCategories;
+use GlpiPlugin\Ativacentral\TicketNumbers;
 use GlpiPlugin\Ativacentral\Vault;
 use RuntimeException;
 use Session;
@@ -21,6 +23,9 @@ use Toolbox;
 final class Requests
 {
     public const TABLE = 'glpi_plugin_ativausuarios_requests';
+
+    /** Aba do Cofre > Usuarios da Ativa em que entram as contas criadas aqui */
+    private const VAULT_SHEET = 'Usuários';
 
     public const STATUS = [
         'pending' => ['Aguardando o T.I.', 'is-wait'],
@@ -115,6 +120,7 @@ final class Requests
             'done_by'      => (int) $r['users_id_done'] > 0 ? self::userName((int) $r['users_id_done']) : '',
             'local'        => Signature::BRANCHES[(string) $r['branch']][0] ?? '',
             'step_list'    => json_decode((string) ($r['steps'] ?? ''), true) ?: [],
+            'ticket_no'    => (int) $r['tickets_id'] > 0 ? TicketNumbers::of((int) $r['tickets_id']) : 0,
             'ticket_url'   => (int) $r['tickets_id'] > 0 ? self::ticketUrl((int) $r['tickets_id']) : '',
             'q'            => mb_strtolower(Names::ascii($r['name'] . ' ' . $r['upn'] . ' ' . $r['registration'] . ' ' . $r['unit'] . ' ' . $r['sector'] . ' ' . $r['role'])),
         ];
@@ -191,48 +197,213 @@ final class Requests
             $reg = trim((string) ($p['registration'] ?? ''));
             $start = trim((string) ($p['start_date'] ?? ''));
             $role = trim((string) ($p['role'] ?? ''));
-            $branchCode = '';
-            // Cargo e filial do Protheus quando a matricula ja existe (nao trava se falhar)
-            if ($reg !== '' && UsersConfig::protheusConfigured() && Protheus::driverReady()) {
-                try {
-                    $found = Protheus::find($reg);
-                    if (count($found) === 1) {
-                        $branchCode = $found[0]['branch_code'];
-                        if ($found[0]['role'] !== '') {
-                            $role = $found[0]['role'];
-                        }
-                    }
-                } catch (Throwable $e) {
-                    Toolbox::logInFile('ativausuarios', 'Protheus no onboarding #' . $ticketId . ': ' . $e->getMessage() . "\n");
-                }
-            }
-            $branch = UsersConfig::branchFromProtheus($branchCode);
-            if ($branch === '') {
-                $branch = Signature::branchFor($unit);
-            }
-            $id = self::insert([
-                'tickets_id'   => $ticketId,
-                'source'       => 'onboarding',
-                'name'         => $name,
-                'registration' => $reg,
-                'branch_code'  => $branchCode,
-                'branch'       => $branch,
-                'unit'         => $unit,
-                'sector'       => $sector,
-                'role'         => $role,
-                'admission'    => preg_match('/^\d{4}-\d{2}-\d{2}$/', $start) ? $start : null,
-                'upn'          => self::suggestUpn($name),
-                'users_id'     => $uid,
-            ]);
+            $id = self::prepare($ticketId, $name, $reg, $start, $role, $unit, $sector, $uid);
             $req = self::get($id);
             $lic = Graph::configured() ? Graph::mainLicense() : ['ok' => false, 'available' => 0];
             $licText = $lic['ok'] ? ($lic['available'] > 0 ? $lic['available'] . ' licença(s) disponível(is)' : 'sem licença disponível no momento') : 'licenças não consultadas';
             self::followup($ticketId, 'Conta Microsoft 365 sugerida: ' . (string) ($req['upn'] ?? '') . ' (' . $licText . '). Aguardando o T.I. aprovar e criar.', true);
-            self::notifyTI('Conta Microsoft 365 para aprovar: ' . $name, 'Onboarding #' . $ticketId . ' · ' . (string) ($req['upn'] ?? '') . ' · ' . $licText, UsersConfig::url('account.php?id=' . $id));
+            self::notifyTI('Conta Microsoft 365 para aprovar: ' . $name, 'Onboarding #' . TicketNumbers::of($ticketId) . ' · ' . (string) ($req['upn'] ?? '') . ' · ' . $licText, UsersConfig::url('account.php?id=' . $id));
             return $id;
         } catch (Throwable $e) {
             Toolbox::logInFile('ativausuarios', 'Pedido do onboarding #' . $ticketId . ': ' . $e->getMessage() . "\n");
             return 0;
+        }
+    }
+
+    /** Pedido aguardando, com cargo e filial do Protheus quando a matricula ja existe. */
+    private static function prepare(int $ticketId, string $name, string $reg, string $start, string $role, string $unit, string $sector, int $uid): int
+    {
+        $branchCode = '';
+        // Cargo e filial do Protheus quando a matricula ja existe (nao trava se falhar)
+        if ($reg !== '' && UsersConfig::protheusConfigured() && Protheus::driverReady()) {
+            try {
+                $found = Protheus::find($reg);
+                if (count($found) === 1) {
+                    $branchCode = $found[0]['branch_code'];
+                    if ($found[0]['role'] !== '') {
+                        $role = $found[0]['role'];
+                    }
+                }
+            } catch (Throwable $e) {
+                Toolbox::logInFile('ativausuarios', 'Protheus no onboarding #' . $ticketId . ': ' . $e->getMessage() . "\n");
+            }
+        }
+        $branch = UsersConfig::branchFromProtheus($branchCode);
+        if ($branch === '') {
+            $branch = Signature::branchFor($unit);
+        }
+        return self::insert([
+            'tickets_id'   => $ticketId,
+            'source'       => 'onboarding',
+            'name'         => $name,
+            'registration' => $reg,
+            'branch_code'  => $branchCode,
+            'branch'       => $branch,
+            'unit'         => $unit,
+            'sector'       => $sector,
+            'role'         => $role,
+            'admission'    => preg_match('/^\d{4}-\d{2}-\d{2}$/', $start) ? $start : null,
+            'upn'          => $name !== '' ? self::suggestUpn($name) : '',
+            'users_id'     => $uid,
+        ]);
+    }
+
+    /** Pedido do chamado: o mais novo que nao foi recusado, senao o recusado. @return array<string, mixed>|null */
+    public static function forTicket(int $ticketId): ?array
+    {
+        global $DB;
+        if ($ticketId <= 0 || !self::ensureTable()) {
+            return null;
+        }
+        $refused = null;
+        foreach ($DB->request(['FROM' => self::TABLE, 'WHERE' => ['tickets_id' => $ticketId], 'ORDER' => ['id DESC']]) as $r) {
+            if ($r['status'] !== 'refused') {
+                return $r;
+            }
+            $refused ??= $r;
+        }
+        return $refused;
+    }
+
+    private static function isOnboarding(\Ticket $ticket): bool
+    {
+        $cat = TicketCategories::idOf('Administrativo', 'Onboarding de Colaborador');
+        return $cat > 0 && (int) $ticket->fields['itilcategories_id'] === $cat;
+    }
+
+    /**
+     * Botao do acesso Microsoft na tela do chamado (GLPI e Ativa Atendimento);
+     * null = nao e onboarding ou a pessoa nao e do T.I.
+     *
+     * @return array{label: string, status: string, url: string}|null
+     */
+    public static function ticketButton(\Ticket $ticket): ?array
+    {
+        if (!self::active() || !UsersConfig::canUse()) {
+            return null;
+        }
+        $id = (int) $ticket->getID();
+        $r = self::forTicket($id);
+        if ($r === null && !self::isOnboarding($ticket)) {
+            return null;
+        }
+        $status = (string) ($r['status'] ?? '');
+        return [
+            'label'  => $status === 'created' ? 'Acesso Microsoft criado' : 'Criar acesso Microsoft',
+            'status' => $status,
+            'url'    => UsersConfig::url('account.php?ticket=' . $id),
+        ];
+    }
+
+    /**
+     * Pedido do chamado de onboarding para abrir na tela. Sem pedido (o DP nao marcou
+     * e-mail/365 ou ele foi excluido) cria um com os dados escritos no chamado.
+     */
+    public static function openForTicket(\Ticket $ticket): int
+    {
+        $id = (int) $ticket->getID();
+        $r = self::forTicket($id);
+        if ($r !== null) {
+            return (int) $r['id'];
+        }
+        if (!self::isOnboarding($ticket)) {
+            throw new RuntimeException('Este chamado não é de onboarding de colaborador.');
+        }
+        $v = self::ticketFields((string) $ticket->fields['content']);
+        $start = preg_match('~(\d{2})/(\d{2})/(\d{4})~', $v['data de inicio'] ?? '', $m) === 1 ? "$m[3]-$m[2]-$m[1]" : '';
+        return self::prepare($id, Names::title($v['nome completo'] ?? ''), $v['matricula'] ?? '', $start, $v['cargo'] ?? '', trim($v['unidade'] ?? '', ' —'), $v['setor'] ?? '', (int) Session::getLoginUserID());
+    }
+
+    /** Tabelas "pergunta | resposta" do chamado do Onboarding. @return array<string, string> */
+    private static function ticketFields(string $html): array
+    {
+        $out = [];
+        preg_match_all('~<tr\b[^>]*>\s*<td\b[^>]*>(.*?)</td>\s*<td\b[^>]*>(.*?)</td>~is', $html, $rows, PREG_SET_ORDER);
+        foreach ($rows as [, $k, $val]) {
+            $clean = static fn (string $s): string => trim(html_entity_decode(strip_tags($s), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            $out[mb_strtolower(Names::ascii($clean($k)))] ??= $clean($val);
+        }
+        return $out;
+    }
+
+    /** Usuario do Protheus e da VPN: o mesmo primeiro.ultimo da conta. @return array{protheus: string, vpn: string} */
+    public static function logins(string $upn): array
+    {
+        $local = explode('@', $upn)[0];
+        return ['protheus' => $local, 'vpn' => $local !== '' ? 'atv.' . $local : ''];
+    }
+
+    /** Dados para a janela do Ativa Atendimento (nunca a senha). @return array<string, mixed> */
+    public static function deskData(int $id): array
+    {
+        $r = self::get($id);
+        if ($r === null) {
+            throw new RuntimeException('Pedido não encontrado.');
+        }
+        $v = self::view($r);
+        $lic = Graph::configured() ? Graph::mainLicense() : ['ok' => false, 'error' => 'Microsoft Graph não configurado (Contas Microsoft > Configurações).'];
+        $branches = [];
+        foreach (Signature::BRANCHES as $k => $b) {
+            if ((string) $k !== '9') {
+                $branches[] = ['key' => (string) $k, 'label' => (string) $b[0]];
+            }
+        }
+        $s = static fn (string $k): string => (string) ($v[$k] ?? '');
+        return [
+            'id'           => $id,
+            'status'       => $s('status'),
+            'status_label' => $s('status_label'),
+            'name'         => $s('name'),
+            'login'        => explode('@', $s('upn'))[0],
+            'domain'       => UsersConfig::domain(),
+            'registration' => $s('registration'),
+            'admission'    => $s('admission_br'),
+            'role'         => $s('role'),
+            'branch'       => $s('branch'),
+            'phone'        => $s('phone'),
+            'ramal'        => $s('ramal'),
+            'unit'         => $s('unit'),
+            'sector'       => $s('sector'),
+            'error'        => $s('error'),
+            'reason'       => $s('reason'),
+            'done'         => trim($s('done') . ($s('done_by') !== '' ? ' · ' . $s('done_by') : '')),
+            'license_ok'   => $lic['ok'] && $lic['available'] > 0,
+            'license'      => $lic['ok'] ? $lic['available'] . ' disponível(is) · ' . $lic['part'] : (string) $lic['error'],
+            'branches'     => $branches,
+            'steps'        => array_map(static fn ($st) => ['label' => (string) $st['label'], 'ok' => !empty($st['ok']), 'info' => (string) ($st['info'] ?? '')], array_values($v['step_list'])),
+            'vault_url'    => Vault::usersUrl(),
+            'web_url'      => UsersConfig::url('account.php?id=' . $id),
+        ];
+    }
+
+    /**
+     * Contas criadas antes sem aba, usuario do Protheus e VPN: completa 1x o que
+     * esta vazio e tira o link do portal da Microsoft (marcador vault_accounts_v1).
+     */
+    public static function fixVaultOnce(): void
+    {
+        global $DB;
+        if ((string) (\Config::getConfigurationValues('plugin:ativausuarios', ['vault_accounts_v1'])['vault_accounts_v1'] ?? '') === '1' || !self::ensureTable()) {
+            return;
+        }
+        \Config::setConfigurationValues('plugin:ativausuarios', ['vault_accounts_v1' => '1']);
+        // date_mod fica como estava: nao foi uma edicao de alguem
+        $DB->update(Vault::TABLE, ['url' => ''], ['kind' => 'user', 'url' => ['https://portal.office.com', 'https://portal.office.com/']]);
+        foreach ($DB->request(['SELECT' => ['upn'], 'FROM' => self::TABLE, 'WHERE' => ['status' => 'created']]) as $r) {
+            $vid = Vault::userByLogin((string) $r['upn']);
+            $row = $vid > 0 ? $DB->request(['FROM' => Vault::TABLE, 'WHERE' => ['id' => $vid]])->current() : null;
+            if (!$row) {
+                continue;
+            }
+            $logins = self::logins((string) $r['upn']);
+            $upd = array_filter(
+                ['sheet' => self::VAULT_SHEET, 'protheus_user' => $logins['protheus'], 'vpn_user' => $logins['vpn']],
+                static fn (string $k): bool => trim((string) ($row[$k] ?? '')) === '',
+                ARRAY_FILTER_USE_KEY
+            );
+            if ($upd !== []) {
+                $DB->update(Vault::TABLE, $upd, ['id' => $vid]);
+            }
         }
     }
 
@@ -269,7 +440,8 @@ final class Requests
         if ($upn === '') {
             $upn = self::suggestUpn($name, $id);
         }
-        $adm = $t('admission', 10);
+        // Ativa Atendimento manda dd/mm/aaaa
+        $adm = (string) preg_replace('~^(\d{2})/(\d{2})/(\d{4})$~', '$3-$2-$1', $t('admission', 10));
         $branch = (string) ($in['branch'] ?? '1');
         return [
             'name'         => $name,
@@ -295,7 +467,12 @@ final class Requests
         if ($r['status'] === 'created') {
             throw new RuntimeException('A conta já foi criada; para mudar a assinatura use Assinaturas.');
         }
-        $DB->update(self::TABLE, self::fields($in, $id) + ($r['status'] === 'refused' ? ['status' => 'pending'] : []), ['id' => $id]);
+        $f = self::fields($in, $id);
+        // A janela do Ativa Atendimento nao manda a filial do Protheus: mantem a do pedido
+        if (!array_key_exists('branch_code', $in)) {
+            unset($f['branch_code']);
+        }
+        $DB->update(self::TABLE, $f + ($r['status'] === 'refused' ? ['status' => 'pending'] : []), ['id' => $id]);
     }
 
     /**
@@ -341,6 +518,21 @@ final class Requests
     public static function approveAndCreate(int $id): array
     {
         global $DB;
+        // Dois cliques (ou navegador e programa ao mesmo tempo) nao criam duas vezes
+        if (!$DB->getLock('ativausuarios_req_' . $id)) {
+            throw new RuntimeException('Esta conta já está sendo criada. Aguarde alguns segundos.');
+        }
+        try {
+            return self::createNow($id);
+        } finally {
+            $DB->releaseLock('ativausuarios_req_' . $id);
+        }
+    }
+
+    /** @return array{upn: string, warnings: list<string>} */
+    private static function createNow(int $id): array
+    {
+        global $DB;
         $r = self::get($id);
         if ($r === null) {
             throw new RuntimeException('Pedido não encontrado.');
@@ -379,20 +571,27 @@ final class Requests
             $password = Names::password();
             // 3. Senha no Cofre antes de criar a conta: nunca fica conta sem a senha guardada
             $existed = Vault::userByLogin($upn);
+            $old = $existed > 0 ? ($DB->request(['FROM' => Vault::TABLE, 'WHERE' => ['id' => $existed]])->current() ?: []) : [];
+            $keep = static fn (string $k, string $new): string => trim((string) ($old[$k] ?? '')) !== '' ? (string) $old[$k] : $new;
+            $logins = self::logins($upn);
             $vaultId = Vault::save([
                 'id'       => $existed,
                 'kind'     => 'user',
                 'name'     => (string) $r['name'],
                 'category' => 'Microsoft 365',
-                'url'      => 'https://portal.office.com',
+                'url'      => '',
+                'sheet'    => $keep('sheet', self::VAULT_SHEET),
+                'admission' => $keep('admission', (string) ($r['admission'] ?? '')),
+                'protheus_user' => $keep('protheus_user', $logins['protheus']),
+                'vpn_user' => $keep('vpn_user', $logins['vpn']),
                 'username' => $upn,
                 'password' => $password,
                 'ref'      => (string) $r['registration'],
                 'branch'   => (string) $r['unit'],
-                'notes'    => 'Conta criada pelo GLPI' . ((int) $r['tickets_id'] > 0 ? ' (onboarding #' . (int) $r['tickets_id'] . ')' : '') . ' em ' . date('d/m/Y H:i') . '.',
+                'notes'    => 'Conta criada pelo GLPI' . ((int) $r['tickets_id'] > 0 ? ' (onboarding #' . TicketNumbers::of((int) $r['tickets_id']) . ')' : '') . ' em ' . date('d/m/Y H:i') . '.',
                 'notes_loaded' => '1',
             ]);
-            $step('Senha guardada no Cofre', true);
+            $step('Guardado no Cofre', true, 'Protheus ' . $logins['protheus'] . ' · VPN ' . $logins['vpn']);
             try {
                 $graphId = Graph::createUser(Names::displayName((string) $r['name']), $first, $last, $upn, $password, (string) $r['role']);
             } catch (Throwable $e) {
@@ -438,7 +637,7 @@ final class Requests
                     (string) $r['branch_code'],
                     (string) $r['name'],
                     '', '',
-                    'atv.' . explode('@', $upn)[0],
+                    $logins['vpn'],
                     '', '', '',
                     $upn,
                     '',

@@ -78,6 +78,11 @@ if ($syncAt === '' || strtotime($syncAt) < time() - 3600) {
     }
 }
 
+// Contas criadas pelo Contas Microsoft sem aba, Protheus e VPN: completa 1x
+if (Plugin::isPluginActive('ativausuarios') && class_exists(GlpiPlugin\Ativausuarios\Requests::class)) {
+    GlpiPlugin\Ativausuarios\Requests::fixVaultOnce();
+}
+
 $GLOBALS['ATIVACENTRAL_SECTION'] = 'vault';
 Html::header('Cofre de acessos', '', 'ac_vault');
 TemplateRenderer::getInstance()->display('@ativacentral/vault_users.html.twig', [
