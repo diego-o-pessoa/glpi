@@ -75,6 +75,7 @@
             var who = el('span', 'ac-vpn-who');
             if (g.id && !g.picked) {
                 who.appendChild(el('b', '', g.person));
+                if (g.why) { who.appendChild(el('small', 'is-warn', g.why)); }
                 if (g.other) { who.appendChild(el('small', 'is-warn', 'Pelo nome, parece ser de ' + g.other)); }
             } else {
                 var inp = el('input'); inp.setAttribute('list', 'ac-vpn-people'); inp.placeholder = 'Escolha a pessoa'; inp.value = g.label || '';
@@ -94,11 +95,12 @@
         body.hidden = !groups.length;
         var go = $('.ac-vpn-go');
         go.disabled = busy || !ready;
-        go.lastElementChild.textContent = ready ? ' Anexar ' + plural(ready) : ' Anexar';
-        if (!busy) { say(total > ready ? plural(total - ready) + ' sem pessoa: escolha de quem é ou tire da lista.' : ''); }
+        go.lastElementChild.textContent = ready ? ' Anexar ' + (total > ready ? ready + ' de ' : '') + plural(total) : ' Anexar';
+        if (!busy) { say(total > ready ? plural(total - ready) + ' sem pessoa: não ' + (total - ready === 1 ? 'vai ser anexado' : 'vão ser anexados') + '. Escolha de quem é, no começo da lista.' : '', total > ready); }
     };
 
-    // Pasta ou arquivo com atv. no nome = um grupo; o caminho comeca nele
+    // Pasta ou arquivo com atv.nome.sobrenome = um grupo; o caminho comeca nele
+    // (pasta de fora chamada so "ATV-VPNs" nao conta)
     var add = function (entries) {
         if (busy) { return; }
         var by = {};
@@ -107,7 +109,7 @@
         entries.forEach(function (e) {
             if (/(^|\/)(thumbs\.db|desktop\.ini|\.ds_store)$/i.test(e.path)) { return; }
             var parts = e.path.split('/').filter(Boolean);
-            var at = parts.findIndex(function (p) { return /(^|[^a-z0-9])atv[._-]/i.test(p); });
+            var at = parts.findIndex(function (p) { return /(^|[^a-z0-9])atv[._-][a-z0-9-]+[._][a-z0-9]/i.test(p); });
             if (at < 0) { at = Math.max(0, parts.length - 2); }
             var name = parts[at];
             var g = by[name];
@@ -125,9 +127,12 @@
                 if (person) {
                     g.other = m.id && m.id !== person.id ? m.person : '';
                     if (g.other) { g.has = false; }
-                    g.id = person.id; g.person = person.name;
+                    g.id = person.id; g.person = person.name; g.why = '';
                 }
             });
+            // Os que precisam de escolha ou conferencia primeiro
+            var rank = function (g) { return g.id ? (g.why || g.other ? 1 : 2) : 0; };
+            groups.sort(function (a, b) { return rank(a) - rank(b); });
             draw();
         }).catch(function (e) { groups = groups.filter(function (g) { return fresh.indexOf(g) < 0; }); draw(); say(e.message, true); });
     };
@@ -211,7 +216,7 @@
             draw();
             if (person) { api(null, person.id).then(function (d) { drawFiles(d.files); }).catch(function () {}); }
             var text = saved ? plural(saved) + (saved === 1 ? ' anexado.' : ' anexados.') : '';
-            say((text + ' ' + (errors.length ? 'Não entraram: ' + errors.join('; ') : (groups.length ? 'Falta escolher a pessoa dos que ficaram.' : ''))).trim(), errors.length > 0);
+            say((text + ' ' + (errors.length ? 'Não entraram: ' + errors.join('; ') : (groups.length ? 'Estes ainda não foram: escolha a pessoa e clique em Anexar.' : ''))).trim(), errors.length > 0 || groups.length > 0);
         });
     });
     dlg.addEventListener('cancel', function (e) { if (busy) { e.preventDefault(); } });

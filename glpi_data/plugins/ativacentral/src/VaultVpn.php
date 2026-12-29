@@ -94,7 +94,15 @@ final class VaultVpn
 
     private static function norm(string $s): string
     {
-        return mb_strtolower(trim((string) (\Transliterator::create('NFD; [:Nonspacing Mark:] Remove; NFC')?->transliterate($s) ?: $s)));
+        static $tr = null;
+        $tr ??= \Transliterator::create('NFD; [:Nonspacing Mark:] Remove; NFC');
+        return mb_strtolower(trim((string) ($tr?->transliterate($s) ?: $s)));
+    }
+
+    /** So letras e numeros: "jose.souza", "jose_souza" e "josesouza" sao o mesmo login. */
+    private static function key(string $s): string
+    {
+        return (string) preg_replace('/[^a-z0-9]+/', '', self::norm($s));
     }
 
     /**
@@ -132,19 +140,18 @@ final class VaultVpn
     public static function match(array $names): array
     {
         global $DB;
-        $byVpn = $byMail = $people = $have = [];
+        $rows = $have = [];
         Vault::ensureTables();
         self::ensureTable();
-        foreach ($DB->request(['SELECT' => ['id', 'name', 'vpn_user', 'username'], 'FROM' => Vault::TABLE, 'WHERE' => ['kind' => 'user']]) as $r) {
-            $id = (int) $r['id'];
-            $people[$id] = (string) $r['name'];
-            $vpn = (string) preg_replace('/^atv[._-]/', '', self::norm((string) $r['vpn_user']));
-            if ($vpn !== '') {
-                $byVpn[$vpn][] = $id;
-            } elseif (str_contains((string) $r['username'], '@')) {
-                // Sem usuario da VPN no cofre: vale o comeco do e-mail
-                $byMail[self::norm(strstr((string) $r['username'], '@', true))][] = $id;
-            }
+        foreach ($DB->request(['SELECT' => ['id', 'name', 'vpn_user', 'username', 'sheet', 'dismissal'], 'FROM' => Vault::TABLE, 'WHERE' => ['kind' => 'user']]) as $r) {
+            $rows[(int) $r['id']] = [
+                'name'  => (string) $r['name'],
+                'words' => preg_split('/[^a-z0-9]+/', self::norm((string) $r['name']), -1, PREG_SPLIT_NO_EMPTY) ?: [],
+                'vpn'   => self::key((string) preg_replace('/^atv[._-]?/', '', self::norm((string) $r['vpn_user']))),
+                'mail'  => str_contains((string) $r['username'], '@') ? self::key((string) strstr((string) $r['username'], '@', true)) : '',
+                // Repetido no cofre: ativo, depois aba Usuarios, depois o mais novo
+                'rank'  => [empty($r['dismissal']) ? 1 : 0, self::norm((string) $r['sheet']) === 'usuarios' ? 1 : 0, (int) $r['id']],
+            ];
         }
         foreach ($DB->request(['SELECT' => ['vault_id', 'path'], 'FROM' => self::TABLE]) as $r) {
             $have[$r['vault_id'] . '|' . self::norm(explode('/', (string) $r['path'])[0])] = true;
@@ -153,17 +160,31 @@ final class VaultVpn
         foreach ($names as $name) {
             $name = (string) $name;
             $logins = self::logins($name);
-            $ids = [];
+            $id = 0;
             $why = $logins === [] ? 'Sem atv.nome.sobrenome no nome' : 'Ninguém no cofre com atv.' . (string) (array_values(array_filter(array_reverse($logins), static fn ($l) => str_contains($l, '.')))[0] ?? $logins[0]);
-            foreach ($logins as $l) {
-                $ids = $byVpn[$l] ?? $byMail[$l] ?? [];
-                if ($ids !== []) {
-                    $why = count($ids) > 1 ? 'Mais de uma pessoa com atv.' . $l : '';
-                    break;
+            // VPN do cofre, depois o e-mail, por ultimo o nome da pessoa (esses dois pedem conferencia)
+            foreach (['vpn' => '', 'mail' => 'Achado pelo e-mail, confira', 'name' => 'Achado pelo nome, confira'] as $by => $note) {
+                foreach ($logins as $l) {
+                    $parts = preg_split('/[._]+/', $l, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                    $key = self::key($l);
+                    $ids = array_keys(array_filter($rows, static fn (array $r): bool => $by === 'name'
+                        ? count($parts) > 1 && ($r['words'][0] ?? '') === $parts[0] && array_diff($parts, $r['words']) === []
+                        : $r[$by] !== '' && $r[$by] === $key));
+                    if ($ids === []) {
+                        continue;
+                    }
+                    $same = count(array_unique(array_map(static fn ($i) => implode(' ', $rows[$i]['words']), $ids))) === 1;
+                    if ($same) {
+                        usort($ids, static fn ($a, $b) => $rows[$b]['rank'] <=> $rows[$a]['rank']);
+                        $id = $ids[0];
+                        $why = $note;
+                    } else {
+                        $why = 'Mais de uma pessoa com atv.' . $l;
+                    }
+                    break 2;
                 }
             }
-            $id = count($ids) === 1 ? $ids[0] : 0;
-            $out[] = ['name' => $name, 'id' => $id, 'person' => $people[$id] ?? '', 'why' => $why, 'has' => $id > 0 && isset($have[$id . '|' . self::norm($name)])];
+            $out[] = ['name' => $name, 'id' => $id, 'person' => $rows[$id]['name'] ?? '', 'why' => $why, 'has' => $id > 0 && isset($have[$id . '|' . self::norm($name)])];
         }
         return $out;
     }
