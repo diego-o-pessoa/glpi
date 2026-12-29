@@ -36,6 +36,7 @@ final class Vault
         'confirm' => 'Confirmou que a senha continua',
         'vpn_view' => 'Viu a senha da VPN',
         'vpn_copy' => 'Copiou a senha da VPN',
+        'sheet'   => 'Enviou a senha para a planilha',
         'unlock'  => 'Abriu o cofre com a senha',
         'lock_fail' => 'Errou a senha do cofre',
         'lock_set' => 'Definiu a senha do cofre',
@@ -201,7 +202,7 @@ final class Vault
         if ($row === null) {
             throw new \InvalidArgumentException('Acesso não encontrado.');
         }
-        $action = in_array($action, ['view', 'copy', 'notes', 'vpn_view', 'vpn_copy'], true) ? $action : 'view';
+        $action = in_array($action, ['view', 'copy', 'notes', 'vpn_view', 'vpn_copy', 'sheet'], true) ? $action : 'view';
         self::log($id, $action, (string) $row['name']);
         if (str_starts_with($action, 'vpn_')) {
             return ['password' => self::decrypt($row['vpn_password'] ?? null), 'username' => (string) ($row['vpn_user'] ?? ''), 'notes' => ''];

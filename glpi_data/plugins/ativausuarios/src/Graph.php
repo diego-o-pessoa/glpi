@@ -308,38 +308,137 @@ final class Graph
             . '/workbook/worksheets/' . rawurlencode(UsersConfig::get('sp_sheet'));
     }
 
+    /** Colunas da conta na planilha, para as mensagens */
+    private const SHEET_LABELS = ['name' => 'Nome', 'protheus' => 'Protheus', 'vpn' => 'VPN', 'upn' => 'MS365', 'password' => 'Senha MS365'];
+
+    /** Qual dado vai na coluna, pelo titulo dela ('' = nao mexer); $prev = coluna anterior (titulo so "Senha"). */
+    private static function sheetColumn(string $title, string $prev): string
+    {
+        $t = trim((string) preg_replace('/[^a-z0-9]+/', ' ', mb_strtolower(Names::ascii($title))));
+        $ms = preg_match('/365|microsoft|office|e ?mail/', $t) === 1;
+        if (str_contains($t, 'senha')) {
+            return str_contains($t, 'vpn') ? 'vpn_password' : ($ms ? 'password' : ($t === 'senha' ? ['vpn' => 'vpn_password', 'upn' => 'password'][$prev] ?? '' : ''));
+        }
+        return match (true) {
+            preg_match('/^ip\b/', $t) === 1   => '',
+            str_contains($t, 'protheus')      => 'protheus',
+            str_contains($t, 'vpn')           => 'vpn',
+            $ms                               => 'upn',
+            str_contains($t, 'matricula')     => 'registration',
+            str_contains($t, 'filial')        => 'branch_code',
+            str_contains($t, 'admissao')      => 'admission',
+            preg_match('/^(nome|colaborador)\b/', $t) === 1 => 'name',
+            default                           => '',
+        };
+    }
+
     /**
-     * Escreve a linha na primeira linha vazia da planilha (colunas A ate M).
+     * Le a aba e acha o cabecalho (primeira linha com a coluna Nome).
      *
-     * @param list<string> $values
-     * @return int numero da linha gravada
+     * @return array{rows: list<list<mixed>>, col0: int, row0: int, header: int, cols: array<string, int>}
      */
-    public static function appendSheetRow(array $values): int
+    private static function sheetRead(): array
     {
         if (!UsersConfig::sheetConfigured()) {
             throw new RuntimeException('Planilha do SharePoint não configurada.');
         }
-        [$status, $body] = self::call('GET', self::sheetPath() . '/usedRange?$select=values');
+        [$status, $body] = self::call('GET', self::sheetPath() . '/usedRange?$select=address,values');
         if ($status !== 200) {
             throw self::fail('Ler a planilha', $status, $body);
         }
-        $rows = (array) ($body['values'] ?? []);
-        $next = count($rows) + 1;
-        foreach ($rows as $i => $row) {
-            if ($i === 0) {
+        $rows = array_map(static fn ($r) => array_values((array) $r), array_values((array) ($body['values'] ?? [])));
+        // A area usada pode nao comecar em A1 ("todos!B2:M90")
+        $col0 = 0;
+        $row0 = 1;
+        if (preg_match('/(?:^|!)\$?([A-Z]+)\$?(\d+)/', (string) ($body['address'] ?? ''), $m) === 1) {
+            foreach (str_split($m[1]) as $c) {
+                $col0 = $col0 * 26 + ord($c) - 64;
+            }
+            $col0--;
+            $row0 = (int) $m[2];
+        }
+        foreach (array_slice($rows, 0, 10) as $h => $row) {
+            $cols = [];
+            $prev = '';
+            foreach ($row as $i => $cell) {
+                $prev = self::sheetColumn((string) $cell, $prev);
+                if ($prev !== '' && !isset($cols[$prev])) {
+                    $cols[$prev] = $i;
+                }
+            }
+            if (isset($cols['name']) && count($cols) > 1) {
+                return ['rows' => $rows, 'col0' => $col0, 'row0' => $row0, 'header' => $h, 'cols' => $cols];
+            }
+        }
+        throw new RuntimeException('Não achei o cabeçalho (coluna Nome) na aba "' . UsersConfig::get('sp_sheet') . '" da planilha.');
+    }
+
+    private static function letter(int $i): string
+    {
+        $s = '';
+        for ($i++; $i > 0; $i = intdiv($i - 1, 26)) {
+            $s = chr(65 + ($i - 1) % 26) . $s;
+        }
+        return $s;
+    }
+
+    /**
+     * Conta na planilha: cada dado na coluna do titulo dele. Se a linha da conta ja
+     * existe (mesmo e-mail) so completa o que esta vazio; senao, primeira linha vazia.
+     * As outras colunas nao sao tocadas.
+     *
+     * @param array<string, string> $data name, upn, password, protheus, vpn, registration, branch_code, admission
+     * @return array{row: int, missing: list<string>, filled: int} missing = colunas que a aba nao tem
+     */
+    public static function saveSheetRow(array $data): array
+    {
+        $s = self::sheetRead();
+        $at = null;
+        $empty = count($s['rows']);
+        foreach ($s['rows'] as $i => $row) {
+            if ($i <= $s['header']) {
                 continue;
             }
-            if (implode('', array_map(static fn ($c) => trim((string) $c), (array) $row)) === '') {
-                $next = $i + 1;
+            $cells = array_map(static fn ($c) => mb_strtolower(trim((string) $c)), $row);
+            if (in_array(mb_strtolower($data['upn']), $cells, true)) {
+                $at = $i;
                 break;
             }
+            if ($empty === count($s['rows']) && implode('', $cells) === '') {
+                $empty = $i;
+            }
         }
-        $values = array_slice(array_pad(array_values($values), 13, ''), 0, 13);
-        [$status, $body] = self::call('PATCH', self::sheetPath() . "/range(address='A{$next}:M{$next}')", ['values' => [$values]]);
-        if ($status !== 200) {
-            throw self::fail('Gravar na planilha', $status, $body);
+        $current = $at !== null ? $s['rows'][$at] : [];
+        $at ??= $empty;
+        $width = max(array_map('count', $s['rows']));
+        // null = o Excel deixa a celula como esta
+        $values = array_fill(0, $width, null);
+        // Antes a VPN ia numa coluna fixa: tira o que ficou no lugar errado
+        foreach ($current as $i => $cell) {
+            if ($data['vpn'] !== '' && trim((string) $cell) === $data['vpn'] && $i !== ($s['cols']['vpn'] ?? -1)) {
+                $values[$i] = '';
+                $current[$i] = '';
+            }
         }
-        return $next;
+        $filled = 0;
+        foreach ($s['cols'] as $key => $i) {
+            $v = (string) ($data[$key] ?? '');
+            if ($v === '' || trim((string) ($current[$i] ?? '')) !== '') {
+                continue;
+            }
+            // Apostrofo = texto: senha com = ou + nao vira formula e matricula nao perde os zeros
+            $values[$i] = preg_match('/^(?:[=+\-@\']|0\d+$)/', $v) === 1 || $key === 'password' ? "'" . $v : $v;
+            $filled++;
+        }
+        $n = $s['row0'] + $at;
+        if (array_filter($values, static fn ($v) => $v !== null) !== []) {
+            $range = self::letter($s['col0']) . $n . ':' . self::letter($s['col0'] + $width - 1) . $n;
+            [$status, $body] = self::call('PATCH', self::sheetPath() . "/range(address='{$range}')", ['values' => [$values]]);
+            if ($status !== 200) {
+                throw self::fail('Gravar na planilha', $status, $body);
+            }
+        }
+        return ['row' => $n, 'missing' => array_values(array_diff_key(self::SHEET_LABELS, $s['cols'])), 'filled' => $filled];
     }
 
     /**
@@ -626,11 +725,13 @@ final class Graph
         $lic = self::licenses(true);
         $parts[] = count($lic) . ' licença(s) no tenant';
         if (UsersConfig::sheetConfigured()) {
-            [$status, $body] = self::call('GET', self::sheetPath() . '/usedRange?$select=address');
-            if ($status !== 200) {
-                throw self::fail('Planilha', $status, $body);
+            $s = self::sheetRead();
+            $found = [];
+            foreach (array_intersect_key(self::SHEET_LABELS, $s['cols']) as $k => $label) {
+                $found[] = $label . ' = ' . self::letter($s['col0'] + $s['cols'][$k]);
             }
-            $parts[] = 'planilha ok (' . (string) ($body['address'] ?? '') . ')';
+            $missing = array_diff_key(self::SHEET_LABELS, $s['cols']);
+            $parts[] = 'planilha ok (colunas ' . implode(', ', $found) . ($missing !== [] ? '; não achei: ' . implode(', ', $missing) : '') . ')';
         }
         return implode('; ', $parts) . '.';
     }

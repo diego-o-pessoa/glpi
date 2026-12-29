@@ -44,6 +44,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $r = Requests::approveAndCreate($id);
                 ativausuarios_back('account.php?id=' . $id, 'Conta ' . $r['upn'] . ' criada.' . ($r['warnings'] !== [] ? ' Com avisos: ' . implode(' | ', $r['warnings']) : ''), $r['warnings'] !== []);
                 break;
+            case 'sheet':
+                ativausuarios_back('account.php?id=' . $id, Requests::completeSheet($id));
+                break;
             case 'delete':
                 Requests::delete($id);
                 ativausuarios_back('accounts.php', 'Pedido excluído.');
@@ -70,6 +73,7 @@ ativausuarios_render('Conta Microsoft · ' . $req['name'], 'accounts', 'account.
     'sig_url'    => UsersConfig::url('signatures.php'),
     'png_url'    => UsersConfig::url('signature.png.php'),
     'vault_url'  => $vaultUrl,
+    'can_sheet'  => UsersConfig::sheetConfigured(),
     'logins'     => Requests::logins((string) $req['upn']),
     'action'     => UsersConfig::url('account.php'),
     'back_url'   => UsersConfig::url('accounts.php'),

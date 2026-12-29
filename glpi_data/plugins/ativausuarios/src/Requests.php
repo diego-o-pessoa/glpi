@@ -9,6 +9,7 @@ use GlpiPlugin\Ativacentral\NotificationsMenu;
 use GlpiPlugin\Ativacentral\TicketCategories;
 use GlpiPlugin\Ativacentral\TicketNumbers;
 use GlpiPlugin\Ativacentral\Vault;
+use GlpiPlugin\Ativacentral\VaultLock;
 use RuntimeException;
 use Session;
 use Throwable;
@@ -626,23 +627,14 @@ final class Requests
                 }
             }
         }
-        // 5. Planilha do SharePoint (senha fica so no Cofre)
+        // 5. Planilha do SharePoint, com a senha (pedido do T.I.)
         $sheetRow = 0;
         if (UsersConfig::sheetConfigured()) {
             try {
-                $sheetRow = Graph::appendSheetRow([
-                    !empty($r['admission']) ? date('d/m/Y', strtotime((string) $r['admission'])) : '',
-                    '',
-                    (string) $r['registration'],
-                    (string) $r['branch_code'],
-                    (string) $r['name'],
-                    '', '',
-                    $logins['vpn'],
-                    '', '', '',
-                    $upn,
-                    '',
-                ]);
-                $step('Planilha do SharePoint', true, 'linha ' . $sheetRow);
+                $sheet = self::toSheet($r, $password);
+                $sheetRow = $sheet['row'];
+                Vault::log($vaultId, 'sheet', (string) $r['name']);
+                $step('Planilha do SharePoint', true, $sheet['info']);
             } catch (Throwable $e) {
                 $warnings[] = 'Planilha: ' . $e->getMessage();
                 $step('Planilha do SharePoint', false, $e->getMessage());
@@ -679,6 +671,42 @@ final class Requests
         self::followup((int) $r['tickets_id'], 'Conta Microsoft 365 criada: ' . $upn . ($licensed ? ' com licença ' . $lic['part'] : ' (licença ainda não atribuída)') . '. A senha está no Cofre de acessos > Usuários da Ativa. Assinatura de e-mail anexada.', true);
         self::notifyTI('Conta Microsoft 365 criada: ' . $r['name'], $upn . ' · por ' . self::userName($me), UsersConfig::url('account.php?id=' . $id), $me);
         return ['upn' => $upn, 'warnings' => $warnings];
+    }
+
+    /** @param array<string, mixed> $r pedido @return array{row: int, info: string} */
+    private static function toSheet(array $r, string $password): array
+    {
+        $logins = self::logins((string) $r['upn']);
+        $res = Graph::saveSheetRow([
+            'name'         => (string) $r['name'],
+            'upn'          => (string) $r['upn'],
+            'password'     => $password,
+            'protheus'     => $logins['protheus'],
+            'vpn'          => $logins['vpn'],
+            'registration' => (string) $r['registration'],
+            'branch_code'  => (string) $r['branch_code'],
+            'admission'    => !empty($r['admission']) ? date('d/m/Y', strtotime((string) $r['admission'])) : '',
+        ]);
+        return ['row' => $res['row'], 'info' => 'linha ' . $res['row'] . ($res['missing'] !== [] ? ' · sem coluna para: ' . implode(', ', $res['missing']) : '')];
+    }
+
+    /** Conta ja criada: completa na planilha o que ficou vazio (senha vem do Cofre). */
+    public static function completeSheet(int $id): string
+    {
+        global $DB;
+        $r = self::get($id);
+        if ($r === null || $r['status'] !== 'created') {
+            throw new RuntimeException('Só dá para completar a planilha depois da conta criada.');
+        }
+        // A senha sai do cofre: vale a mesma tranca dele
+        if (!VaultLock::isUnlocked()) {
+            throw new RuntimeException('Abra o Cofre de acessos com a senha e clique de novo em Completar na planilha.');
+        }
+        $vid = Vault::userByLogin((string) $r['upn']);
+        $password = $vid > 0 ? (string) Vault::reveal($vid, 'sheet')['password'] : '';
+        $sheet = self::toSheet($r, $password);
+        $DB->update(self::TABLE, ['sheet_row' => $sheet['row'], 'date_mod' => date('Y-m-d H:i:s')], ['id' => $id]);
+        return 'Planilha completada: ' . $sheet['info'] . ($password === '' ? ' · a senha não está no Cofre' : '') . '.';
     }
 
     private static function attachSignature(int $ticketId, array $sig): void

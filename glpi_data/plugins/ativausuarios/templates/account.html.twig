@@ -68,6 +68,13 @@
                 <h3><i class="ti ti-circle-check"></i> Conta criada</h3>
                 <p><b>{{ r.upn }}</b><br><small>{{ r.done }}{% if r.done_by %} · {{ r.done_by }}{% endif %}</small></p>
                 {% if vault_url %}<a class="ac-btn" href="{{ vault_url }}"><i class="ti ti-lock"></i> Ver a senha no Cofre</a>{% endif %}
+                {% if can_sheet %}
+                <form method="post" action="{{ action }}">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                    <input type="hidden" name="id" value="{{ r.id }}">
+                    <button class="ac-btn" name="acc_action" value="sheet" title="Preenche na linha desta conta só o que está vazio: Protheus, VPN, e-mail e senha"><i class="ti ti-file-spreadsheet"></i> Completar na planilha</button>
+                </form>
+                {% endif %}
                 {% if sig_id %}
                     <a class="au-sig-thumb" href="{{ sig_url }}?id={{ sig_id }}" title="Editar assinatura"><img src="{{ png_url }}?id={{ sig_id }}" alt="Assinatura"></a>
                     <div class="au-row"><a class="ac-btn" href="{{ sig_url }}?id={{ sig_id }}"><i class="ti ti-pencil"></i> Editar assinatura</a><a class="ac-btn" href="{{ png_url }}?id={{ sig_id }}&download=1"><i class="ti ti-download"></i> Baixar</a></div>
