@@ -6390,6 +6390,8 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
 .ac-vu .ac-vu-table td { padding: 9px 10px; font-size: 13px; }
 .ac-vu-sheet { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .ac-vu-src { display: block; color: var(--ac-muted, #667085); font-size: 11px; }
+.ac-vu-setvpn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px dashed #c3cbe0; border-radius: 8px; background: transparent; color: #4b5675; font-size: 12px; cursor: pointer; }
+.ac-vu-setvpn:hover, .ac-vu-setvpn:focus-visible { border-color: #6366f1; color: #4338ca; background: #eef2ff; }
 .ac-vu-pw { display: flex; align-items: center; gap: 2px; margin-top: 2px; white-space: nowrap; }
 .ac-vu-dem { color: #b42318; font-weight: 600; }
 .ac-vu-tools .ac-btn[hidden] { display: none; }

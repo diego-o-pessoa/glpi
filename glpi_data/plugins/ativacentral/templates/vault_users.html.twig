@@ -146,6 +146,8 @@
                             {{ it.vpn_user ?: '—' }}
                             {% if it.has_vpn_password %}
                                 <span class="ac-vu-pw"><code class="ac-vault-secret" data-id="{{ it.id }}" data-k="vpn">••••••••</code><button type="button" class="ac-vault-mini" data-view="{{ it.id }}" data-k="vpn" title="Ver senha da VPN"><i class="ti ti-eye"></i></button><button type="button" class="ac-vault-mini" data-copy="{{ it.id }}" data-k="vpn" title="Copiar senha da VPN"><i class="ti ti-copy"></i></button></span>
+                            {% elseif it.vpn_user %}
+                                <span class="ac-vu-pw"><button type="button" class="ac-vu-setvpn" data-setvpn title="A senha da VPN desta pessoa ainda não está no cofre"><i class="ti ti-key"></i> Informar senha</button></span>
                             {% endif %}
                         </td>
                         <td data-f="{{ it.username }}">
@@ -361,6 +363,14 @@
         dlg.querySelectorAll('.ac-vault-keep').forEach(function (s) { s.hidden = !item; });
         dlg.showModal();
     };
+    // Pessoa sem a senha da VPN no cofre: abre a edicao dela ja no campo
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-setvpn]');
+        if (!b) { return; }
+        b.closest('tr').querySelector('[data-edit]').click();
+        form.elements.vpn_password.type = 'text';
+        form.elements.vpn_password.focus();
+    });
     document.getElementById('ac-vu-new').addEventListener('click', function () { open(null); });
 
     // Importar planilha: arrastar e soltar ou clicar
