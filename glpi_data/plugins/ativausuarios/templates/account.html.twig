@@ -43,7 +43,7 @@
                     <button class="ac-btn" name="acc_action" value="save"><i class="ti ti-device-floppy"></i> Salvar</button>
                     {% set canCreate = main and main.ok and main.available > 0 %}
                     <button class="ac-btn is-primary" name="acc_action" value="save_create" {{ canCreate ? '' : 'disabled' }}
-                            onclick="return confirm('Criar a conta na Microsoft com licença?');"><i class="ti ti-check"></i> Aprovar e criar</button>
+                            onclick="return confirm('Criar a conta na Microsoft com licença?{{ r.tickets_id ? ' O solicitante recebe a resposta no chamado, que fica Em execução.' }}');"><i class="ti ti-check"></i> Aprovar e criar</button>
                     {% if r.status != 'refused' %}<button type="button" class="ac-btn au-out-danger" id="au-refuse-btn"><i class="ti ti-x"></i> Recusar</button>{% endif %}
                 </div>
                 {% endif %}

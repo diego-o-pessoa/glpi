@@ -8,6 +8,7 @@ use GlpiPlugin\Ativacentral\Managers;
 use GlpiPlugin\Ativacentral\NotificationsMenu;
 use GlpiPlugin\Ativacentral\TicketCategories;
 use GlpiPlugin\Ativacentral\TicketNumbers;
+use GlpiPlugin\Ativacentral\TicketView;
 use GlpiPlugin\Ativacentral\Vault;
 use GlpiPlugin\Ativacentral\VaultLock;
 use RuntimeException;
@@ -659,6 +660,15 @@ final class Requests
             $step('Assinatura de e-mail', false, $e->getMessage());
         }
 
+        // 7. Chamado: resposta ao solicitante e status Em execucao
+        if ((int) $r['tickets_id'] > 0) {
+            $error = self::answerTicket((int) $r['tickets_id'], (string) $r['name'], $upn);
+            $step('Resposta no chamado', $error === '', $error !== '' ? $error : 'Em execução');
+            if ($error !== '') {
+                $warnings[] = 'Resposta no chamado: ' . $error;
+            }
+        }
+
         $save([
             'status'        => 'created',
             'graph_id'      => $graphId,
@@ -729,6 +739,38 @@ final class Requests
                 'entities_id'  => $entity,
             ]);
         }
+    }
+
+    /**
+     * Conta criada: responde ao solicitante em nome de quem criou (conta como 1a
+     * resposta do SLA) e poe o chamado Em execucao, pelas mesmas regras da tela do
+     * chamado. A conta ja existe, entao um erro aqui so vira aviso.
+     */
+    private static function answerTicket(int $ticketId, string $name, string $upn): string
+    {
+        $ticket = new \Ticket();
+        if (!$ticket->getFromDB($ticketId)) {
+            return 'chamado não encontrado.';
+        }
+        if ((int) $ticket->fields['status'] >= \Ticket::SOLVED) {
+            return 'o chamado já foi finalizado, então nada foi enviado.';
+        }
+        $h = static fn (string $t): string => htmlspecialchars($t, ENT_NOQUOTES, 'UTF-8');
+        $errors = [];
+        foreach ([
+            ['ticket_action' => 'reply', 'content' => '<p>Olá! A conta Microsoft de <strong>' . $h($name) . '</strong> foi criada: ' . $h($upn) . '.</p>'
+                . '<p>O próximo passo é configurar a conta na máquina. Avisaremos por aqui quando estiver tudo pronto.</p>'],
+            ['ticket_action' => 'status', 'status' => 'running'],
+        ] as $post) {
+            try {
+                TicketView::handle($ticket, $post);
+                $ticket->getFromDB($ticketId);
+            } catch (Throwable $e) {
+                $errors[] = $e->getMessage();
+                Toolbox::logInFile('ativausuarios', 'Resposta da conta criada #' . $ticketId . ': ' . $e->getMessage() . "\n");
+            }
+        }
+        return implode(' ', $errors);
     }
 
     private static function followup(int $ticketId, string $text, bool $private): void
