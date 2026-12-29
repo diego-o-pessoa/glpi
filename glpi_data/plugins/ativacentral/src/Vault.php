@@ -36,6 +36,9 @@ final class Vault
         'confirm' => 'Confirmou que a senha continua',
         'vpn_view' => 'Viu a senha da VPN',
         'vpn_copy' => 'Copiou a senha da VPN',
+        'vpnf_add' => 'Anexou arquivo da VPN',
+        'vpnf_get' => 'Baixou arquivo da VPN',
+        'vpnf_del' => 'Tirou arquivo da VPN',
         'sheet'   => 'Enviou a senha para a planilha',
         'unlock'  => 'Abriu o cofre com a senha',
         'lock_fail' => 'Errou a senha do cofre',
@@ -356,6 +359,7 @@ final class Vault
         if ($row === null) {
             throw new \InvalidArgumentException('Acesso não encontrado.');
         }
+        VaultVpn::purge($id);
         $DB->delete(self::TABLE, ['id' => $id]);
         self::log($id, 'delete', (string) $row['name']);
     }
@@ -537,6 +541,7 @@ final class Vault
         if (!self::ensureTables()) {
             return $out;
         }
+        $vpnFiles = VaultVpn::counts();
         foreach ($DB->request(['FROM' => self::TABLE, 'WHERE' => ['kind' => 'user'], 'ORDER' => ['date_creation DESC', 'id DESC']]) as $r) {
             $out[] = [
                 'id'           => (int) $r['id'],
@@ -554,6 +559,7 @@ final class Vault
                 'dismissal_br' => !empty($r['dismissal']) ? date('d/m/Y', strtotime((string) $r['dismissal'])) : '',
                 'protheus_user' => (string) ($r['protheus_user'] ?? ''),
                 'vpn_user'     => (string) ($r['vpn_user'] ?? ''),
+                'vpn_files'    => $vpnFiles[(int) $r['id']] ?? 0,
                 'has_vpn_password' => !empty($r['vpn_password']),
                 'date_mod'     => (string) ($r['date_mod'] ?? $r['date_creation'] ?? ''),
                 'has_password' => !empty($r['password']),

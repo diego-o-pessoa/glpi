@@ -779,6 +779,7 @@ final class VaultUserImport
                 Vault::log((int) $keep['id'], 'update', (string) $keep['name']);
             }
             foreach ($g['others'] as $id) {
+                VaultVpn::move((int) $id, (int) $keep['id']);
                 $DB->delete(Vault::TABLE, ['id' => $id]);
                 Vault::log($id, 'delete', (string) $keep['name'] . ' (repetido, juntado)');
                 $n++;

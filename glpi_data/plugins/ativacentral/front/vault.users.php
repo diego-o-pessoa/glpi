@@ -7,6 +7,7 @@ use GlpiPlugin\Ativacentral\Shell;
 use GlpiPlugin\Ativacentral\Vault;
 use GlpiPlugin\Ativacentral\VaultLock;
 use GlpiPlugin\Ativacentral\VaultUserImport;
+use GlpiPlugin\Ativacentral\VaultVpn;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 include '../../../inc/includes.php';
@@ -90,6 +91,8 @@ TemplateRenderer::getInstance()->display('@ativacentral/vault_users.html.twig', 
     'import'         => isset($_GET['import']) ? VaultUserImport::preview() : null,
     'dup_count'      => array_sum(array_map(static fn ($g) => count($g['others']), VaultUserImport::duplicates())),
     'js_url'         => Shell::assetUrl('js/colfilter.js'),
+    'vpn_url'        => VaultVpn::url(),
+    'vpn_js_url'     => Shell::assetUrl('js/vaultvpn.js'),
     'branch_options' => Vault::branchOptions(),
     'can_manage'     => Vault::canManage(),
     'csrf'           => Session::getNewCSRFToken(),

@@ -18,6 +18,7 @@
                 <input type="hidden" name="vault_action" value="protheus_sync">
                 <button class="ac-btn" title="Acertar matrícula, filial, admissão e demissão pelo último registro de cada pessoa no Protheus (promovido ou transferido não fica como desligado)"><i class="ti ti-refresh"></i> Atualizar pelo Protheus</button>
             </form>
+            <button type="button" class="ac-btn" data-vpnfiles="" title="Anexar vários arquivos ou pastas da VPN de uma vez"><i class="ti ti-paperclip"></i> Arquivos da VPN</button>
             <button type="button" class="ac-btn" id="ac-vu-imp"><i class="ti ti-file-import"></i> Importar planilha</button>
             <button type="button" class="ac-btn is-primary" id="ac-vu-new"><i class="ti ti-user-plus"></i> Novo usuário</button>
         </div>
@@ -149,6 +150,15 @@
                             {% elseif it.vpn_user %}
                                 <span class="ac-vu-pw"><button type="button" class="ac-vu-setvpn" data-setvpn title="A senha da VPN desta pessoa ainda não está no cofre"><i class="ti ti-key"></i> Informar senha</button></span>
                             {% endif %}
+                            {% set vp = {id: it.id, name: it.name}|json_encode|e('html_attr') %}
+                            <span class="ac-vu-pw">
+                            {% if it.vpn_files %}
+                                <a class="ac-vu-vpnget" href="{{ vpn_url }}?id={{ it.id }}&amp;get=0" title="Baixar {{ it.vpn_files == 1 ? 'o arquivo' : 'os ' ~ it.vpn_files ~ ' arquivos' }} da VPN"><i class="ti ti-download"></i> {{ it.vpn_files == 1 ? '1 arquivo' : it.vpn_files ~ ' arquivos' }}</a>
+                                <button type="button" class="ac-vault-mini" data-vpnfiles="{{ vp|raw }}" title="Ver, anexar ou tirar arquivos da VPN"><i class="ti ti-paperclip"></i></button>
+                            {% else %}
+                                <button type="button" class="ac-vu-setvpn" data-vpnfiles="{{ vp|raw }}"><i class="ti ti-paperclip"></i> Anexar arquivo</button>
+                            {% endif %}
+                            </span>
                         </td>
                         <td data-f="{{ it.username }}">
                             {{ it.username ?: '—' }}{% if it.url %}<br><a href="{{ it.url }}" target="_blank" rel="noopener"><small>{{ it.url }}</small></a>{% endif %}
@@ -249,13 +259,37 @@
         </form>
     </dialog>
 
+    {# Arquivos da VPN: varios de uma vez ou de uma pessoa (public/js/vaultvpn.js) #}
+    <dialog class="ac-imp-dialog ac-vault-dlg ac-vpn" id="ac-vpn" data-url="{{ vpn_url }}">
+        <h3><i class="ti ti-paperclip"></i> <span>Arquivos da VPN</span></h3>
+        <p class="ac-vault-help ac-vpn-help"></p>
+        <div class="ac-vpn-files" hidden></div>
+        <label class="ac-vault-drop">
+            <input type="file" multiple aria-label="Escolher arquivos da VPN">
+            <i class="ti ti-cloud-upload"></i>
+            <b>Arraste os arquivos ou as pastas aqui</b>
+            <span>ou clique para escolher arquivos</span>
+        </label>
+        <button type="button" class="ac-vpn-dir" data-pickdir><i class="ti ti-folder"></i> Escolher uma pasta</button>
+        <input type="file" webkitdirectory multiple hidden>
+        <div class="ac-vpn-rows" hidden></div>
+        <p class="ac-vpn-msg" role="status"></p>
+        <div class="ac-imp-dialog-actions">
+            <button type="button" class="ac-btn" data-vpnclose>Fechar</button>
+            <button type="button" class="ac-btn is-primary ac-vpn-go" disabled><i class="ti ti-paperclip"></i><span> Anexar</span></button>
+        </div>
+        <datalist id="ac-vpn-people"></datalist>
+    </dialog>
+
     <dialog class="ac-imp-dialog ac-vault-dlg" id="ac-vu-info">
         <h3>Observações</h3>
         <div id="ac-vu-info-body" style="white-space: pre-wrap"></div>
         <div class="ac-imp-dialog-actions"><button type="button" class="ac-btn" data-close>Fechar</button></div>
     </dialog>
 </div>
+<script type="application/json" id="ac-vpn-data">{{ items|map(i => {id: i.id, name: i.name, vpn: i.vpn_user})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 <script src="{{ js_url }}"></script>
+<script src="{{ vpn_js_url }}"></script>
 <script>
 (function () {
     var root = document.querySelector('.ac-vu');
