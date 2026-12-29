@@ -213,7 +213,15 @@ namespace AtivaAtendimento
         public bool @private { get; set; }
         public string date { get; set; } = "";
         public string text { get; set; } = "";
+        /// <summary>Trechos com destaque (resposta do formulario em negrito); vazio = texto simples.</summary>
+        public List<TextRun> runs { get; set; } = new List<TextRun>();
         public List<Doc> docs { get; set; } = new List<Doc>();
+    }
+
+    internal sealed class TextRun
+    {
+        public string t { get; set; } = "";
+        public string k { get; set; } = "";
     }
 
     internal sealed class Phase

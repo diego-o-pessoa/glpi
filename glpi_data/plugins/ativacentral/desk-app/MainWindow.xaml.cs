@@ -1617,7 +1617,8 @@ namespace AtivaAtendimento
             who.Children.Add(name);
 
             var body = new StackPanel();
-            body.Children.Add(new TextBox
+            if (m.runs != null && m.runs.Count > 0) body.Children.Add(RichText(m.runs));
+            else body.Children.Add(new TextBox
             {
                 Text = m.text,
                 TextWrapping = TextWrapping.Wrap,
@@ -1651,6 +1652,38 @@ namespace AtivaAtendimento
             row.Children.Add(avatar);
             row.Children.Add(content);
             return row;
+        }
+
+        /// <summary>Texto da abertura por formulario: pergunta normal, resposta em negrito; da para selecionar e copiar.</summary>
+        private UIElement RichText(List<TextRun> runs)
+        {
+            var p = new System.Windows.Documents.Paragraph { Margin = new Thickness(0) };
+            foreach (var r in runs)
+            {
+                var lines = (r.t ?? "").Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (i > 0) p.Inlines.Add(new System.Windows.Documents.LineBreak());
+                    if (lines[i] == "") continue;
+                    var run = new System.Windows.Documents.Run(lines[i]);
+                    if (r.k == "b") run.FontWeight = FontWeights.Bold;
+                    if (r.k == "h") { run.FontWeight = FontWeights.SemiBold; run.Foreground = Tones.B("#4F46E5"); }
+                    p.Inlines.Add(run);
+                }
+            }
+            var doc = new System.Windows.Documents.FlowDocument(p) { PagePadding = new Thickness(0), FontFamily = FontFamily, FontSize = 13, TextAlignment = TextAlignment.Left };
+            var box = new RichTextBox
+            {
+                Document = doc, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(0), FocusVisualStyle = null, Cursor = Cursors.IBeam,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            };
+            // A roda do mouse rola a conversa, nao o texto
+            box.PreviewMouseWheel += (s, e) =>
+            {
+                e.Handled = true;
+                (box.Parent as UIElement)?.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = MouseWheelEvent, Source = s });
+            };
+            return box;
         }
 
         private async Task OpenDoc(Doc d)

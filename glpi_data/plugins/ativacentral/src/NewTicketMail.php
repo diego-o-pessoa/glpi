@@ -112,6 +112,7 @@ class NewTicketMail
     public static function descText(string $content, int $max = 1500): string
     {
         $raw = html_entity_decode($content, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $raw = DeskApi::cells($raw);
         $raw = (string) preg_replace('~<\s*(br|/p|/div|/li|/tr|/h\d)\b[^>]*>~i', "\n", $raw);
         $lines = [];
         foreach (preg_split('/\R/u', html_entity_decode(strip_tags($raw), ENT_QUOTES | ENT_HTML5, 'UTF-8')) as $line) {

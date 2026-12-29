@@ -72,6 +72,8 @@ final class DeskApi
                 continue;
             }
             $type = (string) $it['type'];
+            // Abertura por formulario: pergunta normal, resposta em negrito (1.11.19)
+            $marked = self::marked((string) ($it['html'] ?? ''), $type === 'Ticket');
             $msgs[] = [
                 'kind'    => 'msg',
                 'type'    => $type,
@@ -86,7 +88,8 @@ final class DeskApi
                 'side'    => (string) $it['side'],
                 'private' => !empty($it['private']),
                 'date'    => (string) $it['date'],
-                'text'    => self::text((string) ($it['html'] ?? '')),
+                'text'    => self::unmark($marked),
+                'runs'    => self::runs($marked),
                 'docs'    => array_map(static fn ($d) => ['name' => $d['name'], 'url' => $d['url']], $it['docs'] ?? []),
             ];
         }
@@ -164,6 +167,55 @@ final class DeskApi
     /** HTML da conversa em texto simples (o programa mostra texto). */
     public static function text(string $html): string
     {
+        return self::unmark(self::marked($html, false));
+    }
+
+    /** Linha de tabela (pergunta | resposta) vira "Pergunta: resposta"; $open/$close em volta da resposta. */
+    public static function cells(string $html, string $open = '', string $close = ''): string
+    {
+        $s = preg_replace_callback(
+            '~<tr\b[^>]*>\s*<t[dh]\b[^>]*>((?:(?!</?t[dhr]\b).)*)</t[dh]>\s*<t[dh]\b[^>]*>((?:(?!</?t[dhr]\b).)*)</t[dh]>\s*</tr>~is',
+            static function (array $m) use ($open, $close): string {
+                $k = trim(strip_tags($m[1]));
+                return $k . ($k === '' || preg_match('/[:?]$/u', $k) === 1 ? ' ' : ': ') . $open . trim($m[2]) . $close . '</tr>';
+            },
+            $html
+        ) ?? $html;
+        // Tabela com mais colunas: separa os valores
+        return preg_replace('~</t[dh]>\s*(?=<t[dh]\b)~i', ' | ', $s) ?? $s;
+    }
+
+    private const MARKS = ["\x02", "\x03", "\x04", "\x05"];
+
+    private static function unmark(string $s): string
+    {
+        return str_replace(self::MARKS, '', $s);
+    }
+
+    /** @return list<array{t: string, k: string}> trechos do texto: '' normal, 'b' resposta, 'h' titulo (vazio = sem destaque) */
+    private static function runs(string $marked): array
+    {
+        $out = [];
+        $k = '';
+        foreach (preg_split('/([\x02-\x05])/', $marked, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) as $p) {
+            if (in_array($p, self::MARKS, true)) {
+                $k = ["\x02" => 'b', "\x04" => 'h'][$p] ?? '';
+            } else {
+                $out[] = ['t' => $p, 'k' => $k];
+            }
+        }
+        return count($out) > 1 ? $out : [];
+    }
+
+    /** Texto com marcas em volta das respostas (\x02 \x03) e dos titulos (\x04 \x05). */
+    private static function marked(string $html, bool $form): string
+    {
+        $html = self::cells(str_replace(self::MARKS, '', $html), "\x02", "\x03");
+        $html = preg_replace('~<h[1-6]\b[^>]*>(.*?)</h[1-6]>~is', "\n\n\x04$1\x05\n", $html) ?? $html;
+        if ($form && str_contains($html, 'Aberto pela abertura guiada')) {
+            // <b>Pergunta:</b> resposta (pode ter mais de uma linha)
+            $html = preg_replace('~<(b|strong)>([^<]+:)</\1>\s*(.*?)(?=(?:<br\s*/?>\s*)*(?:<(?:b|strong)>|</p>|$))~is', "$2 \x02$3\x03", $html) ?? $html;
+        }
         // Paragrafos colados (</p><p>) sao a linha em branco digitada no programa
         $s = preg_replace('~</p><p\b[^>]*>~i', "\n\n", $html) ?? $html;
         // <br /> seguido de quebra no codigo (nl2br) e uma linha so
