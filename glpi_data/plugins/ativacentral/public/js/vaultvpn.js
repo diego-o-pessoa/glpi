@@ -235,6 +235,12 @@
     ['dragenter', 'dragover'].forEach(function (n) { dlg.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add('is-over'); }); });
     dlg.addEventListener('dragleave', function (e) { if (!dlg.contains(e.relatedTarget)) { drop.classList.remove('is-over'); } });
     dlg.addEventListener('drop', function (e) { e.preventDefault(); drop.classList.remove('is-over'); dropped(e.dataTransfer); });
+    // Colar (Ctrl+V): o unico jeito de escolher varias pastas marcadas no Windows sem arrastar
+    document.addEventListener('paste', function (e) {
+        if (!dlg.open || busy || !e.clipboardData || !e.clipboardData.files.length) { return; }
+        e.preventDefault();
+        dropped(e.clipboardData);
+    });
     dlg.querySelectorAll('input[type=file]').forEach(function (inp) {
         inp.addEventListener('change', function () {
             add([].slice.call(inp.files).map(function (f) { return { path: f.webkitRelativePath || f.name, file: f }; }));

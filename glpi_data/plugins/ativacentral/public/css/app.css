@@ -6398,6 +6398,7 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
 .ac-vpn .ac-vault-drop { cursor: default; }
 .ac-vpn .ac-vpn-rows { max-height: max(110px, min(300px, calc(100vh - 470px))); }
 @media (max-height: 720px) { .ac-vpn .ac-vault-drop { padding: 10px 16px; } .ac-vpn .ac-vault-drop > i { display: none; } }
+.ac-vpn kbd { padding: 1px 5px; border: 1px solid #c7cee0; border-radius: 4px; background: #fff; color: #1a2340; font: 600 11px inherit; font-family: inherit; }
 .ac-vpn-pick .ac-btn i { font-size: 17px; color: inherit; }
 .ac-vpn-menu { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 5; width: 290px; padding: 6px; background: #fff; border: 1px solid var(--ac-line); border-radius: 12px; box-shadow: 0 12px 32px rgba(20, 30, 70, .18); text-align: left; }
 .ac-vpn-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; cursor: pointer; text-align: left; }
