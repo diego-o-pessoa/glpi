@@ -299,6 +299,9 @@ final class Improvements
         if (!isset(Statuses::KINDS[$kind])) {
             throw new \InvalidArgumentException('Tipo inválido.');
         }
+        if (self::finished($ticketId) && self::row($ticketId)['status'] !== 'refused') {
+            throw new \InvalidArgumentException('Esta melhoria já foi finalizada: o tipo não muda mais.');
+        }
         $DB->updateOrInsert('glpi_plugin_ativacentral_ticketkinds', ['kind' => $kind], ['tickets_id' => $ticketId]);
         $ticket = new Ticket();
         $glpiType = (int) Statuses::KINDS[$kind][1];
@@ -310,6 +313,12 @@ final class Improvements
         // Virou chamado: o SLA conta a partir de agora.
         Sla::sync($ticketId, true);        // Assunto sem o "[Protheus] Melhoria – modulo –" da abertura
         self::cleanName($ticketId);
+    }
+
+    private static function finished(int $ticketId): bool
+    {
+        $t = new Ticket();
+        return $t->getFromDB($ticketId) && (int) $t->fields['status'] >= Ticket::SOLVED;
     }
 
     /** Tira do assunto o que repete categoria, modulo e "Melhoria" (direto no banco, sem e-mail). */
@@ -821,6 +830,13 @@ final class Improvements
             throw new \InvalidArgumentException('Só o gestor aprovador pode alterar os dados da melhoria.');
         }
         $row = self::row($ticketId);
+        if (self::finished($ticketId)) {
+            // Ja finalizada: so ferramenta, modulo, horas e previsao
+            unset($input['kind'], $input['itilcategories_id'], $input['tech_id'], $input['priority']);
+            $t = new Ticket();
+            $t->getFromDB($ticketId);
+            $row['priority'] = (int) $t->fields['priority'];
+        }
         if (!isset($input['priority'])) {
             $input['priority'] = max(2, min(5, (int) $row['priority'] ?: 3));
         }
@@ -1524,6 +1540,44 @@ final class Improvements
             }
         } catch (\Throwable $e) {
             \Toolbox::logInFile('ativacentral', 'Reabrir melhorias para aceite: ' . $e->getMessage() . "\n");
+        }
+    }
+
+    /**
+     * Uma vez: o chamado #50 ja estava finalizado, virou melhoria sem querer e, ao
+     * voltar a ser chamado, ficou em aberto. Volta para Aguardando aceite, com a data
+     * da solucao e o SLA contado da abertura, sem e-mail.
+     */
+    public static function restoreAccept50Once(): void
+    {
+        global $DB;
+        $mark = 'ticket_reaccept_50_v1';
+        $cfg = \Config::getConfigurationValues('plugin:ativacentral', [$mark]);
+        if (!empty($cfg[$mark]) || !$DB->tableExists(self::TABLE)) {
+            return;
+        }
+        \Config::setConfigurationValues('plugin:ativacentral', [$mark => date('Y-m-d H:i:s')]);
+        try {
+            $id = TicketNumbers::idOf(50);
+            $ticket = new Ticket();
+            // So se continua como no caso relatado: convertido de volta, em aberto e com solucao
+            if ($id <= 0 || !$ticket->getFromDB($id) || (int) $ticket->fields['status'] >= Ticket::SOLVED || self::row($id)['status'] !== 'converted') {
+                return;
+            }
+            $sol = $DB->request(['FROM' => 'glpi_itilsolutions', 'WHERE' => ['itemtype' => 'Ticket', 'items_id' => $id], 'ORDER' => 'id DESC', 'LIMIT' => 1])->current();
+            if (!$sol) {
+                return;
+            }
+            \PendingReason_Item::deleteForItem($ticket);
+            $DB->update('glpi_tickets', ['status' => Ticket::SOLVED, 'solvedate' => $sol['date_creation'], 'closedate' => null, 'date_mod' => date('Y-m-d H:i:s')], ['id' => $id]);
+            // Ao reabrir, o GLPI marcou a solucao como recusada
+            $DB->update('glpi_itilsolutions', ['status' => \CommonITILValidation::WAITING, 'users_id_approval' => 0, 'date_approval' => null], ['id' => (int) $sol['id']]);
+            // A troca de tipo recomecou o SLA: conta de novo da abertura
+            $DB->delete('glpi_plugin_ativacentral_slastate', ['tickets_id' => $id]);
+            Sla::sync($id);
+            Statuses::logEvent($id, 'Voltou para Aguardando aceite (o tipo tinha sido trocado depois de finalizado)');
+        } catch (\Throwable $e) {
+            Toolbox::logInFile('ativacentral', 'Chamado 50 de volta ao aceite: ' . $e->getMessage() . "\n");
         }
     }
 }

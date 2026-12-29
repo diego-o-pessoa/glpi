@@ -219,11 +219,11 @@
                                 <input type="hidden" name="ticket_action" value="improvement_details">
                                 <div class="ac-tv-metaline"><i class="ac-tk-dot is-{{ sit_tone }}"></i><b>{{ sit_label }}</b><span>· aberto {{ date }}</span></div>
                                 <label><small>Tipo</small>
-                                    <select name="kind">{% for key, label in kinds %}<option value="{{ key }}" {{ key == 'improvement' ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>
+                                    <select name="kind" {{ is_open ? '' : 'disabled' }}>{% for key, label in kinds %}<option value="{{ key }}" {{ key == 'improvement' ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>
                                 <label><small>Prioridade</small>
-                                    <select name="priority">{% for value, label in priorities %}<option value="{{ value }}" {{ value == priority or (priority > 5 and value == 5) or (priority < 2 and value == 2) ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>
+                                    <select name="priority" {{ is_open ? '' : 'disabled' }}>{% for value, label in priorities %}<option value="{{ value }}" {{ value == priority or (priority > 5 and value == 5) or (priority < 2 and value == 2) ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>
                                 <label><small>Categoria</small>
-                                    <select name="itilcategories_id"><option value="0">—</option>{% for dept, items in category_tree %}<optgroup label="{{ dept }}">{% for c in items %}<option value="{{ c.id }}" {{ c.id == categories_id ? 'selected' : '' }}>{{ c.name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+                                    <select name="itilcategories_id" {{ is_open ? '' : 'disabled' }}><option value="0">—</option>{% for dept, items in category_tree %}<optgroup label="{{ dept }}">{% for c in items %}<option value="{{ c.id }}" {{ c.id == categories_id ? 'selected' : '' }}>{{ c.name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
                                 <label><small>Ferramenta</small>
                                     <select name="tool" required>{% if not imp.tool %}<option value="">Escolha…</option>{% endif %}{% for t in imp.tools %}<option value="{{ t }}" {{ t == imp.tool ? 'selected' : '' }}>{{ t }}</option>{% endfor %}</select></label>
                                 <label><small>Módulo</small>
@@ -295,23 +295,24 @@
                     <div class="ac-tv-sitcell is-{{ sit_tone }}"><small>Situação</small><b><i class="ac-tk-dot is-{{ sit_tone }}"></i> {{ sit_label }}</b></div>
                     <div><small>Aberto em</small><b>{{ date }}</b></div>
                     <label><small>Tipo</small>
-                        <select name="kind" form="ac-tv-details" {{ can_update ? '' : 'disabled' }}>{% for key, label in kinds %}<option value="{{ key }}" {{ key == kind ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>
+                        <select name="kind" form="ac-tv-details" {{ can_update and is_open ? '' : 'disabled' }}>{% for key, label in kinds %}<option value="{{ key }}" {{ key == kind ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>
                     <label><small>Prioridade</small>
-                        <select name="priority" form="ac-tv-details" {{ can_update ? '' : 'disabled' }}>{% for value, label in priorities %}<option value="{{ value }}" {{ value == priority or (priority > 5 and value == 5) or (priority < 2 and value == 2) ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>
+                        <select name="priority" form="ac-tv-details" {{ can_update and is_open ? '' : 'disabled' }}>{% for value, label in priorities %}<option value="{{ value }}" {{ value == priority or (priority > 5 and value == 5) or (priority < 2 and value == 2) ? 'selected' : '' }}>{{ label }}</option>{% endfor %}</select></label>
                     <label><small>Categoria</small>
-                        <select id="ac-tv-cat" data-nosubmit="1" {{ can_update ? '' : 'disabled' }}>
+                        <select id="ac-tv-cat" data-nosubmit="1" {{ can_update and is_open ? '' : 'disabled' }}>
                             <option value="">—</option>
                             {% for dept, items in category_tree %}<option value="{{ dept }}" {{ dept == cat_split[0] ? 'selected' : '' }}>{{ dept }}</option>{% endfor %}
                         </select></label>
                     <label><small>Subcategoria</small>
-                        <select name="itilcategories_id" id="ac-tv-sub" form="ac-tv-details" {{ can_update ? '' : 'disabled' }}><option value="0">—</option></select></label>
+                        <select name="itilcategories_id" id="ac-tv-sub" form="ac-tv-details" {{ can_update and is_open ? '' : 'disabled' }}><option value="0">—</option></select></label>
                     <label class="is-wide" id="ac-tv-module" {{ cat_split[0] == protheus ? '' : 'hidden' }}><small>Módulo do Protheus</small>
-                        <select name="module" form="ac-tv-details" {{ can_update ? '' : 'disabled' }}>
+                        <select name="module" form="ac-tv-details" {{ can_update and is_open ? '' : 'disabled' }}>
                             <option value="">— Selecione —</option>
                             {% for m in modules %}<option value="{{ m }}" {{ m == module ? 'selected' : '' }}>{{ m }}</option>{% endfor %}
                         </select></label>
                     {% if groups is not empty %}<div class="is-wide"><small>Grupo</small><b>{{ groups|join(', ') }}</b></div>{% endif %}
                 </div>
+                {% if can_update and not is_open %}<small class="ac-tv-hint"><i class="ti ti-lock"></i> Finalizado: para mudar os dados, reabra o chamado.</small>{% endif %}
                 <script type="application/json" id="ac-tv-cattree">{{ category_tree|json_encode|raw }}</script>
                 <script type="application/json" id="ac-tv-catsel">{{ {id: categories_id, protheus: protheus}|json_encode|raw }}</script>
                 {{ status_block }}
@@ -372,7 +373,7 @@
                     {% else %}
                         <div class="ac-ppl-empty">Sem solicitante</div>
                     {% endif %}
-                    {% if can_update and requester_picker %}
+                    {% if can_update and is_open and requester_picker %}
                         <details class="ac-ppl-change"><summary>Trocar solicitante</summary>
                             <form method="post" action="{{ action }}" class="ac-tv-inline">
                                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
@@ -386,13 +387,13 @@
                     <div class="ac-ppl-lbl">Responsável pela execução <em>só 1</em></div>
                     {% if responsible %}
                         <div class="ac-tv-chip"><span class="ac-tv-avatar is-green">{{ responsible.name|slice(0, 1)|upper }}{% if responsible.avatar %}<img src="{{ responsible.avatar }}" alt="" onerror="this.remove()">{% endif %}</span><b>{{ responsible.name }}</b>
-                            {% if can_update and not improvement and not locked_by %}
+                            {% if can_update and is_open and not improvement and not locked_by %}
                                 <form method="post" action="{{ action }}">
                                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                                     <input type="hidden" name="link_id" value="{{ responsible.link_id }}">
                                     <button name="ticket_action" value="unassign" title="Remover"><i class="ti ti-x"></i></button>
                                 </form>
-                            {% elseif improvement and improvement.status == 'approved' and improvement.can_edit %}
+                            {% elseif is_open and improvement and improvement.status == 'approved' and improvement.can_edit %}
                                 <form method="post" action="{{ action }}" onsubmit="return confirm('Deixar a melhoria sem responsável?')">
                                     <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                                     <button name="ticket_action" value="improvement_unassign" title="Tirar o responsável (fica sem nenhum)"><i class="ti ti-x"></i></button>
@@ -403,7 +404,7 @@
                         <div class="ac-ppl-empty">Ninguém ainda</div>
                     {% endif %}
                     {% if improvement %}
-                        {% if improvement.status == 'approved' and improvement.can_edit %}
+                        {% if is_open and improvement.status == 'approved' and improvement.can_edit %}
                             <form method="post" action="{{ action }}" class="ac-tv-inline">
                                 <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
                                 <select name="users_id" class="ac-pnew-input" required>

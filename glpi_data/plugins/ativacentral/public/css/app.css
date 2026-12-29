@@ -4235,6 +4235,7 @@ details.ac-imp-box > summary { cursor: pointer; }
 /* Card da melhoria editavel pelo gestor aprovador */
 .ac-tv-impgrid.is-edit label { display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 7px 10px 8px; border-radius: 10px; background: var(--ac-track); min-width: 0; }
 .ac-tv-impgrid.is-edit input, .ac-tv-impgrid.is-edit select { width: 100%; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 7px; background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: var(--ac-ink); }
+.ac-tv-impgrid.is-edit select:disabled { background: transparent; color: var(--ac-ink); opacity: 1; cursor: default; pointer-events: none; background-image: none; }
 .ac-tv-impgrid.is-edit input:hover, .ac-tv-impgrid.is-edit select:hover { border-color: var(--ac-line); }
 .ac-tv-impgrid.is-edit input:focus, .ac-tv-impgrid.is-edit select:focus { outline: none; border-color: var(--ac-blue); box-shadow: 0 0 0 3px rgba(var(--ac-blue-rgb), 0.14); }
 .ac-tv-impsave { grid-column: 1 / -1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; border: 0; border-radius: 10px; background: var(--ac-blue); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }

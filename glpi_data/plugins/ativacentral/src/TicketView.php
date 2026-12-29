@@ -480,6 +480,10 @@ final class TicketView
         return countElementsInTable('glpi_tickets_users', ['tickets_id' => $ticketId, 'users_id' => $userId, 'type' => 1]) > 0;
     }
 
+    /** Acoes que so valem com o chamado em aberto. */
+    private const OPEN_ONLY = ['status', 'assign_me', 'assign', 'unassign', 'set_requester', 'details', 'triage_category', 'triage_priority',
+        'approval', 'improvement_assign', 'improvement_unassign', 'improvement_back'];
+
     /**
      * Acoes da tela (POST).
      *
@@ -500,6 +504,11 @@ final class TicketView
                 || ($action === 'reply' && !self::isRequester($id, $me))) {
                 throw new \InvalidArgumentException('Este chamado está com ' . $owner . '. Só o gestor do T.I. pode assumir, trocar o responsável ou responder.');
             }
+        }
+
+        // Finalizado, encerrado ou cancelado: os dados nao mudam mais (trocar o tipo reabria o chamado)
+        if ((int) $ticket->fields['status'] >= Ticket::SOLVED && in_array($action, self::OPEN_ONLY, true)) {
+            throw new \InvalidArgumentException((Improvements::isImprovement($id) ? 'Esta melhoria já foi finalizada' : 'Este chamado já foi finalizado') . '. Para mudar os dados, reabra primeiro.');
         }
 
         // Respostas prontas usadas nesta mensagem: conta o uso (ordem da lista)
