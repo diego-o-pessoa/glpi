@@ -99,10 +99,14 @@
 
     var draw = function () {
         var body = $('.ac-vpn-rows');
+        var top = body.scrollTop;
         body.textContent = '';
         var ready = 0, total = 0;
         groups.forEach(function (g, i) {
-            var row = el('div', 'ac-vpn-row' + (g.id ? '' : ' is-miss'));
+            var row = el('div', 'ac-vpn-row' + (g.id ? '' : ' is-miss') + (g.off ? ' is-off' : ''));
+            var ck = el('input'); ck.type = 'checkbox'; ck.checked = !g.off; ck.disabled = busy; ck.setAttribute('aria-label', 'Anexar ' + g.save);
+            ck.addEventListener('change', function () { g.off = !ck.checked; draw(); var again = $('.ac-vpn-rows').children[i]; if (again) { again.querySelector('input').focus({ preventScroll: true }); } });
+            row.appendChild(ck);
             row.appendChild(icon(g.folder ? 'ti-folder' : 'ti-file'));
             var t = el('span'); t.appendChild(el('b', '', g.save));
             t.appendChild(el('small', '', (g.folder ? 'Pasta com ' + plural(g.items.length) + ', vai em .zip' : 'Arquivo') + (g.has ? ' · já existe, vai trocar pelo novo' : '')));
@@ -125,18 +129,24 @@
                 if (!g.id) { who.appendChild(el('small', 'is-warn', g.why)); }
             }
             row.appendChild(who);
-            var x = el('button', 'ac-vault-mini'); x.type = 'button'; x.title = 'Não anexar'; x.setAttribute('aria-label', 'Não anexar ' + g.name); x.appendChild(icon('ti-x'));
-            x.addEventListener('click', function () { if (!busy) { groups.splice(i, 1); draw(); } });
-            row.appendChild(x);
             body.appendChild(row);
+            if (g.off) { return; }
             total++;
             if (g.id) { ready++; }
         });
+        body.scrollTop = top;
         body.hidden = !groups.length;
+        // Marcar todos: para escolher varias pastas dentro da pasta de fora
+        var all = $('.ac-vpn-all');
+        all.hidden = groups.length < 2;
+        all.firstElementChild.checked = total === groups.length;
+        all.firstElementChild.indeterminate = total > 0 && total < groups.length;
+        all.firstElementChild.disabled = busy;
+        all.lastElementChild.textContent = 'Marcar todos (' + total + ' de ' + groups.length + ')';
         var go = $('.ac-vpn-go');
         go.disabled = busy || !ready;
         go.lastElementChild.textContent = ready ? ' Anexar ' + (total > ready ? ready + ' de ' : '') + plural(total) : ' Anexar';
-        if (!busy) { say((notice ? notice + ' ' : '') + (total > ready ? plural(total - ready) + ' (de ' + total + ' recebidos) sem pessoa: não ' + (total - ready === 1 ? 'vai ser anexado' : 'vão ser anexados') + '. Escolha de quem é, no começo da lista.' : (total ? plural(total) + (total === 1 ? ' recebido' : ' recebidos') + ' e com pessoa. Confira e clique em Anexar.' : '')), !!notice || total > ready); }
+        if (!busy) { say((notice ? notice + ' ' : '') + (total > ready ? plural(total - ready) + ' (de ' + total + ' marcados) sem pessoa: não ' + (total - ready === 1 ? 'vai ser anexado' : 'vão ser anexados') + '. Escolha de quem é, no começo da lista.' : (total ? plural(total) + (total === 1 ? ' marcado' : ' marcados') + ' e com pessoa. Confira e clique em Anexar.' : '')), !!notice || total > ready); }
     };
 
     // Pasta ou arquivo com atv.nome.sobrenome = um grupo; o caminho comeca nele
@@ -155,6 +165,7 @@
             var g = by[name];
             var folder = at < parts.length - 1;
             if (!g) { g = by[name] = { name: name, save: name + (folder ? '.zip' : ''), folder: folder, items: [], id: 0, person: '', why: '' }; groups.push(g); fresh.push(g); }
+            g.off = false;
             var path = parts.slice(at).join('/');
             g.items = g.items.filter(function (x) { return x.path !== path; });
             g.items.push({ path: path, file: e.file });
@@ -235,13 +246,14 @@
     var menu = function (on) { $('.ac-vpn-menu').hidden = !on; pick.setAttribute('aria-expanded', on ? 'true' : 'false'); };
     pick.addEventListener('click', function () { menu($('.ac-vpn-menu').hidden); });
     dlg.addEventListener('click', function (e) { if (!e.target.closest('.ac-vpn-pick')) { menu(false); } });
+    $('.ac-vpn-all input').addEventListener('change', function (e) { groups.forEach(function (g) { g.off = !e.target.checked; }); draw(); });
     dlg.querySelectorAll('[data-vpnpick]').forEach(function (b) {
         b.addEventListener('click', function () { menu(false); $('[data-vpnin="' + b.getAttribute('data-vpnpick') + '"]').click(); });
     });
 
     // Um por vez: arquivo como esta, pasta em .zip
     $('.ac-vpn-go').addEventListener('click', function () {
-        var parts = groups.filter(function (g) { return g.id; });
+        var parts = groups.filter(function (g) { return g.id && !g.off; });
         if (!parts.length || busy) { return; }
         busy = true; notice = ''; menu(false); draw();
         var saved = 0, errors = [], bad = [];
@@ -261,7 +273,7 @@
             busy = false;
             changed = changed || saved > 0;
             // Fica na tela so o que falta: sem pessoa ou com erro
-            groups = groups.filter(function (g) { return !g.id || bad.indexOf(g) >= 0; });
+            groups = groups.filter(function (g) { return !g.off && (!g.id || bad.indexOf(g) >= 0); });
             if (!errors.length && !groups.length && !person) { dlg.close(); return; }
             draw();
             if (person) { api(null, person.id).then(function (d) { drawFiles(d.files); }).catch(function () {}); }

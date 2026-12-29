@@ -6396,7 +6396,7 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
 .ac-vu-vpnget:hover { background: #e0e7ff; color: #312e81; }
 .ac-vpn { width: min(760px, 94vw); max-height: 92vh; overflow: auto; }
 .ac-vpn .ac-vault-drop { cursor: default; }
-.ac-vpn .ac-vpn-rows { max-height: max(110px, min(300px, calc(100vh - 440px))); }
+.ac-vpn .ac-vpn-rows { max-height: max(110px, min(300px, calc(100vh - 470px))); }
 @media (max-height: 720px) { .ac-vpn .ac-vault-drop { padding: 10px 16px; } .ac-vpn .ac-vault-drop > i { display: none; } }
 .ac-vpn-pick .ac-btn i { font-size: 17px; color: inherit; }
 .ac-vpn-menu { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 5; width: 290px; padding: 6px; background: #fff; border: 1px solid var(--ac-line); border-radius: 12px; box-shadow: 0 12px 32px rgba(20, 30, 70, .18); text-align: left; }
@@ -6414,7 +6414,11 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tv.is-imp) { margin-top:
 .ac-vpn-rows { margin-top: 10px; border-top: 1px solid var(--ac-line); }
 .ac-vpn-file, .ac-vpn-row { display: grid; align-items: center; gap: 8px; padding: 7px 2px; border-bottom: 1px solid var(--ac-line); font-size: 13px; }
 .ac-vpn-file { grid-template-columns: 20px minmax(0, 1fr) 28px 28px; }
-.ac-vpn-row { grid-template-columns: 20px minmax(0, 1.3fr) minmax(0, 1fr) 28px; }
+.ac-vpn-row { grid-template-columns: 18px 20px minmax(0, 1.3fr) minmax(0, 1fr); }
+.ac-vpn-row > input, .ac-vpn-all input { width: 16px; height: 16px; margin: 0; accent-color: #4f5bd5; cursor: pointer; }
+.ac-vpn-row.is-off > :not(input) { opacity: .45; }
+.ac-vpn-all { display: flex; align-items: center; gap: 8px; margin: 10px 2px 0; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ac-vpn-all[hidden] { display: none; }
 .ac-vpn-file > .ti, .ac-vpn-row > .ti { color: #5b6582; font-size: 17px; }
 .ac-vpn-file b, .ac-vpn-row b { display: block; font-weight: 600; color: #1a2340; overflow-wrap: anywhere; }
 .ac-vpn-file small, .ac-vpn-row small { display: block; color: var(--ac-muted); font-size: 12px; }
