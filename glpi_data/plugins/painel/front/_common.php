@@ -795,6 +795,8 @@ if (!function_exists('painel_user_projects_data')) {
         $activeCount = 0;
         $runningCount = 0;
         $doneCount = 0;
+        $closures = method_exists(\GlpiPlugin\Ativacentral\ProjectClosure::class, 'statuses')
+            ? \GlpiPlugin\Ativacentral\ProjectClosure::statuses(array_map(static fn ($r) => (int) $r['id'], array_values($rows))) : [];
 
         foreach ($rows as $row) {
             $id = (int) $row['id'];
@@ -802,10 +804,16 @@ if (!function_exists('painel_user_projects_data')) {
             $state = $states[$sid] ?? ['name' => 'Sem estado', 'color' => '', 'is_finished' => false];
             $percent = max(0, min(100, (int) ($progress[$id]['percent'] ?? $row['percent_done'])));
 
-            $isDone = $state['is_finished'] || $percent >= 100;
-            $bucket = $isDone
-                ? 'done'
-                : (painel_is_planning_state($state['name']) ? 'planning' : 'running');
+            // Aprovado pelo solicitante so fica concluido quando o gerente encerra
+            // (mesma regra do Super-Admin, Projects::situation).
+            if (method_exists(\GlpiPlugin\Ativacentral\Projects::class, 'situation')) {
+                [$bucket, $stateLabel] = \GlpiPlugin\Ativacentral\Projects::situation((string) $state['name'], (bool) $state['is_finished'], $percent, $closures[$id] ?? '');
+            } else {
+                $bucket = $state['is_finished'] || $percent >= 100
+                    ? 'done'
+                    : (painel_is_planning_state($state['name']) ? 'planning' : 'running');
+                $stateLabel = painel_project_state_label($state['name'], (bool) $state['is_finished']);
+            }
 
             if ($bucket === 'done') {
                 $doneCount++;
@@ -840,7 +848,7 @@ if (!function_exists('painel_user_projects_data')) {
                 'priority_label' => $priorityLabel,
                 'priority_tone'  => $priorityTone,
                 // Mesmos nomes do Super-Admin: Nao iniciado, Em andamento, Concluido, Cancelado.
-                'state'          => painel_project_state_label($state['name'], (bool) $state['is_finished']),
+                'state'          => $stateLabel,
                 'state_color'    => $state['color'],
                 'bucket'         => $bucket,
                 'percent'        => $percent,
@@ -851,7 +859,7 @@ if (!function_exists('painel_user_projects_data')) {
                 'code'           => trim((string) ($row['code'] ?? '')),
                 'area'           => $typeNames[(int) ($row['projecttypes_id'] ?? 0)] ?? ($mgrGroups[(int) ($row['groups_id'] ?? 0)] ?? ''),
                 'phase'          => $phaseOf[$id] ?? '',
-                'late'           => $bucket !== 'done' && !empty($row['plan_end_date']) && substr((string) $row['plan_end_date'], 0, 10) < date('Y-m-d'),
+                'late'           => !in_array($bucket, ['done', 'approved'], true) && !empty($row['plan_end_date']) && substr((string) $row['plan_end_date'], 0, 10) < date('Y-m-d'),
                 'team'           => $teams[$id] ?? [],
                 'url'            => painel_project_detail_url($id),
                 'progress_nodes' => $progress[$id]['nodes'] ?? [],

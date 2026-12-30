@@ -17,6 +17,28 @@ use Throwable;
  */
 final class Projects
 {
+    /** Ordem das listas de projetos. */
+    public const RANK = ['running' => 0, 'planning' => 1, 'approved' => 2, 'done' => 3];
+
+    /**
+     * Situacao do projeto para todas as telas. Com a nota do solicitante o
+     * andamento chega a 100%, mas o projeto so fica concluido quando o
+     * gerente encerra: ate la e "Aprovado".
+     *
+     * @return array{0: string, 1: string} [running|planning|approved|done, nome mostrado]
+     */
+    public static function situation(string $state, bool $finished, int $percent, string $closure): array
+    {
+        $label = ProjectForm::stateLabel($state, $finished);
+        return match (true) {
+            $label === 'Cancelado', $finished => ['done', $label],
+            $closure === 'rated' => ['approved', ProjectClosure::APPROVED_STATE],
+            $percent >= 100 => ['done', 'Concluído'],
+            self::isPlanningState($state) => ['planning', $label],
+            default => ['running', $label],
+        };
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -53,6 +75,7 @@ final class Projects
         $taskStats = self::taskStats($projectIds, $states);
         $teams = self::projectTeams($rows);
         $entities = self::entityNames($rows);
+        $closures = ProjectClosure::statuses($projectIds);
 
         $me = (int) Session::getLoginUserID();
         $myGroups = array_map('intval', (array) ($_SESSION['glpigroups'] ?? []));
@@ -68,10 +91,8 @@ final class Projects
             $state = $states[$stateId] ?? ['name' => 'Sem estado', 'color' => '', 'is_finished' => false];
             $percent = max(0, min(100, (int) $row['percent_done']));
 
-            $isDone = $state['is_finished'] || $percent >= 100;
-            $bucket = $isDone
-                ? 'done'
-                : (self::isPlanningState($state['name']) ? 'planning' : 'running');
+            $closure = $closures[$id] ?? '';
+            [$bucket, $stateLabel] = self::situation($state['name'], (bool) $state['is_finished'], $percent, $closure);
 
             if ($bucket === 'done') {
                 $doneCount++;
@@ -100,7 +121,9 @@ final class Projects
                 'priority'       => $priority,
                 'priority_label' => $priorityLabel,
                 'priority_tone'  => ProjectForm::priorityTone($priority),
-                'state'          => ProjectForm::stateLabel($state['name'], (bool) $state['is_finished']),
+                'state'          => $stateLabel,
+                // O que falta para encerrar (aceite do solicitante ou o gerente)
+                'note'           => $bucket !== 'done' ? ProjectClosure::hint($closure) : '',
                 'state_color'    => $state['color'],
                 'bucket'         => $bucket,
                 'percent'        => $percent,
@@ -113,6 +136,9 @@ final class Projects
                 'url'            => ProjectPage::url($id),
             ];
         }
+
+        // Em andamento primeiro, depois os aprovados (falta encerrar) e os concluidos por ultimo
+        usort($projects, static fn (array $a, array $b): int => self::RANK[$a['bucket']] <=> self::RANK[$b['bucket']]);
 
         $totalProjects = count($projects);
         $myTasks = self::myTasksStats($states);

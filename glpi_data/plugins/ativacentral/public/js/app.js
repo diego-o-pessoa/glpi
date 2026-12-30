@@ -857,6 +857,7 @@
             all:      list.length,
             running:  list.filter(function (p) { return p.bucket === 'running'; }).length,
             planning: list.filter(function (p) { return p.bucket === 'planning'; }).length,
+            approved: list.filter(function (p) { return p.bucket === 'approved'; }).length,
             done:     list.filter(function (p) { return p.bucket === 'done'; }).length,
             mine:     list.filter(function (p) { return !!p.mine; }).length
         };
@@ -867,6 +868,7 @@
             ['all', 'Todos'],
             ['running', 'Em execução'],
             ['planning', 'Planejamento'],
+            ['approved', 'Aprovados'],
             ['done', 'Concluídos'],
             ['mine', 'Meus projetos']
         ].forEach(function (spec) {
@@ -984,6 +986,13 @@
         bar.appendChild(fill);
         progress.appendChild(bar);
         node.appendChild(progress);
+        // O que falta para encerrar o projeto
+        if (project.note) {
+            var note = el('div', 'ac-proj-note');
+            note.appendChild(icon('ti-flag-check'));
+            note.appendChild(document.createTextNode(project.note));
+            node.appendChild(note);
+        }
 
         var foot = el('div', 'ac-proj-foot');
         var meta = el('div', 'ac-proj-meta');

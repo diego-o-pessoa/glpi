@@ -49,9 +49,12 @@ final class ProjectPage
         $priority = (int) $f['priority'];
         $state = (int) $f['projectstates_id'];
         $stateRow = new ProjectState();
-        $stateName = ProjectForm::stateLabel(
+        $closure = ProjectClosure::view($project, (int) Session::getLoginUserID());
+        [$bucket, $stateName] = Projects::situation(
             $state > 0 && $stateRow->getFromDB($state) ? (string) $stateRow->fields['name'] : '',
-            $state > 0 && (int) ($stateRow->fields['is_finished'] ?? 0) === 1
+            $state > 0 && (int) ($stateRow->fields['is_finished'] ?? 0) === 1,
+            (int) $f['percent_done'],
+            $closure['status']
         );
 
         $tabs = [];
@@ -77,12 +80,13 @@ final class ProjectPage
             'priority_label' => ProjectForm::priorityLabel($priority),
             'priority_tone'  => ProjectForm::priorityTone($priority),
             'state_name'     => $stateName,
+            'bucket'         => $bucket,
             'percent'        => max(0, min(100, (int) $f['percent_done'])),
             'dates'          => self::dateRange((string) ($f['plan_start_date'] ?? ''), (string) ($f['plan_end_date'] ?? '')),
             'created'        => !empty($f['date_creation']) ? date('d/m/Y H:i', strtotime((string) $f['date_creation'])) : '',
             'can_update'     => $canUpdate,
             'css_url'        => Shell::assetUrl('css/app.css'),
-            'closure'        => ProjectClosure::view($project, (int) Session::getLoginUserID()),
+            'closure'        => $closure,
             'closure_action' => self::url($id),
             'closure_csrf'   => Session::getNewCSRFToken(),
         ];

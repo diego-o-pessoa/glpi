@@ -42,7 +42,7 @@ $a = (string) ($_GET['a'] ?? '');
 // consulta a cada 5 s. Uma requisicao lenta (ex.: download do instalador numa
 // rede ruim) fazia as seguintes esperarem a trava por minutos, cada uma
 // prendendo um processo do Apache, ate esgotar todos e o GLPI cair para todos.
-if (!in_array($a, ['act', 'task_act', 'delete', 'janet_ask', 'janet_action', 'janet_cancel'], true)) {
+if (!in_array($a, ['act', 'task_act', 'project_act', 'delete', 'janet_ask', 'janet_action', 'janet_cancel'], true)) {
     $csrf = Session::getNewCSRFToken();
     session_write_close();
 }
@@ -62,6 +62,20 @@ try {
             return;
         case 'notif':
             $out(200, ['ok' => true, 'update_now' => DeskClients::takeRequest()] + Desk::notices());
+            return;
+        case 'project_act':
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+                $out(405, ['ok' => false, 'error' => 'Use POST.']);
+                return;
+            }
+            $pid = (int) ($_POST['id'] ?? 0);
+            try {
+                $msg = Desk::projectAct($pid, $_POST);
+            } catch (InvalidArgumentException $e) {
+                $out(200, ['ok' => false, 'error' => $e->getMessage()]);
+                return;
+            }
+            $out(200, ['ok' => true, 'message' => $msg, 'project' => Desk::project($pid)]);
             return;
         case 'project':
             $proj = Desk::project((int) ($_GET['id'] ?? 0));

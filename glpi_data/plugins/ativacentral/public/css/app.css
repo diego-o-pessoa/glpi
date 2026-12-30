@@ -3833,6 +3833,19 @@ a.ac-cr-row {
 .ac-pclose-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--ac-muted); }
 .ac-pclose-body > b { color: var(--ac-ink, #111827); font-size: 14.5px; }
 .ac-pclose-comment { margin: 6px 0 0; padding: 8px 12px; border-radius: 8px; background: #f8fafc; color: #334155; font-style: italic; white-space: pre-line; }
+.ac-pclose-todo { color: #b45309; }
+.ac-pclose { flex-wrap: wrap; }
+.ac-pclose-body { flex: 1 1 260px; }
+.ac-pclose-sum, .ac-pclose-done { flex: 1 0 100%; min-width: 0; font-size: 13.5px; }
+.ac-pclose-sum > summary { cursor: pointer; font-weight: 600; color: var(--ac-ink, #111827); }
+.ac-pclose-sum form { display: flex; align-items: flex-end; gap: 10px; margin-top: 6px; }
+.ac-pclose-sum textarea { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid #d5dae6; border-radius: 10px; background: #fff; color: #1f2937; font: inherit; line-height: 1.5; resize: vertical; }
+.ac-pclose-sum textarea:focus { outline: none; border-color: #6d4aff; box-shadow: 0 0 0 3px rgba(109, 74, 255, .14); }
+.ac-pclose-done { color: #334155; }
+.ac-pclose-done > b { color: var(--ac-ink, #111827); }
+.ac-pclose-done p { margin: 4px 0 0; max-height: 160px; overflow: auto; white-space: pre-line; line-height: 1.5; }
+.ac-pview-tag.is-state.is-approved { background: #fffbeb; color: #b45309; }
+.ac-proj-note { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12.5px; font-weight: 600; color: #b45309; }
 .ac-pclose-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ac-pclose-actions form { margin: 0; }
 .ac-rate-badge { display: inline-block; padding: 1px 9px; border-radius: 999px; background: var(--rb); color: var(--rc); border: 1px solid color-mix(in srgb, var(--rc) 30%, transparent); font-weight: 600; font-size: 12.5px; }
@@ -5212,7 +5225,11 @@ body.ac-tel-locked { overflow: hidden; }
 
 /* Projeto: aba principal numa tela so (Sobre | Prazos + Pessoas), botoes no topo */
 .ac-pmain-top { display: flex; align-items: stretch; gap: 14px; margin-bottom: 16px; }
-.ac-pmain-top .ac-pclose { flex: 1; min-width: 0; margin-bottom: 0; }
+.ac-pmain-top { flex-wrap: wrap; }
+.ac-pmain-top .ac-pclose { flex: 1 1 460px; min-width: 0; margin-bottom: 0; }
+/* Falta encerrar: a caixa ocupa a largura toda, com os botoes da tela em cima */
+.ac-pmain-top .ac-pclose.is-rated, .ac-pmain-top .ac-pclose.is-expired { flex-basis: 100%; order: 2; }
+.ac-pmain-top .ac-pmain-actions { margin-left: auto; }
 .ac-pmain-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .ac-pmain-actions .ac-btn-danger { margin-right: 0; }
 .ac-pview-content .ac-pnew-form.ac-pmain { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: stretch; }

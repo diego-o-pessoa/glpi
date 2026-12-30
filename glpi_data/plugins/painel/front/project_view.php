@@ -409,6 +409,8 @@ $client_payload = painel_project_client_payload($project);
         .my-banner { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 10px 14px; border-radius: 12px; background: rgba(139, 108, 246, 0.1); color: #5b3fd1; font-size: 13.5px; font-weight: 600; }
         .my-banner.is-late { background: rgba(239, 68, 68, 0.1); color: #b91c1c; }
         .my-banner.is-clear { background: rgba(47, 182, 124, 0.12); color: #167a4d; }
+        .done-text { margin-top: 10px; padding: 10px 14px; border-radius: 12px; background: #f6f7fb; font-size: 13.5px; color: #374151; }
+        .done-text p { margin: 4px 0 0; max-height: 160px; overflow: auto; white-space: pre-line; line-height: 1.5; }
         .my-banner.is-rate { background: rgba(234, 179, 8, 0.14); color: #854d0e; text-decoration: none; }
         .my-banner.is-rate:hover { background: rgba(234, 179, 8, 0.22); }
         .my-banner .rate-go { margin-left: auto; white-space: nowrap; font-weight: 700; }
@@ -529,8 +531,11 @@ $client_payload = painel_project_client_payload($project);
                             <i class="fa-solid fa-star"></i>
                             <span><b>Aprovado</b> <?= $closure['is_requester'] ? 'por você' : 'pelo solicitante' ?> · nota
                                 <span class="rate-badge" style="--rc: <?= htmlspecialchars($closure['rating_color']) ?>; --rb: <?= htmlspecialchars($closure['rating_bg']) ?>"><?= (int) $closure['rating'] ?> · <?= htmlspecialchars($closure['rating_label']) ?></span>
-                                <?= $closure['status'] === 'closed' ? '· projeto encerrado' : '· aguardando o gerente encerrar' ?></span>
+                                <?= $closure['status'] === 'closed' ? '· projeto encerrado' : '· falta o gerente analisar e encerrar' ?></span>
                         </div>
+                    <?php endif; ?>
+                    <?php if ($closure && trim((string) ($closure['summary'] ?? '')) !== ''): ?>
+                        <div class="done-text"><b>O que foi feito</b><p><?= htmlspecialchars((string) $closure['summary']) ?></p></div>
                     <?php endif; ?>
                     <?php if ($needs_read_more): ?>
                         <div class="summary-more-row">

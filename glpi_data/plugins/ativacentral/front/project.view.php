@@ -62,8 +62,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['closure_ac
             throw new InvalidArgumentException('Só o gerente do projeto pode fazer isso.');
         }
         if ($_POST['closure_action'] === 'close') {
-            GlpiPlugin\Ativacentral\ProjectClosure::close($project, $me);
+            GlpiPlugin\Ativacentral\ProjectClosure::close($project, $me, (string) ($_POST['summary'] ?? ''));
             Session::addMessageAfterRedirect('Projeto encerrado.');
+        } elseif ($_POST['closure_action'] === 'summary') {
+            GlpiPlugin\Ativacentral\ProjectClosure::saveSummary($project, $me, (string) ($_POST['summary'] ?? ''));
+            Session::addMessageAfterRedirect('O que foi feito foi salvo.');
         } else {
             GlpiPlugin\Ativacentral\ProjectClosure::request($project, $me);
             Session::addMessageAfterRedirect(htmlescape(GlpiPlugin\Ativacentral\ProjectClosure::$notice));

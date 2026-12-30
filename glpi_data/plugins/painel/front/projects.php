@@ -14,7 +14,9 @@ $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'
 $active = array_values(array_filter($projects, static fn (array $p): bool => $p['bucket'] !== 'done'));
 $done = array_values(array_filter($projects, static fn (array $p): bool => $p['bucket'] === 'done'));
 $running = array_values(array_filter($active, static fn (array $p): bool => $p['bucket'] === 'running'));
-$waiting = count($active) - count($running);
+$waiting = count(array_filter($active, static fn (array $p): bool => $p['bucket'] === 'planning'));
+// Aprovados (falta o gerente encerrar) ficam depois dos que estao em andamento
+usort($active, static fn (array $a, array $b): int => ($a['bucket'] === 'approved') <=> ($b['bucket'] === 'approved'));
 $late = count(array_filter($active, static fn (array $p): bool => !empty($p['late'])));
 $total = count($projects);
 $pct = static fn (int $part, int $all): int => $all > 0 ? (int) round(100 * $part / $all) : 0;
@@ -39,8 +41,8 @@ $renderList = static function (array $rows, string $emptyTitle, string $emptyTex
         </div>
         <?php foreach ($rows as $p):
             $code = '#' . (int) $p['id'];
-            $tone = $p['bucket'] === 'done' ? 'st-green' : ($p['bucket'] === 'planning' ? 'st-gray' : (preg_match('/aguard/iu', $p['state']) ? 'st-orange' : 'st-blue'));
-            $phase = $p['phase'] !== '' ? $p['phase'] : ($p['bucket'] === 'done' ? 'Concluído' : '—');
+            $tone = $p['bucket'] === 'done' ? 'st-green' : ($p['bucket'] === 'approved' ? 'st-orange' : ($p['bucket'] === 'planning' ? 'st-gray' : (preg_match('/aguard/iu', $p['state']) ? 'st-orange' : 'st-blue')));
+            $phase = $p['bucket'] === 'approved' ? 'Falta o gerente encerrar' : ($p['phase'] !== '' ? $p['phase'] : ($p['bucket'] === 'done' ? 'Concluído' : '—'));
         ?>
             <a href="<?= $h($p['url']) ?>" class="ticket-card" data-search="<?= $h(mb_strtolower($code . ' ' . $p['id'] . ' ' . $p['code'] . ' ' . $p['name'] . ' ' . $p['area'] . ' ' . $p['phase'])) ?>">
                 <div class="t-id"><?= $h($code) ?></div>

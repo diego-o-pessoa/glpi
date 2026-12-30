@@ -353,7 +353,8 @@ final class StatusReport
             if ($who > 0 && $manager !== $who && !isset($in[$id][$who])) {
                 continue;
             }
-            $closed = $p['bucket'] === 'done';
+            // Aprovado pelo solicitante conta como entregue (falta so o gerente encerrar)
+            $closed = in_array($p['bucket'], ['done', 'approved'], true);
             // Encerrado em: fim real, senao o encerramento com aceite, senao a ultima alteracao
             $when = $closed ? substr((string) (($e['real_end_date'] ?? '') ?: ($closedAt[$id] ?? '') ?: ($e['date_mod'] ?? '')), 0, 10) : '';
             $ago = $when !== '' ? max(0, self::daysBetween($when, $today)) : 0;

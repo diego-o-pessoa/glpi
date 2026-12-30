@@ -446,17 +446,19 @@ final class Desk
         if (!\Project::canView() && !\ProjectTask::canView()) {
             return [];
         }
-        $tones = ['planning' => 'blue', 'running' => 'violet', 'done' => 'green'];
+        $tones = ['planning' => 'purple', 'running' => 'blue', 'approved' => 'orange', 'done' => 'green'];
         $rows = [];
         foreach (Projects::dashboard()['projects'] ?? [] as $p) {
             $done = $p['bucket'] === 'done';
             $end = self::dmy((string) $p['end_date']);
-            $late = !$done && $end > 0 && $end < strtotime('today');
+            $approved = $p['bucket'] === 'approved';
+            $cancelled = $p['state'] === 'Cancelado';
+            $late = !$done && !$approved && $end > 0 && $end < strtotime('today');
             $r = self::blank();
             $r = [
                 'id'        => (int) $p['id'],
                 'name'      => (string) $p['name'],
-                'module'    => $p['tasks_total'] > 0 ? $p['tasks_done'] . ' de ' . $p['tasks_total'] . ' tarefas concluídas' : 'Sem tarefas',
+                'module'    => ($p['tasks_total'] > 0 ? $p['tasks_done'] . ' de ' . $p['tasks_total'] . ' tarefas concluídas' : 'Sem tarefas') . ($p['note'] !== '' ? ' · ' . $p['note'] : ''),
                 'category'  => (string) ($p['entity'] ?? ''),
                 'cat'       => (string) $p['bucket'],
                 'prio'      => max(2, min(5, (int) $p['priority'])),
@@ -467,10 +469,10 @@ final class Desk
                 'open'      => !$done,
                 'sit'       => (string) $p['bucket'],
                 'sit_label' => $p['percent'] . '%',
-                'st'        => (string) $p['bucket'],
+                'st'        => $cancelled ? 'cancelled' : (string) $p['bucket'],
                 'st_label'  => (string) $p['state'],
-                'st_tone'   => $tones[$p['bucket']] ?? '',
-                'sla'       => $end > 0 ? ['label' => ($late ? 'Atrasado · ' : 'Prazo ') . substr((string) $p['end_date'], 0, 5), 'tone' => $late ? 'bad' : ($done ? 'mute' : 'ok')] : null,
+                'st_tone'   => $cancelled ? 'gray' : ($tones[$p['bucket']] ?? ''),
+                'sla'       => $end > 0 ? ['label' => ($late ? 'Atrasado · ' : 'Prazo ') . substr((string) $p['end_date'], 0, 5), 'tone' => $late ? 'bad' : ($done || $approved ? 'mute' : 'ok')] : null,
                 'sla_key'   => $late ? 'late' : '',
                 'date'      => (string) $p['start_date'],
                 'ts'        => self::dmy((string) $p['start_date']) ?: (int) $p['id'],
@@ -521,12 +523,14 @@ final class Desk
         };
         $walk($tv['tasks'], 0);
         $date = static fn ($v) => !empty($v) && !str_starts_with((string) $v, '0000') ? date('d/m/Y', strtotime((string) $v)) : '';
-        $requester = ProjectClosure::requester($id);
+        $closure = ProjectClosure::view($project, (int) Session::getLoginUserID());
+        $requester = $closure['requester_id'];
+        [$bucket, $label] = Projects::situation($state, $finished, (int) $f['percent_done'], $closure['status']);
         return [
             'id'        => $id,
             'number'    => self::projectNumber($id),
             'name'      => (string) $f['name'],
-            'state'     => ProjectForm::stateLabel($state, $finished),
+            'state'     => $label,
             'percent'   => (int) $f['percent_done'],
             'manager'   => (int) $f['users_id'] > 0 ? TaskApproval::userName((int) $f['users_id']) : '',
             'requester' => $requester > 0 ? TaskApproval::userName($requester) : '',
@@ -538,8 +542,42 @@ final class Desk
             'tasks_total' => (int) $tv['tasks_total'],
             'tasks_done'  => (int) $tv['tasks_done'],
             'tasks'     => $tasks,
+            // Encerramento: situacao, nota do solicitante e o que foi feito
+            'closure'   => [
+                'status'      => $closure['status'],
+                'hint'        => $bucket !== 'done' ? ProjectClosure::hint($closure['status']) : '',
+                'managers'    => $closure['managers'],
+                'rating'      => $closure['rating'] > 0 ? $closure['rating'] . ' · ' . $closure['rating_label'] : '',
+                'rated_at'    => $closure['rated_at'],
+                'comment'     => $closure['comment'],
+                'summary'     => $closure['summary'],
+                'closed_at'   => $closure['closed_at'],
+                'closed_by'   => $closure['closed_by'],
+                'can_summary' => $closure['can_summary'],
+                'can_close'   => $closure['is_manager'] && in_array($closure['status'], ['rated', 'expired'], true),
+            ],
             'url'       => self::abs(ProjectPage::url($id)),
         ];
+    }
+
+    /** Acoes da tela do projeto no programa: gravar o que foi feito e encerrar. @throws \InvalidArgumentException */
+    public static function projectAct(int $id, array $input): string
+    {
+        $project = new \Project();
+        if ($id <= 0 || !$project->getFromDB($id) || !$project->canViewItem()) {
+            throw new \InvalidArgumentException('Projeto não encontrado.');
+        }
+        $me = (int) Session::getLoginUserID();
+        $text = (string) ($input['summary'] ?? '');
+        switch ((string) ($input['project_action'] ?? '')) {
+            case 'summary':
+                ProjectClosure::saveSummary($project, $me, $text);
+                return 'O que foi feito foi salvo.';
+            case 'close':
+                ProjectClosure::close($project, $me, $text);
+                return 'Projeto encerrado.';
+        }
+        throw new \InvalidArgumentException('Ação desconhecida.');
     }
 
     private static function abs(string $url): string

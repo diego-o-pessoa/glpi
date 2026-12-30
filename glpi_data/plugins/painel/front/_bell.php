@@ -51,6 +51,9 @@ if (!function_exists('painel_render_bell')) {
                 'LIMIT' => 40,
             ]) as $r) {
                 $k = isset($kinds[$r['kind']]) ? (string) $r['kind'] : 'view';
+                if ($r['kind'] === 'project_close') {
+                    $k = 'project';
+                }
                 // Avisos antigos das melhorias foram gravados como chamado
                 if ($k === 'ticket' && str_starts_with((string) $r['title'], 'Melhoria #')) {
                     $k = 'improvement';

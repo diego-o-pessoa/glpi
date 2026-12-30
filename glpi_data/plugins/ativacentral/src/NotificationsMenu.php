@@ -348,6 +348,10 @@ final class NotificationsMenu
             'ORDER' => 'id DESC',
             'LIMIT' => 60,
         ]) as $r) {
+            // Projeto para encerrar ja aparece no grupo "Projetos para encerrar"
+            if ($r['kind'] === 'project_close') {
+                continue;
+            }
             if (self::feedPart((string) $r['kind'], (string) $r['title']) === $part && count($items) < 20) {
                 $items[] = self::item('feed:' . $r['id'], (string) $r['title'], trim($r['sub'] . ' · ' . self::ago((string) $r['date']), ' ·'), (string) $r['url']);
             }
@@ -735,12 +739,18 @@ final class NotificationsMenu
         if (!$DB->tableExists(ProjectClosure::TABLE)) {
             return null;
         }
+        $mine = [['p.users_id' => $me]];
+        $groups = array_values(array_filter(array_map('intval', (array) ($_SESSION['glpigroups'] ?? []))));
+        if ($groups !== []) {
+            // Sem gerente definido, quem encerra e o grupo gerente
+            $mine[] = ['p.users_id' => 0, 'p.groups_id' => $groups];
+        }
         $items = [];
         foreach ($DB->request([
             'SELECT'     => ['c.id AS cid', 'c.status', 'c.rating', 'c.rated_at', 'c.last_reminder_at', 'c.requester_id', 'p.id', 'p.name'],
             'FROM'       => ProjectClosure::TABLE . ' AS c',
             'INNER JOIN' => ['glpi_projects AS p' => ['ON' => ['c' => 'projects_id', 'p' => 'id']]],
-            'WHERE'      => ['p.users_id' => $me, 'c.status' => ['rated', 'expired'], 'p.is_deleted' => 0],
+            'WHERE'      => ['OR' => $mine, 'c.status' => ['rated', 'expired'], 'p.is_deleted' => 0],
             'ORDER'      => 'c.id DESC',
         ]) as $r) {
             $rated = $r['status'] === 'rated';

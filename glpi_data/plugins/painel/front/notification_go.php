@@ -38,7 +38,7 @@ if ($act !== '') {
  * Os avisos apontam para as telas do Super-Admin (Ativa Central); no
  * Self-Service leva para a tela equivalente do portal.
  */
-$portalUrl = static function (string $url) use ($root): string {
+$portalUrl = static function (string $url, string $kind) use ($root): string {
     if (Session::getCurrentInterface() !== 'helpdesk') {
         return $url;
     }
@@ -53,6 +53,16 @@ $portalUrl = static function (string $url) use ($root): string {
         }
     }
     if ($qid > 0 && (str_ends_with($path, '/plugins/ativacentral/front/project.view.php') || str_ends_with($path, '/front/project.form.php'))) {
+        // Quem encerra o projeto vai para a tela do Super-Admin, onde fica o botao
+        $proj = new Project();
+        if ($kind === 'project_close' && $proj->getFromDB($qid) && Session::haveAccessToEntity((int) $proj->fields['entities_id'], true)) {
+            foreach (Profile_User::getUserProfiles((int) Session::getLoginUserID()) as $pid) {
+                $profile = new Profile();
+                if ($profile->getFromDB((int) $pid) && $profile->fields['interface'] === 'central') {
+                    return $url;
+                }
+            }
+        }
         return $project($qid);
     }
     // Aprovacao de melhoria: no portal fica em Minhas aprovacoes (Visao Geral).
@@ -71,7 +81,7 @@ if ($id > 0 && $has) {
         if ($row['seen_at'] === null) {
             $DB->update($table, ['seen_at' => date('Y-m-d H:i:s')], ['id' => $id]);
         }
-        $url = $portalUrl((string) $row['url']);
+        $url = $portalUrl((string) $row['url'], (string) $row['kind']);
         // So segue links do proprio GLPI (relativos ou do mesmo host).
         $base = rtrim((string) ($CFG_GLPI['url_base'] ?? ''), '/');
         $local = str_starts_with($url, '/') && !str_starts_with($url, '//');

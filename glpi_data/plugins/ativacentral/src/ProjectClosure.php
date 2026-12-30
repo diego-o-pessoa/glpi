@@ -60,7 +60,7 @@ final class ProjectClosure
         global $DB;
         $empty = ['id' => 0, 'projects_id' => $projectId, 'requester_id' => 0, 'phase_id' => 0, 'task_id' => 0,
             'status' => '', 'rating' => 0, 'comment' => '', 'requested_at' => null, 'reminders' => 0,
-            'last_reminder_at' => null, 'rated_at' => null, 'closed_at' => null, 'closed_by' => 0, 'requested_by' => 0];
+            'last_reminder_at' => null, 'rated_at' => null, 'closed_at' => null, 'closed_by' => 0, 'requested_by' => 0, 'summary' => ''];
         if ($projectId <= 0 || !self::ensureTable()) {
             return $empty;
         }
@@ -79,6 +79,50 @@ final class ProjectClosure
         } else {
             $DB->insert(self::TABLE, $fields + ['projects_id' => $projectId]);
         }
+    }
+
+    /**
+     * Etapa do encerramento de cada projeto, para as listas.
+     * @param list<int> $projectIds
+     * @return array<int, string> projeto => status ('' | pending | expired | rated | closed)
+     */
+    public static function statuses(array $projectIds): array
+    {
+        global $DB;
+        $out = [];
+        if ($projectIds !== [] && self::ensureTable()) {
+            foreach ($DB->request(['SELECT' => ['projects_id', 'status'], 'FROM' => self::TABLE, 'WHERE' => ['projects_id' => $projectIds]]) as $r) {
+                $out[(int) $r['projects_id']] = (string) $r['status'];
+            }
+        }
+        return $out;
+    }
+
+    /** O que falta para encerrar, em uma frase curta ('' quando nao ha o que dizer). */
+    public static function hint(string $status): string
+    {
+        return match ($status) {
+            'pending' => 'Aguardando a aprovação do solicitante',
+            'expired' => 'Solicitante não respondeu: falta o gerente encerrar',
+            'rated'   => 'Falta o gerente analisar e encerrar',
+            default   => '',
+        };
+    }
+
+    /**
+     * O que foi feito no projeto, escrito pelo gerente antes de encerrar.
+     * @throws \InvalidArgumentException
+     */
+    public static function saveSummary(Project $project, int $userId, string $text): void
+    {
+        $id = (int) $project->getID();
+        if (!TaskApproval::canApprove($project, $userId)) {
+            throw new \InvalidArgumentException('Só o gerente do projeto pode escrever o que foi feito.');
+        }
+        if (self::row($id)['status'] === 'closed') {
+            throw new \InvalidArgumentException('Este projeto já foi encerrado.');
+        }
+        self::save($id, ['summary' => mb_substr(trim(str_replace("\r\n", "\n", $text)), 0, 10000)]);
     }
 
     public static function requester(int $projectId): int
@@ -205,11 +249,11 @@ final class ProjectClosure
         return $norm($a) === $norm($b);
     }
 
-    private static function projectFinished(Project $project): bool
+    private static function projectFinished(Project $project, bool $byPercent = true): bool
     {
         global $DB;
         // Projeto ja em 100% nao ganha tarefa nova (o andamento voltaria a cair).
-        if ((int) ($project->fields['percent_done'] ?? 0) >= 100) {
+        if ($byPercent && (int) ($project->fields['percent_done'] ?? 0) >= 100) {
             return true;
         }
         $state = (int) $project->fields['projectstates_id'];
@@ -519,14 +563,21 @@ final class ProjectClosure
         foreach (TaskApproval::approvers($project) as $manager) {
             self::mail($project, $manager, 'Projeto aprovado: ' . $project->fields['name'] . ' (nota ' . $label . ')',
                 'Projeto aprovado pelo solicitante',
-                '<b>' . self::e(TaskApproval::userName($userId)) . '</b> aprovou o projeto. Agora é só encerrá-lo pelo botão <b>Encerrar projeto</b>.',
+                '<b>' . self::e(TaskApproval::userName($userId)) . '</b> aprovou o projeto. Agora é só encerrá-lo pelo botão <b>Encerrar projeto</b>. Antes de encerrar, você pode escrever o que foi feito.',
                 ['Status' => '<b style="color:#15803d">Aprovado</b>', 'Nota' => self::badge($rating), 'Observação' => $comment !== '' ? nl2br(self::e($comment)) : '—'],
                 'Encerrar projeto', self::absolute('/front/project.view.php?id=' . $id), 'ativa_project_rated');
+            // Sino e notificacao do Windows (nao depende do e-mail)
+            NotificationsMenu::pushFeed($manager, 'project_close', 'Projeto aprovado: ' . $project->fields['name'],
+                'Nota ' . $label . ' · falta você analisar e encerrar', Shell::url('/front/project.view.php?id=' . $id));
         }
     }
 
-    /** Gerente encerra: tarefa de aceite e projeto concluidos. @throws \InvalidArgumentException */
-    public static function close(Project $project, int $userId): void
+    /**
+     * Gerente encerra: tarefa de aceite e projeto concluidos.
+     * $summary = o que foi feito (null = fica o que ja estava gravado).
+     * @throws \InvalidArgumentException
+     */
+    public static function close(Project $project, int $userId, ?string $summary = null): void
     {
         $id = (int) $project->getID();
         $row = self::row($id);
@@ -535,6 +586,10 @@ final class ProjectClosure
         }
         if (!in_array($row['status'], ['rated', 'expired'], true)) {
             throw new \InvalidArgumentException('O projeto só pode ser encerrado depois da aprovação do solicitante (ou do prazo de ' . self::REMIND_DAYS . ' dias sem resposta).');
+        }
+        if ($summary !== null) {
+            self::saveSummary($project, $userId, $summary);
+            $row = self::row($id);
         }
         $now = date('Y-m-d H:i:s');
         $done = TaskApproval::stateFor('done');
@@ -565,7 +620,8 @@ final class ProjectClosure
         if ($requester > 0 && $requester !== $userId) {
             self::mail($project, $requester, 'Projeto encerrado: ' . $project->fields['name'], 'Projeto encerrado',
                 'O projeto foi encerrado por <b>' . self::e(TaskApproval::userName($userId)) . '</b>. Obrigado pela participação!',
-                $row['status'] === 'rated' ? ['Sua nota' => self::badge((int) $row['rating'])] : [],
+                ($row['status'] === 'rated' ? ['Sua nota' => self::badge((int) $row['rating'])] : [])
+                    + (trim((string) $row['summary']) !== '' ? ['O que foi feito' => nl2br(self::e($row['summary']))] : []),
                 'Abrir projeto', self::absolute('/front/project.rate.php?id=' . $id), 'ativa_project_closed');
         }
     }
@@ -626,6 +682,8 @@ final class ProjectClosure
                         '<b>' . self::e($who) . '</b> não respondeu ao pedido de aprovação em ' . self::REMIND_DAYS . ' dias. Ele foi avisado que o projeto será encerrado. Encerre pelo botão <b>Encerrar projeto</b>.',
                         ['Pedido em' => date('d/m/Y', $requested), 'Lembretes' => (int) $row['reminders']],
                         'Encerrar projeto', self::absolute('/front/project.view.php?id=' . (int) $row['projects_id']), 'ativa_project_expired');
+                    NotificationsMenu::pushFeed($manager, 'project_close', 'Encerre o projeto ' . $project->fields['name'],
+                        $who . ' não respondeu em ' . self::REMIND_DAYS . ' dias', Shell::url('/front/project.view.php?id=' . (int) $row['projects_id']));
                 }
                 $sent++;
                 continue;
@@ -738,6 +796,10 @@ final class ProjectClosure
             'rating_color'  => self::RATINGS[$rating][1] ?? '',
             'rating_bg'     => self::RATINGS[$rating][2] ?? '',
             'comment'       => (string) $row['comment'],
+            // O que foi feito, escrito pelo gerente
+            'summary'       => (string) ($row['summary'] ?? ''),
+            'can_summary'   => TaskApproval::canApprove($project, $me) && $row['status'] !== 'closed' && !self::projectFinished($project, false),
+            'managers'      => implode(', ', array_filter(array_map([TaskApproval::class, 'userName'], TaskApproval::approvers($project)))),
             'requested_at'  => $date($row['requested_at']),
             'rated_at'      => $date($row['rated_at']),
             'closed_at'     => $date($row['closed_at']),
@@ -768,6 +830,7 @@ final class ProjectClosure
                     `status` varchar(20) NOT NULL DEFAULT '',
                     `rating` tinyint unsigned NOT NULL DEFAULT 0,
                     `comment` text,
+                    `summary` text,
                     `requested_by` int unsigned NOT NULL DEFAULT 0,
                     `requested_at` timestamp NULL DEFAULT NULL,
                     `reminders` int unsigned NOT NULL DEFAULT 0,
@@ -780,6 +843,9 @@ final class ProjectClosure
                     KEY `status` (`status`),
                     KEY `requester_id` (`requester_id`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+            }
+            if (!$DB->fieldExists(self::TABLE, 'summary')) {
+                $DB->doQuery('ALTER TABLE `' . self::TABLE . '` ADD COLUMN `summary` text');
             }
             return $ok = true;
         } catch (\Throwable $e) {

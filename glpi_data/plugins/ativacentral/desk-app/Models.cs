@@ -124,6 +124,8 @@ namespace AtivaAtendimento
         // Para a tela
         public string Protocol => "#" + (number > 0 ? number : id);
         public string DateDay => date.Split(' ').FirstOrDefault() ?? "";
+        /// <summary>So a data (projeto): sem a segunda linha, que deixava a data mais alta que o resto da linha.</summary>
+        public System.Windows.Visibility TimeVis => DateTime == "" ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
         public string DateTime => date.Contains(" ") ? date.Substring(date.IndexOf(' ') + 1) : "";
         public string RequesterText => string.IsNullOrEmpty(requester) ? "—" : requester;
         public string TechText => !string.IsNullOrEmpty(techs) ? techs : !string.IsNullOrEmpty(suggest) ? "✦ " + suggest + "?" : "Não definido";
@@ -624,5 +626,22 @@ namespace AtivaAtendimento
         public int tasks_done { get; set; }
         public List<ProjectTask> tasks { get; set; } = new List<ProjectTask>();
         public string url { get; set; } = "";
+        public ProjectClosing closure { get; set; }
+    }
+
+    /// <summary>Encerramento do projeto: nota do solicitante e o que foi feito.</summary>
+    internal sealed class ProjectClosing
+    {
+        public string status { get; set; } = "";
+        public string hint { get; set; } = "";
+        public string managers { get; set; } = "";
+        public string rating { get; set; } = "";
+        public string rated_at { get; set; } = "";
+        public string comment { get; set; } = "";
+        public string summary { get; set; } = "";
+        public string closed_at { get; set; } = "";
+        public string closed_by { get; set; } = "";
+        public bool can_summary { get; set; }
+        public bool can_close { get; set; }
     }
 }

@@ -74,7 +74,7 @@
         <div class="ac-pview-hero-main">
             <div class="ac-pview-badges">
                 <span class="ac-pview-tag {{ priority_tone }}"><i class="ti ti-flag-filled"></i> {{ priority_label }}</span>
-                <span class="ac-pview-tag is-state">{{ state_name }}</span>
+                <span class="ac-pview-tag is-state{{ bucket == 'approved' ? ' is-approved' : '' }}">{{ state_name }}</span>
             </div>
             <h1 class="ac-title">{{ name }}</h1>
             <div class="ac-pview-meta">
@@ -410,9 +410,10 @@
                         {% elseif c.status == 'pending' %}
                             <span>Aguardando a aprovação de <b>{{ c.requester }}</b> desde {{ c.requested_at }} · lembrete diário por e-mail ({{ c.reminders }} enviados, faltam {{ c.days_left }} {{ c.days_left == 1 ? 'dia' : 'dias' }}).</span>
                         {% elseif c.status == 'expired' %}
-                            <span><b>{{ c.requester }}</b> não aprovou em 2 semanas e foi avisado de que o projeto será encerrado. O gerente já pode encerrar.</span>
+                            <span><b>{{ c.requester }}</b> não aprovou em 2 semanas e foi avisado de que o projeto será encerrado. Falta <b>{{ c.managers ?: 'o gerente do projeto' }}</b> encerrar.</span>
                         {% elseif c.status == 'rated' %}
                             <span><b class="ac-approved"><i class="ti ti-circle-check-filled"></i> Aprovado</b> por <b>{{ c.requester }}</b> em {{ c.rated_at }} · nota <span class="ac-rate-badge" style="--rc: {{ c.rating_color }}; --rb: {{ c.rating_bg }}">{{ c.rating }} · {{ c.rating_label }}</span></span>
+                            <span class="ac-pclose-todo"><i class="ti ti-flag-check"></i> Falta <b>{{ c.is_manager ? 'você' : (c.managers ?: 'o gerente do projeto') }}</b> analisar e encerrar o projeto.</span>
                         {% else %}
                             <span>Encerrado em {{ c.closed_at }}{{ c.closed_by ? ' por ' ~ c.closed_by : '' }}{% if c.rating %} · nota <span class="ac-rate-badge" style="--rc: {{ c.rating_color }}; --rb: {{ c.rating_bg }}">{{ c.rating }} · {{ c.rating_label }}</span>{% endif %}</span>
                         {% endif %}
@@ -432,13 +433,26 @@
                             </form>
                         {% endif %}
                         {% if c.is_manager and c.status in ['rated', 'expired'] %}
-                            <form method="post" action="{{ closure_action }}" onsubmit="return confirm('Encerrar o projeto? A tarefa de aceite e o projeto ficam concluídos.');">
-                                <input type="hidden" name="_glpi_csrf_token" value="{{ closure_csrf }}">
-                                <input type="hidden" name="id" value="{{ id }}">
-                                <button class="ac-btn is-primary" name="closure_action" value="close"><i class="ti ti-flag-check"></i> Encerrar projeto</button>
-                            </form>
+                            {# Vai junto com o texto "O que foi feito" #}
+                            <button class="ac-btn is-primary" form="ac-pclose-form" name="closure_action" value="close"
+                                    onclick="return confirm(this.form.summary.value.trim() === '' ? 'Encerrar sem contar o que foi feito? Depois de encerrado não dá mais para escrever.' : 'Encerrar o projeto? A tarefa de aceite e o projeto ficam concluídos.');"><i class="ti ti-flag-check"></i> Encerrar projeto</button>
                         {% endif %}
                     </div>
+                    {# O que foi feito: o gerente escreve ate encerrar; depois fica so para leitura #}
+                    {% if c.can_summary %}
+                        {% set closing = c.status in ['rated', 'expired'] %}
+                        <details class="ac-pclose-sum" {{ closing or c.summary ? 'open' : '' }}>
+                            <summary>O que foi feito no projeto</summary>
+                            <form method="post" action="{{ closure_action }}" id="ac-pclose-form">
+                                <input type="hidden" name="_glpi_csrf_token" value="{{ closure_csrf }}">
+                                <input type="hidden" name="id" value="{{ id }}">
+                                <textarea name="summary" rows="3" maxlength="10000" placeholder="Conte o que foi entregue, o que mudou e o que ficou para depois. O solicitante vê este texto.">{{ c.summary }}</textarea>
+                                <button class="ac-btn" name="closure_action" value="summary"><i class="ti ti-device-floppy"></i> Salvar texto</button>
+                            </form>
+                        </details>
+                    {% elseif c.summary %}
+                        <div class="ac-pclose-done"><b>O que foi feito</b><p>{{ c.summary }}</p></div>
+                    {% endif %}
                 </div>
                 {% if can_update %}
                     <div class="ac-pmain-actions">

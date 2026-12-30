@@ -291,7 +291,7 @@
                                         <DataTemplate>
                                             <StackPanel ToolTip="{Binding age}">
                                                 <TextBlock Text="{Binding DateDay}"/>
-                                                <TextBlock Text="{Binding DateTime}" Foreground="#6B7490"/>
+                                                <TextBlock Text="{Binding DateTime}" Foreground="#6B7490" Visibility="{Binding TimeVis}"/>
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
