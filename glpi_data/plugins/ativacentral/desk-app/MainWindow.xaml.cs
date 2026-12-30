@@ -859,8 +859,7 @@ namespace AtivaAtendimento
                 string who = c.managers != "" ? " (" + c.managers + ")" : "";
                 sp.Children.Add(new TextBlock { Text = c.status == "pending" ? c.hint + (p.requester != "" ? " (" + p.requester + ")" : "") + "." : c.hint + " o projeto" + who + ".", Foreground = Tones.Fg("orange"), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
             }
-            if (c.rating != "") sp.Children.Add(new TextBlock { Text = "Aprovado" + (p.requester != "" ? " por " + p.requester : "") + (c.rated_at != "" ? " em " + c.rated_at : "") + " · nota " + c.rating, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
-            if (c.comment != "") sp.Children.Add(CopyText("“" + c.comment + "”", Tones.B("#4B5470")));
+            if (c.rating != "") sp.Children.Add(RatingBox(c, p.requester));
             if (c.closed_at != "") sp.Children.Add(new TextBlock { Text = "Encerrado em " + c.closed_at + (c.closed_by != "" ? " por " + c.closed_by : ""), Foreground = mut, Margin = new Thickness(0, 0, 0, 4) });
             // O gerente que nao e da equipe le o texto; so escreve se quiser fazer no lugar do responsavel
             bool writing = c.can_summary && (c.is_writer || summaryOpen == p.id);
@@ -896,6 +895,31 @@ namespace AtivaAtendimento
             var card = Card(sp);
             card.Margin = new Thickness(0, 16, 0, 0);
             return card;
+        }
+
+        /// <summary>Nota do solicitante em destaque: estrelas, nome da nota, quem aprovou e a observacao.</summary>
+        private static Border RatingBox(ProjectClosing c, string requester)
+        {
+            int.TryParse(c.rating.Split(' ')[0], out var n);
+            // Mesmas cores da nota no navegador (ProjectClosure::RATINGS)
+            var (color, bg) = n <= 1 ? ("#DC2626", "#FEE2E2") : n == 2 ? ("#EA580C", "#FFEDD5") : n == 3 ? ("#A16207", "#FEF9C3") : n == 4 ? ("#4D7C0F", "#ECFCCB") : ("#15803D", "#DCFCE7");
+            var stars = new StackPanel { Orientation = Orientation.Horizontal };
+            for (int i = 1; i <= 5; i++)
+                stars.Children.Add(new TextBlock { Text = "★", FontSize = 24, Margin = new Thickness(0, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = Tones.B(i <= n ? "#F5B301" : "#D5DAE6") });
+            stars.Children.Add(new Border
+            {
+                Background = Tones.B(bg), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 4, 12, 5), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock { Text = c.rating, FontWeight = FontWeights.Bold, FontSize = 14, Foreground = Tones.B(color) },
+            });
+            var body = new StackPanel();
+            body.Children.Add(stars);
+            var who = new TextBlock { FontSize = 12.5, Foreground = Tones.B("#5B6582"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+            who.Inlines.Add(new System.Windows.Documents.Run("Aprovado") { FontWeight = FontWeights.Bold, Foreground = Tones.B("#15803D") });
+            if (requester != "") { who.Inlines.Add(new System.Windows.Documents.Run(" por ")); who.Inlines.Add(new System.Windows.Documents.Run(requester) { FontWeight = FontWeights.SemiBold, Foreground = Tones.B("#1D2433") }); }
+            if (c.rated_at != "") who.Inlines.Add(new System.Windows.Documents.Run(" em " + c.rated_at));
+            body.Children.Add(who);
+            if (c.comment != "") body.Children.Add(new StackPanel { Margin = new Thickness(0, 8, 0, 0), Children = { CopyText("“" + c.comment + "”", Tones.B("#374151")) } });
+            return new Border { Background = Tones.B("#F8F9FD"), BorderBrush = Tones.B("#E6E9F3"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 8, 14, 12), Margin = new Thickness(0, 6, 0, 6), Child = body };
         }
 
         private int summaryProject;
