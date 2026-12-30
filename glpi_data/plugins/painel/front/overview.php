@@ -268,7 +268,7 @@ $token = static fn (): string => Session::getNewCSRFToken();
         .ov-it:hover { background: #fafbfd; }
         .ov-k { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; font-size: 13px; }
         .k-cert { background: #e3f4e8; color: #2f8a4e; } .k-improvement { background: #f1e8fd; color: #8b3fd9; }
-        .k-task { background: #e2f3f1; color: #0f766e; } .k-validation { background: #e7ebfd; color: #4f5bd5; } .k-delivery { background: #dbeafe; color: #1d4ed8; }
+        .k-task { background: #e2f3f1; color: #0f766e; } .k-validation { background: #e7ebfd; color: #4f5bd5; } .k-delivery { background: #dbeafe; color: #1d4ed8; } .k-project { background: #fef3c7; color: #b45309; }
         .ov-it-body { flex: 1; min-width: 0; }
         .ov-it-top { display: flex; align-items: center; gap: 8px; }
         .ov-it a.tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1A1F36; font-size: 13px; font-weight: 600; }
@@ -460,7 +460,7 @@ $token = static fn (): string => Session::getNewCSRFToken();
             <aside class="ov-col ov-right">
 
                 <?php if ($showApprovals):
-                    $kindIcon = ['cert' => 'fa-certificate', 'improvement' => 'fa-lightbulb', 'task' => 'fa-diagram-project', 'validation' => 'fa-ticket', 'delivery' => 'fa-clipboard-check'];
+                    $kindIcon = ['cert' => 'fa-certificate', 'improvement' => 'fa-lightbulb', 'task' => 'fa-diagram-project', 'validation' => 'fa-ticket', 'delivery' => 'fa-clipboard-check', 'project' => 'fa-star'];
                     $tab = $pending !== [] ? 'todo' : 'mine'; ?>
                     <section class="card ov-ap">
                         <div class="ov-ap-head">
@@ -498,7 +498,7 @@ $token = static fn (): string => Session::getNewCSRFToken();
                                                 <div class="ov-it-top"><a class="tt" href="<?= $h($a['url']) ?>" title="<?= $h($a['title']) ?>"><?= $h($a['title']) ?></a></div>
                                                 <div class="meta"><?= $h($a['kind']) ?> · <?= $h($a['when']) ?> · <?= $h($a['who'] !== '' ? $a['who'] : '—') ?><?= $a['extra'] !== '' ? ' · ' . $h($a['extra']) : '' ?></div>
                                                 <div class="ov-ap-btns">
-                                                    <?php if ($a['type'] !== 'delivery'): ?><button type="button" class="ov-btn det" data-detail="<?= $h($a['type']) ?>:<?= (int) $a['id'] ?>" title="Ver o que vai aprovar"><i class="fa-regular fa-eye"></i> Detalhes</button><?php endif; ?>
+                                                    <?php if (!in_array($a['type'], ['delivery', 'project'], true)): ?><button type="button" class="ov-btn det" data-detail="<?= $h($a['type']) ?>:<?= (int) $a['id'] ?>" title="Ver o que vai aprovar"><i class="fa-regular fa-eye"></i> Detalhes</button><?php endif; ?>
                                                     <?php if ($a['inline']): ?>
                                                         <form method="post" action="<?= $h($self) ?>">
                                                             <input type="hidden" name="_glpi_csrf_token" value="<?= $h($token()) ?>">
@@ -510,14 +510,14 @@ $token = static fn (): string => Session::getNewCSRFToken();
                                                     <?php else: ?>
                                                         <a class="ov-btn ok" href="<?= $h($a['url']) ?>"><i class="fa-solid fa-check"></i> Aprovar</a>
                                                     <?php endif; ?>
-                                                    <form method="post" action="<?= $h($self) ?>">
+                                                    <?php if ($a['type'] !== 'project'): // aceite do projeto e so a nota ?><form method="post" action="<?= $h($self) ?>">
                                                         <input type="hidden" name="_glpi_csrf_token" value="<?= $h($token()) ?>">
                                                         <input type="hidden" name="ov_action" value="refuse">
                                                         <input type="hidden" name="type" value="<?= $h($a['type']) ?>">
                                                         <input type="hidden" name="id" value="<?= (int) $a['id'] ?>">
                                                         <input type="hidden" name="reason" value="">
                                                         <button type="submit" class="ov-btn no" onclick="return ovReason(this);"><i class="fa-solid fa-xmark"></i> Recusar</button>
-                                                    </form>
+                                                    </form><?php endif; ?>
                                                 </div>
                                             </div>
                                         </div>

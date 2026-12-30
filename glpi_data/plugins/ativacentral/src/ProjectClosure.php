@@ -321,6 +321,15 @@ final class ProjectClosure
             return;
         }
         $kind = self::taskKind((int) $row['task_id']);
+        // Aceite de volta para "Em andamento" depois de aprovado ou encerrado: pede de novo.
+        if ($kind === 'running' && in_array($row['status'], ['rated', 'closed'], true)) {
+            $project = new Project();
+            if (!$project->getFromDB($projectId) || self::projectFinished($project)) {
+                return;
+            }
+            self::save($projectId, ['status' => '', 'closed_at' => null, 'closed_by' => 0]);
+            $row['status'] = '';
+        }
         if ($kind === 'running' && $row['status'] === '' && (int) $row['requester_id'] <= 0) {
             self::$notice = 'O pedido de aprovação não foi enviado: escolha o solicitante do projeto.';
         } elseif ($kind === 'running' && $row['status'] === '') {
@@ -330,6 +339,36 @@ final class ProjectClosure
             }
         } elseif ($kind === 'todo' && in_array($row['status'], ['pending', 'expired'], true)) {
             self::save($projectId, ['status' => '', 'requested_at' => null, 'reminders' => 0]);
+        }
+    }
+
+    /**
+     * Aceite "Em andamento" sem pedido aberto (qualquer que tenha sido o motivo): abre.
+     * $requester > 0 olha so os projetos em que a pessoa e a solicitante.
+     */
+    public static function openWaiting(int $requester = 0): void
+    {
+        global $DB;
+        if (!self::ensureTable()) {
+            return;
+        }
+        $rows = iterator_to_array($DB->request([
+            'SELECT'     => ['c.projects_id', 'c.task_id'],
+            'FROM'       => self::TABLE . ' AS c',
+            'INNER JOIN' => ['glpi_projects AS p' => ['ON' => ['c' => 'projects_id', 'p' => 'id']]],
+            'WHERE'      => ['c.status' => ['', 'rated', 'closed'], 'c.requester_id' => $requester > 0 ? $requester : ['>', 0], 'p.is_deleted' => 0, 'p.percent_done' => ['<', 100]],
+        ]), false);
+        foreach ($rows as $r) {
+            try {
+                $project = new Project();
+                if ($project->getFromDB((int) $r['projects_id'])) {
+                    // Liga (ou religa) a etapa quando a tarefa gravada nao existe mais
+                    self::ensureStage($project);
+                    self::check((int) $r['projects_id']);
+                }
+            } catch (\Throwable $e) {
+                Toolbox::logInFile('ativacentral', 'Aceite do projeto ' . (int) $r['projects_id'] . ': ' . $e->getMessage() . "\n");
+            }
         }
     }
 
@@ -411,6 +450,9 @@ final class ProjectClosure
             }
         }
         self::mailRequester($project, $requester, 'request');
+        // Sino e notificacao do Windows (nao depende do e-mail)
+        NotificationsMenu::pushFeed($requester, 'approval', 'Aprove o projeto ' . $project->fields['name'],
+            'O projeto está pronto: dê a sua nota de 1 a 5', Shell::url('/front/project.rate.php?id=' . $id));
         self::$notice = self::sentNotice($requester);
     }
 
@@ -604,9 +646,7 @@ final class ProjectClosure
             }
         }
         // Pedido que ainda nao saiu (ex.: tarefa em andamento antes de existir o solicitante).
-        foreach ($DB->request(['SELECT' => 'projects_id', 'FROM' => self::TABLE, 'WHERE' => ['status' => '', 'requester_id' => ['>', 0]]]) as $row) {
-            self::check((int) $row['projects_id']);
-        }
+        self::openWaiting();
         if ($sent > 0) {
             $task->addVolume($sent);
         }

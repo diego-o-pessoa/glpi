@@ -87,6 +87,8 @@ if ($id > 0 && $has) {
 $tpath = (string) parse_url($target, PHP_URL_PATH);
 if (
     Session::getCurrentInterface() === 'helpdesk'
+    // Nota do projeto: pagina propria, abre igual nos dois perfis
+    && !str_ends_with($tpath, '/plugins/ativacentral/front/project.rate.php')
     && (str_contains($tpath, '/plugins/ativacentral/front/') || str_ends_with($tpath, '/front/ticket.form.php'))
 ) {
     parse_str((string) parse_url($target, PHP_URL_QUERY), $tq);

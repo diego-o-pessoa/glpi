@@ -31,7 +31,7 @@ final class MyApprovals
     public static function pending(int $uid, array $myGroups): array
     {
         $out = [];
-        foreach (['certs', 'improvements', 'tasks', 'validations', 'deliveries'] as $part) {
+        foreach (['certs', 'improvements', 'tasks', 'validations', 'deliveries', 'projects'] as $part) {
             try {
                 $out = array_merge($out, self::{$part}($uid, $myGroups));
             } catch (\Throwable $e) {
@@ -169,6 +169,29 @@ final class MyApprovals
         return $out;
     }
 
+    /** Projetos na etapa de aceite em que a pessoa e o solicitante: aprovar pede a nota de 1 a 5. */
+    private static function projects(int $uid, array $myGroups): array
+    {
+        global $DB;
+        // Aceite "Em andamento" cujo pedido nao abriu na hora: abre agora
+        ProjectClosure::openWaiting($uid);
+        if (!$DB->tableExists(ProjectClosure::TABLE)) {
+            return [];
+        }
+        $out = [];
+        foreach ($DB->request([
+            'SELECT'     => ['c.projects_id', 'c.requested_at', 'p.name', 'p.users_id'],
+            'FROM'       => ProjectClosure::TABLE . ' AS c',
+            'INNER JOIN' => ['glpi_projects AS p' => ['ON' => ['c' => 'projects_id', 'p' => 'id']]],
+            'WHERE'      => ['c.requester_id' => $uid, 'c.status' => ['pending', 'expired'], 'p.is_deleted' => 0],
+        ]) as $r) {
+            $out[] = self::item('project', (int) $r['projects_id'], 'Aceite do projeto', (string) $r['name'],
+                TaskApproval::userName((int) $r['users_id']), (string) $r['requested_at'],
+                self::portal('/plugins/ativacentral/front/project.rate.php?id=' . (int) $r['projects_id']), false);
+        }
+        return $out;
+    }
+
     /** @return list<array<string, mixed>> ultimas decisoes de quem esta logado */
     public static function history(int $uid, int $limit = 15): array
     {
@@ -199,6 +222,14 @@ final class MyApprovals
                     'WHERE' => ['a.decided_by' => $uid, 'a.status' => ['approved', 'rejected']], 'ORDER' => 'a.decided_at DESC', 'LIMIT' => $limit]) as $r) {
                     $out[] = self::item('task', (int) $r['projecttasks_id'], 'Projeto', (string) $r['task'], TaskApproval::userName((int) $r['requested_by']),
                         (string) $r['decided_at'], self::portal('/plugins/painel/front/project_view.php?id=' . (int) $r['projects_id']), false, $label($r['status'] === 'approved'));
+                }
+            }
+            if ($DB->tableExists(ProjectClosure::TABLE)) {
+                foreach ($DB->request(['SELECT' => ['c.projects_id', 'c.rated_at', 'p.name', 'p.users_id'], 'FROM' => ProjectClosure::TABLE . ' AS c',
+                    'INNER JOIN' => ['glpi_projects AS p' => ['ON' => ['c' => 'projects_id', 'p' => 'id']]],
+                    'WHERE' => ['c.requester_id' => $uid, 'c.rating' => ['>', 0], 'p.is_deleted' => 0], 'ORDER' => 'c.rated_at DESC', 'LIMIT' => $limit]) as $r) {
+                    $out[] = self::item('project', (int) $r['projects_id'], 'Aceite do projeto', (string) $r['name'], TaskApproval::userName((int) $r['users_id']),
+                        (string) $r['rated_at'], self::portal('/plugins/ativacentral/front/project.rate.php?id=' . (int) $r['projects_id']), false, $label(true));
                 }
             }
             foreach ($DB->request(['SELECT' => ['v.id', 'v.tickets_id', 'v.status', 'v.validation_date', 't.name'], 'FROM' => 'glpi_ticketvalidations AS v',
@@ -314,6 +345,8 @@ final class MyApprovals
                     throw new \InvalidArgumentException('Para aprovar a entrega, abra a tela dela e dê uma nota de 1 a 5.');
                 }
                 return People::answerDelivery($id, $uid, false, $reason);
+            case 'project':
+                throw new \InvalidArgumentException('Para aprovar o projeto, abra a tela dele e dê uma nota de 1 a 5.');
             case 'improvement':
                 if ($approve) {
                     throw new \InvalidArgumentException('Para aprovar a melhoria, abra a tela dela e defina as horas e a prioridade.');

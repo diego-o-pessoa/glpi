@@ -181,7 +181,8 @@ final class MyWork
             $ref = '';
             $title = (string) $a['title'];
             $sub = '';
-            if ($a['type'] === 'cert') {
+            // Aceite do projeto tem tela propria (sino e Visao Geral do Self-Service)
+            if (in_array($a['type'], ['cert', 'project'], true)) {
                 continue;
             }
             if ($a['type'] !== 'task') {

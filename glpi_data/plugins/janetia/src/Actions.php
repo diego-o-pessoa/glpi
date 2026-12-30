@@ -374,6 +374,9 @@ final class Actions
         if ($item === null) {
             throw new \InvalidArgumentException('Esse item não está esperando a aprovação desta pessoa (use aprovacoes_pendentes).');
         }
+        if ($type === 'project') {
+            throw new \InvalidArgumentException('O aceite do projeto pede a nota: passe o link ' . $item['url']);
+        }
         if ($approve && in_array($type, ['improvement', 'delivery'], true)) {
             throw new \InvalidArgumentException($type === 'improvement' ? 'Melhoria só pode ser aprovada na tela dela (horas e prioridade): passe o link ' . $item['url'] : 'Aprovar a entrega pede a nota: passe o link ' . $item['url']);
         }
