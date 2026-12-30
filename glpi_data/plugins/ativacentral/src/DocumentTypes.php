@@ -13,6 +13,7 @@ namespace GlpiPlugin\Ativacentral;
 final class DocumentTypes
 {
     private const MARK = 'doctypes_open_v1';
+    private const SIZE_MARK = 'doc_max_size_v1';
     private const NAME = 'Outros arquivos (Ativa)';
 
     /** Extensoes que podem executar codigo no Windows ou no servidor. */
@@ -26,6 +27,23 @@ final class DocumentTypes
 
     /** Mesma lista em regex curta (a coluna ext tem 255 caracteres). */
     public const RULE = '/^(?!(?:exe|com|scr|pif|bat|cmd|ms[ipt]|dll|cpl|sys|drv|ocx|ps[dm]?1(xml)?|vb[se]|jse?|ws[fhc]|hta|jar|reg|lnk|inf|scf|url|appx?|msix|iso|img|vhdx?|sh|bash|ph(p\\d?|tml|ar)|aspx?|jsp|cgi|pl|pyc?|rb|htaccess|x?s?html?|svg|swf|gadget)$)[a-z0-9_-]{1,15}$/';
+
+    /**
+     * Limite geral dos anexos de 2 para 5 MB (1x). Depois disso vale o que estiver
+     * em Configurar > Geral > Gestao; limite que ja era maior nao muda.
+     */
+    public static function raiseSizeOnce(): void
+    {
+        global $CFG_GLPI;
+        if (!empty(\Config::getConfigurationValues('plugin:ativacentral', [self::SIZE_MARK])[self::SIZE_MARK])) {
+            return;
+        }
+        if ((int) ($CFG_GLPI['document_max_size'] ?? 0) < 5) {
+            \Config::setConfigurationValues('core', ['document_max_size' => 5]);
+            $CFG_GLPI['document_max_size'] = 5;
+        }
+        \Config::setConfigurationValues('plugin:ativacentral', [self::SIZE_MARK => date('Y-m-d H:i:s')]);
+    }
 
     public static function ensure(): void
     {

@@ -107,6 +107,8 @@ function plugin_init_ativacentral(): void
             \GlpiPlugin\Ativacentral\TaskForm::purgeTrashedProjectsOnce();
             // Anexos: qualquer extensao, menos as que executam codigo (1x)
             \GlpiPlugin\Ativacentral\DocumentTypes::ensure();
+            // Limite geral dos anexos: 5 MB (1x)
+            \GlpiPlugin\Ativacentral\DocumentTypes::raiseSizeOnce();
             // Chamado que herdou o cancelamento de um excluido com o mesmo id (1x)
             \GlpiPlugin\Ativacentral\Desk::fixInheritedOnce();
             \GlpiPlugin\Ativacentral\Desk::fixInheritedClosedOnce();
