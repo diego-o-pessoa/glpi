@@ -642,6 +642,11 @@ namespace AtivaAtendimento
         public string closed_at { get; set; } = "";
         public string closed_by { get; set; } = "";
         public bool can_summary { get; set; }
+        /// <summary>Responsavel pelo projeto (equipe): e quem escreve o que foi feito.</summary>
+        public bool is_writer { get; set; }
+        public string writers { get; set; } = "";
+        public string summary_by { get; set; } = "";
+        public string summary_at { get; set; } = "";
         public bool can_close { get; set; }
     }
 }

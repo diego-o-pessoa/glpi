@@ -57,12 +57,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['blueprint_
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['closure_action'])) {
     // Encerramento: pedir a avaliacao ao solicitante ou encerrar o projeto (gerente).
     $me = (int) Session::getLoginUserID();
+    // So vai se quem encerra mexeu no texto: senao vale o que o responsavel gravou
+    $clean = static fn ($v): string => trim(str_replace("\r\n", "\n", (string) $v));
+    $text = (string) ($_POST['summary'] ?? '');
+    $changed = isset($_POST['summary']) && $clean($text) !== $clean($_POST['summary_was'] ?? '');
     try {
-        if (!GlpiPlugin\Ativacentral\TaskApproval::canApprove($project, $me)) {
+        // O texto e do responsavel (equipe); pedir e encerrar, so do gerente
+        if ($_POST['closure_action'] !== 'summary' && !GlpiPlugin\Ativacentral\TaskApproval::canApprove($project, $me)) {
             throw new InvalidArgumentException('Só o gerente do projeto pode fazer isso.');
         }
         if ($_POST['closure_action'] === 'close') {
-            GlpiPlugin\Ativacentral\ProjectClosure::close($project, $me, (string) ($_POST['summary'] ?? ''));
+            GlpiPlugin\Ativacentral\ProjectClosure::close($project, $me, $changed ? $text : null);
             Session::addMessageAfterRedirect('Projeto encerrado.');
         } elseif ($_POST['closure_action'] === 'summary') {
             GlpiPlugin\Ativacentral\ProjectClosure::saveSummary($project, $me, (string) ($_POST['summary'] ?? ''));

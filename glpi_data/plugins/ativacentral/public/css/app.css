@@ -3842,6 +3842,8 @@ a.ac-cr-row {
 .ac-pclose-sum textarea { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid #d5dae6; border-radius: 10px; background: #fff; color: #1f2937; font: inherit; line-height: 1.5; resize: vertical; }
 .ac-pclose-sum textarea:focus { outline: none; border-color: #6d4aff; box-shadow: 0 0 0 3px rgba(109, 74, 255, .14); }
 .ac-pclose-done { color: #334155; }
+.ac-pclose-done small { color: var(--ac-muted); }
+.ac-pclose-done p.is-wait { color: #b45309; }
 .ac-pclose-done > b { color: var(--ac-ink, #111827); }
 .ac-pclose-done p { margin: 4px 0 0; max-height: 160px; overflow: auto; white-space: pre-line; line-height: 1.5; }
 .ac-pview-tag.is-state.is-approved { background: #fffbeb; color: #b45309; }

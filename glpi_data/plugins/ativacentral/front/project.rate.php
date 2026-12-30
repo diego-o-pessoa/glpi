@@ -22,21 +22,33 @@ if ($id <= 0 || !$project->getFromDB($id) || !empty($project->fields['is_deleted
 $me = (int) Session::getLoginUserID();
 $closure = ProjectClosure::view($project, $me);
 // Ve a pagina: o solicitante, o gerente ou quem pode ver o projeto.
-if (!$closure['is_requester'] && !$closure['is_manager'] && !$project->can($id, READ)) {
+if (!$closure['is_requester'] && !$closure['is_manager'] && !$closure['is_writer'] && !$project->can($id, READ)) {
     throw new AccessDeniedHttpException();
 }
 
 $error = '';
 $done = false;
+$saved = false;
 $old = ['rating' => 0, 'comment' => ''];
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    $old = ['rating' => (int) ($_POST['rating'] ?? 0), 'comment' => (string) ($_POST['comment'] ?? '')];
-    try {
-        ProjectClosure::rate($project, $me, $old['rating'], $old['comment']);
-        $done = true;
-        $closure = ProjectClosure::view($project, $me);
-    } catch (InvalidArgumentException $exception) {
-        $error = $exception->getMessage();
+    if (isset($_POST['summary_save'])) {
+        // Responsavel pelo projeto conta o que foi feito
+        try {
+            ProjectClosure::saveSummary($project, $me, (string) ($_POST['summary'] ?? ''));
+            $saved = true;
+            $closure = ProjectClosure::view($project, $me);
+        } catch (InvalidArgumentException $exception) {
+            $error = $exception->getMessage();
+        }
+    } else {
+        $old = ['rating' => (int) ($_POST['rating'] ?? 0), 'comment' => (string) ($_POST['comment'] ?? '')];
+        try {
+            ProjectClosure::rate($project, $me, $old['rating'], $old['comment']);
+            $done = true;
+            $closure = ProjectClosure::view($project, $me);
+        } catch (InvalidArgumentException $exception) {
+            $error = $exception->getMessage();
+        }
     }
 }
 
@@ -53,6 +65,7 @@ TemplateRenderer::getInstance()->display('@ativacentral/project_rate.html.twig',
     'c'        => $closure,
     'error'    => $error,
     'done'     => $done,
+    'saved'    => $saved,
     'old'      => $old,
     'csrf'     => Session::getNewCSRFToken(),
     'action'   => Shell::url('/front/project.rate.php'),

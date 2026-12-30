@@ -846,7 +846,7 @@ namespace AtivaAtendimento
             }
         }
 
-        /// <summary>Encerramento: o que falta, a nota do solicitante e o que foi feito (o gerente escreve ate encerrar).</summary>
+        /// <summary>Encerramento: o que falta, a nota do solicitante e o que foi feito (o responsavel escreve; o gerente analisa e encerra).</summary>
         private Border ClosingCard(ProjectData p)
         {
             var c = p.closure;
@@ -862,39 +862,45 @@ namespace AtivaAtendimento
             if (c.rating != "") sp.Children.Add(new TextBlock { Text = "Aprovado" + (p.requester != "" ? " por " + p.requester : "") + (c.rated_at != "" ? " em " + c.rated_at : "") + " · nota " + c.rating, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
             if (c.comment != "") sp.Children.Add(CopyText("“" + c.comment + "”", Tones.B("#4B5470")));
             if (c.closed_at != "") sp.Children.Add(new TextBlock { Text = "Encerrado em " + c.closed_at + (c.closed_by != "" ? " por " + c.closed_by : ""), Foreground = mut, Margin = new Thickness(0, 0, 0, 4) });
-            if (c.can_summary)
+            // O gerente que nao e da equipe le o texto; so escreve se quiser fazer no lugar do responsavel
+            bool writing = c.can_summary && (c.is_writer || summaryOpen == p.id);
+            if (!writing && (c.summary != "" || (c.can_summary && (c.status == "rated" || c.status == "expired"))))
+            {
+                sp.Children.Add(new TextBlock { Text = "O que foi feito no projeto" + (c.summary_by != "" ? "  ·  " + c.summary_by + ", " + c.summary_at : ""), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 4) });
+                if (c.summary != "") sp.Children.Add(CopyText(c.summary, Tones.B("#374151")));
+                else sp.Children.Add(new TextBlock { Text = "Aguardando o responsável escrever: " + c.writers + ".", Foreground = Tones.Fg("orange"), TextWrapping = TextWrapping.Wrap });
+            }
+            var acts = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            // Sem mexer no texto, vale o que veio do GLPI (o responsavel pode ter escrito agora)
+            if (summaryProject != p.id || summaryDraft == summaryBase) { summaryProject = p.id; summaryDraft = summaryBase = c.summary; }
+            if (!writing && c.can_summary) acts.Children.Add(ActBtn("BtnGhost", "pencil", c.summary != "" ? "Corrigir o texto" : "Escrever no lugar do responsável", () => { summaryOpen = p.id; RenderProject(); return Task.CompletedTask; }));
+            if (writing)
             {
                 // Texto ainda nao salvo continua ao trocar o filtro das tarefas
-                if (summaryProject != p.id) { summaryProject = p.id; summaryDraft = c.summary; }
                 sp.Children.Add(new TextBlock { Text = "O que foi feito no projeto", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
                 var box = new TextBox { Text = summaryDraft, MaxLength = 10000, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 76, MaxHeight = 220, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(2) };
-                var hint = new TextBlock { Text = "Conte o que foi entregue, o que mudou e o que ficou para depois. O solicitante vê este texto.", Foreground = Tones.B("#9AA3B8"), IsHitTestVisible = false, Margin = new Thickness(5, 3, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = summaryDraft == "" ? Visibility.Visible : Visibility.Collapsed };
+                var hint = new TextBlock { Text = "Conte o que foi entregue, o que mudou e o que ficou para depois. O gerente e o solicitante veem este texto.", Foreground = Tones.B("#9AA3B8"), IsHitTestVisible = false, Margin = new Thickness(5, 3, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = summaryDraft == "" ? Visibility.Visible : Visibility.Collapsed };
                 box.TextChanged += (s, e) => { summaryDraft = box.Text; hint.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Collapsed; };
                 var border = new Border { BorderBrush = Tones.B("#DDE2EE"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 6, 0, 10), Background = Brushes.White, Child = new Grid { Children = { box, hint } } };
                 box.GotFocus += (s, e) => border.BorderBrush = Tones.B("#6D4AFF");
                 box.LostFocus += (s, e) => border.BorderBrush = Tones.B("#DDE2EE");
                 sp.Children.Add(border);
-                var acts = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
                 acts.Children.Add(ActBtn("Btn", "check", "Salvar texto", () => ProjectDo("summary")));
-                if (c.can_close) acts.Children.Add(ActBtn("BtnGreen", "flag", "Encerrar projeto", async () =>
-                {
-                    var ask = summaryDraft.Trim() == "" ? "Encerrar sem contar o que foi feito?\n\nDepois de encerrado não dá mais para escrever." : "Encerrar o projeto \"" + p.name + "\"?\n\nEle fica concluído e o solicitante é avisado.";
-                    if (MessageBox.Show(this, ask, "Encerrar projeto", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) await ProjectDo("close");
-                }));
-                sp.Children.Add(acts);
             }
-            else if (c.summary != "")
+            if (c.can_close) acts.Children.Add(ActBtn("BtnGreen", "flag", "Encerrar projeto", async () =>
             {
-                sp.Children.Add(new TextBlock { Text = "O que foi feito no projeto", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 4) });
-                sp.Children.Add(CopyText(c.summary, Tones.B("#374151")));
-            }
+                var ask = summaryDraft.Trim() == "" ? "O responsável ainda não escreveu o que foi feito. Encerrar assim mesmo?\n\nDepois não dá mais para escrever." : "Encerrar o projeto \"" + p.name + "\"?\n\nEle fica concluído e o solicitante é avisado.";
+                if (MessageBox.Show(this, ask, "Encerrar projeto", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) await ProjectDo("close");
+            }));
+            if (acts.Children.Count > 0) { acts.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(acts); }
             var card = Card(sp);
             card.Margin = new Thickness(0, 16, 0, 0);
             return card;
         }
 
         private int summaryProject;
-        private string summaryDraft = "";
+        private int summaryOpen;
+        private string summaryDraft = "", summaryBase = "";
 
         private async Task ProjectDo(string action)
         {
@@ -903,10 +909,11 @@ namespace AtivaAtendimento
             try
             {
                 Busy(true);
-                var r = await client.ProjectAct(id, action, summaryDraft.Trim());
+                var r = await client.ProjectAct(id, action, summaryDraft.Trim(), project.closure?.summary ?? "");
                 if (!r.ok) { ShowToast(r.error != "" ? r.error : "Não foi possível concluir."); return; }
                 ShowToast(r.message);
                 summaryProject = 0;
+                summaryOpen = 0;
                 if (r.project != null && project != null && project.id == id && openTask == null) { project = r.project; RenderProject(); }
                 _ = LoadList(true);
             }

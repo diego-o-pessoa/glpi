@@ -147,11 +147,11 @@ namespace AtivaAtendimento
 
         /// <summary>Acao numa tarefa de projeto (iniciar, finalizar, atualizacao...).</summary>
         /// <summary>Projeto: gravar o que foi feito (summary) ou encerrar (close).</summary>
-        public async Task<ApiReply> ProjectAct(int projectId, string action, string summary)
+        public async Task<ApiReply> ProjectAct(int projectId, string action, string summary, string was)
         {
             var req = new HttpRequestMessage(HttpMethod.Post, settings.ApiUrl + "?a=project_act")
             {
-                Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = projectId.ToString(), ["project_action"] = action, ["summary"] = summary }),
+                Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = projectId.ToString(), ["project_action"] = action, ["summary"] = summary, ["summary_was"] = was }),
             };
             req.Headers.Add("X-Glpi-Csrf-Token", csrf);
             return await Read<ApiReply>(await http.SendAsync(req));

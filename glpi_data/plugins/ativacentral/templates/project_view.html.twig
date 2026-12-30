@@ -435,23 +435,27 @@
                         {% if c.is_manager and c.status in ['rated', 'expired'] %}
                             {# Vai junto com o texto "O que foi feito" #}
                             <button class="ac-btn is-primary" form="ac-pclose-form" name="closure_action" value="close"
-                                    onclick="return confirm(this.form.summary.value.trim() === '' ? 'Encerrar sem contar o que foi feito? Depois de encerrado não dá mais para escrever.' : 'Encerrar o projeto? A tarefa de aceite e o projeto ficam concluídos.');"><i class="ti ti-flag-check"></i> Encerrar projeto</button>
+                                    onclick="return confirm(this.form.summary.value.trim() === '' ? 'O responsável ainda não escreveu o que foi feito. Encerrar assim mesmo? Depois não dá mais para escrever.' : 'Encerrar o projeto? A tarefa de aceite e o projeto ficam concluídos.');"><i class="ti ti-flag-check"></i> Encerrar projeto</button>
                         {% endif %}
                     </div>
-                    {# O que foi feito: o gerente escreve ate encerrar; depois fica so para leitura #}
+                    {# O que foi feito: escreve o responsavel (equipe do projeto); o gerente le, analisa e encerra #}
+                    {% set reading = not c.can_summary or not c.is_writer %}
+                    {% if reading and (c.summary or (c.can_summary and c.status in ['rated', 'expired'])) %}
+                        <div class="ac-pclose-done"><b>O que foi feito no projeto</b>{% if c.summary_by %} <small>· {{ c.summary_by }}, {{ c.summary_at }}</small>{% endif %}
+                            {% if c.summary %}<p>{{ c.summary }}</p>{% else %}<p class="is-wait"><i class="ti ti-hourglass"></i> Aguardando o responsável escrever: <b>{{ c.writers }}</b>.</p>{% endif %}
+                        </div>
+                    {% endif %}
                     {% if c.can_summary %}
-                        {% set closing = c.status in ['rated', 'expired'] %}
-                        <details class="ac-pclose-sum" {{ closing or c.summary ? 'open' : '' }}>
-                            <summary>O que foi feito no projeto</summary>
+                        <details class="ac-pclose-sum" {{ c.is_writer and (c.status in ['rated', 'expired'] or c.summary) ? 'open' : '' }}>
+                            <summary>{{ c.is_writer ? 'O que foi feito no projeto' : (c.summary ? 'Corrigir o texto' : 'Escrever no lugar do responsável') }}</summary>
                             <form method="post" action="{{ closure_action }}" id="ac-pclose-form">
                                 <input type="hidden" name="_glpi_csrf_token" value="{{ closure_csrf }}">
                                 <input type="hidden" name="id" value="{{ id }}">
-                                <textarea name="summary" rows="3" maxlength="10000" placeholder="Conte o que foi entregue, o que mudou e o que ficou para depois. O solicitante vê este texto.">{{ c.summary }}</textarea>
+                                <input type="hidden" name="summary_was" value="{{ c.summary }}">
+                                <textarea name="summary" rows="3" maxlength="10000" placeholder="Conte o que foi entregue, o que mudou e o que ficou para depois. O gerente e o solicitante veem este texto.">{{ c.summary }}</textarea>
                                 <button class="ac-btn" name="closure_action" value="summary"><i class="ti ti-device-floppy"></i> Salvar texto</button>
                             </form>
                         </details>
-                    {% elseif c.summary %}
-                        <div class="ac-pclose-done"><b>O que foi feito</b><p>{{ c.summary }}</p></div>
                     {% endif %}
                 </div>
                 {% if can_update %}

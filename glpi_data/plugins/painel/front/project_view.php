@@ -534,6 +534,13 @@ $client_payload = painel_project_client_payload($project);
                                 <?= $closure['status'] === 'closed' ? '· projeto encerrado' : '· falta o gerente analisar e encerrar' ?></span>
                         </div>
                     <?php endif; ?>
+                    <?php if ($closure && !empty($closure['is_writer']) && $closure['can_summary'] && in_array($closure['status'], ['pending', 'rated', 'expired'], true)): ?>
+                        <a class="my-banner is-rate" href="<?= htmlspecialchars($closure['rate_url']) ?>">
+                            <i class="fa-solid fa-pen"></i>
+                            <span>Você é o <b>responsável</b>: conte o que foi feito antes de o gerente encerrar o projeto.</span>
+                            <span class="rate-go"><?= trim((string) $closure['summary']) === '' ? 'Escrever' : 'Alterar' ?> <i class="fa-solid fa-arrow-right"></i></span>
+                        </a>
+                    <?php endif; ?>
                     <?php if ($closure && trim((string) ($closure['summary'] ?? '')) !== ''): ?>
                         <div class="done-text"><b>O que foi feito</b><p><?= htmlspecialchars((string) $closure['summary']) ?></p></div>
                     <?php endif; ?>

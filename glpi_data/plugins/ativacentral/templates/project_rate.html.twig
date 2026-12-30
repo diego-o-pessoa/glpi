@@ -121,9 +121,21 @@
                         <div style="margin-top:8px">Nota: <span class="badge" style="--rc: {{ c.rating_color }}; --rb: {{ c.rating_bg }}">{{ c.rating }} · {{ c.rating_label }}</span></div>
                         {% if c.comment %}<p class="quote">“{{ c.comment }}”</p>{% endif %}
                     {% endif %}
-                    {% if c.summary %}<div style="margin-top:12px"><b>O que foi feito</b><p class="text">{{ c.summary }}</p></div>{% endif %}
+                    {% if c.summary and not c.can_summary %}<div style="margin-top:12px"><b>O que foi feito</b><p class="text">{{ c.summary }}</p></div>{% endif %}
                 </div>
-                <div class="actions"><a class="btn" href="{{ back }}">Ver o projeto</a></div>
+                {% if c.can_summary %}
+                    <form method="post" action="{{ action }}" style="margin-top:18px">
+                        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}">
+                        <input type="hidden" name="id" value="{{ id }}">
+                        {% if error %}<div class="error">{{ error }}</div>{% endif %}
+                        <label class="field" for="summary">O que foi feito no projeto <em>(o gerente e o solicitante veem)</em></label>
+                        <textarea name="summary" id="summary" maxlength="10000" required placeholder="Conte o que foi entregue, o que mudou e o que ficou para depois.">{{ c.summary }}</textarea>
+                        {% if saved %}<div style="margin-top:8px;color:#15803d;font-size:14px;font-weight:600">Texto salvo.</div>{% endif %}
+                        <div class="actions"><a class="btn" href="{{ back }}">Ver o projeto</a><button type="submit" class="btn primary" name="summary_save" value="1">Salvar texto</button></div>
+                    </form>
+                {% else %}
+                    <div class="actions"><a class="btn" href="{{ back }}">Ver o projeto</a></div>
+                {% endif %}
             {% endif %}
         </div>
     </div>

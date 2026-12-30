@@ -60,7 +60,7 @@ final class ProjectClosure
         global $DB;
         $empty = ['id' => 0, 'projects_id' => $projectId, 'requester_id' => 0, 'phase_id' => 0, 'task_id' => 0,
             'status' => '', 'rating' => 0, 'comment' => '', 'requested_at' => null, 'reminders' => 0,
-            'last_reminder_at' => null, 'rated_at' => null, 'closed_at' => null, 'closed_by' => 0, 'requested_by' => 0, 'summary' => ''];
+            'last_reminder_at' => null, 'rated_at' => null, 'closed_at' => null, 'closed_by' => 0, 'requested_by' => 0, 'summary' => '', 'summary_by' => 0, 'summary_at' => null];
         if ($projectId <= 0 || !self::ensureTable()) {
             return $empty;
         }
@@ -110,19 +110,71 @@ final class ProjectClosure
     }
 
     /**
-     * O que foi feito no projeto, escrito pelo gerente antes de encerrar.
+     * O que foi feito no projeto, escrito pelo responsavel (equipe) ou pelo gerente, ate encerrar.
      * @throws \InvalidArgumentException
      */
     public static function saveSummary(Project $project, int $userId, string $text): void
     {
         $id = (int) $project->getID();
-        if (!TaskApproval::canApprove($project, $userId)) {
-            throw new \InvalidArgumentException('Só o gerente do projeto pode escrever o que foi feito.');
+        if (!self::canWrite($project, $userId)) {
+            throw new \InvalidArgumentException('Só o responsável pelo projeto (equipe) ou o gerente pode escrever o que foi feito.');
         }
-        if (self::row($id)['status'] === 'closed') {
+        $row = self::row($id);
+        if ($row['status'] === 'closed') {
             throw new \InvalidArgumentException('Este projeto já foi encerrado.');
         }
-        self::save($id, ['summary' => mb_substr(trim(str_replace("\r\n", "\n", $text)), 0, 10000)]);
+        $text = mb_substr(trim(str_replace("\r\n", "\n", $text)), 0, 10000);
+        if ($text === (string) $row['summary']) {
+            return;
+        }
+        self::save($id, ['summary' => $text, 'summary_by' => $userId, 'summary_at' => date('Y-m-d H:i:s')]);
+        // Escrito pela 1a vez com o projeto ja aprovado: o gerente pode analisar e encerrar
+        if ((string) $row['summary'] === '' && in_array($row['status'], ['rated', 'expired'], true)) {
+            foreach (array_diff(TaskApproval::approvers($project), [$userId]) as $manager) {
+                NotificationsMenu::pushFeed($manager, 'project_close', 'Pronto para encerrar: ' . $project->fields['name'],
+                    TaskApproval::userName($userId) . ' escreveu o que foi feito', Shell::url('/front/project.view.php?id=' . $id));
+            }
+        }
+    }
+
+    /**
+     * Quem escreve o que foi feito: a equipe do projeto; sem ela, a equipe das
+     * tarefas; sem ninguem, o gerente. O solicitante nunca.
+     * @return list<int>
+     */
+    public static function responsibles(Project $project): array
+    {
+        global $DB;
+        $id = (int) $project->getID();
+        $requester = self::requester($id);
+        $collect = static function (iterable $rows) use ($requester): array {
+            $ids = [];
+            foreach ($rows as $r) {
+                if ($r['itemtype'] === 'User') {
+                    $ids[] = (int) $r['items_id'];
+                } elseif ($r['itemtype'] === 'Group') {
+                    foreach (\Group_User::getGroupUsers((int) $r['items_id']) as $u) {
+                        $ids[] = (int) $u['id'];
+                    }
+                }
+            }
+            return array_values(array_diff(array_unique($ids), [$requester, 0]));
+        };
+        $ids = $collect($DB->request(['SELECT' => ['itemtype', 'items_id'], 'FROM' => 'glpi_projectteams', 'WHERE' => ['projects_id' => $id]]));
+        if ($ids === []) {
+            $ids = $collect($DB->request([
+                'SELECT'     => ['m.itemtype', 'm.items_id'],
+                'FROM'       => 'glpi_projecttaskteams AS m',
+                'INNER JOIN' => ['glpi_projecttasks AS t' => ['ON' => ['m' => 'projecttasks_id', 't' => 'id']]],
+                'WHERE'      => ['t.projects_id' => $id, 't.is_deleted' => 0],
+            ]));
+        }
+        return $ids !== [] ? $ids : TaskApproval::approvers($project);
+    }
+
+    public static function canWrite(Project $project, int $userId): bool
+    {
+        return $userId > 0 && (in_array($userId, self::responsibles($project), true) || TaskApproval::canApprove($project, $userId));
     }
 
     public static function requester(int $projectId): int
@@ -563,12 +615,19 @@ final class ProjectClosure
         foreach (TaskApproval::approvers($project) as $manager) {
             self::mail($project, $manager, 'Projeto aprovado: ' . $project->fields['name'] . ' (nota ' . $label . ')',
                 'Projeto aprovado pelo solicitante',
-                '<b>' . self::e(TaskApproval::userName($userId)) . '</b> aprovou o projeto. Agora é só encerrá-lo pelo botão <b>Encerrar projeto</b>. Antes de encerrar, você pode escrever o que foi feito.',
+                '<b>' . self::e(TaskApproval::userName($userId)) . '</b> aprovou o projeto. Agora é só encerrá-lo pelo botão <b>Encerrar projeto</b>. Antes, confira o que o responsável escreveu em <b>O que foi feito</b>.',
                 ['Status' => '<b style="color:#15803d">Aprovado</b>', 'Nota' => self::badge($rating), 'Observação' => $comment !== '' ? nl2br(self::e($comment)) : '—'],
                 'Encerrar projeto', self::absolute('/front/project.view.php?id=' . $id), 'ativa_project_rated');
             // Sino e notificacao do Windows (nao depende do e-mail)
             NotificationsMenu::pushFeed($manager, 'project_close', 'Projeto aprovado: ' . $project->fields['name'],
                 'Nota ' . $label . ' · falta você analisar e encerrar', Shell::url('/front/project.view.php?id=' . $id));
+        }
+        // Responsavel ainda nao contou o que foi feito: pede (o gerente ja foi avisado acima)
+        if (trim((string) $row['summary']) === '') {
+            foreach (array_diff(self::responsibles($project), TaskApproval::approvers($project)) as $person) {
+                NotificationsMenu::pushFeed($person, 'project', 'Conte o que foi feito: ' . $project->fields['name'],
+                    'O solicitante aprovou; escreva antes de o gerente encerrar', Shell::url('/front/project.rate.php?id=' . $id));
+            }
         }
     }
 
@@ -784,6 +843,9 @@ final class ProjectClosure
         $row = self::row($id);
         $rating = (int) $row['rating'];
         $date = static fn ($v): string => !empty($v) ? date('d/m/Y', strtotime((string) $v)) : '';
+        $responsibles = self::responsibles($project);
+        $isWriter = in_array($me, $responsibles, true);
+        $open = $row['status'] !== 'closed' && !self::projectFinished($project, false);
         $requested = !empty($row['requested_at']) ? (int) strtotime((string) $row['requested_at']) : 0;
         return [
             'status'        => (string) $row['status'],
@@ -796,9 +858,13 @@ final class ProjectClosure
             'rating_color'  => self::RATINGS[$rating][1] ?? '',
             'rating_bg'     => self::RATINGS[$rating][2] ?? '',
             'comment'       => (string) $row['comment'],
-            // O que foi feito, escrito pelo gerente
+            // O que foi feito, escrito pelo responsavel (equipe); o gerente le e encerra
             'summary'       => (string) ($row['summary'] ?? ''),
-            'can_summary'   => TaskApproval::canApprove($project, $me) && $row['status'] !== 'closed' && !self::projectFinished($project, false),
+            'summary_by'    => (int) $row['summary_by'] > 0 ? TaskApproval::userName((int) $row['summary_by']) : '',
+            'summary_at'    => $date($row['summary_at']),
+            'can_summary'   => $open && ($isWriter || TaskApproval::canApprove($project, $me)),
+            'is_writer'     => $isWriter,
+            'writers'       => self::names($responsibles),
             'managers'      => implode(', ', array_filter(array_map([TaskApproval::class, 'userName'], TaskApproval::approvers($project)))),
             'requested_at'  => $date($row['requested_at']),
             'rated_at'      => $date($row['rated_at']),
@@ -810,6 +876,14 @@ final class ProjectClosure
             'rate_url'      => Shell::url('/front/project.rate.php?id=' . $id),
             'ratings'       => array_map(static fn (int $n, array $r): array => ['value' => $n, 'label' => $r[0], 'color' => $r[1], 'bg' => $r[2]], array_keys(self::RATINGS), self::RATINGS),
         ];
+    }
+
+    /** "Ana, Bruno e mais 2" */
+    private static function names(array $ids): string
+    {
+        $names = array_values(array_filter(array_map([TaskApproval::class, 'userName'], $ids)));
+        $more = count($names) - 3;
+        return implode(', ', array_slice($names, 0, 3)) . ($more > 0 ? ' e mais ' . $more : '');
     }
 
     private static function ensureTable(): bool
@@ -831,6 +905,8 @@ final class ProjectClosure
                     `rating` tinyint unsigned NOT NULL DEFAULT 0,
                     `comment` text,
                     `summary` text,
+                    `summary_by` int unsigned NOT NULL DEFAULT 0,
+                    `summary_at` timestamp NULL DEFAULT NULL,
                     `requested_by` int unsigned NOT NULL DEFAULT 0,
                     `requested_at` timestamp NULL DEFAULT NULL,
                     `reminders` int unsigned NOT NULL DEFAULT 0,
@@ -846,6 +922,9 @@ final class ProjectClosure
             }
             if (!$DB->fieldExists(self::TABLE, 'summary')) {
                 $DB->doQuery('ALTER TABLE `' . self::TABLE . '` ADD COLUMN `summary` text');
+            }
+            if (!$DB->fieldExists(self::TABLE, 'summary_by')) {
+                $DB->doQuery('ALTER TABLE `' . self::TABLE . '` ADD COLUMN `summary_by` int unsigned NOT NULL DEFAULT 0, ADD COLUMN `summary_at` timestamp NULL DEFAULT NULL');
             }
             return $ok = true;
         } catch (\Throwable $e) {

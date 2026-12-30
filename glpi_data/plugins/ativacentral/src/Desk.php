@@ -554,6 +554,10 @@ final class Desk
                 'closed_at'   => $closure['closed_at'],
                 'closed_by'   => $closure['closed_by'],
                 'can_summary' => $closure['can_summary'],
+                'is_writer'   => $closure['is_writer'],
+                'writers'     => $closure['writers'],
+                'summary_by'  => $closure['summary_by'],
+                'summary_at'  => $closure['summary_at'],
                 'can_close'   => $closure['is_manager'] && in_array($closure['status'], ['rated', 'expired'], true),
             ],
             'url'       => self::abs(ProjectPage::url($id)),
@@ -574,7 +578,8 @@ final class Desk
                 ProjectClosure::saveSummary($project, $me, $text);
                 return 'O que foi feito foi salvo.';
             case 'close':
-                ProjectClosure::close($project, $me, $text);
+                // Sem mudar o texto, vale o que o responsavel gravou (mesmo depois de aberta a tela)
+                ProjectClosure::close($project, $me, isset($input['summary']) && $text !== (string) ($input['summary_was'] ?? '') ? $text : null);
                 return 'Projeto encerrado.';
         }
         throw new \InvalidArgumentException('Ação desconhecida.');
