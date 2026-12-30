@@ -43,6 +43,8 @@ final class ProjectClosure
         5 => ['Excelente', '#15803d', '#dcfce7'],
     ];
 
+    /** O que aconteceu com o pedido de aprovacao nesta requisicao (para mostrar na tela). */
+    public static string $notice = '';
     /** Liga a conclusao da tarefa de aceite (so pelo fluxo daqui). */
     private static bool $finishing = false;
     /** Projeto sendo apagado de vez: as tarefas dele podem sair. */
@@ -292,7 +294,18 @@ final class ProjectClosure
     {
         try {
             $projectId = (int) ($task->fields['projects_id'] ?? 0);
-            if ($projectId <= 0 || !self::isClosingTask((int) $task->getID())) {
+            if ($projectId <= 0) {
+                return;
+            }
+            // Projeto que ainda nao foi aberto na tela: liga a etapa pelo nome da tarefa.
+            if (!self::isClosingTask((int) $task->getID()) && (int) ($task->fields['projecttasks_id'] ?? 0) > 0
+                && self::same((string) $task->fields['name'], self::TASK_NAME) && (int) self::row($projectId)['task_id'] === 0) {
+                $project = new Project();
+                if ($project->getFromDB($projectId)) {
+                    self::ensureStage($project);
+                }
+            }
+            if (!self::isClosingTask((int) $task->getID())) {
                 return;
             }
             self::check($projectId);
@@ -308,7 +321,9 @@ final class ProjectClosure
             return;
         }
         $kind = self::taskKind((int) $row['task_id']);
-        if ($kind === 'running' && $row['status'] === '' && (int) $row['requester_id'] > 0) {
+        if ($kind === 'running' && $row['status'] === '' && (int) $row['requester_id'] <= 0) {
+            self::$notice = 'O pedido de aprovação não foi enviado: escolha o solicitante do projeto.';
+        } elseif ($kind === 'running' && $row['status'] === '') {
             $project = new Project();
             if ($project->getFromDB($projectId) && empty($project->fields['is_deleted'])) {
                 self::request($project, (int) Session::getLoginUserID());
@@ -396,6 +411,32 @@ final class ProjectClosure
             }
         }
         self::mailRequester($project, $requester, 'request');
+        self::$notice = self::sentNotice($requester);
+    }
+
+    /** "Pedido enviado para fulano" ou por que o e-mail nao sai. */
+    private static function sentNotice(int $requester): string
+    {
+        global $CFG_GLPI;
+        $who = TaskApproval::userName($requester);
+        if (empty($CFG_GLPI['use_notifications']) || empty($CFG_GLPI['notifications_mailing'])) {
+            return 'Pedido de aprovação aberto, mas o envio de e-mails está desligado no GLPI: avise ' . $who . '.';
+        }
+        $email = Mail::emailOf($requester);
+        return $email !== ''
+            ? 'Pedido de aprovação enviado para ' . $who . ' (' . $email . ').'
+            : 'Pedido de aprovação aberto, mas o e-mail não foi enviado: ' . $who . ' está sem e-mail no cadastro (ou desativado). Preencha o e-mail em Usuários; o pedido sai sozinho em até 1 hora.';
+    }
+
+    /** O pedido aberto em $since chegou a entrar na fila de e-mails? */
+    private static function mailQueued(int $projectId, int $since): bool
+    {
+        // Margem: a fila grava a hora em que a requisicao comecou
+        return countElementsInTable('glpi_queuednotifications', [
+            'itemtype' => 'Project', 'items_id' => $projectId,
+            'event' => ['ativa_project_request', 'ativa_project_reminder'],
+            'create_time' => ['>=', date('Y-m-d H:i:s', $since - 300)],
+        ]) > 0;
     }
 
     /** @throws \InvalidArgumentException */
@@ -545,6 +586,15 @@ final class ProjectClosure
                         'Encerrar projeto', self::absolute('/front/project.view.php?id=' . (int) $row['projects_id']), 'ativa_project_expired');
                 }
                 $sent++;
+                continue;
+            }
+            // Pedido aberto sem o e-mail ter saido (solicitante estava sem e-mail): envia agora.
+            if (!self::mailQueued((int) $row['projects_id'], $requested)) {
+                if (Mail::emailOf((int) $row['requester_id']) !== '') {
+                    $DB->update(self::TABLE, ['last_reminder_at' => date('Y-m-d H:i:s')], ['id' => (int) $row['id']]);
+                    self::mailRequester($project, (int) $row['requester_id'], 'request');
+                    $sent++;
+                }
                 continue;
             }
             if ($now - $last >= 20 * 3600) {

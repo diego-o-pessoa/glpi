@@ -66,7 +66,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['closure_ac
             Session::addMessageAfterRedirect('Projeto encerrado.');
         } else {
             GlpiPlugin\Ativacentral\ProjectClosure::request($project, $me);
-            Session::addMessageAfterRedirect('Pedido de avaliação enviado ao solicitante.');
+            Session::addMessageAfterRedirect(htmlescape(GlpiPlugin\Ativacentral\ProjectClosure::$notice));
         }
     } catch (InvalidArgumentException $exception) {
         Session::addMessageAfterRedirect($exception->getMessage(), false, ERROR);

@@ -193,7 +193,7 @@ final class DeskTasks
             throw new \InvalidArgumentException('Não foi possível salvar o status.');
         }
         self::recalc($project);
-        return $status === 'running' ? 'Tarefa iniciada.' : 'Tarefa voltou para "Não iniciada".';
+        return $status === 'running' ? trim('Tarefa iniciada. ' . ProjectClosure::$notice) : 'Tarefa voltou para "Não iniciada".';
     }
 
     private static function recalc(Project $project): void

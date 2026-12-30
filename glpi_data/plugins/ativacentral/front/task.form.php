@@ -89,6 +89,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     try {
         TaskForm::save($project, $task, $_POST);
         Session::addMessageAfterRedirect(TaskForm::$notice !== '' ? TaskForm::$notice : ($task === null ? 'Tarefa criada.' : 'Tarefa salva.'));
+        if (GlpiPlugin\Ativacentral\ProjectClosure::$notice !== '') {
+            Session::addMessageAfterRedirect(htmlescape(GlpiPlugin\Ativacentral\ProjectClosure::$notice));
+        }
         Html::redirect(ProjectPage::url((int) $project->getID(), 'tasks'));
     } catch (InvalidArgumentException $exception) {
         $error = $exception->getMessage();

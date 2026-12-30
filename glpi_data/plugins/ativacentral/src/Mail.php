@@ -362,6 +362,24 @@ final class Mail
         self::$pending = [];
     }
 
+    /**
+     * E-mail da pessoa: o do cadastro ou, sem ele, o login quando e um e-mail (quem
+     * entra pela Microsoft e nunca abriu o Super-Admin fica sem e-mail no cadastro).
+     * Vazio = nao da para enviar (sem e-mail ou usuario desativado).
+     */
+    public static function emailOf(int $userId): string
+    {
+        $user = new User();
+        if ($userId <= 0 || !$user->getFromDB($userId) || empty($user->fields['is_active']) || !empty($user->fields['is_deleted'])) {
+            return '';
+        }
+        $email = trim((string) UserEmail::getDefaultForUser($userId));
+        if ($email === '' && filter_var((string) $user->fields['name'], FILTER_VALIDATE_EMAIL)) {
+            $email = (string) $user->fields['name'];
+        }
+        return $email;
+    }
+
     /** Usuario logado sem e-mail cadastrado: usa o login quando ele e um e-mail. */
     private static function ensureOwnEmail(): void
     {
@@ -498,9 +516,9 @@ final class Mail
         if (empty($CFG_GLPI['use_notifications']) || empty($CFG_GLPI['notifications_mailing'])) {
             return;
         }
-        $email = UserEmail::getDefaultForUser($userId);
+        $email = self::emailOf($userId);
         $user = new User();
-        if ($email === '' || !$user->getFromDB($userId) || empty($user->fields['is_active'])) {
+        if ($email === '' || !$user->getFromDB($userId)) {
             return;
         }
         $e = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');

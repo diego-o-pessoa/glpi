@@ -164,7 +164,7 @@ try {
         $payload = painel_project_client_payload($fresh);
         $respond([
             'ok'      => true,
-            'message' => $status === 'done' ? 'Tarefa concluída!' : 'Status atualizado.',
+            'message' => $status === 'done' ? 'Tarefa concluída!' : trim(($status === 'running' ? 'Tarefa iniciada! ' : 'Status atualizado. ') . (class_exists(\GlpiPlugin\Ativacentral\ProjectClosure::class) ? \GlpiPlugin\Ativacentral\ProjectClosure::$notice : '')),
             'project' => $payload,
             'task'    => $payload['tasks'][(string) $taskId] ?? null,
             'csrf'    => Session::getNewCSRFToken(),

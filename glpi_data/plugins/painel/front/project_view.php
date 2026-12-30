@@ -1213,7 +1213,7 @@ $client_payload = painel_project_client_payload($project);
                     badge.textContent = fresh.kind_label;
                 }
                 statusFeedback.className = 'drawer-feedback is-ok';
-                statusFeedback.textContent = status === 'done' ? (res.message || 'Tarefa finalizada!') : 'Tarefa iniciada!';
+                statusFeedback.textContent = res.message || (status === 'done' ? 'Tarefa finalizada!' : 'Tarefa iniciada!');
                 if (status === 'done') {
                     // Sugere (sem obrigar) contar o que foi entregue.
                     noteInput.setAttribute('placeholder', 'O que foi entregue? (opcional) Conte em poucas palavras para o dono do projeto.');
