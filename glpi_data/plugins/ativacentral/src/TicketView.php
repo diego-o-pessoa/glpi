@@ -252,6 +252,8 @@ final class TicketView
             // Validacao da 1a resposta: aviso na caixa de resposta e card com a avaliacao
             'first_reply'   => $tab === 'chat' && $improvement === null ? FirstReply::composer($ticket) : '',
             'first_reply_card' => $tab === 'chat' && $improvement === null ? FirstReply::card($ticket) : null,
+            'remote_url'    => RemoteAccess::available() ? Shell::url('/front/remote.php') : '',
+            'remote_js'     => Shell::assetUrl('js/remote.js'),
             'first_reply_url' => Shell::url('/front/first_reply.php'),
             // Numero proprio do chamado (#1, #2...), o ID do GLPI fica so nos links
             'number'        => TicketNumbers::of($id),

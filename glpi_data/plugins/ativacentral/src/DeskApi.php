@@ -135,6 +135,8 @@ final class DeskApi
                 'comment' => (string) $v['rating']['comment'], 'date' => $v['rating']['date'] !== '' ? date('d/m/Y H:i', strtotime($v['rating']['date'])) : ''],
             'validations' => array_map(static fn ($x) => ['who' => $x['who'], 'label' => $x['label'], 'date' => $x['date'], 'comment' => $x['comment']], $v['validations']),
             // Onboarding: botao que abre a janela do acesso Microsoft (1.11.20)
+            // Pedir acesso remoto ao computador de quem abriu (1.11.24)
+            'remote'      => (bool) $v['is_open'] && RemoteAccess::available(),
             'account'     => empty($v['account']) ? null : ['label' => $v['account']['label'], 'status' => $v['account']['status']],
             'triage'      => $v['triage'] ?? null,
             // 1a resposta: aviso na caixa ('ai' = conferir antes de enviar) e a avaliacao, para o gestor e o tecnico

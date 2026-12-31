@@ -17,6 +17,10 @@
         </div>
         <div class="ac-actions">
             {% if account %}<a class="ac-btn" href="{{ account.url }}" title="Conta Microsoft 365, Protheus e VPN do novo colaborador"><i class="ti {{ account.status == 'created' ? 'ti-circle-check' : 'ti-brand-office' }}"></i> {{ account.label }}</a>{% endif %}
+            {% if is_open and remote_url %}
+                <button type="button" class="ac-btn" id="ac-remote-open" data-url="{{ remote_url }}" data-ticket="{{ id }}" title="Pede o acesso na tela da pessoa e abre o RustDesk quando ela aceitar"><i class="ti ti-screen-share"></i> Acesso remoto</button>
+                <script src="{{ remote_js }}" defer></script>
+            {% endif %}
             {% if is_open %}
                 {% if improvement ? improvement.can_cancel : can_update %}
                     <button type="button" class="ac-btn ac-tv-cancel" id="ac-tv-cancel-open"><i class="ti ti-ban"></i> Cancelar</button>

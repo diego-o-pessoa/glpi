@@ -42,7 +42,7 @@ $a = (string) ($_GET['a'] ?? '');
 // consulta a cada 5 s. Uma requisicao lenta (ex.: download do instalador numa
 // rede ruim) fazia as seguintes esperarem a trava por minutos, cada uma
 // prendendo um processo do Apache, ate esgotar todos e o GLPI cair para todos.
-if (!in_array($a, ['act', 'task_act', 'project_act', 'delete', 'janet_ask', 'janet_action', 'janet_cancel'], true)) {
+if (!in_array($a, ['act', 'task_act', 'project_act', 'delete', 'remote_act', 'janet_ask', 'janet_action', 'janet_cancel'], true)) {
     $csrf = Session::getNewCSRFToken();
     session_write_close();
 }
@@ -62,6 +62,11 @@ try {
             return;
         case 'notif':
             $out(200, ['ok' => true, 'update_now' => DeskClients::takeRequest()] + Desk::notices());
+            return;
+        case 'remote':
+        case 'remote_act':
+            // Acesso remoto pelo chamado (Ativa Remote): pedir, acompanhar e abrir o RustDesk
+            $out(200, GlpiPlugin\Ativacentral\RemoteAccess::api($a === 'remote_act' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? $_POST : null, $_GET));
             return;
         case 'project_act':
             if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {

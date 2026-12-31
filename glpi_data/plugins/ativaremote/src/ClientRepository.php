@@ -505,6 +505,13 @@ final class ClientRepository
         return $this->findOne(['machine_guid' => $machineGuid]);
     }
 
+    /** Situacao de agora: antes desiste do pedido sem resposta e encerra a sessao longa demais. */
+    public function current(int $id): ?array
+    {
+        $this->expire($id);
+        return $this->findById($id);
+    }
+
     public function findById(int $id): ?array
     {
         return $this->findOne(['id' => $id]);

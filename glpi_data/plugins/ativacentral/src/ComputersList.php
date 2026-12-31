@@ -206,6 +206,34 @@ final class ComputersList
     }
 
     /**
+     * Pessoa de cada computador pela VPN, de uma vez (0 = nao achou).
+     *
+     * @param array<int, string> $computers id => nome
+     * @return array{users: array<int, int>, names: array<int, string>}
+     */
+    public static function peopleFor(array $computers): array
+    {
+        $index = self::userIndex();
+        $users = [];
+        try {
+            $vpn = self::vpnProfiles(array_map(static fn (string $n): array => ['name' => $n], $computers));
+        } catch (\Throwable $e) {
+            $vpn = [];
+        }
+        foreach ($vpn as $id => $profiles) {
+            foreach ($profiles as $profile) {
+                $v = CertRequests::vpnUser($profile);
+                $uid = $v === '' ? 0 : self::matchUser($index, $v);
+                if ($uid > 0) {
+                    $users[$id] = $uid;
+                    break;
+                }
+            }
+        }
+        return ['users' => $users, 'names' => $index['names']];
+    }
+
+    /**
      * Perfis da VPN de cada computador, de uma vez: inventario do Workspace
      * (o mais novo) e, sem ele, o Ativa Rede (pelo computador ou pelo nome).
      *

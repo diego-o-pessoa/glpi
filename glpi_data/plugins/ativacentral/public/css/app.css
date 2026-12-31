@@ -6752,3 +6752,31 @@ body.vertical-layout .page-wrapper > .page-body:has(.ac-tkl) { margin-top: 0 !im
     .ac-fr-note summary i { display: none; }
     .ac-fr-note p { margin-left: 0; }
 }
+
+/* Acesso remoto pelo chamado: quadro no canto, sem cobrir a conversa */
+.ac-remote { position: fixed; right: 20px; bottom: 20px; z-index: 1990; width: 380px; max-width: calc(100vw - 32px); max-height: calc(100vh - 40px); overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: #fff; border: 1px solid #e2e6f0; border-radius: 14px; box-shadow: 0 18px 44px rgba(15, 23, 42, 0.2); }
+.ac-remote-head { display: flex; gap: 12px; align-items: flex-start; }
+.ac-remote-ico { flex: none; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font-size: 20px; color: #3b5bdb; background: #e9eeff; }
+.ac-remote.is-wait .ac-remote-ico { color: #b45309; background: #fff3dc; }
+.ac-remote.is-ok .ac-remote-ico { color: #15803d; background: #dcfce7; }
+.ac-remote.is-bad .ac-remote-ico { color: #b91c1c; background: #fee2e2; }
+.ac-remote-txt { flex: 1; min-width: 0; }
+.ac-remote-txt b { display: block; font-size: 15px; color: var(--ac-ink); }
+.ac-remote-txt p { margin: 2px 0 0; font-size: 13px; line-height: 1.45; color: #4b5470; }
+.ac-remote-x { flex: none; border: 0; background: none; padding: 2px; color: #6b7490; font-size: 17px; line-height: 1; }
+.ac-remote-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.ac-remote-ti { display: flex; gap: 8px; }
+.ac-remote input { width: 100%; min-width: 0; height: 38px; padding: 0 11px; border: 1px solid #c7cce0; border-radius: 9px; font-size: 13.5px; }
+.ac-remote-list { display: flex; flex-direction: column; gap: 8px; }
+.ac-remote-list > div { display: flex; flex-direction: column; gap: 6px; }
+.ac-remote-list > div:empty { display: none; }
+.ac-remote-pc { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 11px; text-align: left; background: #fff; border: 1px solid #dfe3ee; border-radius: 10px; color: var(--ac-ink); }
+.ac-remote-pc:not(:disabled):hover { border-color: #3b5bdb; background: #f5f7ff; }
+.ac-remote-pc span { flex: 1; min-width: 0; }
+.ac-remote-pc b, .ac-remote-pc small { display: block; }
+.ac-remote-pc b { font-size: 13.5px; }
+.ac-remote-pc small { font-size: 12px; color: #5b6582; }
+.ac-remote-pc.is-off b { color: #6b7490; }
+.ac-remote-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #22c55e; }
+.ac-remote-pc.is-off .ac-remote-dot { background: #c3c9d8; }
+.ac-remote-none { margin: 0; font-size: 13px; color: #5b6582; }

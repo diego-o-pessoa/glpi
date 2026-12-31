@@ -405,6 +405,9 @@
                                     <Button x:Name="JanetBtn" Visibility="Collapsed" Style="{StaticResource Btn}" Margin="0,0,6,0" Click="Janet_Click" ToolTip="Janet IA com este chamado: resumir, sugerir resposta, o que falta (Ctrl+J)">
                                         <StackPanel Orientation="Horizontal"><local:Ico Kind="sparkle" Size="15" Margin="0,0,7,0"/><TextBlock Text="Janet"/></StackPanel>
                                     </Button>
+                                    <Button x:Name="RemoteBtn" Visibility="Collapsed" Style="{StaticResource Btn}" Margin="0,0,6,0" Click="Remote_Click" ToolTip="Pede o acesso na tela da pessoa e abre o RustDesk quando ela aceitar">
+                                        <StackPanel Orientation="Horizontal"><local:Ico Kind="screen" Size="15" Margin="0,0,7,0"/><TextBlock Text="Acesso remoto"/></StackPanel>
+                                    </Button>
                                     <Button x:Name="AccountBtn" Visibility="Collapsed" Style="{StaticResource Btn}" Margin="0,0,6,0" Click="Account_Click" ToolTip="Conta Microsoft 365, Protheus e VPN do novo colaborador">
                                         <StackPanel Orientation="Horizontal"><local:Ico x:Name="AccountIco" Kind="userplus" Size="15" Margin="0,0,7,0"/><TextBlock x:Name="AccountText" Text="Criar acesso Microsoft"/></StackPanel>
                                     </Button>

@@ -283,7 +283,34 @@ namespace AtivaAtendimento
         public FirstReplyCard first_reply_card { get; set; }
         /// <summary>Onboarding: botao do acesso Microsoft (null = nao tem).</summary>
         public AccountButton account { get; set; }
+        /// <summary>Pode pedir acesso remoto ao computador de quem abriu (Ativa Remote).</summary>
+        public bool remote { get; set; }
         public string web_url { get; set; } = "";
+    }
+
+    internal sealed class RemotePc
+    {
+        public int id { get; set; }
+        public string host { get; set; } = "";
+        public string person { get; set; } = "";
+        public string note { get; set; } = "";
+        public bool online { get; set; }
+        public bool @protected { get; set; }
+    }
+
+    /// <summary>Acesso remoto: lista para escolher (mine/others) ou a situacao de um pedido.</summary>
+    internal sealed class RemoteInfo
+    {
+        public string person { get; set; } = "";
+        public int auto { get; set; }
+        public List<RemotePc> mine { get; set; } = new List<RemotePc>();
+        public List<RemotePc> others { get; set; } = new List<RemotePc>();
+        public string status { get; set; } = "";
+        public int seq { get; set; }
+        public bool mine_request { get; set; }
+        public bool consent { get; set; }
+        public string message { get; set; } = "";
+        public string connect_url { get; set; } = "";
     }
 
     internal sealed class AccountButton
@@ -438,6 +465,10 @@ namespace AtivaAtendimento
         public TaskInfo task { get; set; }
         public JanetData janet { get; set; }
         public AccountInfo account { get; set; }
+        public RemoteInfo remote { get; set; }
+        public bool password_required { get; set; }
+        /// <summary>So no programa: a chamada nao chegou ao GLPI.</summary>
+        public bool offline { get; set; }
     }
 
     // ------------------------------------------------------------- Janet IA

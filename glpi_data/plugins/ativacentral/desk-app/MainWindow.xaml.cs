@@ -1558,6 +1558,7 @@ namespace AtivaAtendimento
             SolveBtn.Visibility = t.is_open && !t.is_solved && t.can_update ? Visibility.Visible : Visibility.Collapsed;
             ReopenBtn.Visibility = !t.is_open && t.can_update ? Visibility.Visible : Visibility.Collapsed;
             TkDeleteBtn.Visibility = me.can_delete ? Visibility.Visible : Visibility.Collapsed;
+            RemoteBtn.Visibility = t.remote ? Visibility.Visible : Visibility.Collapsed;
             AccountBtn.Visibility = t.account != null ? Visibility.Visible : Visibility.Collapsed;
             if (t.account != null)
             {
@@ -1643,6 +1644,20 @@ namespace AtivaAtendimento
                 Conv.Children.Add(Bubble(m));
             }
             flush();
+        }
+
+        private RemoteWindow remoteWin;
+
+        /// <summary>Pede o acesso ao computador de quem abriu; uma janela por vez.</summary>
+        private void Remote_Click(object sender, RoutedEventArgs e)
+        {
+            if (ticket == null) return;
+            if (remoteWin != null && remoteWin.TicketId == ticket.id) { remoteWin.Activate(); return; }
+            remoteWin?.Close();
+            var win = new RemoteWindow(this, client, ticket.id, "#" + (ticket.number > 0 ? ticket.number : ticket.id));
+            remoteWin = win;
+            win.Closed += (s, a) => { if (remoteWin == win) remoteWin = null; };
+            win.Show();
         }
 
         /// <summary>Onboarding: janela para conferir e criar o acesso Microsoft sem sair do programa.</summary>
