@@ -78,9 +78,15 @@ final class Recurrence
         if ($status === 'running' && strtotime((string) $r['date_start']) < time() - self::SECONDS - 60) {
             $status = 'failed';
         }
+        $error = (string) $r['error'];
+        if ($error === 'A IA não respondeu.') {
+            // Falha gravada antes de a tela mostrar o motivo: le o que a CLI deixou na pasta
+            $dir = self::dir($month);
+            $error = is_file($dir . '/out.json') ? self::reason(json_decode((string) file_get_contents($dir . '/out.json'), true) ?: [], (string) @file_get_contents($dir . '/err.txt')) : $error;
+        }
         $d = json_decode((string) $r['data'], true) ?: [];
         return ['status' => $status, 'groups' => $d['groups'] ?? [], 'analyzed' => (int) ($d['analyzed'] ?? 0), 'total' => (int) ($d['total'] ?? 0), 'period' => (string) ($d['period'] ?? ''),
-            'at' => !empty($r['date_done']) ? date('d/m/Y H:i', (int) strtotime((string) $r['date_done'])) : '', 'error' => (string) $r['error'], 'ran' => !empty($r['date_done'])];
+            'at' => !empty($r['date_done']) ? date('d/m/Y H:i', (int) strtotime((string) $r['date_done'])) : '', 'error' => $error, 'ran' => !empty($r['date_done'])];
     }
 
     /** Meses ja lidos no ano. @return array<string, list<array<string, mixed>>> */
@@ -117,7 +123,7 @@ final class Recurrence
         }
         $DB->updateOrInsert(Schema::RECURRENCES, ['status' => 'running', 'users_id' => $me, 'error' => '', 'date_start' => date('Y-m-d H:i:s')], ['month' => $month]);
         try {
-            $dir = Cli::dir() . '/learn/rc' . str_replace('-', '', $month);
+            $dir = self::dir($month);
             if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
                 throw new \RuntimeException('Não criei a pasta ' . $dir);
             }
@@ -128,19 +134,53 @@ final class Recurrence
                 'urgencia' => $level('alta', 'media', 'baixa'), 'esforco' => $level('baixo', 'medio', 'alto'), 'relacionados' => ['type' => 'array', 'items' => $s], 'relacao' => $s, 'registro' => $s];
             $schema = ['type' => 'object', 'properties' => ['grupos' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => $f, 'required' => array_keys($f)]]], 'required' => ['grupos']];
             @unlink($dir . '/out.json');
+            @unlink($dir . '/err.txt');
             file_put_contents($dir . '/prompt.txt', "<chamados>\n" . $text . "\n</chamados>\n\n<melhorias_e_projetos>\n" . ($others ?: '(nenhum)') . "\n</melhorias_e_projetos>");
             file_put_contents($dir . '/system.md', self::SYSTEM);
             file_put_contents($dir . '/meta.json', (string) json_encode(['type' => 'recurrence', 'month' => $month, 'users_id' => $me, 'map' => $map, 'codes' => $codes, 'total' => $total,
                 'period' => date('d/m/Y', (int) strtotime($from)) . ' a ' . date('d/m/Y', (int) strtotime($ref))]));
-            $model = JanetConfig::model();
-            Learn::spawn($dir, ['-p', '--output-format', 'json', '--model', $model, ...(in_array($model, JanetConfig::NO_EFFORT, true) ? [] : ['--effort', 'medium']),
-                '--system-prompt-file', $dir . '/system.md', '--json-schema', (string) json_encode($schema),
-                '--tools', '', '--max-turns', '3', '--max-budget-usd', (string) self::BUDGET,
-                '--no-session-persistence', '--setting-sources', '', '--disable-slash-commands', '--strict-mcp-config'], self::SECONDS);
+            file_put_contents($dir . '/schema.json', (string) json_encode($schema));
+            self::spawn($dir, JanetConfig::model());
         } catch (\Throwable $e) {
             Toolbox::logInFile('janetia', 'Recorrentes ' . $month . ': ' . $e->getMessage() . "\n");
-            $DB->update(Schema::RECURRENCES, ['status' => 'failed', 'error' => 'A IA não estava disponível.'], ['month' => $month]);
+            $DB->update(Schema::RECURRENCES, ['status' => 'failed', 'error' => 'Não consegui abrir a IA: ' . mb_substr($e->getMessage(), 0, 200)], ['month' => $month]);
         }
+    }
+
+    private static function dir(string $month): string
+    {
+        return Cli::dir() . '/learn/rc' . str_replace('-', '', $month);
+    }
+
+    private static function spawn(string $dir, string $model): void
+    {
+        Learn::spawn($dir, ['-p', '--output-format', 'json', '--model', $model, ...(in_array($model, JanetConfig::NO_EFFORT, true) ? [] : ['--effort', 'medium']),
+            '--system-prompt-file', $dir . '/system.md', '--json-schema', (string) file_get_contents($dir . '/schema.json'),
+            '--tools', '', '--max-turns', '5', '--max-budget-usd', (string) self::BUDGET,
+            '--no-session-persistence', '--setting-sources', '', '--disable-slash-commands', '--strict-mcp-config'], self::SECONDS);
+    }
+
+    /** Motivo da falha para a tela, a partir do que a CLI devolveu. */
+    private static function reason(array $out, string $err): string
+    {
+        $raw = trim((string) preg_replace('/\s+/u', ' ', (string) ($out['result'] ?? '') ?: implode(' ', array_filter((array) ($out['errors'] ?? []), 'is_string')) ?: mb_scrub($err)));
+        $sub = (string) ($out['subtype'] ?? '');
+        $has = static fn (string $re): bool => preg_match('/' . $re . '/i', $raw) === 1;
+        $say = match (true) {
+            $sub === 'error_max_budget_usd' => 'A leitura passou do limite de gasto (US$ ' . number_format(self::BUDGET, 2, ',', '.') . ').',
+            $sub === 'error_max_turns', $sub === 'error_max_structured_output_retries' => 'A IA não conseguiu montar a resposta no formato pedido.',
+            $has('safeguards|usage policy|violate') => 'O filtro de segurança da IA recusou a leitura.',
+            $has('invalid api key|x-api-key|authenticat|oauth|\/login|not logged in|\b401\b|\b403\b') => 'A conta da Janet IA não foi aceita: o token ou a chave venceu ou está errado. Troque em Configurar Janet IA.',
+            $has('credit balance|billing') => 'A conta da Janet IA está sem crédito.',
+            $has('usage limit|session limit|weekly limit|hit your limit|rate.?limit|\b429\b') => 'A conta da Janet IA chegou ao limite de uso.',
+            $has('too long|context') => 'Há texto demais para a IA ler de uma vez.',
+            $has('overloaded|\b5\d\d\b') => 'O serviço da IA está fora do ar ou sobrecarregado.',
+            $has('connect|network|fetch|ENOTFOUND|ECONN|timed? ?out') => 'O servidor não conseguiu falar com o serviço da IA.',
+            $has('model') => 'O modelo escolhido em Configurar Janet IA não está disponível nesta conta.',
+            $out === [] && $raw === '' => 'A IA terminou sem devolver nada (o tempo máximo é de ' . intdiv(self::SECONDS, 60) . ' minutos).',
+            default => 'A IA devolveu um erro.',
+        };
+        return mb_substr($say . ($raw !== '' ? ' Detalhe: ' . $raw : ''), 0, 250);
     }
 
     /**
@@ -237,8 +277,20 @@ final class Recurrence
         }
         $d = $out['structured_output'] ?? json_decode((string) ($out['result'] ?? ''), true);
         if (!is_array($d) || !is_array($d['grupos'] ?? null) || !empty($out['is_error'])) {
-            $why = (string) ($out['subtype'] ?? '') === 'error_max_budget_usd' ? 'A leitura passou do limite de gasto.' : 'A IA não respondeu.';
-            Toolbox::logInFile('janetia', 'Recorrentes ' . $month . ': ' . mb_substr((string) ($out['result'] ?? $out['subtype'] ?? 'sem resultado'), 0, 300) . "\n");
+            $dir = self::dir($month) . (empty($meta['again']) ? '' : 'b');
+            $why = self::reason($out, (string) @file_get_contents($dir . '/err.txt'));
+            // Recusado pelo filtro (chamado que fala de virus, senha, invasao): tenta uma vez com o outro modelo
+            if (empty($meta['again']) && str_starts_with($why, 'O filtro') && JanetConfig::subModel() !== JanetConfig::model() && (is_dir($dir . 'b') || @mkdir($dir . 'b', 0700))) {
+                foreach (['prompt.txt', 'system.md', 'schema.json'] as $f) {
+                    copy($dir . '/' . $f, $dir . 'b/' . $f);
+                }
+                @unlink($dir . 'b/out.json');
+                file_put_contents($dir . 'b/meta.json', (string) json_encode(['again' => 1] + $meta));
+                $DB->update(Schema::RECURRENCES, ['date_start' => date('Y-m-d H:i:s')], ['month' => $month]);
+                self::spawn($dir . 'b', JanetConfig::subModel());
+                return ['mes' => $month, 'de_novo' => JanetConfig::subModel()];
+            }
+            Toolbox::logInFile('janetia', 'Recorrentes ' . $month . ': ' . $why . "\n");
             $DB->update(Schema::RECURRENCES, ['status' => 'failed', 'error' => $why], ['month' => $month]);
             return ['erro' => $why];
         }

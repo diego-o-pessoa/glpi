@@ -27,6 +27,7 @@
 .ac-kpi .k-al:first-of-type{border-top:0}
 .ac-kpi .k-al>.k-pill{justify-self:start}
 .ac-kpi .k-al b{color:var(--k-ink);font-weight:600}.ac-kpi .k-al p{margin:1px 0 4px;color:var(--k-mut)}
+.ac-kpi .k-fail{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:11px 14px;border-radius:10px;background:var(--k-badb);color:#7a271a;overflow-wrap:anywhere}.ac-kpi .k-fail i{font-size:18px;line-height:20px;color:var(--k-bad)}.ac-kpi .k-fail b{display:block;color:var(--k-bad);font-weight:600}
 .ac-kpi .k-refs{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle}
 .ac-kpi .k-refs a{font-size:11.5px;font-weight:600;color:var(--k-blue);background:#eef3fe;border-radius:6px;padding:1px 7px;text-decoration:none;white-space:nowrap}
 .ac-kpi .k-refs a:hover{background:#dbe6fd}
@@ -161,7 +162,7 @@
         <div class="k-mut">Recorrente = em 30 dias, 3 ou mais chamados do mesmo problema, 2 no mesmo ativo ou 2 críticos no mesmo sistema.
             {% if recurring.ran|default(false) %}Lidos {{ recurring.analyzed }} de {{ recurring.total }} chamados de {{ recurring.period }}, em {{ recurring.at }}. Causa e solução são hipóteses da IA; quantidade, critério e tendência são contados no banco.
             {% else %}Por enquanto só aparecem as repetições por ativo e por sistema{{ recurring.on ? '; a leitura com a IA junta os chamados pelo significado.' : '.' }}{% endif %}</div>
-        {% if recurring.status == 'failed' %}<div class="k-al"><span class="k-pill bad">Não concluiu</span><div>{{ recurring.error ?: 'A leitura demorou demais.' }} Tente de novo.</div></div>{% endif %}
+        {% if recurring.status == 'failed' %}<div class="k-fail"><i class="ti ti-alert-circle"></i><div><b>A leitura não foi concluída</b>{{ recurring.error ?: 'A leitura demorou demais. Tente de novo.' }}</div></div>{% endif %}
         {% for g in recurring.groups %}
             <div class="k-rec">
                 <div class="k-rec-h"><b>{{ g.problem }}</b><span class="k-pill">{{ g.n }} chamados</span><span class="k-pill {{ {alta: 'bad', media: 'warn', baixa: ''}[g.urgency] }}">Urgência {{ {alta: 'alta', media: 'média', baixa: 'baixa'}[g.urgency] }}</span><span class="k-pill {{ g.trend[1] }}" title="{{ g.trend[2] }}">{{ g.trend[0] }}</span></div>
