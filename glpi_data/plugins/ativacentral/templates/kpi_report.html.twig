@@ -1,0 +1,258 @@
+{# Indicadores de T.I.: resumo, alertas, KPIs de jan a dez, recorrentes, destaques, sugestoes e dados ausentes #}
+<link rel="stylesheet" type="text/css" href="{{ css_url }}">
+{% macro refs(list, max) %}{% set max = max|default(12) %}{% if list %}<span class="k-refs">{% for r in list|slice(0, max) %}<a href="{{ r[1] }}">{{ r[0] }}</a>{% endfor %}{% if list|length > max %}<details><summary>+{{ list|length - max }}</summary>{% for r in list|slice(max) %}<a href="{{ r[1] }}">{{ r[0] }}</a>{% endfor %}</details>{% endif %}</span>{% endif %}{% endmacro %}
+{% import _self as m %}
+<style>
+.ac-kpi{--k-line:#e5e8ee;--k-mut:#667085;--k-ink:#101828;--k-ok:#157347;--k-okb:#e7f6ec;--k-warn:#94580a;--k-warnb:#fdf1da;--k-bad:#b42318;--k-badb:#fdeceb;--k-blue:#1d4ed8;color:#344054;width:100%;font-size:13.5px}
+.ac-kpi h1{font-size:26px;font-weight:700;margin:0;color:var(--k-ink)}
+.ac-kpi .k-eye{font-size:12.5px;color:var(--k-mut);margin-bottom:3px}
+.ac-kpi .k-hd{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin:0 0 14px}
+.ac-kpi .k-act{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ac-kpi .k-act select{height:38px;padding:0 10px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;font-size:14px;color:var(--k-ink);min-width:170px;appearance:auto;-webkit-appearance:menulist}
+.ac-kpi .k-card{background:#fff;border:1px solid var(--k-line);border-radius:14px;padding:18px 20px;margin:0 0 14px}
+.ac-kpi h2{font-size:16.5px;font-weight:650;color:var(--k-ink);margin:0;display:flex;align-items:center;gap:9px}
+.ac-kpi h2 i.n{font-style:normal;font-size:12px;font-weight:700;width:23px;height:23px;border-radius:7px;background:#eef3fe;color:var(--k-blue);display:inline-grid;place-items:center;flex:none}
+.ac-kpi h3{font-size:14px;font-weight:650;color:var(--k-ink);margin:0 0 8px}
+.ac-kpi h3 small{font-weight:400;color:var(--k-mut);margin-left:6px}
+.ac-kpi .k-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.ac-kpi .k-mut{color:var(--k-mut);font-size:12.5px}
+.ac-kpi .k-pill{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 9px;white-space:nowrap;background:#eef0f4;color:#475467}
+.ac-kpi .k-pill.ok{background:var(--k-okb);color:var(--k-ok)}.ac-kpi .k-pill.warn{background:var(--k-warnb);color:var(--k-warn)}.ac-kpi .k-pill.bad{background:var(--k-badb);color:var(--k-bad)}
+.ac-kpi .k-sum{display:grid;grid-template-columns:230px 1fr;gap:22px;align-items:center}
+.ac-kpi .k-light{border-radius:12px;padding:16px 18px;background:var(--k-okb);color:var(--k-ok)}
+.ac-kpi .k-light.warn{background:var(--k-warnb);color:var(--k-warn)}.ac-kpi .k-light.bad{background:var(--k-badb);color:var(--k-bad)}
+.ac-kpi .k-light small{display:block;font-size:12px}.ac-kpi .k-light b{display:block;font-size:26px;line-height:1.2}
+.ac-kpi .k-sum ul{margin:0;padding-left:18px}.ac-kpi .k-sum li{padding:3px 0;color:#1d2939}
+.ac-kpi .k-al{display:grid;grid-template-columns:62px 1fr;gap:4px 10px;padding:10px 0;border-top:1px solid #f0f2f5;align-items:start}
+.ac-kpi .k-al:first-of-type{border-top:0}
+.ac-kpi .k-al>.k-pill{justify-self:start}
+.ac-kpi .k-al b{color:var(--k-ink);font-weight:600}.ac-kpi .k-al p{margin:1px 0 4px;color:var(--k-mut)}
+.ac-kpi .k-refs{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle}
+.ac-kpi .k-refs a{font-size:11.5px;font-weight:600;color:var(--k-blue);background:#eef3fe;border-radius:6px;padding:1px 7px;text-decoration:none;white-space:nowrap}
+.ac-kpi .k-refs a:hover{background:#dbe6fd}
+.ac-kpi .k-refs details{display:contents}.ac-kpi .k-refs summary{cursor:pointer;font-size:11.5px;color:var(--k-mut);list-style:none;padding:1px 5px}
+.ac-kpi .k-scroll{overflow-x:auto}
+.ac-kpi table{width:100%;border-collapse:separate;border-spacing:0;margin:0}
+.ac-kpi th{font-size:11.5px;font-weight:600;color:var(--k-mut);text-align:left;padding:8px;border-bottom:1px solid var(--k-line);white-space:nowrap;background:#fff}
+.ac-kpi td{padding:8px;border-bottom:1px solid #f0f2f5;vertical-align:middle}
+.ac-kpi .k-t{max-height:max(420px,calc(100vh - 190px));overflow:auto;border:1px solid var(--k-line);border-radius:10px}
+.ac-kpi .k-t thead th{position:sticky;top:0;z-index:3;background:#f8f9fb;text-align:center;padding:8px 3px}
+.ac-kpi .k-t th:first-child,.ac-kpi .k-t td:first-child{position:sticky;left:0;z-index:2;background:#fff;text-align:left;min-width:158px;max-width:172px;border-right:1px solid var(--k-line)}
+.ac-kpi .k-t thead th:first-child{z-index:4;background:#f8f9fb}
+.ac-kpi .k-t td{text-align:center;padding:6px 3px;font-size:12px;min-width:38px;color:#1d2939}
+.ac-kpi .k-t td b{display:block;font-weight:600;white-space:nowrap}
+.ac-kpi .k-t td small{display:block;font-size:10px;color:var(--k-mut);white-space:nowrap;line-height:1.25}
+.ac-kpi .k-t td.nd{color:#a3abb8;font-size:11.5px}
+.ac-kpi .k-t th:first-child,.ac-kpi .k-t td:first-child{padding-left:9px}
+.ac-kpi .k-t .is-now{background:#f5f8ff}.ac-kpi .k-t thead .is-now{background:#e6eefe;color:var(--k-blue)}
+.ac-kpi .k-t tr.a td{background:#1f2a44;color:#fff;font-weight:650;font-size:13px;text-align:left;border:0}
+.ac-kpi .k-t tr.a td span,.ac-kpi .k-t tr.g td span{position:sticky;left:8px}
+.ac-kpi .k-t tr.g td{background:#f8f9fb;color:#475467;font-weight:600;font-size:12px;text-align:left;font-style:italic}
+.ac-kpi .k-tr{white-space:nowrap;font-size:12px}.ac-kpi .k-tr.ok{color:var(--k-ok)}.ac-kpi .k-tr.bad{color:var(--k-bad)}
+.ac-kpi .k-rec{border:1px solid var(--k-line);border-radius:12px;padding:14px 16px;margin-top:10px;break-inside:avoid}
+.ac-kpi .k-rec-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.ac-kpi .k-rec-h b{font-size:14.5px;color:var(--k-ink)}
+.ac-kpi .k-dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 22px;margin-top:10px}
+.ac-kpi .k-dl small{display:block;color:var(--k-mut);font-size:11.5px}
+.ac-kpi .k-link{margin-top:10px;background:#f8f9fb;border-radius:9px;padding:9px 12px}
+.ac-kpi .k-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 26px}
+.ac-kpi .k-bar{display:grid;grid-template-columns:minmax(90px,190px) 1fr 34px;gap:10px;align-items:center;padding:4px 0;font-size:13px}
+.ac-kpi .k-bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-kpi .k-bar u{height:8px;border-radius:5px;background:#eef0f4;text-decoration:none;overflow:hidden}.ac-kpi .k-bar u i{display:block;height:100%;background:#5b83ec;border-radius:5px}
+.ac-kpi .k-bar b{text-align:right;color:var(--k-ink)}
+.ac-kpi .k-empty{color:var(--k-mut);padding:10px 0}
+.ac-kpi .k-sec+.k-sec{margin-top:20px;padding-top:16px;border-top:1px solid var(--k-line)}
+.ac-kpi td strong{color:var(--k-ink);font-weight:600}
+.ac-kpi dialog{border:0;border-radius:16px;padding:0;width:min(860px,94vw);max-height:90vh;box-shadow:0 24px 70px rgba(16,24,40,.32);color:inherit}
+.ac-kpi dialog::backdrop{background:rgba(16,24,40,.45)}
+.ac-kpi dialog form{display:flex;flex-direction:column;max-height:90vh}
+.ac-kpi .k-dh,.ac-kpi .k-df{padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--k-line)}
+.ac-kpi .k-df{border:0;border-top:1px solid var(--k-line);justify-content:flex-end}
+.ac-kpi .k-db{overflow:auto;padding:4px 20px 16px;min-height:0}
+.ac-kpi .k-db h3{margin:16px 0 4px}
+.ac-kpi .k-f{display:grid;grid-template-columns:1fr 150px 150px;gap:12px;align-items:center;padding:5px 0;border-bottom:1px solid #f3f4f7}
+.ac-kpi .k-f.is-h{font-size:11.5px;color:var(--k-mut);position:sticky;top:0;background:#fff;z-index:1}
+.ac-kpi .k-in{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--k-mut)}
+.ac-kpi .k-in input{width:92px;height:34px;border:1px solid #d0d5dd;border-radius:8px;padding:0 9px;font-size:13.5px;color:var(--k-ink)}
+@media screen and (max-width:900px){.ac-kpi .k-sum,.ac-kpi .k-grid,.ac-kpi .k-dl{grid-template-columns:1fr}.ac-kpi .k-f{grid-template-columns:1fr 1fr 1fr}}
+@page{size:A4 landscape;margin:9mm}
+@media print{
+.navbar,.ac-topbar,header,.sidebar,aside,footer,.alert,.toast-container{display:none!important}
+.page-wrapper,.page-body,.page{margin:0!important;padding:0!important}
+.ac-kpi .k-t tr.a td span,.ac-kpi .k-t tr.g td span{position:static}.ac-kpi .k-t td.nd,.ac-kpi .k-tr,.ac-kpi .k-t .k-pill{font-size:8.5px}.ac-kpi .k-mut,.ac-kpi .k-pill,.ac-kpi .k-refs a,.ac-kpi .k-bar{font-size:9.5px}.ac-kpi h2,.ac-kpi h3{break-after:avoid}.ac-kpi .k-t tr.a,.ac-kpi .k-t tr.g{break-after:avoid}
+.ac-kpi{font-size:10.5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ac-kpi .k-act,.ac-kpi .k-noprint,.ac-kpi .k-refs summary{display:none!important}
+.ac-kpi .k-card{border:0;padding:0;margin:0 0 14px}.ac-kpi .k-t{max-height:none;overflow:visible;border:0}.ac-kpi .k-scroll{overflow:visible}
+.ac-kpi .k-t thead th,.ac-kpi .k-t th:first-child,.ac-kpi .k-t td:first-child{position:static}
+.ac-kpi .k-t td{font-size:9px;padding:3px 2px;min-width:0}.ac-kpi .k-t td small{font-size:7.5px}.ac-kpi .k-t td:first-child{min-width:130px}
+.ac-kpi tr,.ac-kpi .k-al{break-inside:avoid}.ac-kpi th{font-size:9px}}
+</style>
+{% set st = {ok: 'Na meta', warn: 'Perto', bad: 'Fora'} %}
+<div class="ac-app ac-pnew ac-kpi">
+    <div class="k-hd">
+        <div>
+            <div class="k-eye">Central Ativa T.I · Relatórios</div>
+            <h1>Indicadores de T.I.</h1>
+            <div class="k-mut">{{ month_name }}{{ partial ? ' · parcial, até ' ~ ref }} · atendimento de seg. a sex., 8h às 18h</div>
+        </div>
+        <div class="k-act">
+            <form method="get" action="{{ action }}"><select name="month" aria-label="Mês" onchange="this.form.submit()">{% for k, v in months %}<option value="{{ k }}" {{ k == month ? 'selected' }}>{{ v }}</option>{% endfor %}</select></form>
+            {% if can_edit %}<button type="button" class="ac-btn" id="k-edit"><i class="ti ti-pencil"></i> Preencher dados e metas</button>{% endif %}
+            <a class="ac-btn" href="{{ action }}?month={{ month }}&export=csv"><i class="ti ti-table-export"></i> CSV</a>
+            <button type="button" class="ac-btn" onclick="window.print()"><i class="ti ti-printer"></i> Imprimir</button>
+        </div>
+    </div>
+
+    <div class="k-card">
+        <div class="k-top"><h2><i class="n">1</i>Resumo executivo</h2></div>
+        <div class="k-sum">
+            <div class="k-light {{ overall.tone }}"><small>Situação geral</small><b>{{ overall.label }}</b><small>{{ overall.why }}</small></div>
+            <ul>{% for s in summary %}<li>{{ s }}</li>{% endfor %}</ul>
+        </div>
+    </div>
+
+    <div class="k-card">
+        <div class="k-top"><h2><i class="n">2</i>Alertas que exigem ação imediata</h2></div>
+        {% for a in alerts %}
+            <div class="k-al"><span class="k-pill {{ a.tone }}">{{ a.tone == 'bad' ? 'Grave' : 'Atenção' }}</span><div><b>{{ a.title }}</b><p>{{ a.do }}</p>{{ m.refs(a.refs, 14) }}</div></div>
+        {% else %}<div class="k-empty">Nenhum alerta no período.</div>{% endfor %}
+    </div>
+
+    <div class="k-card">
+        <div class="k-top"><h2><i class="n">3</i>Indicadores por área</h2><span class="k-mut">N/D = sem dado no sistema (ver parte 7) · tendência = contra o mês anterior</span></div>
+        <div class="k-t" id="k-table"><table>
+            <thead><tr><th>Indicador</th>{% for i, l in labels %}<th class="{{ i == last ? 'is-now' }}">{{ l }}{{ i == last and partial ? '*' }}</th>{% endfor %}<th>Meta</th><th>Status</th><th>Tendência</th></tr></thead>
+            <tbody>
+            {% for area, groups in areas %}
+                <tr class="a"><td colspan="16"><span>{{ area }}</span></td></tr>
+                {% for group, rows in groups %}
+                    {% if group %}<tr class="g"><td colspan="16"><span>{{ group }}</span></td></tr>{% endif %}
+                    {% for r in rows %}
+                        <tr><td>{{ r.label }}</td>
+                        {% for i, c in r.cells %}
+                            {% if c is null %}<td></td>{% elseif not c.has %}<td class="nd {{ i == last ? 'is-now' }}">N/D</td>
+                            {% else %}<td class="{{ i == last ? 'is-now' }}" title="{{ c.tip|default('') }}{{ c.hand|default(false) ? 'Preenchido pelo gestor' }}"><b>{{ c.t }}</b>{% if c.n %}<small>{{ c.n }}</small>{% endif %}</td>{% endif %}
+                        {% endfor %}
+                        <td>{{ r.goal ?: '—' }}</td>
+                        <td>{% if r.status %}<span class="k-pill {{ r.status }}">{{ attribute(st, r.status) }}</span>{% else %}—{% endif %}</td>
+                        <td>{% if r.trend %}<span class="k-tr {{ r.trend.tone }}">{{ r.trend.icon }} {{ r.trend.text }}</span>{% else %}—{% endif %}</td></tr>
+                    {% endfor %}
+                {% endfor %}
+            {% endfor %}
+            </tbody>
+        </table></div>
+        <div class="k-mut" style="margin-top:9px">{% if partial %}* Mês em andamento, até {{ ref }}. {% endif %}SLA (1ª resposta / resolução, padrão do cadastro): {{ sla }}. Tempos em horas úteis, média com a mediana (med.) embaixo.</div>
+        <div class="k-grid" style="margin-top:20px">
+            {% for b in breakdown %}
+                <div><h3>{{ b.title }}<small>{{ b.sub }}</small></h3>
+                {% for r in b.rows|slice(0, 8) %}<div class="k-bar" title="{{ r.name }}"><span>{{ r.name }}</span><u><i style="width:{{ r.pct }}%"></i></u><b>{{ r.n }}</b></div>{% else %}<div class="k-empty">Nenhum no mês.</div>{% endfor %}
+                {% if b.rows|length > 8 %}<div class="k-mut">e mais {{ b.rows|length - 8 }}</div>{% endif %}</div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="k-card" id="recorrentes" data-running="{{ recurring.status == 'running' ? 1 : 0 }}">
+        <div class="k-top">
+            <h2><i class="n">4</i>Problemas recorrentes</h2>
+            <div class="k-act">
+                {% if recurring.status == 'running' %}<span class="k-pill warn"><i class="ti ti-loader-2"></i> A Janet IA está lendo os chamados…</span>
+                {% elseif recurring.can_run %}<form method="post" action="{{ action }}"><input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="month" value="{{ month }}">
+                    <button class="ac-btn {{ recurring.ran|default(false) ? '' : 'is-primary' }}" name="kpi_action" value="recurring"><i class="ti ti-sparkles"></i> {{ recurring.ran|default(false) ? 'Ler de novo' : 'Ler os chamados com a IA' }}</button></form>{% endif %}
+            </div>
+        </div>
+        <div class="k-mut">Recorrente = em 30 dias, 3 ou mais chamados do mesmo problema, 2 no mesmo ativo ou 2 críticos no mesmo sistema.
+            {% if recurring.ran|default(false) %}Lidos {{ recurring.analyzed }} de {{ recurring.total }} chamados de {{ recurring.period }}, em {{ recurring.at }}. Causa e solução são hipóteses da IA; quantidade, critério e tendência são contados no banco.
+            {% else %}Por enquanto só aparecem as repetições por ativo e por sistema{{ recurring.on ? '; a leitura com a IA junta os chamados pelo significado.' : '.' }}{% endif %}</div>
+        {% if recurring.status == 'failed' %}<div class="k-al"><span class="k-pill bad">Não concluiu</span><div>{{ recurring.error ?: 'A leitura demorou demais.' }} Tente de novo.</div></div>{% endif %}
+        {% for g in recurring.groups %}
+            <div class="k-rec">
+                <div class="k-rec-h"><b>{{ g.problem }}</b><span class="k-pill">{{ g.n }} chamados</span><span class="k-pill {{ {alta: 'bad', media: 'warn', baixa: ''}[g.urgency] }}">Urgência {{ {alta: 'alta', media: 'média', baixa: 'baixa'}[g.urgency] }}</span><span class="k-pill {{ g.trend[1] }}" title="{{ g.trend[2] }}">{{ g.trend[0] }}</span></div>
+                <div>{{ m.refs(g.refs, 20) }}</div>
+                <div class="k-mut" style="margin-top:6px">{{ g.rule }} · {{ g.trend[2] }}</div>
+                <div class="k-dl">
+                    <div><small>Afetado</small>{{ g.where ?: 'Não informado' }}</div>
+                    <div><small>Causa provável</small>{{ g.cause ?: 'N/D' }}</div>
+                    {% if g.ai %}<div><small>Solução de contorno</small>{{ g.workaround ?: 'N/D' }}</div><div><small>Solução definitiva</small>{{ g.solution ?: 'N/D' }}</div>{% endif %}
+                </div>
+                {% if g.ai %}<div class="k-link">{% if g.links %}{% for x in g.links %}<div>Já existe {{ m.refs([x]) }} {{ x[2] }} <span class="k-pill">{{ x[3] }}</span></div>{% endfor %}{{ g.relation }}{% else %}Nenhuma melhoria ou projeto resolve isso.{% if g.register %} Sugestão de registro: <strong>{{ g.register }}</strong>{% endif %}{% endif %}</div>{% endif %}
+            </div>
+        {% else %}<div class="k-empty">{{ recurring.ran|default(false) ? 'Nenhum problema recorrente no período.' : 'Nenhuma repetição por ativo ou por sistema no período.' }}</div>{% endfor %}
+    </div>
+
+    <div class="k-card">
+        <div class="k-top"><h2><i class="n">5</i>Melhorias, projetos e ativos</h2></div>
+        <div class="k-sec k-grid">
+            {% for x in [['Melhorias', 'atrasadas ou há mais de ' ~ old_days ~ ' dias', imp_list, imp_total], ['Projetos', 'em andamento, atrasados primeiro', prj_list, prj_total]] %}
+            <div><h3>{{ x[0] }}<small>{{ x[1] }}</small></h3>
+                {% if x[2] %}<table><tbody>{% for r in x[2] %}<tr><td style="width:1%">{{ m.refs([r.ref]) }}</td><td>{{ r.name }}</td><td style="text-align:right;white-space:nowrap">{% if r.late %}<span class="k-pill bad">{{ r.late }} {{ r.late == 1 ? 'dia' : 'dias' }} de atraso</span>{% else %}<span class="k-mut">{{ r.due }} · {{ r.open }} {{ r.open == 1 ? 'dia' : 'dias' }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
+                {% if x[3] > x[2]|length %}<div class="k-mut" style="margin-top:6px">e mais {{ x[3] - x[2]|length }}</div>{% endif %}
+                {% else %}<div class="k-empty">Nada a destacar.</div>{% endif %}</div>
+            {% endfor %}
+        </div>
+        <div class="k-sec"><h3>Ativos com chamados<small>reparar, substituir ou manter</small></h3>
+            {% if assets %}<div class="k-scroll"><table><thead><tr><th>Ativo</th><th>Incidentes no mês</th><th>No ano</th><th>Garantia</th><th>Custo de manutenção no ano</th><th>Chamados</th><th>O que fazer</th></tr></thead><tbody>
+            {% for a in assets %}<tr><td><a href="{{ a.url }}"><strong>{{ a.name }}</strong></a> <span class="k-mut">{{ a.label }}</span></td><td>{{ a.inc }}</td><td>{{ a.inc_year }}</td><td><span class="{{ a.expired ? 'k-pill bad' }}">{{ a.warranty }}</span>{% if a.life %}<div class="k-mut">{{ a.life }}</div>{% endif %}</td><td>{{ a.cost ?? 'N/D' }}</td><td>{{ m.refs(a.refs, 5) }}</td><td><span class="k-pill {{ a.tone }}">{{ a.do }}</span></td></tr>{% endfor %}
+            </tbody></table></div><div class="k-mut" style="margin-top:6px">Substituir: 3 ou mais incidentes no ano e garantia ou vida útil vencida. Reparar: 2 ou mais no mês.</div>
+            {% else %}<div class="k-empty">Nenhum chamado do mês tem ativo ligado.</div>{% endif %}
+        </div>
+        <div class="k-sec"><h3>Entregas x chamados<small>mesmo módulo ou ferramenta, antes e depois de cada melhoria entregue no mês</small></h3>
+            {% if deploys %}<div class="k-scroll"><table><thead><tr><th>Entrega</th><th>Módulo / ferramenta</th><th>Em</th><th>Antes</th><th>Depois</th><th>Leitura</th></tr></thead><tbody>
+            {% for d in deploys %}<tr><td>{{ m.refs([d.ref]) }} {{ d.name }}</td><td>{{ d.where }}</td><td>{{ d.done }}</td><td>{{ d.before }}</td><td><strong>{{ d.after }}</strong></td><td>{% if d.up %}<span class="k-pill warn">Aumentou</span> relação provável, a confirmar {{ m.refs(d.refs, 6) }}{% else %}Sem aumento{% endif %} <span class="k-mut">({{ d.days }} dias de cada lado)</span></td></tr>{% endfor %}
+            </tbody></table></div>{% else %}<div class="k-empty">Nenhuma melhoria entregue no mês com 3 dias ou mais para comparar.</div>{% endif %}
+        </div>
+        <div class="k-sec"><h3>Projetos atrasados x chamados<small>a mesma equipe está nos dois?</small></h3>
+            {% if disputes %}<div class="k-scroll"><table><thead><tr><th>Projeto</th><th>Atraso</th><th>Tarefas em aberto</th><th>Chamados do mês com a equipe</th><th>Leitura</th></tr></thead><tbody>
+            {% for d in disputes %}<tr><td>{{ m.refs([d.ref]) }} {{ d.name }}</td><td>{{ d.late }} {{ d.late == 1 ? 'dia' : 'dias' }}</td><td>{{ d.left }}</td><td>{{ d.people|join(' · ') ?: '—' }}</td><td>{{ d.read }}</td></tr>{% endfor %}
+            </tbody></table></div>{% else %}<div class="k-empty">Nenhum projeto atrasado.</div>{% endif %}
+        </div>
+    </div>
+
+    <div class="k-card">
+        <div class="k-top"><h2><i class="n">6</i>Sugestões priorizadas</h2><span class="k-mut">por impacto e esforço</span></div>
+        {% if suggestions %}<div class="k-scroll"><table><thead><tr><th>#</th><th>Ação e problema que resolve</th><th>Registros</th><th>Benefício esperado</th><th>Impacto</th><th>Esforço</th><th>Responsável</th><th>KPI</th></tr></thead><tbody>
+        {% for s in suggestions %}<tr><td>{{ loop.index }}</td><td style="min-width:230px"><strong>{{ s.do }}</strong><div class="k-mut">{{ s.why }}</div></td><td style="min-width:120px">{{ m.refs(s.refs, 5) ?: '—' }}</td><td>{{ s.gain }}</td><td><span class="k-pill {{ {'Alto': 'bad', 'Médio': 'warn', 'Baixo': ''}[s.impact] }}">{{ s.impact }}</span></td><td>{{ s.effort }}</td><td>{{ s.who }}</td><td>{{ s.kpi }}</td></tr>{% endfor %}
+        </tbody></table></div>{% else %}<div class="k-empty">Nada a sugerir com os dados do período.</div>{% endif %}
+    </div>
+
+    <div class="k-card">
+        <div class="k-top"><h2><i class="n">7</i>Dados ausentes</h2><span class="k-mut">{{ missing|length }} em {{ month_name|lower }}</span></div>
+        {% if missing %}<div class="k-scroll"><table><thead><tr><th>Indicador</th><th>O que falta</th><th>Onde registrar</th></tr></thead><tbody>
+        {% for x in missing %}<tr><td><strong>{{ x.label }}</strong> <span class="k-mut">{{ x.area }}</span></td><td>{{ x.what }}</td><td>{{ x.where }}</td></tr>{% endfor %}
+        </tbody></table></div>{% else %}<div class="k-empty">Todos os indicadores têm dado.</div>{% endif %}
+    </div>
+
+    {% if can_edit %}
+    <dialog id="k-dlg"><form method="post" action="{{ action }}">
+        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf }}"><input type="hidden" name="month" value="{{ month }}">
+        <div class="k-dh"><div><h2>Preencher dados e metas</h2><div class="k-mut">O valor é de {{ month_name|lower }}; a meta vale para todos os meses. Em branco = N/D ou sem meta.</div></div><button type="button" class="ac-btn" data-x aria-label="Fechar"><i class="ti ti-x"></i></button></div>
+        <div class="k-db">
+            <div class="k-f is-h"><span>Indicador</span><span>Valor do mês</span><span>Meta</span></div>
+            {% for area, list in form %}<h3>{{ area }}</h3>
+                {% for f in list %}<div class="k-f"><span>{{ f.label }}</span>
+                    <span class="k-in">{% if f.hand %}<input name="v[{{ f.key }}]" value="{{ f.value }}" inputmode="decimal" aria-label="{{ f.label }}: valor">{{ f.unit }}{% else %}Automático{% endif %}</span>
+                    <span class="k-in">{% if f.better %}{{ f.better == 'up' ? '≥' : '≤' }} <input name="g[{{ f.key }}]" value="{{ f.goal }}" inputmode="decimal" aria-label="{{ f.label }}: meta">{{ f.unit }}{% endif %}</span></div>{% endfor %}
+            {% endfor %}
+        </div>
+        <div class="k-df"><button type="button" class="ac-btn" data-x>Cancelar</button><button class="ac-btn is-primary" name="kpi_action" value="save">Salvar</button></div>
+    </form></dialog>
+    {% endif %}
+</div>
+<script>
+(function () {
+    var dlg = document.getElementById('k-dlg'), open = document.getElementById('k-edit');
+    if (dlg && open) {
+        open.addEventListener('click', function () { dlg.showModal(); });
+        dlg.querySelectorAll('[data-x]').forEach(function (b) { b.addEventListener('click', function () { dlg.close(); }); });
+    }
+    // Mes escolhido a vista quando a tabela nao cabe na largura
+    var box = document.getElementById('k-table'), now = box && box.querySelector('thead .is-now');
+    if (now && now.offsetLeft + now.offsetWidth > box.clientWidth) box.scrollLeft = now.offsetLeft - box.clientWidth + now.offsetWidth + 40;
+    // Leitura em andamento: recarrega quando terminar
+    var rec = document.getElementById('recorrentes');
+    if (rec.dataset.running === '1') {
+        var t = setInterval(function () {
+            fetch({{ (action ~ '?poll=1&month=' ~ month)|json_encode|raw }}, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+                if (d.status !== 'running') { clearInterval(t); location.hash = 'recorrentes'; location.reload(); }
+            }).catch(function () {});
+        }, 5000);
+    }
+})();
+</script>

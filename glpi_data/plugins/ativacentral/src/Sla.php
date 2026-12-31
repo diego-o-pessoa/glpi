@@ -238,12 +238,12 @@ final class Sla
         global $DB;
         $p = self::priorityKey($priority);
         $rules = self::rules();
+        static $parents = [];
         $chain = [];
         $id = $categoryId;
         for ($i = 0; $i < 6 && $id > 0; $i++) {
             $chain[] = $id;
-            $row = $DB->request(['SELECT' => 'itilcategories_id', 'FROM' => 'glpi_itilcategories', 'WHERE' => ['id' => $id]])->current();
-            $id = (int) ($row['itilcategories_id'] ?? 0);
+            $id = $parents[$id] ??= (int) ($DB->request(['SELECT' => 'itilcategories_id', 'FROM' => 'glpi_itilcategories', 'WHERE' => ['id' => $id]])->current()['itilcategories_id'] ?? 0);
         }
         $chain[] = 0;
         $out = ['tto' => self::ttoHours(), 'ttr' => null];

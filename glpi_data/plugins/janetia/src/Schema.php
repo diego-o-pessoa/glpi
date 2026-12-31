@@ -24,6 +24,7 @@ final class Schema
     public const ARTICLES = 'glpi_plugin_janetia_articles';
     public const TRIAGE = 'glpi_plugin_janetia_triage';
     public const REPORTS = 'glpi_plugin_janetia_reports';
+    public const RECURRENCES = 'glpi_plugin_janetia_recurrences';
 
     private static bool $done = false;
 
@@ -156,6 +157,15 @@ final class Schema
                 `date_creation` timestamp NULL DEFAULT NULL,
                 PRIMARY KEY (`id`),
                 KEY `users_id` (`users_id`)",
+            // Chamados recorrentes dos Indicadores de T.I. (um resultado por mes)
+            self::RECURRENCES => "`month` char(7) NOT NULL,
+                `status` varchar(16) NOT NULL DEFAULT 'running',
+                `users_id` int unsigned NOT NULL DEFAULT 0,
+                `data` mediumtext,
+                `error` varchar(255) NOT NULL DEFAULT '',
+                `date_start` timestamp NULL DEFAULT NULL,
+                `date_done` timestamp NULL DEFAULT NULL,
+                PRIMARY KEY (`month`)",
             self::ARTICLES => "`id` int unsigned NOT NULL AUTO_INCREMENT,
                 `tickets_id` int unsigned NOT NULL DEFAULT 0,
                 `users_id` int unsigned NOT NULL DEFAULT 0,

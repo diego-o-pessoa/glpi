@@ -40,6 +40,13 @@ final class PerformanceSnapshot
 
     public static function cronPerformanceSnapshot(\CronTask $task): int
     {
+        // Aproveita a mesma acao: medicao do dia dos Indicadores de T.I.
+        try {
+            KpiReport::capture();
+        } catch (\Throwable $e) {
+            // Falha na medicao nao pode impedir a foto do desempenho
+            \Toolbox::logInFile('ativacentral', 'Indicadores, medicao do dia: ' . $e->getMessage() . "\n");
+        }
         $n = self::run(time());
         $task->addVolume($n);
         return $n > 0 ? 1 : 0;

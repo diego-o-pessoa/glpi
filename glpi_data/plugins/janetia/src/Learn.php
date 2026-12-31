@@ -175,6 +175,9 @@ final class Learn
         if (($meta['type'] ?? '') === 'status_report') {
             return StatusReport::apply($meta, $out);
         }
+        if (($meta['type'] ?? '') === 'recurrence') {
+            return Recurrence::apply($meta, $out);
+        }
         $me = (int) ($meta['users_id'] ?? 0);
         if ($me <= 0) {
             return ['erro' => 'sem pessoa'];

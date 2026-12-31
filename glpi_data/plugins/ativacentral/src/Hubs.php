@@ -206,6 +206,19 @@ final class Hubs
     private static function reports(): ?array
     {
         $cards = [];
+        if (KpiReport::canView()) {
+            $cards[] = [
+                'key'   => 'kpi',
+                'title' => 'Indicadores de T.I.',
+                'desc'  => 'KPIs de janeiro a dezembro por área, alertas, chamados recorrentes, cruzamentos e sugestões priorizadas.',
+                'icon'  => 'ti ti-report-analytics',
+                'url'   => KpiReport::url(),
+                'count' => null,
+                'unit'  => '',
+                'add'   => '',
+                'cta'   => 'Abrir',
+            ];
+        }
         if (DeliveryReport::canProjects() || DeliveryReport::canImprovements()) {
             $cards[] = [
                 'key'   => 'delivery',
